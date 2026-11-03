@@ -14,7 +14,7 @@
  * | `skeletonHtml(number)`：拿 `findMovie(number)` 的列表数据先画封面/番号/发行/演员 ＋「⏳ 正在抓取影片详情（预览图与磁力随后填充）…」 | 同一个骨架（封面走 `Thumb`，文案逐字一致） |
  * | `detailHtml`：`hero`（封面 + `h2` 番号 + `librow` ＋ 演员行 ＋ `kv` ＋ `acts`）／`预览图（n 张）`／`磁力链接（n 条）`／长图容器 | 同一字段、同一顺序、同一句话（见模板注释） |
  * | `magnetListHtml`：`mn` 种子名、`mh` 里 `中字/无中字`＋`高清`＋`大小` 三个 tag、`magnet:?xt=urn:btih:<hash>` 直链、右侧「⬇ 下载」 | 同（按钮文案 `⬇ 下载`，提交中 `⏳ 提交中…`，成功 `✅ 已提交`） |
- * | `dlMagnet`：`POST plugin/magnet-download {number,hash,name}`；失败 `toast('下载失败', msg \|\| '请检查下载器配置','warn')` 并把按钮复原；成功 `toast('已提交下载', msg \|\| '进度见「下载」页','ok')` | 同一对文案；失败复原按钮、成功停在 `✅ 已提交`（老实现同样不复位）；成功后请壳刷新右栏概况（老实现 `renderPills()`） |
+ * | `dlMagnet`：`POST plugin/magnet-download {number,hash,name}`；失败 `toast('下载失败', msg \|\| '请检查下载器配置','warn')` 并把按钮复原；成功 `toast('已提交下载', msg \|\| '进度见「下载」页','ok')` | 同一对文案；失败复原按钮、成功停在 `✅ 已提交`（老实现同样不复位）；成功后请壳刷新右栏概况（老实现 `renderPills()`）。**0.9.6**：按钮态按 `<番号>#<hash>` 记，换一部片互不影响（此前裸 hash 会把状态串到别的片上） |
  * | `bindDetail` 的演员行点击：`closeAll(); openActor(name)` | `emit('openActor', name)` —— 抽屉自己关，再由壳切到「我的演员」栏并打开该演员 |
  * | `#btnPtSearch`：老 `ptSearch(number, mv.actor, mv.thumb, btn)`（老 `views/tasks.js`：**只搜种**、后台落进任务列表、底部一条 hint） | **0.6.0 改了语义**：按钮文案「⬇ 下载该影片」，走 `store.acquireMovie()` → `POST /tasks/acquire`，由后端按规则当场决定直接下单还是落待确认；提示语由后端 `toasts` 给（见下面"与老实现的行为差异"第 2 条） |
  * | `#btnSubNum`：`subscribeNumber(number)` | `store.subscribeNumber(number)`，成功 `t.success('订阅已创建')` + `t.info(number)` |
@@ -392,10 +392,12 @@ function syncCursor(number: string, id = ''): void {
  * 状态变化时也会触发，而"刚打开"只该由**用户点开抽屉**这一个动作决定：
  * 同一个番号重开（关掉再点同一张卡）也要滚回顶部，同一个番号的重绘（长图回填 /
  * 重新抓取）则不许动用户的滚动位置。
+ *
+ * 「✅ 已提交」的复位**不在这里做**：抽屉组件跨番号复用，0.9.6 前这两处状态
+ * （`acquired` / `dlState`）是"当前番号"的裸值，换个番号就串到别的片上（下完 B 片，
+ * 再开 A 片，A 片的按钮也写着「已提交」）。现在按番号记（见 `submitted` / `dlState`）。
  */
 function focusFresh(): void {
-  // 换了另一部片：按钮从「✅ 已提交」回到「⬇ 下载该影片」（同一部重开则保持已提交态）
-  if (freshNumber && freshNumber !== activeNumber.value) acquired.value = false
   freshNumber = activeNumber.value
   void nextTick(() => scrollTopIfFresh())
 }
@@ -407,11 +409,30 @@ function magnetUri(hash: string): string {
   return hash ? `magnet:?xt=urn:btih:${hash}` : ''
 }
 
+/**
+ * 哪些番号**本页会话里**已经提交过下载（「✅ 已提交」按钮态）。
+ *
+ * 必须按番号记、不能用一个布尔：抽屉是跨番号复用的（关掉换一部只是换 props），
+ * 裸布尔会把 B 片的下单结果算到 A 片头上。同一部片重开保持「✅ 已提交」，
+ * 换一部就回到「⬇ 下载该影片」—— 这是本按钮原来的口径。
+ */
+const submitted = ref<Set<string>>(new Set())
+/** 当前番号的「✅ 已提交」态（老实现那句 "同一部重开则保持已提交态"）。 */
+const acquired = computed(() => !!activeNumber.value && submitted.value.has(activeNumber.value))
+
+/** 键：`<番号>#<hash>` —— 同一颗磁力按钮的状态也只属于自己那一部片。 */
+function dlKey(hash: string): string {
+  return `${activeNumber.value}#${hash}`
+}
+
 /** 每条磁力按钮的当前文案（老实现直接改 `btn.textContent`）。 */
 const dlState = ref<Record<string, 'idle' | 'busy' | 'done'>>({})
 /** 正在提交的 hash；`idle` 之外的按钮禁用（老实现 `disabled = true`）。 */
+function dlBusy(hash: string): boolean {
+  return (dlState.value[dlKey(hash)] || 'idle') !== 'idle'
+}
 function dlLabel(hash: string): string {
-  const state = dlState.value[hash] || 'idle'
+  const state = dlState.value[dlKey(hash)] || 'idle'
   if (state === 'busy') return '⏳ 提交中…'
   if (state === 'done') return '✅ 已提交'
   return '⬇ 下载'
@@ -424,19 +445,20 @@ function dlLabel(hash: string): string {
 async function downloadMagnet(magnet: any): Promise<void> {
   const hash = String(magnet?.hash || '')
   if (!hash) return
-  const current = dlState.value[hash] || 'idle'
+  const key = dlKey(hash)
+  const current = dlState.value[key] || 'idle'
   if (current !== 'idle') return
   const name = String(magnet?.name || '')
-  dlState.value = { ...dlState.value, [hash]: 'busy' }
+  dlState.value = { ...dlState.value, [key]: 'busy' }
   const res = await props.store.downloadMagnet(hash, name, activeNumber.value)
   if (!res.ok) {
-    dlState.value = { ...dlState.value, [hash]: 'idle' }
+    dlState.value = { ...dlState.value, [key]: 'idle' }
     t.warning('下载失败')
     t.info(res.message || '请检查下载器配置')
     return
   }
   // 老实现成功后按钮停在「✅ 已提交」，不复位。
-  dlState.value = { ...dlState.value, [hash]: 'done' }
+  dlState.value = { ...dlState.value, [key]: 'done' }
   t.success('已提交下载')
   t.info(res.message || '进度见「下载」页')
   emit('refreshSide')
@@ -457,8 +479,10 @@ async function downloadMagnet(magnet: any): Promise<void> {
  * 而这两句提示按用户要求要出现在界面中间下方，见 `composables/bottomToast.ts`。
  */
 const ptSearching = ref(false)
-/** 已提交下载：按钮停在「✅ 已提交」，与磁力那颗同一套写法（不复位）。 */
-const acquired = ref(false)
+/**
+ * 「⬇ 下载该影片」：提交成功就记下**这一部**的番号（`submitted`），按钮停在「✅ 已提交」；
+ * 换一部片自然回到「⬇ 下载该影片」。
+ */
 async function ptSearch(): Promise<void> {
   const number = num.value
   if (!number || ptSearching.value) return
@@ -475,7 +499,7 @@ async function ptSearch(): Promise<void> {
     }
     const payload: any = res.data || {}
     playBottomToasts(payload.toasts)
-    if (payload.outcome === 'downloaded') acquired.value = true
+    if (payload.outcome === 'downloaded') submitted.value = new Set([...submitted.value, number])
     emit('refreshSide')
   } finally {
     ptSearching.value = false
@@ -837,7 +861,8 @@ watch(
     syncCursor(number, String(id || ''))
     focusFresh()
     syncCover()
-    dlState.value = {}
+    // `dlState` 已按 `<番号>#<hash>` 记键，换片自然互不干扰，这里不用再清空
+    // （清空反而会把别的片上还在提交中的按钮状态丢掉）。
     // 换片：用 resetLongLoad 一次清干净（含"加载中"与换片令牌），别只清三个 ref —— 漏掉
     // `longLoading` 会让新一部片一直显示「⏳ 正在加载长缩略图…」而实际什么都没在加载。
     resetLongLoad()
@@ -1090,7 +1115,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
             <v-btn
               variant="outlined"
               size="small"
-              :disabled="(dlState[String(magnet.hash || '')] || 'idle') !== 'idle'"
+              :disabled="dlBusy(String(magnet.hash || ''))"
               @click="downloadMagnet(magnet)"
             >{{ dlLabel(String(magnet.hash || '')) }}</v-btn>
           </div>

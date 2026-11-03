@@ -11960,16 +11960,23 @@ const _sfc_main$4 = /* @__PURE__ */ _defineComponent$4({
       if (id) lastId.value = String(id);
     }
     function focusFresh() {
-      if (freshNumber && freshNumber !== activeNumber.value) acquired.value = false;
       freshNumber = activeNumber.value;
       void nextTick$1(() => scrollTopIfFresh());
     }
     function magnetUri(hash) {
       return hash ? `magnet:?xt=urn:btih:${hash}` : "";
     }
+    const submitted = ref$4(/* @__PURE__ */ new Set());
+    const acquired = computed$4(() => !!activeNumber.value && submitted.value.has(activeNumber.value));
+    function dlKey(hash) {
+      return `${activeNumber.value}#${hash}`;
+    }
     const dlState = ref$4({});
+    function dlBusy(hash) {
+      return (dlState.value[dlKey(hash)] || "idle") !== "idle";
+    }
     function dlLabel(hash) {
-      const state = dlState.value[hash] || "idle";
+      const state = dlState.value[dlKey(hash)] || "idle";
       if (state === "busy") return "⏳ 提交中…";
       if (state === "done") return "✅ 已提交";
       return "⬇ 下载";
@@ -11977,24 +11984,24 @@ const _sfc_main$4 = /* @__PURE__ */ _defineComponent$4({
     async function downloadMagnet(magnet) {
       const hash = String(magnet?.hash || "");
       if (!hash) return;
-      const current = dlState.value[hash] || "idle";
+      const key = dlKey(hash);
+      const current = dlState.value[key] || "idle";
       if (current !== "idle") return;
       const name = String(magnet?.name || "");
-      dlState.value = { ...dlState.value, [hash]: "busy" };
+      dlState.value = { ...dlState.value, [key]: "busy" };
       const res = await props.store.downloadMagnet(hash, name, activeNumber.value);
       if (!res.ok) {
-        dlState.value = { ...dlState.value, [hash]: "idle" };
+        dlState.value = { ...dlState.value, [key]: "idle" };
         t.warning("下载失败");
         t.info(res.message || "请检查下载器配置");
         return;
       }
-      dlState.value = { ...dlState.value, [hash]: "done" };
+      dlState.value = { ...dlState.value, [key]: "done" };
       t.success("已提交下载");
       t.info(res.message || "进度见「下载」页");
       emit("refreshSide");
     }
     const ptSearching = ref$4(false);
-    const acquired = ref$4(false);
     async function ptSearch() {
       const number = num.value;
       if (!number || ptSearching.value) return;
@@ -12011,7 +12018,7 @@ const _sfc_main$4 = /* @__PURE__ */ _defineComponent$4({
         }
         const payload = res.data || {};
         playBottomToasts(payload.toasts);
-        if (payload.outcome === "downloaded") acquired.value = true;
+        if (payload.outcome === "downloaded") submitted.value = /* @__PURE__ */ new Set([...submitted.value, number]);
         emit("refreshSide");
       } finally {
         ptSearching.value = false;
@@ -12227,7 +12234,6 @@ const _sfc_main$4 = /* @__PURE__ */ _defineComponent$4({
         syncCursor(number, String(id || ""));
         focusFresh();
         syncCover();
-        dlState.value = {};
         resetLongLoad();
         if (!entry.value) void fetchDetail();
         else void loadLong(false);
@@ -12500,7 +12506,7 @@ const _sfc_main$4 = /* @__PURE__ */ _defineComponent$4({
                     _createVNode$4(_component_v_btn, {
                       variant: "outlined",
                       size: "small",
-                      disabled: (dlState.value[String(magnet.hash || "")] || "idle") !== "idle",
+                      disabled: dlBusy(String(magnet.hash || "")),
                       onClick: ($event) => downloadMagnet(magnet)
                     }, {
                       default: _withCtx$4(() => [
@@ -12588,7 +12594,7 @@ const _sfc_main$4 = /* @__PURE__ */ _defineComponent$4({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main$4, [["__scopeId", "data-v-8381b21e"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main$4, [["__scopeId", "data-v-e1104928"]]);
 
 const {defineComponent:_defineComponent$3} = await importShared('vue');
 
