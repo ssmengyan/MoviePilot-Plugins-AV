@@ -44,7 +44,9 @@ LEGACY_JAVDB = LEGACY_ROOT / "bin" / "javdb"
 # javdb-cli 上游（Go 单文件二进制，官方 Release 提供各平台压缩包）
 JAVDB_REPO = "FlanChanXwO/javdb-cli"
 # 自动下载锁定的版本：本插件在这版上实测通过；不追 latest，避免上游改动把用户装崩
-JAVDB_VERSION = "0.8.2"
+# 0.8.3 相对 0.8.2 只有一条：Go 工具链 1.27.1→1.27.3（crypto/x509 的 CVE-2026-111943
+# / GO-2026-6809），CLI 命令/参数/输出结构零变化（help 逐字节相同，各命令实测比对一致）
+JAVDB_VERSION = "0.8.3"
 # Go 的 GOOS/GOARCH 命名口径（平台的其它写法在 _platform_tag() 里归一）
 _SYSTEMS = {"linux": "linux", "darwin": "darwin", "windows": "windows"}
 _MACHINES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
