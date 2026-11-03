@@ -305,10 +305,14 @@ class FakeCli:
 
 
 class FakeLibrary:
-    """假 `EmbyLibrary`：记录 `lookup`/`index`/`invalidate` 的调用次数。"""
+    """假 `EmbyLibrary`：记录 `lookup`/`index`/`invalidate` 的调用次数。
 
-    def __init__(self, hit=None):
+    `index_rows` 给 `index()` 返回值（0.9.7 的「条目是否已删除」判据要读它）。
+    """
+
+    def __init__(self, hit=None, index_rows=None):
         self.hit = hit
+        self.index_rows = dict(index_rows or {})
         self.calls = {"lookup": 0, "index": 0, "invalidate": 0}
 
     def lookup(self, number):
@@ -317,7 +321,7 @@ class FakeLibrary:
 
     def index(self):
         self.calls["index"] += 1
-        return {}
+        return dict(self.index_rows)
 
     def invalidate(self):
         self.calls["invalidate"] += 1
@@ -1279,6 +1283,34 @@ class TestWriteGate:
         assert report["status"] == "no_emby"
         assert store.writes["meta_upsert"] == 1         # 取数结果仍然落 meta
         assert store.writes["item_upsert"] == 1
+
+    # ---- 0.9.7：emby_id 已过期（条目被删/挪走）与「这次读失败」要分开 ----
+
+    def test_stale_emby_id_marks_item_gone(self, scraper):
+        """Emby 说「没有这条目」且库里索引也没有 → 标成不在库/未刮，不再当成可重写目标。
+
+        2026-11-03 实测：`media_item` 里留着片子被删后的旧 emby_id，每次 Tier1/Tier2
+        重试都是 404，既写不进也没人清理，还占着队首名额。
+        """
+        store = FakeStore()
+        emby = FakeEmby(dto=None)                       # GET 拿到 404 → None
+        # 索引里只有别的条目：证明库是通的，只是这个 id 没了
+        library = FakeLibrary(index_rows={"SNOS380": {"id": "99999", "name": "SNOS-380"}})
+        report = self._write(scraper, store, emby, library=library)
+        assert report["status"] == "gone" and report["ok"] is False
+        assert emby.writes() == {"update_item": 0, "upload_image": 0, "delete_image": 0}
+        assert store.writes["item_set"] == 1            # 台账如实记「不在库」
+        assert store.writes["meta_upsert"] == 0         # 没写进库就不许留「已刮」的假状态
+        assert "过期" in report["error"]
+
+    def test_read_failure_without_library_stays_retryable(self, scraper):
+        """没给索引（库不通/未配置）时不敢判「没了」——保持可重试的 error。"""
+        store = FakeStore()
+        emby = FakeEmby(dto=None)
+        report = self._write(scraper, store, emby)
+        assert report["status"] == "error"
+        assert store.writes["item_set"] == 0
+        assert "读不到 Emby 完整 DTO" in report["error"]
 
     def test_library_invalidate_called(self, scraper):
         store = FakeStore()

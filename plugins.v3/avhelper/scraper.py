@@ -3077,6 +3077,46 @@ def _call(holder: Any, name: str, *args: Any) -> Tuple[bool, str]:
     return bool(result), ""
 
 
+def _target_gone(emby_client: Any, emby_id: str, opts: Dict[str, Any],
+                 library: Any = None) -> bool:
+    """Emby 里这条目是不是**真的没了**（`emby_id` 过期），而不是这一次读失败。
+
+    判据保守：只有「Emby 的条目索引里也找不到这个 id」才算 gone。索引拿不到（库不通、
+    没配置、或返回空字典）一律按 `False` 处理 —— 宁可多记一次可重试的 error，
+    也不能因为一次网络抖动就把一部片的实例标成「不在库」。
+
+    `library` 优先用显式参数（`write_item()` 是把它当独立形参传进来的，不保证在 `opts` 里）；
+    没有才退回 `opts['library']`。
+    """
+    ident = str(emby_id or "").strip()
+    if not ident:
+        return False
+    library = library if library is not None else (opts or {}).get("library")
+    indexer = getattr(library, "index", None) if library is not None else None
+    if not callable(indexer):
+        return False
+    try:
+        index = indexer() or {}
+    except Exception as error:                                  # noqa: BLE001 - 索引不通就当不可判
+        logger.warning(f"AVHelper 判断条目是否已删除失败（按可重试处理）：{error}")
+        return False
+    if not isinstance(index, dict) or not index:
+        return False
+    return not any(isinstance(row, dict) and str(row.get("id") or "") == ident
+                   for row in index.values())
+
+
+def _mark_item_gone(store: Any, item_key: str, reason: str, opts: Dict[str, Any]) -> None:
+    """把实例标成「不在库 + 未刮」（只改本地台账，绝不碰 Emby）。"""
+    if store is None or not hasattr(store, "item_set"):
+        return
+    try:
+        store.item_set(item_key, library_state="not_in_library", scrape_state="unscraped",
+                       last_synced_at=_now(opts))
+    except Exception as error:                                  # noqa: BLE001 - 台账失败不影响返回
+        logger.warning(f"AVHelper 标记实例已不在库失败（{item_key}）：{error}（{reason}）")
+
+
 def write_item(store: Any, emby_client: Any, target: Dict[str, Any], *, item_key: str,
                key: str, emby_id: str, opts: Optional[Dict[str, Any]] = None,
                library: Any = None, assets: Optional[Sequence[Dict[str, Any]]] = None,
@@ -3113,15 +3153,30 @@ def write_item(store: Any, emby_client: Any, target: Dict[str, Any], *, item_key
         return result
 
     dto = None
+    dto_error = ""
     getter = getattr(emby_client, "get_item", None)
     if callable(getter):
         try:
             dto = getter(emby_id)
         except Exception as error:                              # noqa: BLE001 - 故意的
-            result["error"] = f"读 Emby DTO 异常：{type(error).__name__}: {error}"
+            dto_error = f"读 Emby DTO 异常：{type(error).__name__}: {error}"
     if not isinstance(dto, dict):
+        result["error"] = dto_error or "读不到 Emby 完整 DTO"
+        # 2026-11-03：本机最常见的「刮不到」其实不是网络问题，而是**台账里的 emby_id 已经过期**
+        # （片子在 Emby 里被删/挪走，`media_item` 那一行还留着旧 id，每次重试都是 404）。
+        # 这种条目重试多少次都没用，还会占着 Tier1/Tier2 的队首名额。处理成两个动作：
+        #   ① 把 `media_item` 标成「不在库 + 未刮」，读侧不再当它是「已入库待刮」；
+        #   ② `completeness='missing_core'` 不进退避 —— 片子哪天回来了，Emby 索引扫描会
+        #      重新指向新 id（`_seed_library_meta` / `locate_instances` 走索引那条路），
+        #      HTTP 超时之类的一次性故障也仍然会被下一轮 Tier2 捡起来。
+        # 判据只能看「Emby 明确说没有」，所以先问一次索引：索引里也没有 → 目标真没了。
+        if _target_gone(emby_client, emby_id, options, library):
+            result["status"] = "gone"
+            result["error"] = "Emby 里已经没有这条目（emby_id 已过期），已标记为不在库"
+            _mark_item_gone(store, item_key, result["error"], options)
+            _log_source(store, SRC_EMBY_WRITE, "gone", key, 0, result["error"])
+            return result
         result["status"] = "error"
-        result["error"] = result["error"] or "读不到 Emby 完整 DTO"
         _log_source(store, SRC_EMBY_WRITE, "error", key, 0, result["error"])
         return result
 
