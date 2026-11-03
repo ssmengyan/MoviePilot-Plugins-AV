@@ -258,6 +258,73 @@ class TestFlushDoneHook:
         assert [row["number"] for row in remaining] == [""]
 
 
+class TestFlushDoneCompletedAt:
+    """0.9.7：入账的完成时刻是「第一次读到它 done」，不是 `added`（提交下载的时间）。
+
+    实测事故（2026-11-03）：队列在 `/tasks` 没被打开时不被刷新，条目一直停在 `down`，
+    于是「11-01 提交、11-03 才下完」的片被记成 11-01 完成 —— 下载历史失真，
+    而「下载完成即刮」也是照这个时刻排的。
+    """
+
+    def test_completed_at_is_not_the_added_time(self, tasks_mod, store_mod, tmp_path):
+        engine, store = _engine(tasks_mod, store_mod, tmp_path, _PlainPlugin())
+        store.kv_set("queue", [_done_entry("IPZZ-961", added="2026-11-01 19:36:05")])
+        engine._flush_done(store.kv_get("queue"))
+        row = store.download_map()["IPZZ961"]
+        assert row["created_at"] == "2026-11-01 19:36:05"       # 提交时间原样保留
+        assert row["completed_at"] != "2026-11-01 19:36:05"     # 完成时间另算
+        assert row["completed_at"] >= "2026-11-01 19:36:05"
+
+    def test_existing_finished_at_wins(self, tasks_mod, store_mod, tmp_path):
+        """条目已经打过 `finished_at`（上一轮判完成、但台账没写成）：沿用那个时刻。"""
+        engine, store = _engine(tasks_mod, store_mod, tmp_path, _PlainPlugin())
+        store.kv_set("queue", [_done_entry("IPZZ-961", finished_at="2026-11-02 03:00:00")])
+        engine._flush_done(store.kv_get("queue"))
+        assert store.download_map()["IPZZ961"]["completed_at"] == "2026-11-02 03:00:00"
+
+
+class TestFlushGoneHook:
+    """0.9.7：「种子已不在下载器但 Emby 已有 → 补记成已下载」这条路也要排刮削。
+
+    实测事故（2026-11-03）：HUBLK-052/076 走这条路径入了账，却从没进过刮削队列，
+    结果「下载历史写着已下载、Emby 里一直没有元数据」。
+    """
+
+    class _LibIndex:
+        """`emby().index()` 的最小替身：库里已经有 `HUBLK52`。"""
+
+        @staticmethod
+        def index():
+            return {"HUBLK52": {"id": "1", "name": "HUBLK-052"}}
+
+    class _LibPlugin(_HookPlugin):
+        """`_HookPlugin` + 一个「库里已有该番号」的 Emby 替身。"""
+
+        def __init__(self):
+            super().__init__()
+            self._emby = TestFlushGoneHook._LibIndex()
+
+    def test_recovered_entry_fires_hook(self, tasks_mod, store_mod, tmp_path):
+        plugin = self._LibPlugin()
+        engine, store = _engine(tasks_mod, store_mod, tmp_path, plugin)
+        store.kv_set("queue", [_done_entry("HUBLK-052", miss=2, state="down",
+                                           added="2026-11-01 19:59:52")])
+        remaining = engine._flush_gone(store.kv_get("queue"))
+        assert remaining == []
+        assert plugin.calls == [["HUBLK-052"]]
+        row = store.download_map()["HUBLK52"]
+        assert row["state"] == "downloaded"
+        assert row["completed_at"] != "2026-11-01 19:59:52"     # 不拿提交时间当完成时间
+
+    def test_missing_from_library_does_not_fire_hook(self, tasks_mod, store_mod, tmp_path):
+        """库里没有这个番号 = 这次没下成：摘队列、不补记、也不排刮削。"""
+        plugin = self._LibPlugin()
+        engine, store = _engine(tasks_mod, store_mod, tmp_path, plugin)
+        store.kv_set("queue", [_done_entry("SNOS-380", miss=2, state="down")])
+        assert engine._flush_gone(store.kv_get("queue")) == []
+        assert plugin.calls == []
+
+
 # ---------------------------------------------------------------------------
 # B. 插件侧：`on_download_done()` 与后台 worker
 # ---------------------------------------------------------------------------
@@ -429,3 +496,57 @@ class TestDownloadScrapeWorker:
         assert plugin._dl_scrape_stop.is_set()
         assert _wait_for(lambda: not thread.is_alive(), timeout=3.0)
         assert thread.is_alive() is False
+
+
+class TestDownloadScrapeRetry:
+    """0.9.7：钩子失败**不再丢弃待办**，而是按退避重排（最多 `DL_SCRAPE_MAX_TRIES` 次）。
+
+    起因（2026-11-03 实测）：片子刚下完、Emby 还没索引到条目，`scrape_batch` 回报
+    「找不到该番号对应的 Emby 条目」；旧实现记完 error 就把待办删掉，把重试全押在
+    定时重刮的 Tier1 上 —— Tier1 一关就永远等不到了（HUBLK-052/076 就这么丢的）。
+    """
+
+    def test_failed_key_stays_pending_with_backoff(self, plugin, store, fake_scraper, api_mod):
+        fake_scraper.boom_keys = {"IPZZ961"}
+        store.kv_set("global_rule", {"scrapeMode": "fill"})
+        assert plugin.on_download_done(["IPZZ-961"]) == 1
+        assert _wait_for(lambda: store.scrape_log_recent(limit=5, source_name="download_scrape"))
+        # 待办仍在（持久化 + 内存两头），并记下了失败次数与下次重试时刻
+        assert store.kv_get(api_mod.DL_SCRAPE_PENDING_KEY, []) == ["IPZZ961"]
+        assert plugin._dl_scrape_tries["IPZZ961"] == 1
+        assert plugin._dl_scrape_due_at["IPZZ961"] > time.time()
+        assert list(plugin._dl_scrape_queue) == ["IPZZ961"]
+        # 退避没到点：`_dl_scrape_take()` 取不出来（否则就是热循环）
+        assert plugin._dl_scrape_take() == ""
+
+    def test_retry_after_due_scrapes_again(self, plugin, store, fake_scraper, api_mod):
+        """到点后自动重试；这次成功 → 待办、失败计数、退避时间一起清掉。"""
+        fake_scraper.boom_keys = {"IPZZ961"}
+        store.kv_set("global_rule", {"scrapeMode": "fill"})
+        assert plugin.on_download_done(["IPZZ-961"]) == 1
+        assert _wait_for(lambda: plugin._dl_scrape_tries.get("IPZZ961") == 1)
+        fake_scraper.boom_keys = set()
+        plugin._dl_scrape_due_at["IPZZ961"] = 0        # 假装退避到点
+        # 手动走一遍 worker 的一轮（它阻塞在 Event 上等入队方 set，没法靠 set 精准叫醒）
+        key = plugin._dl_scrape_take()
+        assert key == "IPZZ961"
+        plugin._dl_scrape_log(key, *plugin._dl_scrape_one(key))
+        # 到点后自动重刮一次：成功 → 待办、失败计数、退避时间一起清掉
+        assert fake_scraper.calls[-1][0] == ["IPZZ961"]
+        assert store.kv_get(api_mod.DL_SCRAPE_PENDING_KEY, []) == []
+        assert "IPZZ961" not in plugin._dl_scrape_tries
+        assert "IPZZ961" not in plugin._dl_scrape_due_at
+
+    def test_gives_up_after_max_tries(self, plugin, store, fake_scraper, api_mod):
+        """刮够 `DL_SCRAPE_MAX_TRIES` 次还失败：删掉待办（最后一棒交回定时重刮），不无限重排。"""
+        store.kv_set("global_rule", {"scrapeMode": "fill"})
+        plugin._dl_scrape_ready()
+        # 不启动 worker：直接摆一条「已经失败 MAX-1 次」的待办，测 `_dl_scrape_log` 的放弃分支
+        with plugin._dl_scrape_lock:
+            plugin._dl_scrape_queue.append("IPZZ961")
+        store.kv_update(api_mod.DL_SCRAPE_PENDING_KEY, lambda cur: ["IPZZ961"])
+        plugin._dl_scrape_tries = {"IPZZ961": api_mod.DL_SCRAPE_MAX_TRIES - 1}
+        plugin._dl_scrape_log("IPZZ961", False, "找不到该番号对应的 Emby 条目")
+        assert store.kv_get(api_mod.DL_SCRAPE_PENDING_KEY, []) == []
+        assert "IPZZ961" not in plugin._dl_scrape_tries
+        assert "IPZZ961" not in list(plugin._dl_scrape_queue)

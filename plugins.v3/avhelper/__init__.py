@@ -74,6 +74,12 @@ ONCE_JOB_ID = "subcheck_now"
 DL_SCRAPE_PENDING_KEY = "dl_scrape_pending"
 #: 待办队列最多留多少条（防坏数据把 kv 撑大；正常用量个位数）。
 DL_SCRAPE_MAX = 200
+#: 一条待办**最多刮几次**（0.9.7）：Emby 还没索引到这部片时，钩子必然刮失败 ——
+#: 以前失败即从待办里删掉，退化成「等定时重刮」，而 Tier1 一关就永远等不到。
+DL_SCRAPE_MAX_TRIES = 6
+#: 失败后的退避间隔（秒），第 n 次失败取第 n 项（超了就按最后一项）：5 分钟 → 15 → 30 → 60 → 60。
+#: 够 Emby 的实时监控把新文件扫进库（通常 1–3 分钟），又不至于把站点请求打密。
+DL_SCRAPE_RETRY_GAPS = (300, 900, 1800, 3600, 3600)
 
 
 def _unique_keys(keys: Any) -> List[str]:
@@ -508,7 +514,7 @@ class AVHelper(_PluginBase):
     # 0.8.0 = 两条并行的 0.7.4 线汇合 + 后台按 amane 的运维纪律重构
     # （失败原因闭枚举 + 单一记账点 + 单一出站函数、声明式取数图、逐站快照、限流单一执行点、
     #  /img ETag、迁移与索引纪律）
-    plugin_version = "0.9.6"
+    plugin_version = "0.9.7"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -546,6 +552,8 @@ class AVHelper(_PluginBase):
     _dl_scrape_wake: Optional[threading.Event] = None
     _dl_scrape_stop: Optional[threading.Event] = None
     _dl_scrape_thread: Optional[threading.Thread] = None
+    _dl_scrape_tries: Optional[Dict[str, int]] = None      # 0.9.7：key → 已失败次数
+    _dl_scrape_due_at: Optional[Dict[str, float]] = None   # 0.9.7：key → 最早允许重试的时刻
     # 刮削线 v4 的 11 项配置**存在 kv 的 `global_rule` 里**（前端设置台 S9 已在用这套 camelCase
     # 键名），不落宿主配置、也不进 `DEFAULT_RULE`：只由 `scrape_conf()` 读 + 回落默认值，见它。
     # film_view 投影的进程内缓存：(取样时间, {meta/media_item/台账 索引})，见 _film_index()
@@ -3373,6 +3381,10 @@ class AVHelper(_PluginBase):
             self._dl_scrape_wake = threading.Event()
         if getattr(self, "_dl_scrape_stop", None) is None:
             self._dl_scrape_stop = threading.Event()
+        if getattr(self, "_dl_scrape_tries", None) is None:
+            self._dl_scrape_tries = {}          # 0.9.7：每条待办已经失败过几次
+        if getattr(self, "_dl_scrape_due_at", None) is None:
+            self._dl_scrape_due_at = {}         # 0.9.7：每条待办最早允许重试的时刻（epoch 秒）
 
     def _dl_scrape_start(self) -> None:
         """惰性启动唯一的 worker 线程（守护线程）；已经在跑就直接返回。"""
@@ -3387,15 +3399,31 @@ class AVHelper(_PluginBase):
         thread.start()
 
     def _dl_scrape_take(self) -> str:
-        """从队头取一个待刮键；队列空回空串。
+        """从队头取一个待刮键；队头还没到重试时间（或队列空）回空串。
 
-        注意：**取出不等于完成** —— 持久化待办要等这一条真的刮过（`_dl_scrape_log()`）才删。
+        注意：**取出不等于完成** —— 持久化待办要等这一条真刮过（`_dl_scrape_log()`）才删。
         进程死在刮削中间时它还留在 kv 里，下次启动由 `_dl_scrape_resume()` 续上（刮削幂等）。
+
+        `_dl_scrape_due_at` 是失败退避的时间戳（0.9.7）：队头被压后就让 worker 按剩余时间等，
+        别的待办顺延下一轮再取 —— 队列只有个位数条，不需要优先队列。
         """
         with self._dl_scrape_lock:
             if not self._dl_scrape_queue:
                 return ""
+            head = str(self._dl_scrape_queue[0] or "")
+            due = float(getattr(self, "_dl_scrape_due_at", {}).get(head, 0) or 0)
+            if due > time.time():
+                return ""
             return self._dl_scrape_queue.popleft()
+
+    def _dl_scrape_delay(self) -> float:
+        """队头离可以重试还有几秒；没有待办或已到点回 0（worker 据此决定等多久）。"""
+        with self._dl_scrape_lock:
+            if not self._dl_scrape_queue:
+                return 0.0
+            head = str(self._dl_scrape_queue[0] or "")
+            due = float(getattr(self, "_dl_scrape_due_at", {}).get(head, 0) or 0)
+            return max(0.0, due - time.time())
 
     def _dl_scrape_forget(self, key: str) -> None:
         """把一条待办从持久化队列里删掉（刮过之后调用；失败只 warning）。"""
@@ -3405,17 +3433,26 @@ class AVHelper(_PluginBase):
                                               if str(item or "") != key])
         except Exception as error:              # noqa: BLE001 - 清理失败下次重刮一遍而已
             logger.warning(f"AVHelper 下载完成即刮：清理待办 {key} 失败：{error}")
+        due = getattr(self, "_dl_scrape_due_at", None)
+        if isinstance(due, dict):
+            due.pop(str(key), None)
 
     def _dl_scrape_worker(self) -> None:
         """后台刮削 worker：逐条 `scraper.scrape_batch([key], **self.scrape_deps())`。
 
         两条纪律：① **线程不许死** —— 单条的任何异常（模块没就绪、站点超时、Emby 抽风）只
         `logger.warning` + 记一行 `scrape_log`，接着处理下一条；② 队列空就阻塞在 `Event` 上
-        （不忙轮询），`stop_service()` 置停止位并唤醒后立刻退出。
+        （不忙轮询），`stop_service()` 置停止位并唤醒后立刻退出 —— 但队头在失败退避里时
+        按剩余时间短暂等待（0.9.7），到点自己醒来重试。
         """
         while not self._dl_scrape_stop.is_set():
             key = self._dl_scrape_take()
             if not key:
+                # 有退避中的队头就按剩余时间等，否则一直等入队方 set（不忙轮询）
+                delay = self._dl_scrape_delay()
+                if delay > 0:
+                    self._dl_scrape_stop.wait(min(delay, 60.0))
+                    continue
                 self._dl_scrape_wake.wait()     # 无超时：入队方 set，stop_service() 也 set
                 self._dl_scrape_wake.clear()
                 continue
@@ -3442,15 +3479,50 @@ class AVHelper(_PluginBase):
     def _dl_scrape_log(self, key: str, ok: bool, error: str) -> None:
         """记一行 `scrape_log`（`source_name="download_scrape"`）：成功失败都记，写失败只 warning。
 
-        记完就把这条从持久化待办里删掉（0.9.5 C1）：失败的重试交给定时刮削的退避，
-        队列只负责「刚下完的这一轮」，不在这里热循环。
+        失败**不再立刻从待办里删**（0.9.7）：钩子的最常见失败是「找不到该番号对应的 Emby 条目」
+        —— 片子刚下完、Emby 实时监控还没扫进去，几分钟后再刮就行。以前这里直接 `forget`，
+        等于把重试甩给定时重刮的退避，而 Tier1 一关就永远等不到（2026-11-03 实测 HUBLK-052/076
+        就这么丢的）。现在按 `DL_SCRAPE_RETRY_GAPS` 退避重排，最多 `DL_SCRAPE_MAX_TRIES` 次；
+        用尽后**留一句 warning 再删**，把最后一棒交回给定时重刮。
         """
         try:
             self.store.scrape_log_add("download_scrape", "ok" if ok else "error", key, 0,
                                       str(error or "")[:200])
         except Exception as exc:                # noqa: BLE001 - 记账失败不许打断 worker
             logger.warning(f"AVHelper 下载完成即刮：写 scrape_log 失败（{key}）：{exc}")
-        self._dl_scrape_forget(str(key))
+        key = str(key or "")
+        if ok:
+            self._dl_scrape_forget(key)
+            # 成功要把「失败计数 / 退避时刻」一起清掉：留着的话同一条以后若再进队，
+            # 会被当成「已经失败过 N 次」直接少刮几次，退避起点也不对
+            for book in ("_dl_scrape_tries", "_dl_scrape_due_at"):
+                table = getattr(self, book, None)
+                if isinstance(table, dict):
+                    table.pop(key, None)
+            return
+        if not isinstance(getattr(self, "_dl_scrape_tries", None), dict):
+            self._dl_scrape_tries = {}
+        if not isinstance(getattr(self, "_dl_scrape_due_at", None), dict):
+            self._dl_scrape_due_at = {}
+        tries = int(self._dl_scrape_tries.get(key, 0) or 0) + 1
+        if tries >= DL_SCRAPE_MAX_TRIES:
+            self._dl_scrape_tries.pop(key, None)
+            logger.warning(f"AVHelper 下载完成即刮：{key} 连刮 {tries} 次仍失败（{error}），"
+                           f"交回定时重刮")
+            # 内存队列也要摘：只删 kv 的话队头还留着它，worker 会一遍遍取出来刮到自己删自己
+            self._dl_scrape_queue = deque(item for item in (self._dl_scrape_queue or [])
+                                          if str(item or "") != key)
+            self._dl_scrape_forget(key)
+            self._dl_scrape_wake.set()      # 队头换了人，worker 立刻回来取
+            return
+        gap = DL_SCRAPE_RETRY_GAPS[min(tries - 1, len(DL_SCRAPE_RETRY_GAPS) - 1)]
+        self._dl_scrape_tries[key] = tries
+        self._dl_scrape_due_at[key] = time.time() + gap
+        # 放回**队尾**（不是队头）：别的待办不该被这一条的重试拖住
+        with self._dl_scrape_lock:
+            self._dl_scrape_queue.append(key)
+        logger.info(f"AVHelper 下载完成即刮：{key} 第 {tries} 次失败（{error}），"
+                    f"{int(gap)} 秒后重试")
 
     def _dl_scrape_sleep(self) -> None:
         """两条之间歇一下：走 `scraper._SLEEP`（单测里被换成空实现）。

@@ -1546,11 +1546,43 @@ class TaskEngine:
                 if isinstance(e, dict) and str(e.get("state") or "") == "done"]
         if not done:
             return queue
+        # 完成时刻**必须是「这一轮第一次读到它 done」的那一刻**，不能拿 `added`（提交下载的时间）。
+        # 2026-11-03 实测：队列在 `/tasks` 没被打开时根本不被刷新，条目会一直停在 `down`；
+        # 于是「提交 11-01 19:36、真下完 11-03 03:02」的片，入账时被写成 11-01 19:36 —— 下载
+        # 历史的时间轴整片失真，而「下载完成即刮」也是照这个时刻排的。
+        # 打戳放在 `kv_update` 里（同一把锁），与摘除一起落库：中途崩了也不会留下半截状态。
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        fresh = {_queue_fingerprint(e) for e in done}
+
+        def stamp_done(cur: Any) -> List[Dict[str, Any]]:
+            """给本轮新判完成的条目补上 `finished_at`（已有则不动），其余条目原样保留。"""
+            out = []
+            for item in (cur or []):
+                if not isinstance(item, dict):
+                    out.append(item)
+                    continue
+                if (_queue_fingerprint(item) in fresh
+                        and not str(item.get("finished_at") or "").strip()):
+                    item = dict(item, finished_at=stamp)
+                out.append(item)
+            return out
+
+        try:
+            stamped = self.store.kv_update(QUEUE_KEY, stamp_done) or []
+        except Exception as error:      # 打戳失败只意味着这批的完成时间退回旧口径，不耽误入账
+            logger.warning(f"AVHelper 标记完成时刻失败（按提交时间入账）：{error}")
+            stamped = []
+        # 断言只认**落库之后**的那份快照：`done` 是调用方传进来的旧快照，里面还没有 `finished_at`
+        finished_by_fp = {
+            _queue_fingerprint(item): str(item.get("finished_at") or "")
+            for item in stamped if isinstance(item, dict)
+        }
         moved = set()
         for entry in done:
             number = str(entry.get("number") or "")
             if not number:
                 continue            # 没番号归一不出 key：留在队列里当「已完成」显示，别悄悄丢掉
+            finished = finished_by_fp.get(_queue_fingerprint(entry), "") or stamp
             if self._ledger_upsert(
                 number,
                 title=str(entry.get("title") or ""),
@@ -1561,6 +1593,10 @@ class TaskEngine:
                 downloader=str(entry.get("downloader") or ""),
                 state="downloaded",
                 created_at=str(entry.get("added") or ""),   # 只在首次写入时生效
+                # 完成时间：`finished` = 落库后快照里的 `finished_at`（第一次读到 done 的时刻），
+                # 打戳失败才退回 `added`（旧口径，好歹是个时间）。不传这个字段的话
+                # `download_upsert` 会拿 `now` 兜底，重试时会把旧时刻又刷成新时刻 —— 所以必须显式给。
+                completed_at=finished,
             ):
                 moved.add(_queue_fingerprint(entry))
         if not moved:
@@ -1577,14 +1613,9 @@ class TaskEngine:
             logger.error(f"AVHelper 从队列移除已完成条目失败：{error}")
             return queue
         # 下载完成钩子（S6）：台账写成功、条目已摘掉之后，才把**这一批真下完的番号**交出去，
-        # 让插件侧安排「这一部片马上刮一遍」。只 duck-typing 探一下（本文件不 import 刮削），
-        # 钩子自己的异常绝不能影响入账与摘除 —— 台账才是真值，刮削只是附加动作。
-        hook = getattr(self.plugin, "on_download_done", None)
-        if callable(hook) and moved:
-            try:
-                hook([str(e.get("number") or "") for e in done if _queue_fingerprint(e) in moved])
-            except Exception as error:      # 钩子炸了也只 warning：台账与摘除已经完成
-                logger.warning(f"AVHelper 下载完成钩子失败（不影响入账）：{type(error).__name__}: {error}")
+        # 让插件侧安排「这一部片马上刮一遍」（见 `_fire_download_scrape`）。
+        self._fire_download_scrape([str(e.get("number") or "") for e in done
+                                    if _queue_fingerprint(e) in moved])
         return remaining
 
     def _flush_gone(self, queue: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1623,6 +1654,7 @@ class TaskEngine:
             logger.error(f"AVHelper 核对 Emby 索引失败（这次只摘队列）：{error}")
             library = {}
 
+        settled: List[str] = []         # 本轮按「Emby 已有 → 已完成」补记的番号（交给刮削钩子）
         for entry in gone:
             number = str(entry.get("number") or "")
             digest = str(entry.get("hash") or "")
@@ -1650,11 +1682,16 @@ class TaskEngine:
                 downloader=str(entry.get("downloader") or ""),
                 state="downloaded",
                 created_at=str(entry.get("added") or ""),   # 只在首次写入时生效
+                # 这条路径是「种子没了但库里已经有」：**入账的这一刻才是它的完成时刻**。
+                # 拿 `added`（提交下载的时间）会让一部昨天提交、今天才下完的片，在下载历史里
+                # 被记成昨天 —— 与 `_flush_done` 同一个口径（见那里的注释）。
+                completed_at=time.strftime("%Y-%m-%d %H:%M:%S"),
             ):
                 logger.info(f"AVHelper 种子已不在下载器但 Emby 已有：{number} 按已完成登记")
                 self.notifier.info("下载已完成",
                                    f"{number} 的种子已不在下载器里，Emby 库里已有，"
                                    "按已完成记入「下载历史」")
+                settled.append(number)
 
         removed = {_queue_fingerprint(entry) for entry in gone}
 
@@ -1664,10 +1701,31 @@ class TaskEngine:
                     if not (isinstance(item, dict) and _queue_fingerprint(item) in removed)]
 
         try:
-            return self.store.kv_update(QUEUE_KEY, keep)
+            remaining = self.store.kv_update(QUEUE_KEY, keep)
         except Exception as error:
             logger.error(f"AVHelper 从队列移除已在下载器消失的条目失败：{error}")
             return queue
+        # 下载完成钩子（S6）的第二条入口（0.9.7）：这条路径同样把片子记成了「已下载」，
+        # 却从来不排刮削 —— 2026-11-03 实测 HUBLK-052/076 就是这么丢的：种子被清理、
+        # Emby 库里同号（那是上一次下的另一份）→ 补记成已完成 → 没人刮，最终「已下载但库里
+        # 没元数据」。口径与 `_flush_done` 完全一致：入库成功、条目摘掉之后才交出去，异常只 warning。
+        self._fire_download_scrape(settled)
+        return remaining
+
+    def _fire_download_scrape(self, numbers: List[str]) -> None:
+        """把「这一批刚变成已下载」的番号交给插件侧的刮削钩子（S6）。
+
+        只 duck-typing 探一下（本文件不 import 刮削）：钩子自己的异常绝不能影响入账与摘除，
+        台账才是真值，刮削只是附加动作。空列表直接返回。
+        """
+        hook = getattr(self.plugin, "on_download_done", None)
+        todo = [str(n or "") for n in (numbers or []) if str(n or "").strip()]
+        if not callable(hook) or not todo:
+            return
+        try:
+            hook(todo)
+        except Exception as error:      # 钩子炸了也只 warning：台账与摘除已经完成
+            logger.warning(f"AVHelper 下载完成钩子失败（不影响入账）：{type(error).__name__}: {error}")
 
     # ---------- 下载台账 ----------
 
