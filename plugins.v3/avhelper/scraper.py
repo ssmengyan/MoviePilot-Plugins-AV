@@ -3702,6 +3702,17 @@ def scrape_one(key: Any, *, store: Any, cli: Any, emby_client: Any,
                 changed.append(name)
     wrote = [one for one in results if one["ok"]]
     ok_all = len(wrote) == len(results)
+    # 2026-11-03：全部实例都「Emby 里已经没有了」→ 把这条的 Tier1 重试退避清掉。
+    # 为什么必须清：`gone` 走不到 `_persist`，`meta.next_retry_at` 会保持上一次排的值；
+    # 而 `meta_due(tier=1)` 的判据是「next_retry_at <= now」—— 于是这条**每轮都被选中**，
+    # 白打一次 Emby 请求还把队首名额占住。清掉之后它退出 Tier1，但仍在 meta 表里：
+    # 片子哪天回来了，`meta_due(tier=2)`（按 last_scraped_at 最久优先）会自然轮到它。
+    if results and not wrote and all(one["status"] == "gone" for one in results):
+        try:
+            if store is not None and hasattr(store, "meta_upsert"):
+                store.meta_upsert(key_text, retry_count=0, next_retry_at="")
+        except Exception as error:                              # noqa: BLE001 - 清退避失败不影响返回
+            logger.warning(f"AVHelper 清退已删除条目的重试排期失败（{key_text}）：{error}")
     notes: List[str] = []
     for one in results:
         for note in one.get("notes") or []:

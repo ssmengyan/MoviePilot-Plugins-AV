@@ -1312,6 +1312,22 @@ class TestWriteGate:
         assert store.writes["item_set"] == 0
         assert "读不到 Emby 完整 DTO" in report["error"]
 
+    def test_all_gone_clears_retry_schedule(self, scraper):
+        """整条片子的实例都 gone → 清掉 Tier1 的 next_retry_at，别每轮都被选中。
+
+        `gone` 走不到 `_persist`，不退避就会被 `meta_due(tier=1)` 无限选中。
+        """
+        store = FakeStore(meta={"retry_count": 3, "next_retry_at": "2026-01-01 00:00:00"},
+                          items=[{"item_key": "emby:12598", "key": "SNOS380",
+                                  "emby_id": "12598", "file_path": ""}])
+        emby = FakeEmby(dto=None)
+        library = FakeLibrary(index_rows={"OTHER": {"id": "99999", "name": "x"}})
+        report = scraper.scrape_one("SNOS380", store=store, cli=FakeCli(), emby_client=emby,
+                                    opts={"now": "2026-10-14T00:00:00", "write_images": False,
+                                          "library": library})
+        assert report["status"] == "gone"
+        assert store.meta["next_retry_at"] == "" and store.meta["retry_count"] == 0
+
     def test_library_invalidate_called(self, scraper):
         store = FakeStore()
         emby = FakeEmby(dto=EMPTY_DTO)
