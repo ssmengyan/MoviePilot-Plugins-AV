@@ -37,6 +37,11 @@
  * 卡片本体在两种模式下**都是**"点开在线详情"，与发现榜单完全一致（用户对「已入库的番号」
  * 的要求就是"参考发现榜单的列表形式和功能逻辑"）；「观看」是卡片上多出来的一条直达路径，
  * 满足"点击可直接跳转到对应的 MB 观看地址"。
+ *
+ * 差异 4（P2-3）：徽标按语义分为两组 —— 左端只放介质属性（中字 / 破解 / ⭐已收藏演员），
+ * 右端只放状态与多版本（✔已入库 / ⏬下载中 / ✔已下载 / 库页版本角标）。
+ * 分组不改变各颗徽标的投放条件与组内先后顺序。右下角另有 `overlay` 插槽，
+ * 由「已入库的番号」栏注入重刷元数据按钮。
  */
 import Thumb from './Thumb.vue'
 import { safeUrl } from '../../composables/safeUrl'
@@ -102,8 +107,13 @@ const props = withDefaults(
      * `library` = 「已入库的番号」栏（见文件头差异 3）。默认 `rank`，别的调用方一行都不用改。
      */
     mode?: 'rank' | 'library'
+    /**
+     * 库页版本角标（`LibraryView.vue` 的 `versionBadgeOf()` 算好的成品串，如 `中字 2版本`）。
+     * 徽标分区后它画在**右上角**，与状态徽标同一组；空串表示不画。
+     */
+    versionBadge?: string
   }>(),
-  { pluginId: '', actorFavorited: false, mode: 'rank' },
+  { pluginId: '', actorFavorited: false, mode: 'rank', versionBadge: '' },
 )
 
 const emit = defineEmits<{
@@ -190,24 +200,41 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
   >
     <div class="avh-card__thumb" :class="{ 'avh-card__thumb--spread': !!movie.cover }">
       <Thumb variant="thumb" :src="cardCover()" :alt="number()" :plugin-id="pluginId" />
+      <!--
+        徽标分区（P2-3）：左端只放介质属性，右端只放状态与多版本。
+        两组同处一行、各贴一端，窄卡片上按组内换行，不会互相压盖封面主体。
+      -->
       <div class="avh-card__badges">
-        <span v-if="movie.cnsub" class="avh-badge avh-badge--cn">中字</span>
-        <span v-if="movie.uncensored" class="avh-badge avh-badge--uc">破解</span>
-        <span v-if="actorFavorited" class="avh-badge avh-badge--new">⭐已收藏演员</span>
-        <span v-if="movie.lib" class="avh-badge avh-badge--lib">✔已入库</span>
-        <!--
-          「下载中」（2026-10-15 加，后端 `_movie().downloading`）：队列里有这个番号的活跃条目。
-          为什么必须有：以前只有"下载完成之后"才有徽标，**正在下**的片子在榜单/详情上毫无标记，
-          用户很容易对同一个番号再点一次下载（重复下单）。
-          顺序：排在「已下载」之前（"还在下"比"下过"更该被看见）。
-        -->
-        <span v-if="movie.downloading && !movie.lib && !movie.downloaded"
-              class="avh-badge avh-badge--dlg">⏬下载中</span>
-        <!--
-          「已下载」（契约 §5.2）：`downloaded && !lib` 才画 —— 在库的片子上面那颗已经说明白了，
-          重复标记只会让用户以为自己漏看了什么。徽标顺序：前四颗保持老实现原样，这颗排最末。
-        -->
-        <span v-if="movie.downloaded && !movie.lib" class="avh-badge avh-badge--dl">✔已下载</span>
+        <div class="avh-card__badges-group">
+          <span v-if="movie.cnsub" class="avh-badge avh-badge--cn">中字</span>
+          <span v-if="movie.uncensored" class="avh-badge avh-badge--uc">破解</span>
+          <span v-if="actorFavorited" class="avh-badge avh-badge--new">⭐已收藏演员</span>
+        </div>
+        <div class="avh-card__badges-group avh-card__badges-group--state">
+          <span v-if="movie.lib" class="avh-badge avh-badge--lib">✔已入库</span>
+          <!--
+            「下载中」（2026-10-15 加，后端 `_movie().downloading`）：队列里有这个番号的活跃条目。
+            为什么必须有：以前只有"下载完成之后"才有徽标，**正在下**的片子在榜单/详情上毫无标记，
+            用户很容易对同一个番号再点一次下载（重复下单）。
+            顺序：排在「已下载」之前（"还在下"比"下过"更该被看见）。
+          -->
+          <span v-if="movie.downloading && !movie.lib && !movie.downloaded"
+                class="avh-badge avh-badge--dlg">⏬下载中</span>
+          <!--
+            「已下载」（契约 §5.2）：`downloaded && !lib` 才画 —— 在库的片子上面那颗已经说明白了，
+            重复标记只会让用户以为自己漏看了什么。徽标顺序：前四颗保持老实现原样，这颗排最末。
+          -->
+          <span v-if="movie.downloaded && !movie.lib" class="avh-badge avh-badge--dl">✔已下载</span>
+          <!-- 库页版本角标（v4.1 §9.2-6）：成品串由 `LibraryView.vue` 算出后传入，空串不渲染 -->
+          <span v-if="versionBadge" class="avh-badge avh-badge--ver">{{ versionBadge }}</span>
+        </div>
+      </div>
+      <!--
+        右下角操作位：库页的「重刷元数据」按钮经 `overlay` 插槽注入。
+        桌面端悬停卡片或键盘聚焦时浮现，触屏设备常驻半透明显示（见下方样式）。
+      -->
+      <div v-if="$slots.overlay" class="avh-card__overlay">
+        <slot name="overlay" />
       </div>
     </div>
     <div class="avh-card__meta">
@@ -264,12 +291,17 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
   border-radius: 10px;
   background: rgb(var(--v-theme-surface));
-  transition: 0.15s;
+  transition:
+    transform 0.28s var(--avh-ease),
+    box-shadow 0.28s var(--avh-ease),
+    border-color 0.2s ease;
 }
 
+/* 悬停：上浮 3px + 卡片阴影 + 主色描边，封面另做微缩放（见 `.avh-card__thumb`） */
 .avh-card:hover {
-  border-color: rgb(var(--v-theme-primary));
-  transform: translateY(-2px);
+  border-color: var(--avh-border-hover);
+  transform: translateY(-3px);
+  box-shadow: var(--avh-card-hover-shadow);
 }
 
 /* `.thumb`：3:4 竖版封面 + 渐变底（缺图时不至于一片死黑） */
@@ -318,41 +350,102 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
  */
 .avh-card__thumb :deep(.avh-thumb) {
   height: 100%;
+  transition: transform 0.28s var(--avh-ease);
 }
 
+/*
+ * 封面微缩放：等比放大 1.025，裁切比例不变（`object-position: 100% 50%` 的贴右取景仍成立），
+ * 缩放范围由 `.avh-card__thumb` 的 `overflow: hidden` 裁掉，因此不会溢出卡片圆角。
+ */
+.avh-card:hover .avh-card__thumb :deep(.avh-thumb) {
+  transform: scale(1.025);
+}
+
+/* 徽标行：铺满封面宽度，左组贴左、右组贴右，中间留出封面主体 */
 .avh-card__badges {
   position: absolute;
-  left: 6px;
   top: 6px;
+  left: 6px;
+  right: 6px;
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 4px;
+}
+
+.avh-card__badges-group {
+  display: flex;
   flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 右组：状态与多版本徽标（✔已入库 / ⏬下载中 / ✔已下载 / 库页版本角标） */
+.avh-card__badges-group--state {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/*
+ * 右下角操作位（库页的重刷元数据按钮注入于此）。
+ * 桌面端：悬停卡片或按钮获得键盘焦点时浮现；触屏设备没有悬停态，常驻半透明显示。
+ * 正在刷新时由使用方给容器加状态类并覆盖为常显（见 `LibraryView.vue`）。
+ */
+.avh-card__overlay {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.28s var(--avh-ease);
+}
+
+.avh-card:hover .avh-card__overlay,
+.avh-card__overlay:focus-within {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: none) {
+  .avh-card__overlay {
+    opacity: 0.55;
+    transform: none;
+  }
 }
 
 /* `.badge` 系列：底色走主题语义色 + 半透明，不写死深色值 */
 .avh-badge {
   padding: 1px 6px;
   font-size: 10px;
+  font-weight: 500;
   border-radius: 4px;
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.55);
+  /* 毛玻璃：底色半透明 + 6px 模糊，叠在封面上仍保持文字可读 */
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  /* 微弱内发光描边 */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .avh-badge--cn {
-  background: rgba(var(--v-theme-success), 0.85);
+  background: rgba(var(--v-theme-success), 0.78);
 }
 
 .avh-badge--uc {
-  background: rgba(var(--v-theme-secondary), 0.85);
+  background: rgba(var(--v-theme-secondary), 0.78);
 }
 
 .avh-badge--new {
-  background: rgba(var(--v-theme-warning), 0.85);
+  background: rgba(var(--v-theme-warning), 0.78);
 }
 
 .avh-badge--lib {
-  background: rgba(var(--v-theme-primary), 0.85);
+  background: rgba(var(--v-theme-primary), 0.78);
 }
 
 /*
@@ -364,7 +457,7 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
  * 其余四颗已占用 success / secondary / warning / primary，`info` 是唯一没被用掉的语义色。
  */
 .avh-badge--dl {
-  background: rgba(var(--v-theme-info), 0.85);
+  background: rgba(var(--v-theme-info), 0.78);
 }
 
 /*
@@ -372,7 +465,12 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
  * 一眼分开。"还在下"是个**进行时**状态，用暖色比冷色更符合直觉，也与下载页那根进度条的主色同族。
  */
 .avh-badge--dlg {
-  background: rgba(var(--v-theme-warning), 0.9);
+  background: rgba(var(--v-theme-warning), 0.82);
+}
+
+/* 库页版本角标（v4.1 §9.2-6）：与 `--uc` 同族但更淡，避免与「中字」徽标混淆 */
+.avh-badge--ver {
+  background: rgba(var(--v-theme-secondary), 0.62);
 }
 
 .avh-card__meta {

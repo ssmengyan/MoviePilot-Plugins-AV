@@ -18,7 +18,7 @@
  * 后端给列表/详情里的图片字段时，通常已经是代理地址（`plugin.image_url()`），
  * 这种情况下第 2 步自然不发生（地址本身就是代理，见 `PROXY_MARK`）。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -57,12 +57,33 @@ const PROXY_MARK = '/img?url='
 const useProxy = ref(false)
 /** 代理也失败了。 */
 const failed = ref(false)
+/** 当前地址的图片已经加载完成：`src` 变化时置回 `false`，`@load` 时置为 `true`。 */
+const loaded = ref(false)
+
+/**
+ * 图片元素：挂载时补一次 `complete` 判定。
+ *
+ * 浏览器在磁盘缓存命中时可能在本组件的 `@load` 绑定生效之前就完成加载，此时 `load` 事件已经过去，
+ * `loaded` 会一直停在 `false`，而淡入的起点是 `opacity: 0`，图片因此不可见。
+ * 挂载时按 `complete && naturalWidth > 0` 直接置位，使"已经加载完成"这一状态不依赖事件时序。
+ */
+const imgEl = ref<HTMLImageElement | null>(null)
+
+function onLoad(): void {
+  loaded.value = true
+}
+
+onMounted(() => {
+  const el = imgEl.value
+  if (el && el.complete && el.naturalWidth > 0) loaded.value = true
+})
 
 watch(
   () => props.src,
   () => {
     useProxy.value = false
     failed.value = false
+    loaded.value = false
   },
 )
 
@@ -102,11 +123,14 @@ function onError(): void {
   <div class="avh-thumb" :class="`avh-thumb--${variant}`">
     <img
       v-if="!showPlaceholder"
+      ref="imgEl"
       :src="currentSrc"
       :alt="alt"
+      :class="{ 'avh-thumb__img--loaded': loaded }"
       referrerpolicy="no-referrer"
       :loading="lazy ? 'lazy' : 'eager'"
       decoding="async"
+      @load="onLoad"
       @error="onError"
     />
     <div v-else class="avh-thumb__noimg">{{ alt || '无图' }}</div>
@@ -121,11 +145,24 @@ function onError(): void {
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
+/*
+ * 图片铺满容器，并在加载完成时由 `opacity: 0` 过渡到 `1`（0.22s ease）。
+ *
+ * 加载期间的可见反馈由外层容器的底色承担（`.avh-thumb` 的 8% on-surface），
+ * 因此淡入不会留下空白块；`loaded` 由 `@load` 与挂载时的 `complete` 判定共同置位，
+ * 缓存命中那一帧不会因为事件已经过去而停在透明状态。
+ */
 .avh-thumb img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.avh-thumb img.avh-thumb__img--loaded {
+  opacity: 1;
 }
 
 /* `.film .pic`：作品史封面是竖版标准封面，必须 contain，否则会被裁掉大半。 */

@@ -11,6 +11,7 @@
  * | 工具条 `<span class="hint">默认规则：{ruleSummary(S.rule)}</span>` + 右侧 `⚙ 默认规则`、`⚡ 检查一次` | 同一句话 + 同一个「检查一次」(`⚡` 由 `mdi-lightning-bolt` 画，文字不变) |
  * | `⚙ 默认规则` → `openRuleDialog()`：**弹出完整规则编辑器**（`ruleFieldsHtml` / `bindRuleFields` / `collectRule`）→ `POST /rule` | **不做编辑器**：规则唯一归属是设置台「下载规则」栏（`RulePanel.vue`）。本视图只读回显 + 一个「去设置台改规则」按钮 → 先 `toast` 说明去处，再 `emit('switch')`（写法照 S6-1 站点搜索的「改范围」） |
  * | 列表 `S.subs.map(...)`：`.q > .top`，左列 `👤/🎞 + name`、`hint` 行 `ruleSummary(s.rule)`、`hint` 行 `命中 n 次 · 上次检查 {shortTime(last)}`；右列 `检查` / `取消` | 同一结构、同一顺序、同一文案；图标 `mdi-account` / `mdi-movie-open`（老实现是 emoji），**行内规则摘要照旧逐字用 `ruleSummary(s.rule)`** |
+ * | ——（老实现**没有**，P2-6 加）订阅名可点 | `type==='actor'` 点名称 `emit('openActor', name)` 打开该演员作品史；`type==='number'` 点名称 `emit('openMovie', {number: name, id: ''})` 打开影片详情；行内「检查」「取消」保持原逻辑 |
  * | `last = s.last || s.created || ''`，空 → `—`（`shortTime` 自身也把空串映射成 `—`） | 同（`lastText`） |
  * | 空态 `emptyHtml('还没有订阅')` | `EmptyState`，文案逐字一致 |
  * | `data-unsub` 点击 → `unsub(id, btn)`：**无确认，直接删**；`id` 为空 → `toast('取消失败','这条订阅缺少 id，无法删除','warn')` | 先过宿主确认（`useHostConfirm`，与设置台「清空通知」「清理缓存」同一道闸）再删；**id 缺失分支与文案原样保留**。这是本视图**刻意的一处交互变化**，理由见文件末尾 |
@@ -63,6 +64,10 @@ const emit = defineEmits<{
   (event: 'switch'): void
   /** 检查完成：请壳刷新右栏「运行概况」（限流窗口/检查次数只有它读得到）。 */
   (event: 'refreshSide'): void
+  /** 点演员订阅的名称：请壳打开该演员的作品史。 */
+  (event: 'openActor', name: string): void
+  /** 点番号订阅的名称：请壳打开该影片的详情抽屉。 */
+  (event: 'openMovie', payload: { number: string; id: string }): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -138,6 +143,21 @@ function rowKey(sub: Subscription, index: number): string {
 /** 用来提示/确认的订阅名（缺名字时退回 id，别显示 `undefined`）。 */
 function labelOf(sub: Subscription): string {
   return String(sub.name || sub.id || '')
+}
+
+/**
+ * 点订阅名：演员订阅打开该演员的作品史，番号订阅打开该影片的详情抽屉。
+ *
+ * 其余类型的订阅不发事件，名称按普通文本呈现（后端目前只有 `actor` 与 `number` 两类）。
+ */
+function openTarget(sub: Subscription): void {
+  const name = String(sub.name || '')
+  if (!name) return
+  if (sub.type === 'actor') {
+    emit('openActor', name)
+    return
+  }
+  if (sub.type === 'number') emit('openMovie', { number: name, id: '' })
 }
 
 // ---------- 只读规则回显（老 `ruleFieldsHtml` 的**字段清单**，不是控件） ----------
@@ -300,7 +320,17 @@ function goRuleSettings(): void {
         <div class="avh-sub__hd">
           <v-icon :icon="typeIcon(sub)" size="20" class="avh-sub__icon" />
           <div class="avh-sub__main">
-            <div class="avh-sub__name">{{ sub.name }}</div>
+            <!-- 订阅名可点：演员订阅打开作品史，番号订阅打开影片详情（其余类型保持纯文本） -->
+            <div
+              class="avh-sub__name"
+              :class="{ 'avh-sub__name--link': sub.type === 'actor' || sub.type === 'number' }"
+              :title="sub.type === 'actor'
+                ? '打开演员作品史'
+                : sub.type === 'number'
+                  ? '打开影片详情'
+                  : ''"
+              @click="openTarget(sub)"
+            >{{ sub.name }}</div>
             <div class="avh-subs__hint avh-sub__rule">{{ ruleSummary(subRule(sub)) }}</div>
             <div class="avh-subs__hint avh-sub__stat">
               命中 {{ hitsText(sub) }} 次 · 上次检查 {{ lastText(sub) }}
@@ -312,14 +342,14 @@ function goRuleSettings(): void {
               size="small"
               :loading="checking === String(sub.name || '')"
               :disabled="checkBusy"
-              @click="runCheck(String(sub.name || ''))"
+              @click.stop="runCheck(String(sub.name || ''))"
             >检查</v-btn>
             <v-btn
               variant="outlined"
               color="error"
               size="small"
               :disabled="checkBusy"
-              @click="onUnsubscribe(sub)"
+              @click.stop="onUnsubscribe(sub)"
             >取消</v-btn>
           </div>
         </div>
@@ -418,6 +448,16 @@ function goRuleSettings(): void {
 .avh-sub__name {
   font-size: 14px;
   font-weight: 600;
+}
+
+/* 演员 / 番号订阅的名称可点：指针与悬停主色过渡（其余类型的名称保持纯文本） */
+.avh-sub__name--link {
+  cursor: pointer;
+  transition: color 0.18s var(--avh-ease);
+}
+
+.avh-sub__name--link:hover {
+  color: rgb(var(--v-theme-primary));
 }
 
 .avh-sub__rule {

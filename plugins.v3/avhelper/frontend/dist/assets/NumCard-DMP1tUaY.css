@@ -1,0 +1,220 @@
+
+/* 对齐 `app.css` 的 `.card`（网格列由父级 `.grid` 提供） */
+.avh-card[data-v-b6ec8d66] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 10px;
+  background: rgb(var(--v-theme-surface));
+  transition:
+    transform 0.28s var(--avh-ease),
+    box-shadow 0.28s var(--avh-ease),
+    border-color 0.2s ease;
+}
+
+/* 悬停：上浮 3px + 卡片阴影 + 主色描边，封面另做微缩放（见 `.avh-card__thumb`） */
+.avh-card[data-v-b6ec8d66]:hover {
+  border-color: var(--avh-border-hover);
+  transform: translateY(-3px);
+  box-shadow: var(--avh-card-hover-shadow);
+}
+
+/* `.thumb`：3:4 竖版封面 + 渐变底（缺图时不至于一片死黑） */
+.avh-card__thumb[data-v-b6ec8d66] {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+}
+
+/*
+ * 图源是 javdb 的「封套展开图」时，盒子比例必须是 **377 / 538**（≈0.7007），不是 3:4、也不是 5:7。
+ *
+ * 展开图的真实结构是 **封底 | 书脊 | 封面** 三段（2026-10-13 用"整列竖直边缘"检测 61 张量出来的）：
+ *   封底 [0, 419]　折痕 [419, 422]　封面 [423, 800]　（800 宽那档；840×568 那档同比例：
+ *   折痕 [438, 441]、封面 [442, 840]）
+ * 折痕是图像高度上的一条整竖线、宽度稳定 **4px**（61 张里绝大多数都是 [419,422]），
+ * 印刷上它是书脊与封面的折边——所以它会显示成卡片左边的一条亮/彩色竖条。
+ *
+ * 裁切窗口宽由盒子比例决定（窗口宽 = 图高 × 盒子比例），窗口又贴右，所以窗口左缘 = 800 - 窗口宽：
+ *   - 3:4   → 左缘 397 → 露出 22px 封底（用户第一次反馈）
+ *   - 5:7   → 左缘 416 → 啃进折痕 6px（用户第二次反馈"还是有一点点"）
+ *   - 380/538 → 左缘 420 → 还剩 2px 折痕
+ *   - 377/538 → 左缘 423 → **正好在折痕右侧**，封面完整、左边干净
+ *
+ * 为什么不能只靠"和竖图比对"定这个数：那条 MAE 曲线很平（无偏匹配下 ±5px 只差 4–8），
+ * argmin 落在 416（封面宽 385），但折痕本身有 4px 宽，416 仍在折痕里。
+ * 竖直线检测 + 折痕宽度才是能定到 423 的证据；代价是左侧少显示封面最外缘的 7–8px（约 2%）。
+ *
+ * 只在真有 `cover` 时才收窄：「已入库的番号」栏的行只有 147×200 竖图（比例 0.735，
+ * 比 0.7007 宽），照这个盒子会被横向裁掉左边约 9px，没必要为一个不存在的书脊付这个代价。
+ */
+.avh-card__thumb.avh-card__thumb--spread[data-v-b6ec8d66] {
+  aspect-ratio: 377 / 538;
+}
+
+/*
+ * 让内层 `Thumb` 撑满这个盒子（3:4 或 `--spread` 的 5:7）。
+ *
+ * 老实现的 `.thumb img{width:100%;height:100%;object-fit:cover}` 与
+ * `.thumb .noimg{position:absolute;inset:0;...}` 都挂在**同一个**封面容器上；
+ * 通用件 `Thumb` 自己不带高度（形态由使用方决定），不补这一条就会出现两个偏差：
+ *   1. 封面按自身比例渲染（竖图 2:3 比盒子高、横图 3:2 比盒子矮），
+ *      `object-fit:cover` 形同虚设 —— 老实现是"永远铺满盒子并裁切"；
+ *   2. 缺图时 `.noimg` 是 `inset:0` 的绝对定位盒，父级零高 → 番号占位**看不见**
+ *      （老实现会把番号画在封面位置上）。
+ */
+.avh-card__thumb[data-v-b6ec8d66] .avh-thumb {
+  height: 100%;
+  transition: transform 0.28s var(--avh-ease);
+}
+
+/*
+ * 封面微缩放：等比放大 1.025，裁切比例不变（`object-position: 100% 50%` 的贴右取景仍成立），
+ * 缩放范围由 `.avh-card__thumb` 的 `overflow: hidden` 裁掉，因此不会溢出卡片圆角。
+ */
+.avh-card:hover .avh-card__thumb[data-v-b6ec8d66] .avh-thumb {
+  transform: scale(1.025);
+}
+
+/* 徽标行：铺满封面宽度，左组贴左、右组贴右，中间留出封面主体 */
+.avh-card__badges[data-v-b6ec8d66] {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+.avh-card__badges-group[data-v-b6ec8d66] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 右组：状态与多版本徽标（✔已入库 / ⏬下载中 / ✔已下载 / 库页版本角标） */
+.avh-card__badges-group--state[data-v-b6ec8d66] {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/*
+ * 右下角操作位（库页的重刷元数据按钮注入于此）。
+ * 桌面端：悬停卡片或按钮获得键盘焦点时浮现；触屏设备没有悬停态，常驻半透明显示。
+ * 正在刷新时由使用方给容器加状态类并覆盖为常显（见 `LibraryView.vue`）。
+ */
+.avh-card__overlay[data-v-b6ec8d66] {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.28s var(--avh-ease);
+}
+.avh-card:hover .avh-card__overlay[data-v-b6ec8d66],
+.avh-card__overlay[data-v-b6ec8d66]:focus-within {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: none) {
+.avh-card__overlay[data-v-b6ec8d66] {
+    opacity: 0.55;
+    transform: none;
+}
+}
+
+/* `.badge` 系列：底色走主题语义色 + 半透明，不写死深色值 */
+.avh-badge[data-v-b6ec8d66] {
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 500;
+  border-radius: 4px;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.55);
+  /* 毛玻璃：底色半透明 + 6px 模糊，叠在封面上仍保持文字可读 */
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  /* 微弱内发光描边 */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.avh-badge--cn[data-v-b6ec8d66] {
+  background: rgba(var(--v-theme-success), 0.78);
+}
+.avh-badge--uc[data-v-b6ec8d66] {
+  background: rgba(var(--v-theme-secondary), 0.78);
+}
+.avh-badge--new[data-v-b6ec8d66] {
+  background: rgba(var(--v-theme-warning), 0.78);
+}
+.avh-badge--lib[data-v-b6ec8d66] {
+  background: rgba(var(--v-theme-primary), 0.78);
+}
+
+/*
+ * 「已下载」为什么**不复用** `--lib` 的 `primary`：
+ * 两颗徽标虽然互斥（`downloaded && !lib`），但说的是两件事 —— `primary` 那颗＝此刻真的在 Emby 库里，
+ * 这颗＝下载台账里记过（文件可能已删）。同色会让人扫一眼分不清看到的是哪一颗，
+ * 而"库里没有、但下载过"恰恰是最需要一眼认出来的情形（防重复下载）。
+ * 取 `info`：与 `primary` 同属冷色、明度接近，落在同一批卡片上既不抢眼又能区分；
+ * 其余四颗已占用 success / secondary / warning / primary，`info` 是唯一没被用掉的语义色。
+ */
+.avh-badge--dl[data-v-b6ec8d66] {
+  background: rgba(var(--v-theme-info), 0.78);
+}
+
+/*
+ * 「下载中」（2026-10-15）：取 `warning`（暖色）—— 与 `--lib`(primary) / `--dl`(info) 两颗冷色
+ * 一眼分开。"还在下"是个**进行时**状态，用暖色比冷色更符合直觉，也与下载页那根进度条的主色同族。
+ */
+.avh-badge--dlg[data-v-b6ec8d66] {
+  background: rgba(var(--v-theme-warning), 0.82);
+}
+
+/* 库页版本角标（v4.1 §9.2-6）：与 `--uc` 同族但更淡，避免与「中字」徽标混淆 */
+.avh-badge--ver[data-v-b6ec8d66] {
+  background: rgba(var(--v-theme-secondary), 0.62);
+}
+.avh-card__meta[data-v-b6ec8d66] {
+  padding: 8px 9px 10px;
+}
+.avh-card__num[data-v-b6ec8d66] {
+  font-size: 13px;
+  font-weight: 700;
+}
+.avh-card__sub[data-v-b6ec8d66] {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-card__sub span[data-v-b6ec8d66] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * 「▶ 观看」（库模式）：一颗小链接，样式走主色、不抢番号与徽标的注意力。
+ * 它**不**继承 `.avh-card__sub span` 的省略号（那条只管 `span`）：链接要整体可见、
+ * 不许被压缩，所以 `flex: none`；文件名那一格才吃剩余宽度。
+ */
+.avh-card__watch[data-v-b6ec8d66] {
+  flex: none;
+  font-size: 11px;
+  color: rgb(var(--v-theme-primary));
+  text-decoration: none;
+  white-space: nowrap;
+}
+.avh-card__watch[data-v-b6ec8d66]:hover {
+  text-decoration: underline;
+}

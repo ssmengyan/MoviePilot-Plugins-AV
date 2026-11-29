@@ -1,0 +1,73 @@
+/*
+ * AVHelper 设计令牌与统一滚动条（P2-1）。
+ *
+ * 全部颜色都由宿主的 `--v-theme-*` 派生，深浅主题自动跟随；组件里不再写死深色十六进制值。
+ * 由 `Console.vue` 以副作用导入，随联邦产物的 CSS 一起加载。
+ */
+:root {
+  /* 圆角层级 */
+  --avh-radius-sm: 6px;
+  --avh-radius-md: 10px;
+  --avh-radius-lg: 14px;
+
+  /* 描边与表面 */
+  --avh-border: rgba(var(--v-theme-on-surface), 0.1);
+  --avh-border-hover: rgba(var(--v-theme-primary), 0.55);
+  --avh-surface-subtle: rgba(var(--v-theme-on-surface), 0.035);
+
+  /* 动效与阴影 */
+  --avh-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --avh-card-hover-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+
+  /* 滚动条滑块 */
+  --avh-scroll-thumb: rgba(var(--v-theme-on-surface), 0.18);
+  --avh-scroll-thumb-hover: rgba(var(--v-theme-on-surface), 0.32);
+}
+
+/*
+ * 细滚动条：Windows 浏览器的原生滚动条又粗又亮，在海报墙里非常抢眼。
+ * `scrollbar-width/color` 走标准属性（Firefox、Chromium 121+），`::-webkit-scrollbar`
+ * 覆盖其余 Chromium 版本。
+ */
+.avh-content,
+.avh-nav__scroll,
+.avh-settings__content,
+.avh-detail__body,
+.avh-notify__body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--avh-scroll-thumb) transparent;
+}
+
+.avh-content::-webkit-scrollbar,
+.avh-nav__scroll::-webkit-scrollbar,
+.avh-settings__content::-webkit-scrollbar,
+.avh-detail__body::-webkit-scrollbar,
+.avh-notify__body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.avh-content::-webkit-scrollbar-track,
+.avh-nav__scroll::-webkit-scrollbar-track,
+.avh-settings__content::-webkit-scrollbar-track,
+.avh-detail__body::-webkit-scrollbar-track,
+.avh-notify__body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.avh-content::-webkit-scrollbar-thumb,
+.avh-nav__scroll::-webkit-scrollbar-thumb,
+.avh-settings__content::-webkit-scrollbar-thumb,
+.avh-detail__body::-webkit-scrollbar-thumb,
+.avh-notify__body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--avh-scroll-thumb);
+}
+
+.avh-content::-webkit-scrollbar-thumb:hover,
+.avh-nav__scroll::-webkit-scrollbar-thumb:hover,
+.avh-settings__content::-webkit-scrollbar-thumb:hover,
+.avh-detail__body::-webkit-scrollbar-thumb:hover,
+.avh-notify__body::-webkit-scrollbar-thumb:hover {
+  background: var(--avh-scroll-thumb-hover);
+}

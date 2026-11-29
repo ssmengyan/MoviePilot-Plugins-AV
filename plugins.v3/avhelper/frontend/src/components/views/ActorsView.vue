@@ -13,7 +13,7 @@
  * | --- | --- |
  * | **演员详情不是抽屉**：`S.actor` 非空时 `render()` 走 `renderActorDetail(m)`，同一个视图里换内容 | 同一个行为：`actor` 非空 → 本组件画作品史（**没有**改成弹窗/抽屉），顶部仍是 `← 返回` |
  * | `renderActors`：空态 `还没有收藏演员<br><br>` ＋ `➕ 从演员榜挑选` | `EmptyState` 文案逐字一致 + 默认插槽里同一颗按钮 |
- * | 非空：工具条 `共 n 位` ＋ 右侧 `➕ 添加演员`；`.actors` 网格的 `⭐` 卡片 | 同一句话、同一个按钮、同一个网格（卡片本体是 `common/ActorRow.vue`） |
+ * | 非空：工具条 `共 n 位` ＋ 右侧 `➕ 添加演员`；`.actors` 网格的 `⭐` 卡片 | 同一句话、同一个按钮、同一个网格（卡片本体是 `common/ActorRow.vue`）；工具条另加本地搜索与排序胶囊，卡片右上角改画「已订阅」徽标 |
  * | 点卡片 → `openActor(name)`：`S.actor = name; S.view='actors'`，**重置** `S.actorYear`，`#main` 滚回顶部 | 同一顺序：设 `actor` → 清年份 → `loadPage()` → 根元素 `scrollIntoView({block:'start'})`（`#main` 就是壳的内容区） |
  * | `openActorPicker()`：弹窗标题 `从演员榜挑选`、右下 `关闭`；正文按缓存画：加载 `正在抓取演员榜…`／错误 `errHtml(msg,'picker-retry')`／全已收藏 `演员榜里的人都已收藏。`／否则提示 `点 ➕ 加入收藏` + 卡片网格 | `v-dialog`（`attach="body"`，写法照设置台 `SitesPanel`）：标题、关闭按钮、四种正文状态与文案逐字一致 |
  * | `avail = ent.data.filter(a => !findFav(a.name))`：**paint 时过滤一次**，之后加的收藏只把这卡就地改成 `✓ 已收藏`（`tag.className='tag on'`、`cursor:default`、解绑 onclick） | 同一语义：打开弹窗时把过滤后的名单存成**快照** `pickerRows`，加成功后只往 `pickerAdded` 里记名字 → 卡片就地翻成 `✓ 已收藏`（`ActorRow` 的 `favorited`），不整块重建 |
@@ -34,13 +34,16 @@
  * | ——（老实现**没有**，2026-10-13 加）「加载全部」 | `loadAllFilms()`：50/页（站点单页上限）、最多连拉 20 页 = 1000 部（对齐 javdb-cli `--all` 的口径）；每拉完一页就写回缓存、列表**当场**变长；在飞时同一颗按钮变「⏸ 停止」。翻页口径与偏移实测见 `ALL_LIMIT` / `ALL_MAX_PAGES` 的注释 |
  * | ——（老实现**没有**，2026-10-13 加）「回到顶部」 | 作品史里挂 `common/BackToTop.vue`：往下滑过 260px 才浮出（不默认显示），点一下平滑回顶；榜单栏挂同一颗 |
  * | ——（老实现**没有**，2026-10-15 加）**收藏演员列表滚动翻页** | 只渲染**前 60 位**，滚到底自动追加下一批（`composables/usePagedList.ts`：纯前端分段渲染，数据仍是 `store.favs` 全量）。与已入库列表同一套接入方式；作品史那份**服务端**分页（`loadMoreFilms` / `loadAllFilms`）一字未动 |
+ * | ——（老实现**没有**，P2-5 加）收藏列表本地搜索与排序 | 搜索框按 `name` / `zh` / `aliasOf(name)` 大小写不敏感即时过滤；排序胶囊为 `收藏顺序` / `已订阅优先` / `按名称排序`。过滤与排序的结果交给同一个 `usePagedList` 分段渲染，不在这一层切片 |
+ * | ——（老实现**没有**，P2-5 加）挑选弹窗按名字过滤 | 弹窗顶部按 `name` / `zh` 过滤 `pickerRows` 快照；「缓存命中时过滤已收藏」的既有逻辑不动 |
  * | 演员榜接口 `apiGet('/actors')` → `r.data.actors` | `api.get('plugin/actors')`，同样认 `{success, actors}` 与 `{success,data:{actors}}` 两种信封 |
  * | 页内缓存 `CACHE['page:actor:'+name]` / `CACHE['actors']`（跨栏目切换仍在，来回看演员不重抓） | 同名的模块级缓存（`Map` + `reactive`），组件卸载/重挂不掉 |
  *
  * 刻意**不做**（老实现也没有，或属于别的视图）：
  * - 不改抽屉/弹窗：老实现就是"同一视图内切换"，这里照做（设计文档 §6.1「番号/演员的跳转与抽屉行为一致」）；
  * - 不做规则编辑器（见上表 `subActorDialog` 一行）；
- * - 不画 `⭐` 之外的收藏态花样：收藏卡片的星标由 `ActorRow` 画（老实现 `.actor .star`）；
+ * - 收藏卡右上角只画「已订阅」徽标（`ActorRow` 的 `subscribed` prop），不再画老实现的星标：
+ *   收藏页每张卡都处于已收藏状态，星标不携带信息；
  * - 不加轮询：老演员页没有任何定时器。
  *
  * 与老实现的行为差异（都在下面各自位置有注释）：
@@ -68,6 +71,7 @@ import ActorRow from '../common/ActorRow.vue'
 import BackToTop from '../common/BackToTop.vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
+import PosterGridSkeleton from '../common/PosterGridSkeleton.vue'
 import Thumb from '../common/Thumb.vue'
 import { errorText, hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { splitActorName } from '../../composables/actorName'
@@ -233,6 +237,84 @@ const favs = computed<FavActor[]>(() =>
 /** 空数组也不画工具条（老实现 `.length ? 列表 : 空态`，两者互斥）。 */
 const hasFavs = computed(() => favs.value.length > 0)
 
+/** 收藏列表的搜索词：同时匹配原名、中文名与备注，大小写不敏感。 */
+const favQuery = ref('')
+
+/** 收藏列表的排序方式。 */
+type FavSort = 'fav' | 'sub' | 'name'
+
+/** 排序胶囊的取值与文案（顺序固定：收藏顺序在前）。 */
+const FAV_SORTS: Array<{ key: FavSort; name: string }> = [
+  { key: 'fav', name: '收藏顺序' },
+  { key: 'sub', name: '已订阅优先' },
+  { key: 'name', name: '按名称排序' },
+]
+
+/** 当前排序方式；默认沿用 `store.favs` 的原始顺序。 */
+const favSort = ref<FavSort>('fav')
+
+/**
+ * 已开启新片订阅的演员原名集合（`type === 'actor'`）。
+ *
+ * 卡片右上角的「已订阅」徽标与「已订阅优先」排序共用这一份，避免在排序比较函数里
+ * 反复遍历 `store.subs`。
+ */
+const subscribedActorNames = computed<Set<string>>(() => {
+  const out = new Set<string>()
+  const subs = Array.isArray(props.store.subs.value) ? props.store.subs.value : []
+  for (const item of subs) {
+    if (item.type !== 'actor') continue
+    const name = String(item.name || '')
+    if (name) out.add(name)
+  }
+  return out
+})
+
+/**
+ * 该演员是否已开启新片订阅（`type === 'actor'`）。
+ *
+ * 判据与作品史里 `sub` 相同，只是入参换成列表项：本函数只读 `store.subs`，不发请求。
+ */
+function isActorSubscribed(name: string): boolean {
+  const target = String(name || '')
+  return target ? subscribedActorNames.value.has(target) : false
+}
+
+/**
+ * 收藏列表的过滤与排序结果（先按搜索词过滤，再按 `favSort` 排序）。
+ *
+ * 过滤判据：`name`、`zh`、`aliasOf(name)` 三者任一包含搜索词即命中（大小写不敏感）；
+ * 排序只重排副本，`收藏顺序` 保持 `store.favs` 的原始顺序不变。
+ */
+const visibleFavs = computed<FavActor[]>(() => {
+  const keyword = String(favQuery.value || '').trim().toLowerCase()
+  const rows = keyword
+    ? favs.value.filter(item => {
+        const name = String(item.name || '')
+        return [name, String(item.zh || ''), aliasOf(name)].some(
+          field => field.toLowerCase().indexOf(keyword) >= 0,
+        )
+      })
+    : favs.value.slice()
+  if (favSort.value === 'sub') {
+    // 已订阅的排前面；`Array.prototype.sort` 稳定，同一档内仍保持收藏顺序。
+    return rows.slice().sort((a, b) => {
+      const left = isActorSubscribed(String(a.name || '')) ? 0 : 1
+      const right = isActorSubscribed(String(b.name || '')) ? 0 : 1
+      return left - right
+    })
+  }
+  if (favSort.value === 'name') {
+    // 名称取展示主位（与卡片、档案头同一份判据），中文名优先。
+    return rows.slice().sort((a, b) => {
+      const left = splitActorName(String(a.name || ''), String(a.zh || '')).primary
+      const right = splitActorName(String(b.name || ''), String(b.zh || '')).primary
+      return left.localeCompare(right, 'zh-Hans-CN')
+    })
+  }
+  return rows
+})
+
 /**
  * 每批渲染多少位（用户口径 **60**，与 `usePagedList` 的默认值同数；这里显式写出来，
  * 以后这一栏想调批次只改这一处，别去动通用件的默认值 —— 与已入库列表同一个写法）。
@@ -240,14 +322,15 @@ const hasFavs = computed(() => favs.value.length > 0)
 const FAVS_PAGE_SIZE = 60
 
 /**
- * 收藏演员列表**分段渲染**（2026-10-15 加）：源数组仍是 `favs`（`store.favs` 原样全量），
- * 这一层只决定"画多少" —— 首屏 60 位，滚到底自动追加下一批（见 `usePagedList.ts`）。
+ * 收藏演员列表**分段渲染**（2026-10-15 加）：源数组是 `visibleFavs`（搜索与排序之后的那份，
+ * 数据仍来自 `store.favs` 全量），这一层只决定"画多少" —— 首屏 60 位，
+ * 滚到底自动追加下一批（见 `usePagedList.ts`）。
  *
  * 三条边界（与已入库列表同一套）：
  * 1. **不给后端加 `page`/`limit`**：收藏表本来就随 `/bootstrap` 一次取回，服务端分页留给"到几千条"那一版；
- * 2. **不改筛选/排序/搜索/计数/预热语义**：`favs`（工具条那句「共 n 位」、`findFav`、头像预热都用它）
- *    一字未动，这里只拿它的前缀；`ActorRow` 的 key 仍是 `item.name`，卡片字段与样式也没动；
- * 3. **收藏表换身份 = 源数组换身份** → `usePagedList` 自动回到第一批（`shown` 重置为 60），
+ * 2. **不改计数与预热语义**：`favs`（工具条那句「共 n 位」、`findFav`、头像预热都用它）一字未动，
+ *    这里只拿 `visibleFavs` 的前缀；`ActorRow` 的 key 仍是 `item.name`；
+ * 3. **收藏表或搜索词换身份 = 源数组换身份** → `usePagedList` 自动回到第一批（`shown` 重置为 60），
  *    不会出现"刷新回来一口气全画"。
  *
  * `hasMore` 在这里必须换名（本视图的作品史已有一个服务端分页的 `hasMore`，
@@ -259,7 +342,7 @@ const {
   total: pagedTotal,
   hasMore: hasMoreRows,
   sentinel,
-} = usePagedList(favs, { pageSize: FAVS_PAGE_SIZE })
+} = usePagedList(visibleFavs, { pageSize: FAVS_PAGE_SIZE })
 
 /** 末尾哨兵那行文案：还有下一批就报进度，到底了就说加载完了（单位跟工具条那句「位」一致）。 */
 const pagedHint = computed(() => (
@@ -918,6 +1001,8 @@ const pickerError = ref('')
  * 之后加的收藏只把那张卡就地改成 `✓ 已收藏`（不会从弹窗里消失）。
  */
 const pickerRows = ref<FavActor[]>([])
+/** 挑选弹窗的搜索词：按原名与中文名过滤快照，大小写不敏感。 */
+const pickerQuery = ref('')
 /** 本次弹窗里加成功的名字（老实现就地改 DOM；Vue 里改成这份记录驱动 `favorited`）。 */
 const pickerAdded = ref<string[]>([])
 /** 正在加收藏的名字（防重复点击）。 */
@@ -927,6 +1012,21 @@ const addingName = ref('')
 function pickerFaved(name: string): boolean {
   return pickerAdded.value.indexOf(name) >= 0 || !!findFav(name)
 }
+
+/**
+ * 弹窗里实际渲染的名单：`pickerRows` 快照按搜索词过滤后的结果。
+ *
+ * 只过滤快照本身，不重新抓榜、也不改变「已收藏不入榜」的口径（那一层在 `loadRank`）。
+ */
+const pickerFiltered = computed<FavActor[]>(() => {
+  const keyword = String(pickerQuery.value || '').trim().toLowerCase()
+  if (!keyword) return pickerRows.value
+  return pickerRows.value.filter(item =>
+    [String(item.name || ''), String(item.zh || '')].some(
+      field => field.toLowerCase().indexOf(keyword) >= 0,
+    ),
+  )
+})
 
 /** 抓演员榜（老 `openActorPicker` 里那次 `apiGet('/actors')` + `put('actors', …)`）。 */
 async function loadRank(force: boolean): Promise<void> {
@@ -973,6 +1073,7 @@ async function loadRank(force: boolean): Promise<void> {
 async function openPicker(): Promise<void> {
   pickerOpen.value = true
   pickerAdded.value = []
+  pickerQuery.value = ''
   await loadRank(false)
 }
 
@@ -981,6 +1082,7 @@ async function retryRank(): Promise<void> {
   rankCache.data = null
   rankCache.error = ''
   pickerAdded.value = []
+  pickerQuery.value = ''
   await loadRank(true)
 }
 
@@ -1023,7 +1125,8 @@ watch(
         <v-btn variant="outlined" size="small" @click="backToList">← 返回</v-btn>
       </div>
 
-      <div v-if="pageLoading" class="avh-loading">正在抓取演员档案与作品史…</div>
+      <!-- 作品史首屏：与真实卡片同列宽（216px）的骨架网格，避免从一行文字跳变成整屏卡片 -->
+      <PosterGridSkeleton v-if="pageLoading" :count="12" :min-width="216" />
 
       <ErrorState
         v-else-if="pageError"
@@ -1045,22 +1148,17 @@ watch(
             <!-- 附加行：备注独立成行（更小更浅），有才画 —— 空行会把档案头撑高，有无备注两块就对不齐了 -->
             <div v-if="aliasOf(actor)" class="avh-profile__alias">{{ aliasOf(actor) }}</div>
             <div class="avh-kv">
-              <span v-if="entity.videos_count"><b>作品</b> {{ entity.videos_count }}</span>
-              <span v-if="entity.age"><b>年龄</b> {{ entity.age }}</span>
-              <span v-if="entity.birthday"><b>生日</b> {{ entity.birthday }}</span>
-              <span v-if="entity.height"><b>身高</b> {{ entity.height }}cm</span>
-              <span v-if="entity.cup"><b>罩杯</b> {{ entity.cup }}</span>
-              <span v-if="entity.birthplace"><b>出身</b> {{ entity.birthplace }}</span>
-              <span v-if="entity.instagram"><b>IG</b> {{ entity.instagram }}</span>
-              <span><b>本次返回作品</b> {{ movies.length }} 部</span>
+              <span v-if="entity.videos_count" class="avh-kv__item"><b>作品</b>{{ entity.videos_count }}</span>
+              <span v-if="entity.age" class="avh-kv__item"><b>年龄</b>{{ entity.age }}</span>
+              <span v-if="entity.birthday" class="avh-kv__item"><b>生日</b>{{ entity.birthday }}</span>
+              <span v-if="entity.height" class="avh-kv__item"><b>身高</b>{{ entity.height }}cm</span>
+              <span v-if="entity.cup" class="avh-kv__item"><b>罩杯</b>{{ entity.cup }}</span>
+              <span v-if="entity.birthplace" class="avh-kv__item"><b>出身</b>{{ entity.birthplace }}</span>
+              <span v-if="entity.instagram" class="avh-kv__item"><b>IG</b>{{ entity.instagram }}</span>
+              <span class="avh-kv__item"><b>本次返回作品</b>{{ movies.length }} 部</span>
             </div>
+            <!-- 操作按钮按主次分层：订阅新片与检查新片走主色，收藏与备注为轮廓辅助 -->
             <div class="avh-acts">
-              <v-btn
-                :color="faved ? undefined : 'primary'"
-                :variant="faved ? 'outlined' : 'flat'"
-                size="small"
-                @click="toggleFav"
-              >{{ faved ? '★ 已收藏' : '☆ 收藏该演员' }}</v-btn>
               <v-btn
                 :color="sub ? undefined : 'primary'"
                 :variant="sub ? 'outlined' : 'flat'"
@@ -1069,8 +1167,15 @@ watch(
                 :disabled="!!sub || subscribing"
                 @click="subscribeActor"
               >{{ sub ? '✓ 已订阅新片' : '📌 订阅该演员的新片' }}</v-btn>
-              <v-btn variant="outlined" size="small" :loading="checking" @click="checkActor">
-                ⚡ 检查她的新片
+              <v-btn
+                color="primary"
+                variant="tonal"
+                size="small"
+                :loading="checking"
+                @click="checkActor"
+              >⚡ 检查她的新片</v-btn>
+              <v-btn variant="outlined" size="small" @click="toggleFav">
+                {{ faved ? '★ 已收藏' : '☆ 收藏该演员' }}
               </v-btn>
               <v-btn variant="outlined" size="small" @click="openAliasDialog">✎ 备注</v-btn>
             </div>
@@ -1171,26 +1276,54 @@ watch(
       <template v-if="hasFavs">
         <div class="avh-actors__toolbar">
           <span class="avh-hint">共 {{ favs.length }} 位</span>
+          <!-- 本地即时搜索：原名 / 中文名 / 备注三处任一命中即过滤，结果仍交给 usePagedList 分段渲染 -->
+          <v-text-field
+            v-model="favQuery"
+            class="avh-actors__search"
+            density="compact"
+            variant="outlined"
+            hide-details
+            clearable
+            single-line
+            prepend-inner-icon="mdi-magnify"
+            placeholder="搜索演员原名 / 中文名 / 备注…"
+            aria-label="按演员原名、中文名或备注过滤收藏"
+          />
+          <!-- 排序胶囊：作用在过滤后的列表上，`收藏顺序` 保持 store.favs 的原始顺序 -->
+          <div class="avh-favsort">
+            <button
+              v-for="item in FAV_SORTS"
+              :key="item.key"
+              type="button"
+              :class="{ 'avh-favsort__on': favSort === item.key }"
+              @click="favSort = item.key"
+            >{{ item.name }}</button>
+          </div>
           <div class="avh-actors__spacer" />
           <v-btn variant="outlined" size="small" @click="openPicker">➕ 添加演员</v-btn>
         </div>
         <!--
           列表源是 `pagedRows`（`usePagedList` 的已渲染段，首屏 60 位），**不是**全量的 `favs`；
           工具条那句「共 n 位」仍按全量算（分段渲染不改计数口径）。
+          卡片不传 `favorited`：收藏页每张卡都是已收藏，星标不携带信息；已开启新片订阅的演员
+          由 `subscribed` 在右上角画「已订阅」徽标。
         -->
         <div class="avh-actors">
           <ActorRow
             v-for="item in pagedRows"
             :key="item.name"
-            favorited
             :name="String(item.name || '')"
             :zh="item.zh || ''"
             :avatar="favAvatar(item)"
             :plugin-id="pluginId"
             :alias="aliasOf(String(item.name || ''))"
+            :subscribed="isActorSubscribed(String(item.name || ''))"
             @select="openActor"
           />
         </div>
+
+        <!-- 搜索无命中：网格为空时给一句说明，避免只剩末尾哨兵那行进度提示 -->
+        <div v-if="!visibleFavs.length" class="avh-hint avh-actors__empty">没有匹配的演员。</div>
 
         <!--
           末尾哨兵（`usePagedList` 的 `sentinel`，2026-10-15 加）：
@@ -1224,10 +1357,23 @@ watch(
           <div v-else-if="!pickerRows.length" class="avh-hint">演员榜里的人都已收藏。</div>
 
           <template v-else>
+            <!-- 弹窗顶部的按名过滤：只筛 `pickerRows` 快照，不重新抓榜 -->
+            <v-text-field
+              v-model="pickerQuery"
+              class="avh-actorpick__q"
+              density="compact"
+              variant="outlined"
+              hide-details
+              clearable
+              single-line
+              prepend-inner-icon="mdi-magnify"
+              placeholder="搜索演员原名 / 中文名…"
+              aria-label="按演员原名或中文名过滤演员榜"
+            />
             <div class="avh-actorpick__tip avh-hint">点 ➕ 加入收藏</div>
-            <div class="avh-actors avh-actors--pick">
+            <div v-if="pickerFiltered.length" class="avh-actors avh-actors--pick">
               <ActorRow
-                v-for="row in pickerRows"
+                v-for="row in pickerFiltered"
                 :key="row.name"
                 picker
                 :name="String(row.name || '')"
@@ -1239,6 +1385,7 @@ watch(
                 @add="pickAdd(row)"
               />
             </div>
+            <div v-else class="avh-hint">没有匹配的演员。</div>
           </template>
         </v-card-text>
         <v-card-actions>
@@ -1310,6 +1457,41 @@ watch(
   flex: 1;
 }
 
+/* 收藏列表的搜索框：宽度固定，不随输入内容伸缩（工具条高度不跳）；
+   300px 才放得下「搜索演员原名 / 中文名 / 备注…」整句占位符 */
+.avh-actors__search {
+  width: 300px;
+  flex: none;
+}
+
+/* 排序胶囊：与作品史年份胶囊同一套几何，选中那颗走主色 */
+.avh-favsort {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.avh-favsort button {
+  padding: 3px 11px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  border: 1px solid var(--avh-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.18s var(--avh-ease), border-color 0.18s var(--avh-ease);
+}
+
+.avh-favsort button:hover {
+  border-color: var(--avh-border-hover);
+}
+
+.avh-favsort__on {
+  color: rgb(var(--v-theme-on-primary)) !important;
+  background: rgb(var(--v-theme-primary)) !important;
+  border-color: rgb(var(--v-theme-primary)) !important;
+}
+
 /* 对齐 `.loading`：弱化色、居中、上下留白 */
 .avh-loading {
   padding: 44px 20px;
@@ -1335,29 +1517,43 @@ watch(
   text-align: center;
 }
 
+/* 搜索无命中时的说明行（网格为空，只剩这一句） */
+.avh-actors__empty {
+  padding: 28px 4px;
+  text-align: center;
+}
+
 /* 老实现的内联 `margin-bottom:12px` */
 .avh-actorpick__tip {
   margin-bottom: 12px;
 }
 
-/* 对齐 `.profile`：横向卡片，头像 132×132（12px 圆角，不是圆形） */
+/* 挑选弹窗顶部的过滤框：与下方网格留一点距离 */
+.avh-actorpick__q {
+  margin-bottom: 10px;
+}
+
+/* 对齐 `.profile`：横向卡片，头像 132×132（大圆角方图，不是圆形） */
 .avh-profile {
   display: flex;
   gap: 18px;
   flex-wrap: wrap;
   padding: 16px;
   margin-bottom: 16px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-lg);
+  background: var(--avh-surface-subtle);
 }
 
+/* 头像：圆角方图，柔和描边 + 微阴影，与右侧资料胶囊拉开层次 */
 .avh-profile__av {
   width: 132px;
   height: 132px;
   flex: none;
   overflow: hidden;
-  border-radius: 12px;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-lg);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
 }
 
 .avh-profile__main {
@@ -1387,17 +1583,28 @@ watch(
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
-/* 对齐 `.kv`：`作品 12` 这种键值对，键比正文更淡 */
+/* 键值胶囊：每项一块浅色底 + 细描边，键比正文更淡 */
 .avh-kv {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 10px;
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.7);
+  color: rgba(var(--v-theme-on-surface), 0.78);
 }
 
-.avh-kv b {
+.avh-kv__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 9px;
+  line-height: 1.7;
+  border: 1px solid var(--avh-border);
+  border-radius: 999px;
+  background: var(--avh-surface-subtle);
+}
+
+.avh-kv__item b {
   font-weight: 400;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }

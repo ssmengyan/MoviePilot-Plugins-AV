@@ -85,7 +85,7 @@ const t = hostToast(props.toast as any)
  * `refreshSide` 是 0.9.1 加的：卡片上的「转到订阅并自动搜索」会立刻跑一次订阅检查，
  * 那次检查会改「运行概况」里的检查次数 / 下次可检查时间 —— 通知壳刷一下右栏。
  */
-const emit = defineEmits(['refreshSide'])
+const emit = defineEmits(['refreshSide', 'openMovie'])
 
 /** 轮询间隔：与老 `startTaskPolling()` 的 5000ms 一致（后端搜种/下载状态本身就变得慢）。 */
 const POLL_MS = 5000
@@ -271,6 +271,15 @@ function emitRefreshSide(): void {
   emit('refreshSide')
 }
 
+/**
+ * 候选表里点小封面或番号：把载荷原样上抛给壳。
+ *
+ * 本视图不解析载荷 —— 番号与 id 由 `CandTable` 决定，壳（`Console.vue`）只认同一个事件名。
+ */
+function onOpenMovie(payload: { number: string; id: string }): void {
+  emit('openMovie', payload)
+}
+
 /** 每轮列表变化补一轮缺图：老实现是在 `renderTasks` 末尾调一次 `queueMissingThumbs(pend)`。 */
 watch(
   pending,
@@ -339,6 +348,7 @@ onBeforeUnmount(() => {
         @timeout="onDownloadTimeout"
         @cancel="onCancel"
         @subscribe="onSubscribe"
+        @open-movie="onOpenMovie"
       />
     </template>
 

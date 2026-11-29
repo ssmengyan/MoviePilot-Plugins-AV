@@ -1,0 +1,53 @@
+
+.avh-poster-skeleton[data-v-8c644873] {
+  display: grid;
+  gap: 12px;
+  /* 列宽由组件内联样式按 `minWidth` 给出 */
+}
+.avh-poster-skeleton__card[data-v-8c644873] {
+  overflow: hidden;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
+  background: rgb(var(--v-theme-surface));
+}
+.avh-poster-skeleton__cover[data-v-8c644873] {
+  aspect-ratio: 377 / 538;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  animation: avh-skeleton-pulse-8c644873 2s ease-in-out infinite;
+}
+.avh-poster-skeleton__meta[data-v-8c644873] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+}
+.avh-poster-skeleton__line[data-v-8c644873] {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  animation: avh-skeleton-pulse-8c644873 2s ease-in-out infinite;
+}
+.avh-poster-skeleton__line--title[data-v-8c644873] {
+  width: 62%;
+  height: 12px;
+}
+
+/* 柔和脉冲：透明度 0.35 ↔ 0.7，周期 2s，无限循环 */
+@keyframes avh-skeleton-pulse-8c644873 {
+0%,
+  100% {
+    opacity: 0.35;
+}
+50% {
+    opacity: 0.7;
+}
+}
+
+/* 用户请求减少动效时保留静态占位，停止脉冲 */
+@media (prefers-reduced-motion: reduce) {
+.avh-poster-skeleton__cover[data-v-8c644873],
+  .avh-poster-skeleton__line[data-v-8c644873] {
+    opacity: 0.5;
+    animation: none;
+}
+}

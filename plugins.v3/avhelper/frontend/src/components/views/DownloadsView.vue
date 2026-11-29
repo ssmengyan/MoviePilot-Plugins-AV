@@ -87,6 +87,16 @@ const props = withDefaults(
 const t = hostToast(props.toast as any)
 
 /**
+ * 本视图发出的事件。
+ *
+ * `openMovie`：点行内的小封面或番号 → 壳打开影片详情抽屉；历史页签（`HistoryView`）
+ * 的同一事件也由本视图原样上抛（它是本视图的子组件，壳只挂在数据台视图这一层）。
+ */
+const emit = defineEmits<{
+  (event: 'openMovie', payload: { number: string; id: string }): void
+}>()
+
+/**
  * 宿主要求复用的确认弹窗；拿不到注入时 `useHostConfirm` 内部降级 `window.confirm`。
  *
  * 取消下载会**连磁盘上已下载的部分文件一起删**，属破坏性动作，必须过这道闸
@@ -340,6 +350,22 @@ function labelOf(item: QueueItem): string {
 }
 
 /**
+ * 点这一行的小封面或番号：打开影片详情抽屉。
+ *
+ * 番号为空时不发事件（队列行的番号是必给字段，走到这里说明数据异常）。
+ */
+function openMovie(item: QueueItem): void {
+  const number = String(item.number || '')
+  if (!number) return
+  emit('openMovie', { number, id: '' })
+}
+
+/** 历史页签里点小封面或番号：载荷原样上抛给壳（本视图不解析番号与 id）。 */
+function onOpenMovie(payload: { number: string; id: string }): void {
+  emit('openMovie', payload)
+}
+
+/**
  * 「取消下载」：删下载器里的种子（**含已下载的部分文件**）→ 行变「已取消」留在原位。
  *
  * 三件事按顺序：
@@ -548,14 +574,16 @@ onBeforeUnmount(() => {
             <span v-if="hasBadge(item)" class="avh-vbadge">{{ versionBadgeOf(item) }}</span>
             <div class="avh-q__hd">
               <Thumb
-                class="avh-q__poster"
+                class="avh-q__poster avh-q__open"
                 variant="tposter"
                 :src="thumbOf(item)"
                 alt="无图"
                 :plugin-id="pluginId"
+                title="打开影片详情"
+                @click="openMovie(item)"
               />
               <div class="avh-q__main">
-                <div class="avh-q__no">{{ item.number || '' }}</div>
+                <div class="avh-q__no avh-q__open" title="打开影片详情" @click="openMovie(item)">{{ item.number || '' }}</div>
                 <!--
                   影片标题（读侧统一投影给的 `title`，2026-10-15 加）：同一部片在榜单/历史/
                   库页显示的都是它，下载页以前只有番号 —— 那正是"四个界面五花八门"的一处。
@@ -577,7 +605,7 @@ onBeforeUnmount(() => {
                   size="x-small"
                   color="error"
                   :loading="isPending('cancel', item)"
-                  @click="cancelDownload(item)"
+                  @click.stop="cancelDownload(item)"
                 >取消下载</v-btn>
               </div>
             </div>
@@ -609,14 +637,16 @@ onBeforeUnmount(() => {
             <span v-if="hasBadge(item)" class="avh-vbadge">{{ versionBadgeOf(item) }}</span>
             <div class="avh-q__hd">
               <Thumb
-                class="avh-q__poster"
+                class="avh-q__poster avh-q__open"
                 variant="tposter"
                 :src="thumbOf(item)"
                 alt="无图"
                 :plugin-id="pluginId"
+                title="打开影片详情"
+                @click="openMovie(item)"
               />
               <div class="avh-q__main">
-                <div class="avh-q__no">
+                <div class="avh-q__no avh-q__open" title="打开影片详情" @click="openMovie(item)">
                   {{ item.number || '' }}
                   <v-chip size="x-small" color="error" variant="tonal" class="ms-1">下载失败</v-chip>
                 </div>
@@ -656,14 +686,16 @@ onBeforeUnmount(() => {
             <span v-if="hasBadge(item)" class="avh-vbadge">{{ versionBadgeOf(item) }}</span>
             <div class="avh-q__hd">
               <Thumb
-                class="avh-q__poster"
+                class="avh-q__poster avh-q__open"
                 variant="tposter"
                 :src="thumbOf(item)"
                 alt="无图"
                 :plugin-id="pluginId"
+                title="打开影片详情"
+                @click="openMovie(item)"
               />
               <div class="avh-q__main">
-                <div class="avh-q__no">
+                <div class="avh-q__no avh-q__open" title="打开影片详情" @click="openMovie(item)">
                   {{ item.number || '' }}
                   <v-chip size="x-small" variant="tonal" class="ms-1">已取消</v-chip>
                 </div>
@@ -679,20 +711,20 @@ onBeforeUnmount(() => {
                 variant="tonal"
                 size="small"
                 :loading="isPending('return', item)"
-                @click="returnDownload(item)"
+                @click.stop="returnDownload(item)"
               >换资源</v-btn>
               <v-btn
                 variant="text"
                 size="small"
                 color="error"
                 :loading="isPending('discard', item)"
-                @click="discardDownload(item)"
+                @click.stop="discardDownload(item)"
               >不要了</v-btn>
               <v-btn
                 variant="text"
                 size="small"
                 :loading="isPending('drop', item)"
-                @click="dropCanceledRow(item)"
+                @click.stop="dropCanceledRow(item)"
               >移除</v-btn>
             </div>
           </div>
@@ -718,6 +750,7 @@ onBeforeUnmount(() => {
       :api="props.api"
       :plugin-id="props.pluginId"
       :toast="props.toast"
+      @open-movie="onOpenMovie"
     />
   </div>
 </template>
@@ -877,6 +910,20 @@ onBeforeUnmount(() => {
 .avh-q__no {
   font-size: 14px;
   font-weight: 600;
+}
+
+/* 小封面与番号是打开详情抽屉的入口：指针与悬停主色过渡 */
+.avh-q__open {
+  cursor: pointer;
+  transition: color 0.18s var(--avh-ease), border-color 0.18s var(--avh-ease);
+}
+
+.avh-q__poster.avh-q__open:hover {
+  border-color: var(--avh-border-hover);
+}
+
+.avh-q__no.avh-q__open:hover {
+  color: rgb(var(--v-theme-primary));
 }
 
 .avh-q__hint {

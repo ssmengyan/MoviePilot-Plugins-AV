@@ -69,6 +69,15 @@ const ENDPOINT = 'plugin/downloads'
 const t = hostToast(props.toast as any)
 const confirm = useHostConfirm()
 
+/**
+ * 本视图发出的事件：点行内的小封面或番号 → 壳打开影片详情抽屉。
+ *
+ * 本视图在「下载」栏里由 `DownloadsView` 挂载，事件由它原样上抛给 `Console.vue`。
+ */
+const emit = defineEmits<{
+  (event: 'openMovie', payload: { number: string; id: string }): void
+}>()
+
 /** 台账全量（后端已按完成时间倒序，前端不再排序）。 */
 const items = ref<DownloadRecord[]>([])
 /** 后端给的三个计数；后端没给时退回本地计数（见 `counts`）。 */
@@ -328,6 +337,17 @@ function rowKey(item: DownloadRecord, index: number): string {
 }
 
 /**
+ * 点这一行的小封面或番号：打开影片详情抽屉。
+ *
+ * 番号取表格里显示的那个值（`displayNumber`），空值不发事件。
+ */
+function openMovie(item: DownloadRecord): void {
+  const number = String(displayNumber(item) || '')
+  if (!number) return
+  emit('openMovie', { number, id: '' })
+}
+
+/**
  * 这一行是不是正在删。
  *
  * 比较的是**行 key 而不是番号**：`recordKey` 优先用后端给的 `key`（归一后唯一），
@@ -486,17 +506,20 @@ onMounted(() => {
             `rowKey` / `isDeleting` 原样用（分段渲染不动行的身份与移除记录的口径）。
           -->
           <tr v-for="(item, index) in pagedRows" :key="rowKey(item, index)">
-            <!-- 封面：48×64 竖版小图（`Thumb` 自带"直连失败回落插件代理、再失败显示占位"） -->
+            <!-- 封面：48×64 竖版小图（`Thumb` 自带"直连失败回落插件代理、再失败显示占位"）；
+                 小封面与番号都是打开详情的入口，悬停走主色 -->
             <td class="avh-history__pic">
               <Thumb
-                class="avh-history__thumb"
+                class="avh-history__thumb avh-history__open"
                 variant="tposter"
                 :src="String(item.thumb || '')"
                 alt="无图"
                 :plugin-id="pluginId"
+                title="打开影片详情"
+                @click="openMovie(item)"
               />
             </td>
-            <td class="avh-history__no">{{ displayNumber(item) }}</td>
+            <td class="avh-history__no avh-history__open" title="打开影片详情" @click="openMovie(item)">{{ displayNumber(item) }}</td>
             <!-- 标题长了省略号，`title` 给全量（照候选表 `.avh-cand__spec` 的处理）。
                  0.7.4 起这个值是**读侧统一投影的中文标题**（后端 `_film_extra` 让投影说话），
                  不再是下载那一刻的种子名 —— 与榜单/下载页/库页同一个值。 -->
@@ -531,7 +554,7 @@ onMounted(() => {
                 variant="outlined"
                 size="small"
                 :loading="isDeleting(item, index)"
-                @click="removeRecord(item)"
+                @click.stop="removeRecord(item)"
               >移除记录</v-btn>
             </td>
           </tr>
@@ -705,6 +728,20 @@ onMounted(() => {
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* 小封面与番号是打开详情抽屉的入口：指针与悬停主色过渡 */
+.avh-history__open {
+  cursor: pointer;
+  transition: color 0.18s var(--avh-ease), border-color 0.18s var(--avh-ease);
+}
+
+.avh-history__thumb.avh-history__open:hover {
+  border-color: var(--avh-border-hover);
+}
+
+.avh-history__no.avh-history__open:hover {
+  color: rgb(var(--v-theme-primary));
 }
 
 /* 标题列是唯一的弹性列（`<colgroup>` 里那条不带 class 的 `<col>`）：

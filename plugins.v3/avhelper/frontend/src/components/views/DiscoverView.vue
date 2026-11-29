@@ -46,11 +46,11 @@ export type { RankMovie, RankEntry } from '../../composables/discoverCache'
  *
  * | 老实现 | 这里 |
  * | --- | --- |
- * | `render()`：`!S.booted && S.view === 'discover'` → 整屏 `loadingHtml('正在读取插件状态…')`（连工具条都不画） | `!booted && !bootError` → 同一个 `.avh-discover__loading`、同一句文案 |
+ * | `render()`：`!S.booted && S.view === 'discover'` → 整屏 `loadingHtml('正在读取插件状态…')`（连工具条都不画） | `!booted && !bootError` → `PosterGridSkeleton`（12 张占位卡，不画工具条） |
  * | `S.bootError` → 工具条（两组 tabs，**没有**「↻ 重新抓取」、**没有**「n 部」）＋ `errHtml('插件状态读取失败：'+bootError+'（仍可尝试直接抓取榜单）','data-act="rank-retry"')` | 同一结构、同一句文案（`ErrorState` 画「重试」，文案不变）；失败文案取自 `store.error` |
  * | `periodTabsHtml()`：`日榜/周榜/月榜`，`S.period` 命中的那颗 `.on` | 同一组按钮（`.avh-tabs` 对齐 `app.css` 的 `.tabs`/`.tabs button.on`），`period` 是模块级 ref（= 老 S 的全局性） |
  * | `zoneTabsHtml()`：`有码/无码/FC2`，`S.kind` 命中 | 同（`kind`） |
- * | `bindTabs(m)`：切一下就把 `S.period`/`S.kind` 写回去并 `render()`（重画工具条 + 榜单） | 同义：改 ref → 缓存命中就立刻画，没命中就落 `正在抓取榜单…` 再画 |
+ * | `bindTabs(m)`：切一下就把 `S.period`/`S.kind` 写回去并 `render()`（重画工具条 + 榜单） | 同义：改 ref → 缓存命中就立刻画，没命中就落 `PosterGridSkeleton` 再画 |
  * | 工具条：`<span class="hint">{n} 部</span>`（**只在 `entry.data` 存在时画**，空榜单也画 `0 部`）＋ `<div style="flex:1">` ＋ `<button class="ghost" id="btnReload">↻ 重新抓取</button>` | 同一句「n 部」、同一个出现条件、同一个右侧位置（按钮用 `variant="outlined"`，写法照任务页的「↻ 刷新任务」） |
  * | `#btnReload` → `loadDiscoverForce(true)` | `reloadRank()` |
  * | `rankBodyHtml`：`entry.error` → `errHtml(entry.error,'data-act="rank-retry"')`；空数组 → `emptyHtml('该榜单暂无数据，换个周期 / 分类试试')`；否则 `.grid` + `card(mv)` | 同一个判定顺序、同一句空态文案；卡片本体是 `common/NumCard.vue` |
@@ -89,6 +89,7 @@ import BackToTop from '../common/BackToTop.vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
 import NumCard from '../common/NumCard.vue'
+import PosterGridSkeleton from '../common/PosterGridSkeleton.vue'
 import { errorText, hostToast, type PluginApi } from '../../composables/usePluginApi'
 import {
   PREFETCH_N,
@@ -328,7 +329,7 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 <template>
   <div class="avh-discover">
     <!-- 首屏：老 `render()` 的 `!S.booted && S.view==='discover'` 分支（连工具条都不画） -->
-    <div v-if="!booted && !bootError" class="avh-discover__loading">正在读取插件状态…</div>
+    <PosterGridSkeleton v-if="!booted && !bootError" :count="12" />
 
     <template v-else>
       <div class="avh-discover__toolbar">
@@ -377,7 +378,7 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
           @retry="retryRank"
         />
 
-        <div v-else-if="!entry" class="avh-discover__loading">正在抓取榜单…</div>
+        <PosterGridSkeleton v-else-if="!entry" :count="12" />
 
         <EmptyState v-else-if="!movies.length" text="该榜单暂无数据，换个周期 / 分类试试" />
 
@@ -417,14 +418,6 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 /* 对齐 `.hint` */
 .avh-discover__hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-}
-
-/* 对齐 `.loading`（首屏那句与榜单那句共用） */
-.avh-discover__loading {
-  padding: 44px 20px;
-  text-align: center;
-  font-size: 13px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 

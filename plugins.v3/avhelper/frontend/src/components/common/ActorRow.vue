@@ -3,8 +3,9 @@
  * 演员行 / 演员卡（头像 + 艺名 + 中文名 + 收藏态）。
  *
  * 对应老实现 `views/actors.js` 的**两处同一结构**：
- * 1. `renderActors()` 的「我的演员」卡片 —— 右上角 `⭐`、点击进作品史；
- * 2. `openActorPicker()` 的「从演员榜挑选」卡片 —— 无星标、点击就地加收藏，
+ * 1. `renderActors()` 的「我的演员」卡片 —— 右上角「已订阅」徽标（仅已开启新片订阅的演员）、
+ *    点击进作品史；
+ * 2. `openActorPicker()` 的「从演员榜挑选」卡片 —— 无徽标、点击就地加收藏，
  *    已收藏的换成 `<span class="tag on">✓ 已收藏</span>`。
  *
  * DOM/文案对照（老实现）：
@@ -17,7 +18,10 @@
  * </div>
  * ```
  * 差异：老实现用 `data-n`/`data-av`/`data-zh` + 事件委托，Vue 里改成 props + emit，
- * 行为（点卡片 = 打开作品史 / 加收藏）不变。
+ * 行为（点卡片 = 打开作品史 / 加收藏）不变。星标仍由 `favorited` 驱动，供搜索结果这类
+ * "从别处看演员"的调用点标出已收藏；收藏网格不传 `favorited`（那里每张卡都是已收藏，
+ * 星标不携带信息），改由 `subscribed` 驱动右上角的「已订阅」徽标。
+ * 挑选弹窗的 `✓ 已收藏` 标签维持原样。
  *
  * 三个互不顶替的显示项（老实现的 `/ zh` 斜杠后缀已取消）：
  * 主位 = `zh || name`；辅位 = 仅当 `zh` 非空且与原名不同时另画一行原名（同名为空串）；
@@ -42,8 +46,13 @@ const props = withDefaults(
     avatar?: string
     /** 本插件实例 id（传给 Thumb 拼图片代理）。 */
     pluginId?: string
-    /** 已收藏：显示右上角 `⭐`；挑选态下换成「✓ 已收藏」标签。 */
+    /** 已收藏：非挑选态下显示右上角 `⭐`（收藏网格不传它）；挑选态换成「✓ 已收藏」标签。 */
     favorited?: boolean
+    /**
+     * 已开启新片订阅：收藏卡右上角显示「已订阅」徽标。
+     * 只作用于非挑选态的卡片；挑选态维持 `favorited` 的标签口径。
+     */
+    subscribed?: boolean
     /** 挑选态（演员榜弹窗：可点「➕ 收藏」）；否则是「我的演员」卡片。 */
     picker?: boolean
     /** 就地加收藏正在飞（挑选态：禁用并转圈）。 */
@@ -55,6 +64,7 @@ const props = withDefaults(
     avatar: '',
     pluginId: '',
     favorited: false,
+    subscribed: false,
     picker: false,
     adding: false,
   },
@@ -92,6 +102,7 @@ function onSelect(): void {
     @click="onSelect"
   >
     <div v-if="!picker && favorited" class="avh-actor__star">⭐</div>
+    <div v-if="!picker && subscribed" class="avh-actor__sub">已订阅</div>
     <Thumb
       class="avh-actor__av"
       variant="av"
@@ -131,11 +142,28 @@ function onSelect(): void {
   transform: translateY(-2px);
 }
 
+/* 已收藏星标：只在"从别处看演员"的调用点画（搜索结果里标出已收藏），
+   收藏网格不传 `favorited`，因此那里只有「已订阅」徽标 */
 .avh-actor__star {
   position: absolute;
   right: 8px;
   top: 8px;
   font-size: 14px;
+}
+
+/* 「已订阅」徽标：只给已开启新片订阅的演员，贴在卡片右上角（收藏网格不再画星标） */
+.avh-actor__sub {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.14);
+  border: 1px solid rgba(var(--v-theme-primary), 0.45);
+  border-radius: var(--avh-radius-sm);
 }
 
 .avh-actor__av {

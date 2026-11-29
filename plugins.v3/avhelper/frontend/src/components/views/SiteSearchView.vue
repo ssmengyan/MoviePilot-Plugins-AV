@@ -53,6 +53,8 @@ const emit = defineEmits<{
   (event: 'switch'): void
   /** 搜索完成 / 范围栏被点：请壳刷新右栏「运行概况」。 */
   (event: 'refreshSide'): void
+  /** 候选表里点小封面或番号：把载荷原样上抛给壳（详情抽屉由壳统一打开）。 */
+  (event: 'openMovie', payload: { number: string; id: string }): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -202,6 +204,15 @@ function clearRow(taskId: string, site: string): void {
   candTableRef.value?.clearRow(taskId, site)
 }
 
+/**
+ * 候选表里点小封面或番号：载荷原样上抛给壳。
+ *
+ * 本视图不解析番号与 id（由 `CandTable` 决定），壳（`Console.vue`）统一接成详情抽屉。
+ */
+function onOpenMovie(payload: { number: string; id: string }): void {
+  emit('openMovie', payload)
+}
+
 /** 「改范围」：本视图不改规则，去设置台改（先告诉用户去哪儿改，避免"点了没反应"）。 */
 function changeScope(): void {
   t.info('搜索范围在「设置台 → 搜索站点」栏里改，保存后本页立即生效')
@@ -263,6 +274,7 @@ function onScopeClick(): void {
       :task="task"
       :plugin-id="pluginId"
       @download="onDownload"
+      @open-movie="onOpenMovie"
     />
 
     <EmptyState v-else text="输入番号或关键词后点「搜索站点」" />

@@ -46,14 +46,19 @@
  *   `NumCard` 的库模式按"有什么画什么"处理（见 `NumCard.vue` 的差异 3）。
  *
  * v4 刮削线（0.7.0）加的**版本角标**（v4.1 §9.2 第 6 条）：同番号多版本时在卡片**右上角**画
- * `中字` / `流出` / `中字流出` / `4K` / `2版本`。`NumCard` 是六栏共用的通用件、不认识
- * `version_tags` / `badge`，所以这里包一层定位盒子（`.avh-library__cell`）把徽标画在卡片角落，
- * **不动通用件**。数据缺字段（老后端）时 `versionBadgeOf()` 返回空串、整颗不渲染。
+ * `中字` / `流出` / `中字流出` / `4K` / `2版本`。`NumCard` 不认识 `version_tags` / `badge`，
+ * 成品串由本视图的 `versionBadgeOf()` 算出后经 `versionBadge` prop 传入，与状态徽标同组画在右上角。
+ * 数据缺字段（老后端）时 `versionBadgeOf()` 返回空串、整颗不渲染。
+ *
+ * P2-3：每张卡下方原本外挂的整行「↻ 重刷元数据」按钮已移除，改为封面右下角的毛玻璃圆形图标按钮，
+ * 经 `NumCard` 的 `overlay` 插槽注入（桌面端悬停卡片或正在刷新时浮现，触屏设备常驻半透明显示）。
+ * 按钮的可点区域、转圈态与防重复点击口径不变，刷新逻辑仍走 `createLibraryRefresher()`。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
 import NumCard from '../common/NumCard.vue'
+import PosterGridSkeleton from '../common/PosterGridSkeleton.vue'
 import type { CardMovie } from '../common/NumCard.vue'
 import { createDetailPrefetcher } from '../../composables/prefetchDetail'
 import { createLibraryRefresher } from '../../composables/libraryRefresh'
@@ -300,7 +305,7 @@ void load(false, false)
       @retry="load(false, false)"
     />
 
-    <div v-else-if="loading && !items.length" class="avh-library__loading">正在读取媒体库…</div>
+    <PosterGridSkeleton v-else-if="loading && !items.length" :count="12" />
 
     <!-- 媒体库没连上：与"库里真没片"分开说，下一步动作不一样 -->
     <EmptyState
@@ -323,34 +328,40 @@ void load(false, false)
     <template v-else>
       <div class="avh-library__grid">
         <!--
-          卡片右上角的版本角标（v4.1 §9.2-6）：`NumCard` 自己不认识 `version_tags` / `badge`，
-          所以包一层定位盒子把徽标画在卡片右上角 —— 不动 `NumCard`（它是六栏共用的通用件）。
-          `versionBadgeOf()` 缺字段时返回空串，那颗 `<span>` 整个不渲染（老后端行为不变）。
+          卡片右上角的版本角标（v4.1 §9.2-6）：成品串由 `versionBadgeOf()` 算出后交给 `NumCard`
+          与状态徽标同组绘制；缺字段时返回空串，那一颗不渲染（老后端行为不变）。
           列表源是 `pagedRows`（`usePagedList` 的已渲染段，首屏 60 张），**不是**全量的 `rows`。
+          卡片右下角的「重刷元数据」按钮经 `overlay` 插槽注入；`--busy` 让正在刷新的那张卡常显按钮。
         -->
         <div
           v-for="(movie, index) in pagedRows"
           :key="cardKey(movie, index)"
           class="avh-library__cell"
+          :class="{ 'avh-library__cell--busy': !!movie.lib?.id && isRefreshing(movie.lib?.id) }"
         >
           <NumCard
             :movie="movie"
             :plugin-id="pluginId"
             mode="library"
+            :version-badge="versionBadgeOf(movie)"
             @select="openCard(movie)"
             @hover="hoverCard(movie)"
-          />
-          <span v-if="versionBadgeOf(movie)" class="avh-vbadge">{{ versionBadgeOf(movie) }}</span>
-          <div v-if="movie.lib?.id" class="avh-library__actions">
-            <v-btn
-              variant="tonal"
-              size="x-small"
-              block
-              :loading="isRefreshing(movie.lib?.id)"
-              :disabled="isRefreshing(movie.lib?.id)"
-              @click.stop="refreshItem(movie.lib?.id)"
-            >↻ 重刷元数据</v-btn>
-          </div>
+          >
+            <template v-if="movie.lib?.id" #overlay>
+              <v-btn
+                class="avh-library__refresh"
+                icon="mdi-refresh"
+                size="small"
+                variant="text"
+                density="comfortable"
+                :loading="isRefreshing(movie.lib?.id)"
+                :disabled="isRefreshing(movie.lib?.id)"
+                title="通知 Emby 重刷元数据"
+                aria-label="通知 Emby 重刷元数据"
+                @click.stop="refreshItem(movie.lib?.id)"
+              />
+            </template>
+          </NumCard>
         </div>
       </div>
 
@@ -399,14 +410,6 @@ void load(false, false)
   margin-bottom: 10px;
 }
 
-/* 与发现榜单同一句「正在抓取…」的位置与字号 */
-.avh-library__loading {
-  padding: 44px 20px;
-  text-align: center;
-  font-size: 13px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-}
-
 /* 对齐 `.grid`：`repeat(auto-fill,minmax(172px,1fr))`，卡片本体是 `NumCard`（库模式） */
 .avh-library__grid {
   display: grid;
@@ -431,24 +434,31 @@ void load(false, false)
   flex: 1 1 auto;
 }
 
-.avh-library__actions {
-  margin-top: 6px;
+/*
+ * 「重刷元数据」按钮：封面右下角的毛玻璃圆形图标按钮（经 `NumCard` 的 `overlay` 插槽注入）。
+ *
+ * 浮现时机由 `NumCard` 的 `.avh-card__overlay` 控制（桌面端悬停卡片或键盘聚焦时浮现，
+ * `@media (hover: none)` 下常驻半透明）；本视图只负责按钮外观与"正在刷新时常显"。
+ * `!important` 用于覆盖 Vuetify `variant="text"` 的透明底色。
+ */
+.avh-library__refresh {
+  color: rgb(var(--v-theme-on-surface)) !important;
+  background: rgba(var(--v-theme-surface), 0.62) !important;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.18);
+  border-radius: 50%;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
 }
 
-/* 版本角标（v4.1 §9.2-6）：右上角、小而不抢眼；没有 version_tags / badge 时整个不渲染 */
-.avh-vbadge {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 1;
-  padding: 1px 6px;
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.6;
-  border-radius: 4px;
-  color: #fff;
-  background: rgba(var(--v-theme-secondary), 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  pointer-events: none;
+.avh-library__refresh:hover {
+  background: rgba(var(--v-theme-surface), 0.85) !important;
+  border-color: rgba(var(--v-theme-primary), 0.55);
+}
+
+/* 正在刷新：不依赖悬停，始终显示按钮与转圈态 */
+.avh-library__cell--busy :deep(.avh-card__overlay) {
+  opacity: 1;
+  transform: none;
 }
 </style>

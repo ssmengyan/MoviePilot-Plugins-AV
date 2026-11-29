@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { definePluginAsync } from '../composables/asyncComponent'
+// 设计令牌与统一细滚动条（P2-1）：全局样式，随本组件的 CSS 一起加载。
+import '../styles/tokens.css'
 import { DEFAULT_MAX_WIDTH, type ConfigProps } from './contract'
 import { CONSOLE_EMIT_NAMES } from './emitContract'
 import {
@@ -351,6 +353,27 @@ const navBadges = computed<Record<string, NavBadge>>(() => ({
 const dataSections = computed<(SectionItem & { badge: NavBadge | null })[]>(() =>
   DATA_SECTIONS.map(item => ({ ...item, badge: navBadges.value[item.key] ?? null })),
 )
+
+/**
+ * 「运行概况」2×2 指标格：点任意一格切到对应栏目（既是仪表盘也是快捷入口）。
+ * 栏目 key 直接取自 `DATA_SECTIONS`，与左栏导航同一份来源。
+ */
+function goSection(key: string): void {
+  section.value = key
+}
+
+/** 缓存占用比例（0–100）：拿不到字节数或上限时返回 `null`，不画进度条。 */
+const cachePercent = computed<number | null>(() => {
+  const data = bootstrap.value as Record<string, any> | null
+  if (!data) return null
+  const used = Number(data.cacheSize)
+  const limit = Number(data.cacheLimit)
+  if (!Number.isFinite(used) || !Number.isFinite(limit) || limit <= 0) return null
+  return Math.min(100, Math.max(0, Math.round((used / limit) * 100)))
+})
+
+/** 缓存上限文案（`/bootstrap.cacheLimitText`）；后端没带时显示 `—`。 */
+const cacheLimitText = computed(() => String((bootstrap.value as any)?.cacheLimitText || '—'))
 
 /** 设置草稿：脏标记与保存顺序都在这里（设计文档 §5）。 */
 const draft = useSettingsDraft({
@@ -734,7 +757,9 @@ onBeforeUnmount(() => {
         </v-toolbar-title>
       </div>
 
-      <!-- 顶栏搜索（老 `ui/index.html` 的 `#qInput` / `#qBtn`）：占位符与按钮文案逐字照抄 -->
+      <!-- 顶栏搜索（老 `ui/index.html` 的 `#qInput` / `#qBtn`）：占位符与按钮文案逐字照抄。
+           「搜索」按钮嵌在输入框的 `#append-inner` 里，输入框与按钮同高、同一层描边，
+           不再出现 40px 输入框与 28px 按钮高低错位 12px 的割裂。 -->
       <div class="avh-searchbox">
         <v-text-field
           v-model="query"
@@ -742,30 +767,41 @@ onBeforeUnmount(() => {
           variant="outlined"
           hide-details
           single-line
+          clearable
           autocomplete="off"
+          prepend-inner-icon="mdi-magnify"
           placeholder="搜索番号 / 演员（如 SSIS-001）…"
           class="avh-searchbox__input"
           @keydown.enter="runSearch"
-        />
-        <v-btn color="primary" variant="flat" size="small" @click="runSearch">搜索</v-btn>
+        >
+          <template #append-inner>
+            <v-btn
+              color="primary"
+              variant="flat"
+              size="x-small"
+              class="avh-searchbox__btn"
+              @click="runSearch"
+            >搜索</v-btn>
+          </template>
+        </v-text-field>
       </div>
 
       <!-- 右块：与左块严格等宽的第三段，内容右对齐 —— 两块等宽才是搜索框居中的前提。 -->
       <div class="avh-topbar__right">
         <!--
-          🔔 通知（老 `ui/index.html` 顶条最右那颗 `#bellBtn`：`<button class="ghost" id="bellBtn">🔔 通知
-          <span class="bellbadge zero" id="bellCount">0</span></button>`）。
+          通知（老 `ui/index.html` 顶条最右那颗 `#bellBtn`）。
           位置与老实现一致：搜索框右侧、破坏性/主操作按钮之前。
-          角标：未读为 0 时**整颗不画**（等价老 `.bellbadge.zero{display:none}`），
-          计数逻辑与老 `noticeUnread()` 一致（`time` 晚于已读位点的条数）。
+          图标换成与右侧「关闭」同一套 `mdi-*` 图标，未读角标是绝对定位的胶囊红点；
+          未读为 0 时整颗不画（等价老 `.bellbadge.zero{display:none}`）。
         -->
         <v-btn
           variant="text"
           class="avh-bell"
           title="通知"
+          icon
           @click="openNotify"
         >
-          🔔 通知
+          <v-icon icon="mdi-bell-outline" />
           <span v-if="notifyUnread() > 0" class="avh-bellbadge">{{ notifyUnread() }}</span>
         </v-btn>
 
@@ -814,75 +850,72 @@ onBeforeUnmount(() => {
             </v-list-item>
           </v-list>
 
-          <!-- 运行概况（挂载后取 /bootstrap，每 15s 轮询，页面不可见时暂停）。
-               卡片本身没变，只按 216px 窄栏收紧了内边距与标题档位，见 `.avh-overview` 样式。 -->
+          <!-- 运行概况（挂载后取 /bootstrap，自适应轮询，页面不可见时暂停）。
+               4 项核心计数排成 2×2 指标格：点任意一格切到对应栏目，兼顾仪表盘与快捷入口；
+               下方两行辅助状态（缓存占用配比例条、下次检查）把原来 7 行竖排的高度收掉约 35%。 -->
           <v-card variant="outlined" class="avh-overview mt-2">
             <v-card-item>
               <template #prepend>
                 <v-icon icon="mdi-gauge" color="primary" />
               </template>
               <v-card-title class="text-body-2 font-weight-medium">运行概况</v-card-title>
-              <v-card-subtitle v-if="updatedAt" class="text-caption">更新于 {{ updatedAt }}</v-card-subtitle>
+              <template #append>
+                <v-btn
+                  icon="mdi-refresh"
+                  size="x-small"
+                  variant="text"
+                  title="刷新运行概况"
+                  :loading="runtimeLoading"
+                  @click="refreshRuntime(true)"
+                />
+              </template>
             </v-card-item>
+            <v-card-subtitle v-if="updatedAt" class="text-caption">更新于 {{ updatedAt }}</v-card-subtitle>
 
             <v-card-text>
-              <v-list density="compact" class="pa-0">
-                <v-list-item class="px-0">
-                  <v-list-item-title class="text-body-2">订阅</v-list-item-title>
-                  <template #append>
-                    <span class="text-body-2 font-weight-medium">{{ overview.subs === null ? '—' : overview.subs }}</span>
-                  </template>
-                </v-list-item>
-                <v-list-item class="px-0">
-                  <v-list-item-title class="text-body-2">待确认任务</v-list-item-title>
-                  <template #append>
-                    <span class="text-body-2 font-weight-medium">{{ overview.awaitTasks === null ? '—' : overview.awaitTasks }}</span>
-                  </template>
-                </v-list-item>
-                <v-list-item class="px-0">
-                  <v-list-item-title class="text-body-2">下载中</v-list-item-title>
-                  <template #append>
-                    <span class="text-body-2 font-weight-medium">{{ overview.downloading === null ? '—' : overview.downloading }}</span>
-                  </template>
-                </v-list-item>
-                <v-list-item class="px-0">
-                  <v-list-item-title class="text-body-2">收藏演员</v-list-item-title>
-                  <template #append>
-                    <span class="text-body-2 font-weight-medium">{{ overview.favorites === null ? '—' : overview.favorites }}</span>
-                  </template>
-                </v-list-item>
-                <v-list-item class="px-0">
-                  <v-list-item-title class="text-body-2">通知</v-list-item-title>
-                  <template #append>
-                    <span class="text-body-2 font-weight-medium">{{ overview.notices === null ? '—' : overview.notices }}</span>
-                  </template>
-                </v-list-item>
+              <div class="avh-metrics">
+                <button type="button" class="avh-metric" @click="goSection('subs')">
+                  <span class="avh-metric__num">{{ overview.subs === null ? '—' : overview.subs }}</span>
+                  <span class="avh-metric__label">订阅</span>
+                </button>
+                <button
+                  type="button"
+                  class="avh-metric"
+                  :class="{ 'avh-metric--warn': (overview.awaitTasks ?? 0) > 0 }"
+                  @click="goSection('tasks')"
+                >
+                  <span class="avh-metric__num">{{ overview.awaitTasks === null ? '—' : overview.awaitTasks }}</span>
+                  <span class="avh-metric__label">待确认</span>
+                </button>
+                <button
+                  type="button"
+                  class="avh-metric"
+                  :class="{ 'avh-metric--primary': (overview.downloading ?? 0) > 0 }"
+                  @click="goSection('downloads')"
+                >
+                  <span class="avh-metric__num">{{ overview.downloading === null ? '—' : overview.downloading }}</span>
+                  <span class="avh-metric__label">下载中</span>
+                </button>
+                <button type="button" class="avh-metric" @click="goSection('actors')">
+                  <span class="avh-metric__num">{{ overview.favorites === null ? '—' : overview.favorites }}</span>
+                  <span class="avh-metric__label">收藏演员</span>
+                </button>
+              </div>
 
-                <v-divider class="my-2" />
+              <div class="avh-overview__row">
+                <span>缓存占用</span>
+                <span class="avh-overview__value">
+                  {{ overview.cacheSize }}<template v-if="cacheLimitText !== '—'"> / {{ cacheLimitText }}</template>
+                </span>
+              </div>
+              <div v-if="cachePercent !== null" class="avh-cachebar">
+                <span class="avh-cachebar__fill" :style="{ width: cachePercent + '%' }" />
+              </div>
 
-                <v-list-item class="px-0">
-                  <v-list-item-title class="text-body-2">缓存</v-list-item-title>
-                  <template #append>
-                    <span class="text-body-2 text-medium-emphasis">{{ overview.cacheSize }}</span>
-                  </template>
-                </v-list-item>
-                <v-list-item class="px-0">
-                  <v-list-item-title class="text-body-2">下次检查</v-list-item-title>
-                  <template #append>
-                    <span class="text-body-2 text-medium-emphasis">{{ overview.nextCheck }}</span>
-                  </template>
-                </v-list-item>
-              </v-list>
-
-              <v-btn
-                block
-                size="small"
-                variant="text"
-                prepend-icon="mdi-refresh"
-                :loading="runtimeLoading"
-                class="mt-2"
-                @click="refreshRuntime(true)"
-              >刷新</v-btn>
+              <div class="avh-overview__row">
+                <span>下次检查</span>
+                <span class="avh-overview__value">{{ overview.nextCheck }}</span>
+              </div>
 
               <v-alert
                 v-if="runtimeError"
@@ -1216,11 +1249,11 @@ onBeforeUnmount(() => {
 
 /* 顶栏搜索（老 `.searchbox`：输入框 + 紧贴的「搜索」按钮，占位符同款）。
    三段式里的中段：grow 0 / basis 420px → 固定基准宽，被两侧等宽块顶到几何中心；
-   窄弹窗里可一路缩到 200px（工具条本身是 nowrap 的 flex，始终单行不换行）。 */
+   窄弹窗里可一路缩到 200px（工具条本身是 nowrap 的 flex，始终单行不换行）。
+   「搜索」按钮在 `#append-inner` 里，与输入框同一层描边、同高。 */
 .avh-searchbox {
   display: flex;
   align-items: center;
-  gap: 6px;
   flex: 0 1 420px;
   min-width: 200px;
   margin-right: 0;
@@ -1231,24 +1264,37 @@ onBeforeUnmount(() => {
   min-width: 120px;
 }
 
-/* 顶栏「🔔 通知」那颗按钮：老实现是 `.ghost`（`white-space:nowrap` + 12px 字号），
-   不换行才不会在窄弹窗里折成两行。 */
+/* `#append-inner` 默认上下留白会把按钮顶偏，这里让它与输入行垂直居中 */
+.avh-searchbox__input :deep(.v-field__append-inner) {
+  align-items: center;
+  padding-top: 0;
+}
+
+.avh-searchbox__btn {
+  margin-inline-start: 4px;
+}
+
+/* 顶栏通知按钮：图标化后与右侧「关闭」同一风格；角标绝对定位到右上角。 */
 .avh-bell {
+  position: relative;
   white-space: nowrap;
 }
 
-/* 未读角标：照抄老 `.bellbadge`（圆角胶囊、11px、左侧 6px 间距、最小宽 16px）。
+/* 未读角标：胶囊红点，数字用等宽数字避免位数变化时抖动。
    老实现用 `.zero{display:none}` 在 0 时隐藏，这里等价地 `v-if="notifyUnread() > 0"` 不渲染。 */
 .avh-bellbadge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
   display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
   min-width: 16px;
+  padding: 0 4px;
   border-radius: 999px;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 10px;
+  line-height: 15px;
   text-align: center;
-  color: #fff;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--v-theme-on-error));
   background: rgb(var(--v-theme-error));
 }
 
@@ -1350,26 +1396,93 @@ onBeforeUnmount(() => {
   padding: 4px 10px 8px;
 }
 
-/* 行高从 40px 收到 ~25px：7 行 + 分割线才装得进窄栏。
-   只压 `padding-block` 没用（内容行高仍撑着），所以 `min-height` 也归零，
-   由「标题行 21px + 上下各 2px」决定行高 —— 216px 窄栏里 7 行刚好排满。 */
-.avh-overview :deep(.v-list-item) {
-  min-height: 0;
-  padding-block: 2px;
+/*
+ * 2×2 指标格（Bento Mini-Grid）：上=等宽数字，下=弱化标签；整格可点，点一下切到对应栏目。
+ * 用 `<button>` 而不是 `div`：键盘可聚焦、回车/空格可用，且不需要额外的 role。
+ */
+.avh-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 
-.avh-overview :deep(.v-list-item-title) {
+.avh-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
+  background: var(--avh-surface-subtle);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.18s var(--avh-ease), background 0.18s var(--avh-ease);
+}
+
+.avh-metric:hover {
+  border-color: var(--avh-border-hover);
+}
+
+.avh-metric:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 1px;
+}
+
+.avh-metric__num {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.avh-metric__label {
+  font-size: 11px;
   line-height: 1.3;
+  color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
-/* 标题列（1fr，长标题仍是 ellipsis）与数值列之间留一点缝，别贴在一起 */
-.avh-overview :deep(.v-list-item__content) {
-  padding-inline-end: 6px;
+/* 有待确认任务时高亮 warning，有下载时高亮 primary —— 与左栏角标同一套语义色 */
+.avh-metric--warn .avh-metric__num {
+  color: rgb(var(--v-theme-warning));
 }
 
-/* 数值一律不换行：「待确认任务 12」这类行一折行，7 行就把窄栏撑散了 */
-.avh-overview :deep(.v-list-item__append) {
+.avh-metric--primary .avh-metric__num {
+  color: rgb(var(--v-theme-primary));
+}
+
+/* 辅助状态两行：标签在左、值在右，值不换行 */
+.avh-overview__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.avh-overview__value {
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 缓存占用比例条：细、圆角、随主题色 */
+.avh-cachebar {
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  overflow: hidden;
+}
+
+.avh-cachebar__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(var(--v-theme-primary));
+  transition: width 0.3s var(--avh-ease);
 }
 
 /*
