@@ -68,6 +68,8 @@ export interface HostConfigDraft {
 
 /** `/bootstrap` 里用得到的字段（`cacheSize*` 与 `check` 是后端正在补的，取不到就 `—`）。 */
 export interface BootstrapLike {
+  rev?: string
+  unchanged?: boolean
   enabled?: boolean
   sites?: unknown
   defaultRule?: unknown

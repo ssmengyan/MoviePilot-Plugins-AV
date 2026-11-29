@@ -1,14 +1,12 @@
-"""图片代理：图床白名单直出（浏览器 `<img src="/img?url=…">`）+ Emby 原图直取 + 封面智能裁切。
+"""图片代理：图床白名单直出（浏览器 `<img src="/img?url=…">`）+ Emby 原图直取。
 
-**本模块的三条职责（v4 刮削线，契约 §3.5 / 裁决 D5、D8）**
+**本模块的两条职责**
 
 1. `fetch()` —— 浏览器直出的图床原图。带 host 白名单（防 SSRF）与按 host 的 Referer 策略。
    JavDB 图床 `tp.spfcas.com` 返回 `application/octet-stream` 且字节为 XOR 包装：
    首字节为 key，其余逐字节异或后才是 JPEG（`unwrap()` 解包，解包后校验魔数再缓存）。
 2. `emby_image()` —— 局域网 Emby 原图直取（`?emby=<item_id>` / `?emby_person=<person_id>`）。
    封面写进 Emby 之后前端一律走这条，host/apikey 由调用方（`__init__.py`）传，本模块不读配置。
-3. `crop_poster()` —— 横版大图裁成 377/538 竖版海报（v4.1 §8.2）。Pillow **延迟导入**：
-   容器里是 12.3.0，本机/别的宿主可能没有 —— 缺 Pillow 时原样返回，绝不抛异常。
 
 **白名单是按实测定的（2026-10-14，见 `_tmp/s5/REPORT-S5.md`）**，不是猜的：
 精确域 6 个 + 后缀域 2 个；每个 host 的 Referer 取值也都有实测依据（见 `REFERERS` 注释）。
@@ -20,7 +18,6 @@
 """
 
 import hashlib
-import io
 import os
 import re
 import threading
@@ -44,9 +41,9 @@ ALLOWED_HOSTS = {
     "cf.javfree.me",
     # Javtxt 的演员头像（v4.1 §5.2 简介源；契约 §3.6.1 注明）。**严格校验 Referer**
     "img.j-cdn.com",
-    # Gfriends 演员头像（v4.1 §5.2 第二顺位头像源；raw.githubusercontent.com 直出）
+    # Gfriends 演员头像（raw.githubusercontent.com 直出）
     "raw.githubusercontent.com",
-    # Gfriends 索引镜像（jsdelivr 代理 GitHub 仓库；演员线 actor_sources.GFRIENDS_MIRROR）
+    # Gfriends 索引镜像（jsdelivr 代理 GitHub 仓库）
     "cdn.jsdelivr.net",
 }
 
@@ -126,10 +123,9 @@ IMAGE_ID_RE = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 #: Emby 图片类型白名单：`Primary` / `Thumb` / `Backdrop` / `Backdrop/<1-3 位序号>`。
 IMAGE_TYPE_RE = re.compile(r"^(Primary|Thumb|Backdrop(?:/\d{1,3})?)$")
 
-#: gfriends 仓库的真实前缀（`actor_sources.py` 的 `GFRIENDS_RAW_BASE` / `GFRIENDS_MIRROR`）。
+#: gfriends 仓库的真实前缀。
 #: **不放行整站**：raw.githubusercontent / jsdelivr 是全公共 CDN，全站放行等于谁都能借本插件代理
-#: 和缓存任意 GitHub 文件（B1 最后一项）。只放行 `Content/` 下的头像，索引 `Filetree.json` 也一样
-#: 要过（它由 `actor_sources._http_fetch` 自己拉，不走图片代理）。
+#: 和缓存任意 GitHub 文件（B1 最后一项）。只放行 `Content/` 下的头像。
 GFRIENDS_RAW_PREFIX = "/gfriends/gfriends/master/Content/"
 _GFRIENDS_CDN_RE = re.compile(r"^/gh/gfriends/gfriends@[^/]+/Content/")
 
@@ -543,111 +539,3 @@ def emby_image(host: str, apikey: str, item_id: str, img_type: str = "Primary"
         return None                       # 404 页面 / 空响应 / HTML：别把非图片缓存下来
     _store(path, data)
     return data
-
-
-# ---------------------------------------------------------------------------
-# 封面智能裁切（v4.1 §8.2）
-# ---------------------------------------------------------------------------
-
-#: `ratio <= 该值` 视为原生竖图，原图直传。
-CROP_PORTRAIT_MAX = 0.80
-#: 目标海报宽高比（Emby 海报框 377×538）。
-POSTER_RATIO = 377 / 538
-#: 认得的 anchor 取值；`auto` 由 is_fc2/is_vr/is_amateur 决定。
-ANCHORS = ("auto", "left", "center", "right", "raw")
-
-_PIL_IMAGE: Any = None
-_PIL_TRIED = False
-
-
-def _pillow_image():
-    """延迟导入 Pillow 的 Image；导不进来返回 None（本机/别的宿主可能没有 Pillow）。"""
-    global _PIL_IMAGE, _PIL_TRIED
-    if not _PIL_TRIED:
-        _PIL_TRIED = True
-        try:
-            from PIL import Image            # 故意延迟导入：宿主/容器可能没装 Pillow
-            _PIL_IMAGE = Image
-        except Exception:
-            _PIL_IMAGE = None
-    return _PIL_IMAGE
-
-
-def crop_poster(raw: bytes, anchor: str = "auto", target_ratio: float = POSTER_RATIO,
-                is_fc2: bool = False, is_vr: bool = False, is_amateur: bool = False
-                ) -> Tuple[bytes, Dict[str, Any]]:
-    """把横版大图裁成竖版海报，返回 `(jpeg_bytes, meta)`。**任何情况都不抛异常。**
-
-    - `ratio = 宽/高 <= 0.80`（原生竖图）→ 原图直传，`mode='raw'`、`reason='portrait'`；
-    - `ratio > 0.80`（横版大图）→ 按 `anchor` 裁右侧/居中/左侧，`mode='cropped'`；
-    - `anchor='raw'` → 不裁；`anchor='auto'` → FC2 / VR / 素人走 `center`，其余走 `right`；
-    - 缺 Pillow → 原图 + `reason='no_pillow'`；解码失败 → 原图 + `reason='decode_error'`。
-
-    `meta` 固定含 `mode` / `anchor` / `source_size` / `size`（后两者是 `[w, h]` 或 None）。
-
-    :param raw: 图床原图字节（javdb-cli 的 `assets download` 给的已是纯 JPEG/PNG）
-    :param anchor: `auto` / `left` / `center` / `right` / `raw`（认不出的一律按 `auto`）
-    :param target_ratio: 目标宽高比，默认 `377/538 ≈ 0.7007`
-    :param is_fc2: FC2 作品（构图居中，走 center）
-    :param is_vr: VR 作品（构图居中，走 center）
-    :param is_amateur: 素人作品（同 FC2/VR；调用方按番号前缀判定后传进来）
-    """
-    data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else b""
-    key = str(anchor or "auto").strip().lower()
-    if key not in ANCHORS:
-        key = "auto"
-    meta: Dict[str, Any] = {"mode": "raw", "anchor": key, "source_size": None, "size": None}
-
-    Image = _pillow_image()
-    if Image is None:
-        meta["reason"] = "no_pillow"
-        return data, meta
-    try:
-        with Image.open(io.BytesIO(data)) as img:
-            img.load()
-            width, height = int(img.size[0]), int(img.size[1])
-            if width <= 0 or height <= 0:
-                meta["reason"] = "empty"
-                return data, meta
-            meta["source_size"] = [width, height]
-            meta["size"] = [width, height]
-            if width / height <= CROP_PORTRAIT_MAX:
-                meta["reason"] = "portrait"
-                return data, meta
-            if key == "raw":
-                meta["reason"] = "anchor_raw"
-                return data, meta
-            resolved = key if key != "auto" else (
-                "center" if (is_fc2 or is_vr or is_amateur) else "right")
-            target_w = int(round(height * float(target_ratio)))
-            target_w = max(1, min(width, target_w))
-            if target_w >= width:
-                meta["reason"] = "no_crop_needed"
-                return data, meta
-            if resolved == "left":
-                box = (0, 0, target_w, height)
-            elif resolved == "center":
-                left = (width - target_w) // 2
-                box = (left, 0, left + target_w, height)
-            else:
-                box = (width - target_w, 0, width, height)
-            shot = img.crop(box)
-            if shot.mode not in ("RGB", "L"):
-                shot = shot.convert("RGB")
-            buf = io.BytesIO()
-            shot.save(buf, "JPEG", quality=90, optimize=True)
-            blob = buf.getvalue()
-        # 自检：裁出来的图必须能被重新解码，且尺寸与预期一致
-        with Image.open(io.BytesIO(blob)) as check:
-            got = (int(check.size[0]), int(check.size[1]))
-        if got != (box[2] - box[0], box[3] - box[1]):
-            meta["reason"] = "verify_failed"
-            return data, meta
-        meta.update({"mode": "cropped", "anchor": resolved, "size": [got[0], got[1]],
-                     "reason": ""})
-        return blob, meta
-    except Exception as error:                # 解码失败/半张图/OOM 一律降级成原图
-        meta["reason"] = "decode_error"
-        meta["error"] = "%s: %s" % (type(error).__name__, error)
-        meta["size"] = None
-        return data, meta

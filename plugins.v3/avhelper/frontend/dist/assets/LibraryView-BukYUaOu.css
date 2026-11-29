@@ -1,0 +1,80 @@
+
+/* 工具条：与下载页 / 历史页同款（`.toolbar` + `.hint` + `.spacer`） */
+.avh-library__toolbar[data-v-92977dad] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.avh-library__hint[data-v-92977dad] {
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-library__spacer[data-v-92977dad] {
+  flex: 1;
+}
+
+/* 搜索框宽度固定：不跟着输入内容长短伸缩，工具条高度就不会跳（照历史页） */
+.avh-library__q[data-v-92977dad] {
+  width: 220px;
+  flex: none;
+}
+.avh-library__stats[data-v-92977dad] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+/* 与发现榜单同一句「正在抓取…」的位置与字号 */
+.avh-library__loading[data-v-92977dad] {
+  padding: 44px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+/* 对齐 `.grid`：`repeat(auto-fill,minmax(172px,1fr))`，卡片本体是 `NumCard`（库模式） */
+.avh-library__grid[data-v-92977dad] {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+}
+
+/* 卡片定位盒子（版本角标要贴在卡片右上角）：`flex` 列让卡片撑满同一行的高度，观感与原来一致 */
+.avh-library__cell[data-v-92977dad] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 末尾哨兵（`usePagedList` 的 `sentinel`）：只画一行进度提示；滚动到底自动追加靠它定位滚动层 */
+.avh-library__more[data-v-92977dad] {
+  padding: 14px 4px 2px;
+  text-align: center;
+}
+.avh-library__cell[data-v-92977dad] .avh-card {
+  flex: 1 1 auto;
+}
+.avh-library__actions[data-v-92977dad] {
+  margin-top: 6px;
+}
+
+/* 版本角标（v4.1 §9.2-6）：右上角、小而不抢眼；没有 version_tags / badge 时整个不渲染 */
+.avh-vbadge[data-v-92977dad] {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
+  border-radius: 4px;
+  color: #fff;
+  background: rgba(var(--v-theme-secondary), 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}

@@ -72,14 +72,6 @@ class TestParseExtras:
         assert not emby_mod.parse_av_number("MIDV-946.mkv", parent="CD2 合集").version_tags
         assert not emby_mod.parse_av_number("MIDV-946.mkv", parent="CD0").version_tags
 
-    def test_item_number_reads_parent_dir(self, emby_mod):
-        """`item_number()`（写侧派生角标的入口）也要把父目录带上。"""
-        from conftest import _load
-        scraper = _load("scraper")
-        rows = scraper.item_number({"Path": "/Media/9kg/avi/CD3/MIDV-946.mkv"})
-        assert rows["matched"] and rows["number"] == "MIDV-946"
-        assert int(rows["version_tags"].get("part_no") or 0) == 3
-
     def test_lowercase(self, emby_mod):
         assert _p(emby_mod, "ipzz-912")[:2] == ("IPZZ-912", "IPZZ912")
 

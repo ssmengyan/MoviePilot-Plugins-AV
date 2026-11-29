@@ -1,0 +1,118 @@
+
+/* 锚点：sticky 钉在滚动区右下角，height:0 —— 不加布局高度、不加滚动长度。
+   `align-items: flex-end` 不能省：容器高 0，靠它把按钮**往上**画（画在锚点线之上）；
+   默认的 stretch/start 会把按钮画到线下面，等于给列表尾部多出一截可滚区域。 */
+.avh-top[data-v-95b525fa] {
+  position: sticky;
+  bottom: var(--avh-top-bottom, 18px);
+  z-index: 6;
+  height: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+/* 按钮本身：玻璃胶囊 + 主色图标圈，悬停时展开文字（"回到顶部"） */
+.avh-top__btn[data-v-95b525fa] {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 13px 0 8px;
+  color: rgb(var(--v-theme-on-surface));
+  cursor: pointer;
+  background:
+    linear-gradient(180deg, rgba(var(--v-theme-on-surface), 0.1), rgba(var(--v-theme-on-surface), 0.015)),
+    rgba(var(--v-theme-surface), 0.78);
+  border: 1px solid rgba(var(--v-theme-primary), 0.28);
+  border-radius: 999px;
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.32),
+    0 1px 0 rgba(255, 255, 255, 0.07) inset;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  /* 隐藏态：收起 + 下沉 + 不可点（visibility 一起过渡，收起后连焦点也拿不到） */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.88);
+  transform-origin: right bottom;
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s cubic-bezier(0.22, 1.2, 0.36, 1),
+    visibility 0.22s,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.avh-top--on .avh-top__btn[data-v-95b525fa] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+}
+.avh-top__btn[data-v-95b525fa]:hover {
+  border-color: rgba(var(--v-theme-primary), 0.75);
+  box-shadow:
+    0 16px 30px rgba(0, 0, 0, 0.36),
+    0 0 0 4px rgba(var(--v-theme-primary), 0.16);
+  transform: translateY(-2px);
+}
+.avh-top__btn[data-v-95b525fa]:active {
+  transform: translateY(0) scale(0.97);
+}
+.avh-top__btn[data-v-95b525fa]:focus-visible {
+  outline: 2px solid rgba(var(--v-theme-primary), 0.7);
+  outline-offset: 2px;
+}
+
+/* 图标圈：主色底 + 主色箭头，悬停稍亮、箭头轻轻抬一下 */
+.avh-top__ico[data-v-95b525fa] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.2);
+  border-radius: 50%;
+  transition:
+    background 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.avh-top__btn:hover .avh-top__ico[data-v-95b525fa] {
+  background: rgba(var(--v-theme-primary), 0.3);
+  transform: translateY(-1px);
+}
+
+/* 文字平时是 0 宽（只剩圆按钮），悬停/键盘聚焦时展开 */
+.avh-top__txt[data-v-95b525fa] {
+  max-width: 0;
+  margin-left: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    max-width 0.24s ease,
+    margin-left 0.24s ease,
+    opacity 0.18s ease;
+}
+.avh-top__btn:hover .avh-top__txt[data-v-95b525fa],
+.avh-top__btn:focus-visible .avh-top__txt[data-v-95b525fa] {
+  max-width: 84px;
+  margin-left: 7px;
+  opacity: 0.92;
+}
+@media (prefers-reduced-motion: reduce) {
+.avh-top__btn[data-v-95b525fa],
+  .avh-top__txt[data-v-95b525fa],
+  .avh-top__ico[data-v-95b525fa] {
+    transition: none;
+}
+.avh-top__btn[data-v-95b525fa],
+  .avh-top--on .avh-top__btn[data-v-95b525fa] {
+    transform: none;
+}
+}

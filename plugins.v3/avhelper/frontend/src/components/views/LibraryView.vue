@@ -56,6 +56,7 @@ import ErrorState from '../common/ErrorState.vue'
 import NumCard from '../common/NumCard.vue'
 import type { CardMovie } from '../common/NumCard.vue'
 import { createDetailPrefetcher } from '../../composables/prefetchDetail'
+import { createLibraryRefresher } from '../../composables/libraryRefresh'
 import { usePagedList } from '../../composables/usePagedList'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
 
@@ -77,6 +78,7 @@ const emit = defineEmits<{
 }>()
 
 const t = hostToast(props.toast as any)
+const { isRefreshing, refreshItem } = createLibraryRefresher(() => props.api, t)
 
 /** 端点：契约 §4 的 `GET /library`。 */
 const ENDPOINT = 'plugin/library'
@@ -339,6 +341,16 @@ void load(false, false)
             @hover="hoverCard(movie)"
           />
           <span v-if="versionBadgeOf(movie)" class="avh-vbadge">{{ versionBadgeOf(movie) }}</span>
+          <div v-if="movie.lib?.id" class="avh-library__actions">
+            <v-btn
+              variant="tonal"
+              size="x-small"
+              block
+              :loading="isRefreshing(movie.lib?.id)"
+              :disabled="isRefreshing(movie.lib?.id)"
+              @click.stop="refreshItem(movie.lib?.id)"
+            >↻ 重刷元数据</v-btn>
+          </div>
         </div>
       </div>
 
@@ -417,6 +429,10 @@ void load(false, false)
 
 .avh-library__cell :deep(.avh-card) {
   flex: 1 1 auto;
+}
+
+.avh-library__actions {
+  margin-top: 6px;
 }
 
 /* 版本角标（v4.1 §9.2-6）：右上角、小而不抢眼；没有 version_tags / badge 时整个不渲染 */

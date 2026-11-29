@@ -1,0 +1,18 @@
+
+/* 对齐 `app.css` 的 `.errbox`（语义色走主题的 error 通道，不写死深色值） */
+.avh-errbox[data-v-8f8a571b] {
+  padding: 20px 18px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.9;
+  color: rgb(var(--v-theme-error));
+  background: rgba(var(--v-theme-error), 0.12);
+  border: 1px solid rgba(var(--v-theme-error), 0.38);
+}
+.avh-errbox__msg[data-v-8f8a571b] {
+  word-break: break-word;
+}
+.avh-errbox__act[data-v-8f8a571b] {
+  margin-top: 12px;
+}

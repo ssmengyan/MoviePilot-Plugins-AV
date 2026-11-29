@@ -1,0 +1,46 @@
+import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+
+const {ref} = await importShared('vue');
+
+function scoreLevel(score, pass) {
+  if (!pass) return "lo";
+  const value = Number(score);
+  if (value >= 80) return "hi";
+  if (value >= 55) return "mid";
+  return "lo";
+}
+const FILL_LIMIT = 3;
+const fillQueue = [];
+const fillTried = /* @__PURE__ */ new Set();
+let fillBusy = false;
+const filledThumbs = ref({});
+function queueThumb(api, number) {
+  const num = String(number ?? "");
+  if (!num || fillTried.has(num)) return;
+  fillTried.add(num);
+  fillQueue.push(num);
+  void pumpThumbFill(api);
+}
+function queueMissingThumbs(api, items) {
+  (items || []).filter((item) => item && item.number && !item.thumb).map((item) => item.number).slice(0, FILL_LIMIT).forEach((num) => queueThumb(api, num));
+}
+async function pumpThumbFill(api) {
+  if (fillBusy) return;
+  const num = fillQueue.shift();
+  if (!num) return;
+  fillBusy = true;
+  try {
+    const raw = await api.get("plugin/detail", { params: { number: num } });
+    const payload = raw && typeof raw === "object" && "success" in raw ? raw.data ?? raw : raw;
+    const thumb = payload?.movie?.thumb;
+    if (typeof thumb === "string" && thumb) {
+      filledThumbs.value = { ...filledThumbs.value, [num]: thumb };
+    }
+  } catch {
+  } finally {
+    fillBusy = false;
+    void pumpThumbFill(api);
+  }
+}
+
+export { queueThumb as a, filledThumbs as f, queueMissingThumbs as q, scoreLevel as s };

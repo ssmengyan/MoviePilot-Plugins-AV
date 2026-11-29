@@ -1,0 +1,138 @@
+import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { T as Thumb } from './Thumb-DaFW_eAt.js';
+import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
+import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+
+const {defineComponent:_defineComponent} = await importShared('vue');
+
+const {createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createElementVNode:_createElementVNode,normalizeClass:_normalizeClass,toDisplayString:_toDisplayString,withModifiers:_withModifiers,Fragment:_Fragment} = await importShared('vue');
+
+const _hoisted_1 = ["title"];
+const _hoisted_2 = { class: "avh-card__badges" };
+const _hoisted_3 = {
+  key: 0,
+  class: "avh-badge avh-badge--cn"
+};
+const _hoisted_4 = {
+  key: 1,
+  class: "avh-badge avh-badge--uc"
+};
+const _hoisted_5 = {
+  key: 2,
+  class: "avh-badge avh-badge--new"
+};
+const _hoisted_6 = {
+  key: 3,
+  class: "avh-badge avh-badge--lib"
+};
+const _hoisted_7 = {
+  key: 4,
+  class: "avh-badge avh-badge--dlg"
+};
+const _hoisted_8 = {
+  key: 5,
+  class: "avh-badge avh-badge--dl"
+};
+const _hoisted_9 = { class: "avh-card__meta" };
+const _hoisted_10 = { class: "avh-card__num" };
+const _hoisted_11 = { class: "avh-card__sub" };
+const _hoisted_12 = { key: 0 };
+const _hoisted_13 = { key: 1 };
+const _hoisted_14 = { class: "avh-card__sub" };
+const _hoisted_15 = ["title"];
+const _hoisted_16 = ["href"];
+const _sfc_main = /* @__PURE__ */ _defineComponent({
+  __name: "NumCard",
+  props: {
+    movie: {},
+    pluginId: { default: "" },
+    actorFavorited: { type: Boolean, default: false },
+    mode: { default: "rank" }
+  },
+  emits: ["select", "hover"],
+  setup(__props, { emit: __emit }) {
+    const props = __props;
+    const emit = __emit;
+    const number = () => String(props.movie.number || "");
+    const id = () => String(props.movie.id || "");
+    const cardCover = () => String(props.movie.cover || props.movie.thumb || "");
+    const library = () => props.mode === "library";
+    const durationText = () => {
+      const value = props.movie.duration;
+      return value ? `${value}′` : "";
+    };
+    const addedText = () => {
+      const day = String(props.movie.addedAt || "").slice(0, 10);
+      return day ? `入库 ${day}` : "";
+    };
+    const fileName = () => String(props.movie.lib?.path || "").replace(/\\/g, "/").split("/").pop() || "";
+    const actorLine = () => {
+      const list = props.movie.actors;
+      if (Array.isArray(list)) {
+        const names = list.map((row) => String((row || {}).name || (row || {}).zh || "").trim()).filter(Boolean);
+        if (names.length) return names.join(" / ");
+      }
+      return String(props.movie.actor || "") || "—";
+    };
+    const libBodyText = () => String(props.movie.title || "") || fileName();
+    const watchUrl = () => safeUrl(props.movie.lib?.url);
+    return (_ctx, _cache) => {
+      return _openBlock(), _createElementBlock("div", {
+        class: "avh-card",
+        title: _ctx.movie.title || number(),
+        onClick: _cache[1] || (_cache[1] = ($event) => emit("select", { number: number(), id: id() })),
+        onMouseenter: _cache[2] || (_cache[2] = ($event) => emit("hover", { number: number(), id: id() }))
+      }, [
+        _createElementVNode("div", {
+          class: _normalizeClass(["avh-card__thumb", { "avh-card__thumb--spread": !!_ctx.movie.cover }])
+        }, [
+          _createVNode(Thumb, {
+            variant: "thumb",
+            src: cardCover(),
+            alt: number(),
+            "plugin-id": _ctx.pluginId
+          }, null, 8, ["src", "alt", "plugin-id"]),
+          _createElementVNode("div", _hoisted_2, [
+            _ctx.movie.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_3, "中字")) : _createCommentVNode("", true),
+            _ctx.movie.uncensored ? (_openBlock(), _createElementBlock("span", _hoisted_4, "破解")) : _createCommentVNode("", true),
+            _ctx.actorFavorited ? (_openBlock(), _createElementBlock("span", _hoisted_5, "⭐已收藏演员")) : _createCommentVNode("", true),
+            _ctx.movie.lib ? (_openBlock(), _createElementBlock("span", _hoisted_6, "✔已入库")) : _createCommentVNode("", true),
+            _ctx.movie.downloading && !_ctx.movie.lib && !_ctx.movie.downloaded ? (_openBlock(), _createElementBlock("span", _hoisted_7, "⏬下载中")) : _createCommentVNode("", true),
+            _ctx.movie.downloaded && !_ctx.movie.lib ? (_openBlock(), _createElementBlock("span", _hoisted_8, "✔已下载")) : _createCommentVNode("", true)
+          ])
+        ], 2),
+        _createElementVNode("div", _hoisted_9, [
+          _createElementVNode("div", _hoisted_10, _toDisplayString(number()), 1),
+          _createElementVNode("div", _hoisted_11, [
+            _createElementVNode("span", null, _toDisplayString(actorLine()), 1),
+            library() ? (_openBlock(), _createElementBlock("span", _hoisted_12, _toDisplayString(addedText()), 1)) : (_openBlock(), _createElementBlock("span", _hoisted_13, "🧲 " + _toDisplayString(_ctx.movie.magnets || 0), 1))
+          ]),
+          _createElementVNode("div", _hoisted_14, [
+            library() ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+              _createElementVNode("span", {
+                title: String(_ctx.movie.lib?.path || "")
+              }, _toDisplayString(libBodyText()), 9, _hoisted_15),
+              watchUrl() ? (_openBlock(), _createElementBlock("a", {
+                key: 0,
+                class: "avh-card__watch",
+                href: watchUrl(),
+                target: "_blank",
+                rel: "noopener",
+                title: "在 Emby（MB）里观看",
+                onClick: _cache[0] || (_cache[0] = _withModifiers(() => {
+                }, ["stop"]))
+              }, "▶ 观看", 8, _hoisted_16)) : _createCommentVNode("", true)
+            ], 64)) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+              _createElementVNode("span", null, _toDisplayString(_ctx.movie.date || ""), 1),
+              _createElementVNode("span", null, _toDisplayString(durationText()), 1)
+            ], 64))
+          ])
+        ])
+      ], 40, _hoisted_1);
+    };
+  }
+});
+
+const NumCard = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7b6f0c21"]]);
+
+export { NumCard as N };

@@ -241,6 +241,25 @@ class Notifier:
         """启动就绪提示（仅界面）。"""
         return self._emit(KIND_INFO, "系统就绪", "javdb-cli 已连接 · MoviePilot 已连接", push=False)
 
+    def auth_expired(self, detail: str = "") -> Dict[str, Any]:
+        """JavDB 登录失效警告：写库并在 notifyPush 开启时免分类过滤推送到渠道。"""
+        body = "JavDB 登录已失效，榜单/详情/订阅检查将受影响，请尽快运行 javdb auth login 重新登录"
+        meta = str(detail or "").strip()[:200]
+        notice = {
+            "kind": KIND_WARN,
+            "title": "JavDB 登录已失效",
+            "type": self._type_label(KIND_WARN),
+            "body": body,
+            "meta": meta,
+            "image": "",
+        }
+        self.store.notice_add(notice)
+        if bool(self.conf().get("notifyPush", True)):
+            text = body + ("\n" + meta if meta else "")
+            for channel in self._channels():
+                self._post(notice["title"], text, "", channel)
+        return notice
+
 
 def cover_for_notify(cover_url: Optional[str]) -> str:
     """通知附图直接用图片代理地址（Telegram 等渠道能取到 image/jpeg）。"""

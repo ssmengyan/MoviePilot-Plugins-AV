@@ -105,41 +105,6 @@ def plugin_dir() -> Path:
     return PLUGIN_DIR
 
 
-@pytest.fixture(autouse=True)
-def no_real_sleep(monkeypatch):
-    """整目录把重试退避换成**不睡**的假函数（`scraper._SLEEP`）。
-
-    0.8.0 的 `http_fetch()` 会为可重试失败真睡 `2±1`、`5±1` 秒；单测里"失败 + 重试"的组合
-    很多（每个源都要覆盖），真睡会把一轮测试从几十秒拖到几分钟。放在 conftest 里是为了
-    覆盖**所有**测试模块（api 侧的 preview 用例会走同一条取数链）。
-
-    取不到模块就跳过：并行施工期 `scraper.py` 可能是半成品（见 scraper 模块 docstring 的
-    `SyntaxError` 记要），不该因为一个提速夹具把整目录用例打挂。
-    """
-    try:
-        module = _load("scraper")
-    except Exception:                                           # pragma: no cover - 防御
-        return
-    monkeypatch.setattr(module, "_SLEEP", lambda _seconds: None)
-
-
-@pytest.fixture(autouse=True)
-def fresh_limiter():
-    """每个用例一个**干净的限流器**。
-
-    `scraper._LIMITER` 是模块级状态（P1-2 把它做成了"进程内唯一执行点"），而限流器里有
-    两类跨调用状态：每 host 的漏桶时刻、以及**被拦后的冷却**。不隔离的话，前一个用例里
-    "javtxt 被 CF 拦"会把 `j.test` 冷却 6 小时，后面所有用同一个假主机的用例全被跳过 ——
-    症状是"单独跑绿、一起跑红"。
-    """
-    try:
-        module = _load("scraper")
-        ratelimit = _load("ratelimit")
-    except Exception:                                           # pragma: no cover - 防御
-        return
-    module.set_limiter(ratelimit.RateLimiter(None, sleep=lambda _seconds: None))
-
-
 @pytest.fixture(scope="session")
 def store_mod():
     """store 模块。"""
@@ -205,25 +170,3 @@ def paths_mod():
 def tasks_mod():
     """tasks 模块（下载队列的进度合并与台账收尾）。"""
     return _load("tasks")
-
-
-@pytest.fixture(scope="session")
-def scraper_mod():
-    """scraper 模块（取数链：番号归一 → 站点解析 → 聚合）。
-
-    单独给一个名字，是为了让**不叫 `test_scraper.py` 的**用例（如 `test_fixtures.py` 的真实响应
-    夹具）也能拿到模块 —— `test_scraper.py` 里那个同名 `scraper` 夹具是它自己的，别依赖它。
-    """
-    return _load("scraper")
-
-
-@pytest.fixture(scope="session")
-def classify_mod():
-    """`number_classify` 模块（内容类型 / 马赛克 / 分集 / 分辨率，纯标准库）。"""
-    return _load("number_classify")
-
-
-@pytest.fixture(scope="session")
-def graph_mod():
-    """`scrape_graph` 模块（取数图：字段 × 站点链，纯标准库）。"""
-    return _load("scrape_graph")

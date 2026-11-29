@@ -27,6 +27,7 @@ from app.sdk.network import SitesHelper
 
 from . import emby
 from . import scoring
+from .client import is_auth_error
 from .ratelimit import (POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN, is_antibot_error)
 from .sitesearch import SiteSearcher
 from .store import Store
@@ -126,9 +127,6 @@ DOWNLOAD_TAKEN_STATES = ("downloading", "downloaded")
 # 直接透传原始状态的下载器模块、以及单测替身留的口子（见 `_torrent_states()`）。
 _TORRENT_STATE_ATTRS = ("state", "raw_state", "rawState", "torrent_state", "qbit_state", "qb_state")
 _TORRENT_STATE_CONTAINERS = ("raw", "data", "info", "torrent_data", "source_data")
-
-# 定时重刮每档一次取几条待办（Tier 1 到点重试 / Tier 2 冷数据滚动，契约 §3.2 的 `meta_due`）。
-SCRAPE_TIER_LIMIT = 5
 
 # 下载队列只留这么多行（0.9.2 A2）。超限时**只裁灰行**（`canceled` / `failed`），
 # 活动项一条不动 —— 旧写法是三处 `[:50]` 硬截断，第 51 条进来就切掉最旧的活动项，
@@ -1747,10 +1745,6 @@ class TaskEngine:
         except Exception as error:
             logger.error(f"AVHelper 从队列移除已完成条目失败：{error}")
             return queue
-        # 下载完成钩子（S6）：台账写成功、条目已摘掉之后，才把**这一批真下完的番号**交出去，
-        # 让插件侧安排「这一部片马上刮一遍」（见 `_fire_download_scrape`）。
-        self._fire_download_scrape([str(e.get("number") or "") for e in done
-                                    if _queue_fingerprint(e) in moved])
         return remaining
 
     def _flush_gone(self, queue: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1789,7 +1783,6 @@ class TaskEngine:
             logger.error(f"AVHelper 核对 Emby 索引失败（这次只摘队列）：{error}")
             library = {}
 
-        settled: List[str] = []         # 本轮按「Emby 已有 → 已完成」补记的番号（交给刮削钩子）
         for entry in gone:
             number = str(entry.get("number") or "")
             digest = str(entry.get("hash") or "")
@@ -1826,7 +1819,6 @@ class TaskEngine:
                 self.notifier.info("下载已完成",
                                    f"{number} 的种子已不在下载器里，Emby 库里已有，"
                                    "按已完成记入「下载历史」")
-                settled.append(number)
 
         removed = {_queue_fingerprint(entry) for entry in gone}
 
@@ -1840,27 +1832,7 @@ class TaskEngine:
         except Exception as error:
             logger.error(f"AVHelper 从队列移除已在下载器消失的条目失败：{error}")
             return queue
-        # 下载完成钩子（S6）的第二条入口（0.9.7）：这条路径同样把片子记成了「已下载」，
-        # 却从来不排刮削 —— 2026-11-03 实测 HUBLK-052/076 就是这么丢的：种子被清理、
-        # Emby 库里同号（那是上一次下的另一份）→ 补记成已完成 → 没人刮，最终「已下载但库里
-        # 没元数据」。口径与 `_flush_done` 完全一致：入库成功、条目摘掉之后才交出去，异常只 warning。
-        self._fire_download_scrape(settled)
         return remaining
-
-    def _fire_download_scrape(self, numbers: List[str]) -> None:
-        """把「这一批刚变成已下载」的番号交给插件侧的刮削钩子（S6）。
-
-        只 duck-typing 探一下（本文件不 import 刮削）：钩子自己的异常绝不能影响入账与摘除，
-        台账才是真值，刮削只是附加动作。空列表直接返回。
-        """
-        hook = getattr(self.plugin, "on_download_done", None)
-        todo = [str(n or "") for n in (numbers or []) if str(n or "").strip()]
-        if not callable(hook) or not todo:
-            return
-        try:
-            hook(todo)
-        except Exception as error:      # 钩子炸了也只 warning：台账与摘除已经完成
-            logger.warning(f"AVHelper 下载完成钩子失败（不影响入账）：{type(error).__name__}: {error}")
 
     # ---------- 下载台账 ----------
 
@@ -2160,12 +2132,31 @@ class TaskEngine:
                 return "任务页已有这个番号的待确认任务"
         return ""
 
+    def _cli_auth_expired(self, cli: Any, err_key: str = "") -> Tuple[bool, str]:
+        """检查 javdb-cli 最近一次失败是否属于登录失效。"""
+        expired_fn = getattr(cli, "auth_expired", None)
+        last_fn = getattr(cli, "last_error", None)
+        detail = str(last_fn(err_key) or "") if (err_key and callable(last_fn)) else ""
+        if is_auth_error(detail):
+            return True, detail
+        if callable(expired_fn) and bool(expired_fn()):
+            return True, detail
+        return False, ""
+
+    def _notify_auth_expired_once(self, detail: str = "") -> Optional[Dict[str, Any]]:
+        """JavDB 登录失效时每天最多推一次通知。"""
+        today = time.strftime("%Y-%m-%d")
+        last_day = str(self.store.kv_get("javdb_auth_notified_day", "") or "").strip()
+        if last_day == today:
+            return None
+        self.store.kv_set("javdb_auth_notified_day", today)
+        fn = getattr(self.notifier, "auth_expired", None)
+        if callable(fn):
+            return fn(detail)
+        return None
+
     def check(self, name: Optional[str] = None) -> Dict[str, Any]:
         """手动或有计划地检查订阅；受 §8.2 限流约束。"""
-        # 定时重刮队列的挂点（v4.1 §9.2-5 / 契约 §3.2）：本方法就是本插件的**定时任务入口**
-        # （`__init__.py:job_subcheck` 挂着 09:30/14:30/21:30 的 cron），所以挂在这里。
-        # 放在限流判断之前：它只读本地 meta 表，不碰站点，不受订阅限流约束。
-        self._scrape_tick()
         subs = self.store.sub_list()
         if name:
             subs = [s for s in subs if s.get("name") == name]
@@ -2180,6 +2171,7 @@ class TaskEngine:
             return {"limited": True, "notices": [notice], "message": why}
 
         notices: List[Dict[str, Any]] = []
+        auth_aborted = False
         for sub in subs:
             rule = merge_rule(sub.get("rule"))
             if sub.get("type") == "number":
@@ -2188,7 +2180,13 @@ class TaskEngine:
                 task = self.build_task(sub["name"], "", rule, source="sub")
                 notices.extend(self._after_task(task, sub, rule))
             else:
+                if auth_aborted:
+                    continue
                 notices.extend(self._check_actor(sub, rule))
+                expired, _ = self._cli_auth_expired(self.plugin.cli())
+                if expired:
+                    auth_aborted = True
+                    continue
             self.store.sub_touch(int(sub.get("id") or 0), int(sub.get("hits") or 0) + 1)
         self.limiter.note_check()
         return {"limited": False, "notices": notices, "message": f"已检查 {len(subs)} 条订阅"}
@@ -2202,8 +2200,13 @@ class TaskEngine:
         name = sub.get("name") or ""
         known = set(self.store.known_all())
         movies: List[Dict[str, Any]] = []
+        cli = self.plugin.cli()
         for page in (1, 2):
-            data = self.plugin.cli().actor(name, page=page, limit=50) or {}
+            data = cli.actor(name, page=page, limit=50) or {}
+            expired, detail = self._cli_auth_expired(cli, f"actor:{name}:p{page}:l50")
+            if expired:
+                notice = self._notify_auth_expired_once(detail)
+                return [notice] if notice else []
             batch = [m for m in (data.get("movies") or []) if isinstance(m, dict)]
             movies.extend(batch)
             if any(m.get("number") and m.get("number") not in known for m in batch) or len(batch) < 50:
@@ -2256,158 +2259,3 @@ class TaskEngine:
             return [self.notifier.info("自动下载失败", str(result.get("message") or ""))]
         return [self.notifier.candidate_ready(str(task.get("number") or ""),
                                               len(task.get("cands") or []))]
-
-    # ---------- 定时重刮（Tier 1 / Tier 2 队列挂点） ----------
-
-    def _meta_due(self, tier: int, limit: int = SCRAPE_TIER_LIMIT) -> List[Dict[str, Any]]:
-        """`store.meta_due()` 的防御包装：取不到就回空列表，绝不让定时任务炸掉。
-
-        S1 的 `meta_due()` 已经在主干上（契约 §3.2），但本插件的其它文件也在并行改，
-        所以这里仍用 `getattr` 探一下：方法不在时记一条 info，而不是抛 AttributeError
-        把整个订阅检查带停摆。
-        """
-        fn = getattr(self.store, "meta_due", None)
-        if not callable(fn):
-            logger.info("AVHelper 重刮队列：store.meta_due() 尚未落地，本轮跳过")
-            return []
-        try:
-            return list(fn(now=time.strftime("%Y-%m-%d %H:%M:%S"), tier=tier, limit=limit) or [])
-        except Exception as error:
-            logger.error(f"AVHelper 取重刮待办失败（tier={tier}）：{error}")
-            return []
-
-    def _seed_library_meta(self) -> int:
-        """把「Emby 库里在、meta 表里还没有」的键登记成**空行**（R1 的另一半，只登记不刮）。
-
-        `store.meta_due(tier=2)` 是按 `last_scraped_at` 升序取的（空串最优先），所以新登记的空行
-        下一轮就排在队首，由既有的自动刮削接手 —— 用户报的「库里很多内容都没有」正是缺这一步：
-        刮削队列只认 meta 表，库里那 100+ 条从没进过表的番号永远排不上号。
-
-        三条纪律（都在下面各就各位）：
-
-        - 键必须用 `emby.best_keys(index)` 收敛后的**干净键**（一个 Emby 条目一个键）。Emby 索引
-          的键是「刮削 id + 文件名 + 标题」三套写法的并集（真机 148 键、canon 后 128 键），而库只有
-          112 条；直接遍历 `index.keys()` 会造重复行与标题派生的垃圾行（同 `__init__._library_items()`）；
-        - **只传 `display_number` 一个字段**：`meta_upsert()` 只覆盖传进来的列，整行覆盖会把已经刮到的
-          标题/演员/简介抹成空串（要显式清空某列才显式传空串）；
-        - 取索引包在 try/except 里，且**索引为空直接跳过**（索引为空 ≠ 库里没片：Emby 没配、离线、
-          失败负缓存都会给空字典，拿它当"库是空的"播种没意义）。Emby 不通、单键写库失败都只记日志，
-          绝不影响这一轮 tick 的其余逻辑。
-
-        已有 meta 行的键一律跳过（幂等）：本方法读的是 `meta_list()` 那份全表快照，比逐键
-        `meta_get()` 少 100+ 次 SQL。返回本次新登记的行数。
-        """
-        try:
-            index = self.plugin.emby().index() or {}
-        except Exception as error:
-            logger.error(f"AVHelper 读 Emby 索引失败（本轮不播种）：{error}")
-            return 0
-        if not index:
-            # 空索引绝不当"库里没片"用：不播种，也不写库
-            logger.info("AVHelper 重刮队列：Emby 索引为空（未配置/不通），本轮不播种")
-            return 0
-        library = emby.best_keys(index)
-        try:
-            existing = {str(row.get("key") or "") for row in (self.store.meta_list() or [])
-                        if isinstance(row, dict)}
-        except Exception as error:
-            logger.error(f"AVHelper 读 meta 表现有行失败（本轮不播种，避免造重复行）：{error}")
-            return 0
-        seeded, failed = 0, 0
-        for library_key in library.values():
-            key = str(library_key or "")
-            if not key or key in existing:
-                continue
-            entry = index.get(key) or {}
-            try:
-                self.store.meta_upsert(key, display_number=emby.shown_number(key, entry.get("name")))
-                seeded += 1
-            except Exception as error:      # 单键失败只记账，tick 其余逻辑接着跑
-                failed += 1
-                logger.error(f"AVHelper 播种 meta 空行失败（{key}）：{error}")
-        if seeded or failed:
-            logger.info(f"AVHelper 重刮队列：Emby 库 {len(library)} 个键（已登记 {len(existing)} 条），"
-                        f"本轮播种 {seeded} 条空行，失败 {failed} 条")
-        return seeded
-
-    def _scrape_tick(self) -> Dict[str, Any]:
-        """跑一轮 Tier 1 / Tier 2 定时重刮（S8 接线，契约 §3.6 / v4.1 §5.3）。
-
-        见 v4.1 §9.2 与契约 §3.2 的 `meta_due(now, tier, limit)`：
-
-        - tier=1：`next_retry_at` 到点的条目（上次失败/缺简介，按 +6h/24h/72h/7d/14d 退避），
-          一批最多 **5** 条；
-        - tier=2：全表按 `last_scraped_at` 最久的 **3** 条（治「新片饥饿」的滚动档）。
-
-        配置从 `plugin.scrape_conf()` 读（11 项存在 kv 的 `global_rule` 里，不是宿主配置）：
-        `scrapeMode == 'off'` 直接跳过，`autoScrapeTier1` / `autoScrapeTier2` 各自管一档。
-
-        执行交 S7 的 `scraper.scrape_batch()`（依赖包走 `plugin.scrape_deps()`）——
-        **逐条 try/except**，失败只往 `scrape_log` 记一条：本方法挂在 `check()` 的第一行，
-        绝不能把订阅检查主流程带停摆（`scraper.py` 缺位、站点超时、Emby 抽风都算）。
-        返回形状（`{'tier1','tier2','scraper','error'}`）与只记日志那版保持不变。
-        """
-        out: Dict[str, Any] = {"tier1": 0, "tier2": 0, "scraper": False, "error": ""}
-        plugin = self.plugin
-        conf: Dict[str, Any] = {}
-        getter = getattr(plugin, "scrape_conf", None)
-        if callable(getter):
-            try:
-                conf = dict(getter() or {})
-            except Exception as error:
-                logger.error(f"AVHelper 读刮削配置失败（按默认值跑）：{error}")
-                conf = {}
-        if str(conf.get("scrapeMode") or "fill").strip().lower() == "off":
-            logger.info("AVHelper 重刮队列：scrapeMode=off，本轮跳过")
-            return out
-        # 播种（R1 的另一半）：先把「Emby 库里在、meta 表里还没有」的条目登记成空行，
-        # 再取 due —— 新建行的 last_scraped_at 是空串，天然排在 tier2 队首，下一轮自动接手。
-        self._seed_library_meta()
-        due1 = self._meta_due(1, limit=5) if bool(conf.get("autoScrapeTier1", True)) else []
-        due2 = self._meta_due(2, limit=3) if bool(conf.get("autoScrapeTier2", True)) else []
-        out["tier1"], out["tier2"] = len(due1), len(due2)
-        keys: List[str] = []
-        for row in list(due1) + list(due2):
-            key = str((row or {}).get("key") or "").strip()
-            if key and key not in keys:
-                keys.append(key)
-        if not keys:
-            return out
-        loader = getattr(plugin, "scrape_module", None)
-        scraper = None
-        if callable(loader):
-            try:
-                scraper = loader()
-            except Exception as error:      # 加载失败也算"没就绪"，不许往外抛
-                logger.error(f"AVHelper 加载刮削模块失败：{error}")
-        if scraper is None or not callable(getattr(scraper, "scrape_batch", None)):
-            logger.info(f"AVHelper 重刮队列：待办 Tier1 {len(due1)} 条 / Tier2 {len(due2)} 条，"
-                        f"scraper.py 尚未就绪，本轮只取不刮")
-            out["error"] = "scraper 未落地"
-            return out
-        out["scraper"] = True
-        deps: Dict[str, Any] = {}
-        deps_loader = getattr(plugin, "scrape_deps", None)
-        if callable(deps_loader):
-            try:
-                deps = dict(deps_loader() or {})
-            except Exception as error:
-                logger.error(f"AVHelper 组装刮削依赖失败（本轮按空依赖跑）：{error}")
-                deps = {}
-        done, failed = 0, 0
-        for key in keys:
-            try:
-                scraper.scrape_batch([key], **deps)
-                done += 1
-            except Exception as error:      # 单条失败只记账，订阅检查还得往下跑
-                failed += 1
-                logger.error(f"AVHelper 定时重刮失败（{key}）：{error}")
-                try:
-                    self.store.scrape_log_add("scrape_tick", "error", key, 0, str(error)[:200])
-                except Exception:
-                    pass
-        if failed:
-            out["error"] = f"{failed} 条失败"
-        logger.info(f"AVHelper 定时重刮：Tier1 {len(due1)} 条 / Tier2 {len(due2)} 条，"
-                    f"成功 {done} 条，失败 {failed} 条")
-        return out

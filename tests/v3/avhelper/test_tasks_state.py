@@ -780,44 +780,6 @@ class TestTaskStateStore:
         assert "updated_at" in cols
 
 
-class TestScrapeTick:
-    """`_scrape_tick()`：只取不刮，`scraper.py` 缺位时不许炸。"""
-
-    def test_empty_queue_is_noop(self, tasks_mod, store_mod, tmp_path):
-        engine, _, _, _ = make_engine(tasks_mod, store_mod, tmp_path)
-        assert engine._scrape_tick() == {"tier1": 0, "tier2": 0, "scraper": False, "error": ""}
-
-    def test_due_tier1_is_picked_without_scraper(self, tasks_mod, store_mod, tmp_path):
-        engine, store, _, _ = make_engine(tasks_mod, store_mod, tmp_path)
-        store.meta_upsert("IPZZ961", display_number="IPZZ-961",
-                          next_retry_at="2020-01-01 00:00:00")
-        result = engine._scrape_tick()
-        assert result["tier1"] == 1
-        assert result["scraper"] is False            # scraper.py 还没落地
-        assert result["error"] == "scraper 未落地"    # 延迟导入被 ImportError 兜住了
-
-    def test_tier2_picks_never_scraped(self, tasks_mod, store_mod, tmp_path):
-        engine, store, _, _ = make_engine(tasks_mod, store_mod, tmp_path)
-        store.meta_upsert("IPZZ961", display_number="IPZZ-961")
-        assert engine._scrape_tick()["tier2"] == 1
-
-    def test_check_calls_the_tick_even_without_subs(self, tasks_mod, store_mod, tmp_path):
-        """挂点必须在 `check()` 最前面：没有订阅时定时任务也要照跑。"""
-        engine, _, _, _ = make_engine(tasks_mod, store_mod, tmp_path)
-        calls = []
-        engine._scrape_tick = lambda: calls.append(1) or {}
-        result = engine.check()
-        assert result["message"] == "没有可检查的订阅"
-        assert calls == [1]
-
-    def test_missing_meta_due_is_survivable(self, tasks_mod, store_mod, tmp_path, monkeypatch):
-        """S1 的 `meta_due()` 万一没落地，定时任务只能记日志，不能抛。"""
-        engine, store, _, _ = make_engine(tasks_mod, store_mod, tmp_path)
-        monkeypatch.setattr(store_mod.Store, "meta_due", None, raising=False)
-        assert engine._scrape_tick()["error"] == ""
-        assert engine._meta_due(1) == []
-
-
 # ---------- 限流政策（不能被这次改动放宽） ----------
 
 

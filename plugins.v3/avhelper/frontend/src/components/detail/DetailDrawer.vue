@@ -48,6 +48,7 @@ import ErrorState from '../common/ErrorState.vue'
 import Thumb from '../common/Thumb.vue'
 import Lightbox from './Lightbox.vue'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
+import { createLibraryRefresher } from '../../composables/libraryRefresh'
 import { playBottomToasts, pushBottomToast } from '../../composables/bottomToast'
 import { cssUrl } from '../../composables/cssUrl'
 import { safeUrl } from '../../composables/safeUrl'
@@ -110,6 +111,10 @@ onMounted(() => document.addEventListener('keydown', onKeydown, true))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
 
 const t = hostToast(props.toast as any)
+const { isRefreshing: isLibraryRefreshing, refreshItem: refreshLibraryItem } = createLibraryRefresher(
+  () => props.api,
+  t,
+)
 
 /** 老 `IMG_FALLBACK`（`ui/ui/image.js`）：兜底图上写着「图片加载失败」。 */
 const IMG_FALLBACK =
@@ -995,12 +1000,21 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
           <div class="avh-hero__info">
             <h2 class="avh-hero__num">{{ num }}</h2>
 
-            <!-- 老 `librow`：已在 Emby 库中（有合法 http(s) 地址才画那颗入口，见 `safeUrl`） -->
+            <!-- 老 `librow`：已在 Emby 库中（有合法 http(s) 地址才画入口，并可通知 Emby 重刷元数据） -->
             <div v-if="movie.lib" class="avh-librow">
               ✅ 已在 Emby 库中
               <template v-if="safeUrl(movie.lib.url)">
                 · <a :href="safeUrl(movie.lib.url)" target="_blank" rel="noopener">在 Emby 中打开 ↗</a>
               </template>
+              <v-btn
+                v-if="movie.lib.id"
+                variant="outlined"
+                size="x-small"
+                class="ms-auto"
+                :loading="isLibraryRefreshing(movie.lib.id)"
+                :disabled="isLibraryRefreshing(movie.lib.id)"
+                @click="refreshLibraryItem(movie.lib.id)"
+              >↻ 重刷元数据</v-btn>
             </div>
 
             <!--

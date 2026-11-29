@@ -1,0 +1,403 @@
+
+/* 老 CSS 是 `#lb{position:fixed;inset:0;background:#000e}` + flex 居中；这里铺满 overlay 内容区 */
+.avh-lb[data-v-174e2165] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100vw;
+  height: 100vh;
+}
+
+/*
+ * 灯箱固定在视口正中，且**不受** `v-overlay` 内容容器（`v-overlay__content` 默认
+ * `position:absolute; top:0; left:0`）与父级布局影响 —— 用非 scoped 规则挂到 overlay 根上，
+ * 这是老 CSS `#lb{position:fixed;inset:0}` 的等价写法。
+ */
+.avh-lb-overlay .v-overlay__content {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}
+.avh-lb__img {
+  max-width: 94vw;
+  max-height: 92vh;
+  object-fit: contain;
+  border-radius: 6px;
+  /* 点图不关灯箱（老实现只在 `e.target.id === 'lb'` 时关） */
+  pointer-events: none;
+}
+.avh-lb__nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 16px;
+  font-size: 34px;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  user-select: none;
+}
+.avh-lb__nav:hover {
+  color: #fff;
+}
+.avh-lb__prev {
+  left: 8px;
+}
+.avh-lb__next {
+  right: 8px;
+}
+.avh-lb__ctr {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(0, 0, 0, 0.53);
+  border-radius: 99px;
+}
+.avh-lb__close {
+  position: absolute;
+  top: 14px;
+  right: 20px;
+  font-size: 26px;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+.avh-lb__close:hover {
+  color: #fff;
+}
+
+/*
+ * 把 Vuetify 的滚动槽改成 flex 列、并**收掉它自己的滚动**。
+ *
+ * 不加这段时：`.v-navigation-drawer__content` 是 `overflow-y:auto; height:100%` 的 block
+ * 容器（VNavigationDrawer.css:71-77），滚的是**它**，于是 ① 我们的 `.avh-detail__head`
+ * （含「↻ 重新抓取 / 关闭」两颗按钮）跟着内容一起被滚走 —— 而契约要的是标题栏常驻；
+ * ② `.avh-detail__body` 的 `flex:1 1 auto; min-height:0; overflow:auto` 全是死代码
+ * （它不是 flex 子项、高度=内容高度、永不溢出），往它写 `scrollTop` 是空操作。
+ *
+ * 收掉 `__content` 的滚动之后，`.avh-detail__body` 才真的成为唯一滚动容器：
+ * head 是 `flex:none` 的行、body 吃掉剩余高度并自己滚。
+ * （`scrollTopIfFresh()` 仍两个容器都归零：换片那一帧 body 可能还没溢出，
+ *  偏移会短暂留在 `__content` 上。）
+ */
+.avh-detail[data-v-0f22d32d] .v-navigation-drawer__content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.avh-detail__head[data-v-0f22d32d] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+.avh-detail__title[data-v-0f22d32d] {
+  font-size: 14px;
+}
+.avh-detail__spacer[data-v-0f22d32d] {
+  flex: 1;
+}
+
+/* 老 `.drawer .db{overflow:auto;padding:18px}` */
+.avh-detail__body[data-v-0f22d32d] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+}
+.avh-hint[data-v-0f22d32d] {
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+/* 老 `.hero`：封面 min(420px,46vw) + 右侧信息区 */
+.avh-hero[data-v-0f22d32d] {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.avh-hero__big[data-v-0f22d32d] {
+  width: min(420px, 46vw);
+  flex: none;
+}
+.avh-hero__big img[data-v-0f22d32d] {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  cursor: zoom-in;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+.avh-hero__info[data-v-0f22d32d] {
+  flex: 1;
+  min-width: 260px;
+}
+.avh-hero__num[data-v-0f22d32d] {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+.avh-hero__ttl[data-v-0f22d32d] {
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(var(--v-theme-on-surface), 0.68);
+}
+
+/* 老 `.librow`：已入库横幅 */
+.avh-librow[data-v-0f22d32d] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.45);
+  background: rgba(var(--v-theme-primary), 0.16);
+}
+.avh-librow a[data-v-0f22d32d] {
+  color: rgb(var(--v-theme-primary));
+}
+
+/*
+ * 「已下载」行（契约 §5.2）：与 `.avh-librow` 同构（同一个位置、同一套留白与圆角），
+ * 只把语义色从 `primary` 换成 `info` —— 理由与 `NumCard` 的 `.avh-badge--dl` 一样：
+ * 「此刻在库里」与「下载台账里记过（文件可能已删）」是两件事，同色会分不清看到的是哪一条。
+ */
+.avh-dlrow[data-v-0f22d32d] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(var(--v-theme-info), 0.45);
+  background: rgba(var(--v-theme-info), 0.16);
+}
+
+/* 老 `.actorchips` / `.actorchip`：胶囊演员卡 */
+.avh-actorchips[data-v-0f22d32d] {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.avh-actorchip[data-v-0f22d32d] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 12px 3px 3px;
+  font-size: 13px;
+  cursor: pointer;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+.avh-actorchip[data-v-0f22d32d]:hover {
+  border-color: rgb(var(--v-theme-secondary));
+}
+
+/*
+ * 名字 / 备注两行的容器。
+ *
+ * `line-height: 0` 是必须的：内部两个 `<span>` 各自是 inline 盒子，父级行高会在它们
+ * 基线周围再撑出空档（没有备注时胶囊会突然变高）。归零后由子元素自己定行高，
+ * 有备注两行、没备注一行，都不会多出空白。
+ */
+.avh-actorchip__body[data-v-0f22d32d] {
+  display: flex;
+  flex-direction: column;
+  line-height: 0;
+}
+.avh-actorchip__nm[data-v-0f22d32d] {
+  line-height: 1.35;
+}
+
+/* 辅位（原名）：仅当主位是中文名时才画，浅色 + 小一号，与 `ActorRow` 的 `.avh-actor__zh` 同一口径 */
+.avh-actorchip__zh[data-v-0f22d32d],
+
+.avh-actorchip__alias[data-v-0f22d32d] {
+  font-size: 11px;
+  line-height: 1.3;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-actorchip__av[data-v-0f22d32d] {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+/* 老 `.kv`：键值对一行，键比正文更淡 */
+.avh-kv[data-v-0f22d32d] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+.avh-kv b[data-v-0f22d32d] {
+  font-weight: 400;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-acts[data-v-0f22d32d] {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* 老 `.secttl` */
+.avh-secttl[data-v-0f22d32d] {
+  margin: 20px 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+/* 老 `.shots`：`repeat(auto-fill,minmax(250px,1fr))` */
+.avh-shots[data-v-0f22d32d] {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  margin-top: 6px;
+}
+
+/* 老 `.shot`：固定 16:9 格子 + `::before` 同图模糊底 */
+.avh-shot[data-v-0f22d32d] {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  cursor: zoom-in;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.12);
+}
+.avh-shot--blur[data-v-0f22d32d]::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  background-image: var(--bg, none);
+  background-size: cover;
+  background-position: center;
+  filter: blur(16px);
+  opacity: 0.45;
+}
+
+/* 图压在模糊底之上；`Thumb` 里的 img 默认 `object-fit:cover`，这里改成 contain（不裁切） */
+.avh-shot[data-v-0f22d32d] .avh-thumb {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+}
+.avh-shot[data-v-0f22d32d] .avh-thumb img {
+  object-fit: contain;
+}
+.avh-shot__noimg[data-v-0f22d32d] {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+/* 老 `.mag` 那一行：左内容 + 右「⬇ 下载」 */
+.avh-mag[data-v-0f22d32d] {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+.avh-mag[data-v-0f22d32d]:last-child {
+  border-bottom: none;
+}
+.avh-mag__mg[data-v-0f22d32d] {
+  flex: 1;
+  min-width: 0;
+}
+.avh-mag__mn[data-v-0f22d32d] {
+  margin: 2px 0 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.avh-mag__mh[data-v-0f22d32d] {
+  font-size: 11px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  word-break: break-all;
+}
+.avh-mag__mh--link[data-v-0f22d32d] {
+  margin-top: 4px;
+}
+.avh-mag__hash[data-v-0f22d32d] {
+  color: rgb(var(--v-theme-primary));
+}
+
+/* `.tag` / `.tag.on` / `.tag.pref` 的等价样式（老 `app.css` 同名规则） */
+.avh-tag[data-v-0f22d32d] {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-tag--on[data-v-0f22d32d] {
+  border-color: rgba(var(--v-theme-success), 0.45);
+  background: rgba(var(--v-theme-success), 0.18);
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-tag--pref[data-v-0f22d32d] {
+  border-color: rgba(var(--v-theme-primary), 0.5);
+  background: rgba(var(--v-theme-primary), 0.22);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* 老 `.longwrap` / `.longwrap img` / `.longerr` */
+.avh-longwrap[data-v-0f22d32d] {
+  margin-top: 8px;
+}
+.avh-longimg[data-v-0f22d32d] {
+  display: block;
+  max-width: 100%;
+  cursor: zoom-in;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+.avh-longerr[data-v-0f22d32d] {
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgb(var(--v-theme-warning));
+}
+.avh-longerr__url[data-v-0f22d32d] {
+  margin-top: 4px;
+  word-break: break-all;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-longerr__act[data-v-0f22d32d] {
+  margin-top: 6px;
+}
+.avh-skeleton__tip[data-v-0f22d32d] {
+  margin-top: 10px;
+}

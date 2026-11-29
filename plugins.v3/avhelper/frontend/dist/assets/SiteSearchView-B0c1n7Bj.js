@@ -1,0 +1,218 @@
+import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { C as CandTable } from './CandTable-CORR5UUK.js';
+import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
+import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
+import { a as queueThumb } from './common-Dt36kS2U.js';
+import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
+import { h as hostToast } from './usePluginApi-BjaE5nzs.js';
+import { r as requestSettingsSection } from './settingsJump-CctRPjh8.js';
+import { n as nowStr } from './storeTypes-Cm6XWz3Q.js';
+import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+
+const {defineComponent:_defineComponent} = await importShared('vue');
+
+const {resolveComponent:_resolveComponent,withKeys:_withKeys,createVNode:_createVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,openBlock:_openBlock,createBlock:_createBlock,createElementBlock:_createElementBlock} = await importShared('vue');
+
+const _hoisted_1 = { class: "avh-sitesearch" };
+const _hoisted_2 = { class: "avh-sitesearch__toolbar" };
+const _hoisted_3 = { class: "avh-sitesearch__hint" };
+const _hoisted_4 = { class: "avh-sitesearch__range" };
+const _hoisted_5 = ["title"];
+const {computed,nextTick,ref,watch} = await importShared('vue');
+const _sfc_main = /* @__PURE__ */ _defineComponent({
+  __name: "SiteSearchView",
+  props: {
+    store: {},
+    pluginId: { default: "" },
+    api: { default: null },
+    toast: {}
+  },
+  emits: ["switch", "refreshSide"],
+  setup(__props, { emit: __emit }) {
+    const props = __props;
+    const emit = __emit;
+    const t = hostToast(props.toast);
+    const candTableRef = ref(null);
+    const keyword = ref("");
+    const searching = ref(false);
+    const searchedAt = ref("");
+    const task = ref(null);
+    const errorText = ref("");
+    const retrying = ref(false);
+    const siteNames = computed(
+      () => props.store.sites.value.map((item) => String(item?.name || "")).filter(Boolean)
+    );
+    const picked = computed(() => {
+      const names = siteNames.value;
+      return (props.store.rule.value.sites || []).map(String).filter((name) => names.indexOf(name) >= 0);
+    });
+    function labelOf(name) {
+      const hit = props.store.sites.value.filter((item) => item.name === name)[0];
+      return String(hit?.adapterLabel || "");
+    }
+    const scopeText = computed(() => {
+      if (!picked.value.length) return "全部站点";
+      return picked.value.map((name) => {
+        const label = labelOf(name);
+        return label ? `${name}（${label}）` : name;
+      }).join("、");
+    });
+    const cands = computed(() => Array.isArray(task.value?.cands) ? task.value?.cands || [] : []);
+    const hasResult = computed(() => !!task.value && cands.value.length > 0);
+    const searchLabel = computed(() => searching.value ? "搜索中…" : "搜索站点");
+    watch(task, async () => {
+      candTableRef.value?.clearAllPending();
+      await nextTick();
+      candTableRef.value?.clearAllPending();
+    });
+    function clearPending() {
+      candTableRef.value?.clearAllPending();
+      void nextTick(() => candTableRef.value?.clearAllPending());
+    }
+    async function doSearch() {
+      const kw = keyword.value.trim();
+      if (!kw) {
+        t.warning("先输入番号或关键词");
+        return;
+      }
+      if (searching.value) return;
+      searching.value = true;
+      errorText.value = "";
+      try {
+        const sites = picked.value.slice();
+        const res = await props.store.searchKeyword(kw, sites);
+        if (!res.ok) {
+          errorText.value = res.message || "请稍后重试";
+          t.warning(res.message || "搜索失败，请稍后重试");
+          return;
+        }
+        const result = res.data || null;
+        task.value = result;
+        searchedAt.value = nowStr();
+        if (result && result.id !== void 0 && result.id !== null) {
+          const next = props.store.tasks.value.filter((item) => String(item.id) !== String(result.id));
+          props.store.tasks.value = [result, ...next];
+        }
+        const count = Array.isArray(result?.cands) ? (result?.cands || []).length : 0;
+        if (count) {
+          t.success(`搜到 ${count} 个候选`);
+          t.info(`${kw} · 选一个点「下载」`);
+        } else {
+          t.warning("没有候选");
+          t.info(result && result.reason || "换个关键词或站点再试");
+        }
+        if (result?.number && props.api) queueThumb(props.api, result.number);
+        void props.store.refreshTasks(false);
+        emit("refreshSide");
+      } finally {
+        searching.value = false;
+        clearPending();
+      }
+    }
+    async function retry() {
+      retrying.value = true;
+      try {
+        await doSearch();
+      } finally {
+        retrying.value = false;
+      }
+    }
+    async function onDownload(payload) {
+      const res = await props.store.startDownload(payload.taskId, payload.site, payload.force);
+      if (res.kind === "busy") return;
+      const site = String(payload.site || "").trim();
+      clearRow(payload.taskId, payload.site);
+      if (!res.ok) {
+        pushBottomToast("warning", `${site ? site + " · " : ""}下载失败：${res.message || "请稍后重试"}`);
+        return;
+      }
+      pushBottomToast("success", `已提交下载：${site ? site + " · " : ""}进度见「下载」页`);
+      void props.store.refreshTasks(false);
+    }
+    function clearRow(taskId, site) {
+      candTableRef.value?.clearRow(taskId, site);
+    }
+    function changeScope() {
+      t.info("搜索范围在「设置台 → 搜索站点」栏里改，保存后本页立即生效");
+      requestSettingsSection("sites");
+      emit("switch");
+    }
+    function onScopeClick() {
+      t.info("搜索范围在「设置台 → 搜索站点」栏里改");
+    }
+    return (_ctx, _cache) => {
+      const _component_v_text_field = _resolveComponent("v-text-field");
+      const _component_v_btn = _resolveComponent("v-btn");
+      return _openBlock(), _createElementBlock("div", _hoisted_1, [
+        _createElementVNode("div", _hoisted_2, [
+          _createVNode(_component_v_text_field, {
+            modelValue: keyword.value,
+            "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => keyword.value = $event),
+            class: "avh-sitesearch__input",
+            placeholder: "番号或关键词（如 MIDV-946）…",
+            autocomplete: "off",
+            density: "compact",
+            variant: "outlined",
+            "hide-details": "",
+            disabled: searching.value,
+            onKeydown: _withKeys(doSearch, ["enter"])
+          }, null, 8, ["modelValue", "disabled"]),
+          _createVNode(_component_v_btn, {
+            color: "primary",
+            variant: "flat",
+            loading: searching.value,
+            disabled: searching.value,
+            "prepend-icon": "mdi-magnify",
+            onClick: doSearch
+          }, {
+            default: _withCtx(() => [
+              _createTextVNode(_toDisplayString(searchLabel.value), 1)
+            ]),
+            _: 1
+          }, 8, ["loading", "disabled"]),
+          _cache[1] || (_cache[1] = _createElementVNode("div", { class: "avh-sitesearch__spacer" }, null, -1)),
+          _createElementVNode("span", _hoisted_3, _toDisplayString(searchedAt.value ? `上次搜索 ${searchedAt.value}` : "命中即停 · 站点间隔 3-8 秒"), 1)
+        ]),
+        _createElementVNode("div", _hoisted_4, [
+          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "avh-sitesearch__label" }, "搜索范围", -1)),
+          _createElementVNode("div", {
+            class: "avh-sitesearch__scope",
+            title: scopeText.value,
+            onClick: onScopeClick
+          }, _toDisplayString(scopeText.value), 9, _hoisted_5),
+          _createVNode(_component_v_btn, {
+            variant: "text",
+            size: "small",
+            "prepend-icon": "mdi-tune",
+            onClick: changeScope
+          }, {
+            default: _withCtx(() => _cache[2] || (_cache[2] = [
+              _createTextVNode("改范围")
+            ])),
+            _: 1
+          })
+        ]),
+        errorText.value ? (_openBlock(), _createBlock(ErrorState, {
+          key: 0,
+          message: `站点搜索失败：${errorText.value}`,
+          retrying: retrying.value,
+          onRetry: retry
+        }, null, 8, ["message", "retrying"])) : hasResult.value && task.value ? (_openBlock(), _createBlock(CandTable, {
+          key: 1,
+          ref_key: "candTableRef",
+          ref: candTableRef,
+          task: task.value,
+          "plugin-id": _ctx.pluginId,
+          onDownload
+        }, null, 8, ["task", "plugin-id"])) : (_openBlock(), _createBlock(EmptyState, {
+          key: 2,
+          text: "输入番号或关键词后点「搜索站点」"
+        }))
+      ]);
+    };
+  }
+});
+
+const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-96ac0a09"]]);
+
+export { SiteSearchView as default };

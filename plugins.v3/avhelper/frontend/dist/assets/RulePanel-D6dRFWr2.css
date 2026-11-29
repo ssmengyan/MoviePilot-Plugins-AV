@@ -1,0 +1,9 @@
+
+.avh-panel[data-v-aeba1be9] {
+  margin-bottom: 12px;
+}
+.avh-grid[data-v-aeba1be9] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+}

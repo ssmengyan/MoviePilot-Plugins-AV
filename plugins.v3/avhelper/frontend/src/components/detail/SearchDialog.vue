@@ -31,12 +31,16 @@ const props = withDefaults(
   defineProps<{
     /** 弹窗是否打开（壳控制；老实现是 `$('#modal').classList.add('on')`）。 */
     open?: boolean
+    /** 搜索关键词（props 声明式传入，适配 defineAsyncComponent 延迟挂载）。 */
+    keyword?: string
+    /** 搜索序号：同词重复搜索时由壳递增，配合 watch immediate 触发请求。 */
+    searchNonce?: number
     /** 本插件实例 id：给 `Thumb` 拼图片代理地址用。 */
     pluginId?: string
     /** 宿主请求器：`GET plugin/search?keyword=` 走它。 */
     api?: PluginApi | null
   }>(),
-  { open: false, pluginId: '', api: null },
+  { open: false, keyword: '', searchNonce: 0, pluginId: '', api: null },
 )
 
 const emit = defineEmits<{
@@ -66,7 +70,7 @@ interface SearchMovie {
 }
 
 /** 搜索关键词（老实现每次进函数时 `kw.trim()`）。 */
-const keyword = ref('')
+const activeKeyword = ref('')
 const loading = ref(false)
 /** 失败文案（老 `errHtml(r.message || '搜索失败，请稍后重试', …)`）。 */
 const error = ref('')
@@ -77,7 +81,7 @@ const searched = ref(false)
 
 /** 老实现那句标题：先 `搜索「kw」`，结果回来再补计数。 */
 const title = computed(() => {
-  const head = `搜索「${keyword.value}」`
+  const head = `搜索「${activeKeyword.value}」`
   if (!searched.value) return head
   const actorPart = actors.value.length ? ` / ${actors.value.length} 位演员` : ''
   return `${head} · ${movies.value.length} 部影片${actorPart}`
@@ -108,7 +112,7 @@ function preload(list: SearchMovie[]): void {
 async function search(raw: string): Promise<void> {
   const kw = String(raw || '').trim()
   if (!kw) return
-  keyword.value = kw
+  activeKeyword.value = kw
   loading.value = true
   error.value = ''
   try {
@@ -154,16 +158,21 @@ function reset(): void {
 }
 
 watch(
-  () => props.open,
-  value => {
-    // 关掉时清空；打开时**不要**清（壳紧接着就调 `search()`，清了会把它的结果抹掉）。
-    if (!value) reset()
+  () => [props.open, props.keyword, props.searchNonce] as const,
+  ([isOpen, kw]) => {
+    if (!isOpen) {
+      reset()
+      return
+    }
+    const target = String(kw || '').trim()
+    if (target) void search(target)
   },
+  { immediate: true },
 )
 
 /** 错误态「重试」：老 `#sRetry` → `doSearch(kw)`。 */
 function retry(): void {
-  void search(keyword.value)
+  void search(activeKeyword.value)
 }
 
 function pickMovie(movie: SearchMovie): void {

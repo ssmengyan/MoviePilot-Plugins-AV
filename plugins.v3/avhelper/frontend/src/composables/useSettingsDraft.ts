@@ -24,13 +24,18 @@ import {
   type RuleState,
   type SiteOption,
 } from './settingsModel'
-import { DIRTY_GROUPS } from '../components/settings/panels'
+import {
+  DIRTY_GROUPS,
+  NOTIFY_DEFAULTS,
+  toNotifySettings,
+  type NotifySettings,
+} from '../components/settings/panels'
 
 /**
  * 设置台草稿层（设计文档 §5 的唯一实现处）。
  *
  * 插件有两类可变状态，一个「保存修改」按钮要按顺序都提交：
- *   1. 插件自管数据（默认规则、站点范围）→ `await api.post('plugin/rule', {rule})`；
+ *   1. 插件自管数据（默认规则、站点范围、通知设置）→ `await api.post('plugin/rule', {rule})`；
  *   2. 宿主插件配置（`enabled` / `proxy` / `emby_host` / `emby_apikey` / `cache_max_gb`）→
  *      `emit('save', cfg)`，宿主负责 `PUT`。
  * 顺序固定「先 1 后 2」；第 1 步失败 → toast 报错 + **不**提交第 2 步 + 弹窗不关。
@@ -46,6 +51,13 @@ export type {
   RuleState,
   SiteOption,
 } from './settingsModel'
+export type { NotifySettings } from '../components/settings/panels'
+
+export interface NotifyMeta {
+  channels: Array<{ name: string; label: string }>
+  kinds: Array<{ name: string; label: string }>
+  cronText: string
+}
 
 export { POLICY_MIN_INTERVAL_MIN, POLICY_MAX_PER_DAY } from './settingsPolicy'
 export {
@@ -78,6 +90,10 @@ export interface UseSettingsDraftOptions {
 export interface UseSettingsDraft {
   rule: Ref<RuleState | null>
   hostConfig: HostConfigDraft
+  notifyView: ComputedRef<NotifySettings>
+  notifyMeta: Ref<NotifyMeta | null>
+  notifyLoaded: Ref<boolean>
+  notifyLoadError: Ref<string>
   sites: Ref<SiteOption[]>
   sitesLoaded: Ref<boolean>
   notices: Ref<NoticeItem[]>
@@ -86,6 +102,7 @@ export interface UseSettingsDraft {
   checkInfo: Ref<CheckInfo | null>
   ruleDirty: ComputedRef<boolean>
   hostDirty: ComputedRef<boolean>
+  notifyDirty: ComputedRef<boolean>
   dirty: ComputedRef<boolean>
   /** 是否真的拿到了插件开关状态（`initialConfig.enabled` / `/bootstrap.enabled` 至少一个）。 */
   enabledKnown: ComputedRef<boolean>
@@ -109,6 +126,10 @@ export interface UseSettingsDraft {
   /** 该栏目是否脏（用于左栏小圆点）。 */
   sectionDirty: (key: string) => boolean
   load: () => Promise<void>
+  ensureNotifyLoaded: () => void
+  loadNotify: () => Promise<void>
+  patchNotify: (patch: Partial<NotifySettings>) => void
+  testChannel: (channel: string) => Promise<void>
   applyBootstrap: (data: BootstrapLike | null) => void
   /** 用宿主配置（`GET plugin/<id>` 的存储值）补一次基准；用户已经改过就不覆盖。 */
   hydrateHost: (conf: PluginConfig | null | undefined) => void
@@ -121,6 +142,27 @@ export interface UseSettingsDraft {
   /** 清空收件箱（`DELETE /notices`）：设置台「清空通知」用它。 */
   cleanNotices: () => Promise<boolean>
   cleanCache: () => Promise<boolean>
+}
+
+function sameNotify(a: NotifySettings, b: NotifySettings): boolean {
+  return (
+    a.notifyPush === b.notifyPush
+    && a.notifyCron === b.notifyCron
+    && a.notifyChannels.length === b.notifyChannels.length
+    && a.notifyChannels.every((item, index) => item === b.notifyChannels[index])
+    && a.notifyKinds.length === b.notifyKinds.length
+    && a.notifyKinds.every((item, index) => item === b.notifyKinds[index])
+  )
+}
+
+function cronTextOf(cron: any): string {
+  if (!cron || typeof cron !== 'object') return ''
+  const part = (value: any) => {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (Array.isArray(value) && value.length) return value.length > 1 ? value.join(',') : String(value[0])
+    return typeof value === 'number' ? String(value) : '*'
+  }
+  return ['minute', 'hour', 'day', 'month', 'day_of_week'].map(key => part(cron[key])).join(' ')
 }
 
 /**
@@ -168,6 +210,13 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   const noticeLoading = ref(false)
   const cacheCleaning = ref(false)
   const error = ref('')
+
+  const notifySettings = ref<NotifySettings>({ ...NOTIFY_DEFAULTS })
+  const notifyPatches = ref<Partial<NotifySettings>>({})
+  const notifyView = computed<NotifySettings>(() => ({ ...notifySettings.value, ...notifyPatches.value }))
+  const notifyMeta = ref<NotifyMeta | null>(null)
+  const notifyLoaded = ref(false)
+  const notifyLoadError = ref('')
 
   /**
    * 原始快照：脏标记的比较基准（`rule` 由 `/rule` 填，`host` 取 props）。
@@ -324,9 +373,60 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     await loadNotices()
   }
 
+  function ensureNotifyLoaded(): void {
+    if (notifyLoaded.value) return
+    void loadNotify()
+  }
+
+  /** 读 `/notify`（渠道清单 + 分类 + 当前设置）；读不到只记原因，草稿照旧可用。 */
+  async function loadNotify(): Promise<void> {
+    notifyLoadError.value = ''
+    try {
+      const res: any = await options.api.get('plugin/notify')
+      const payload = unwrap<any>(res)
+      const conf = payload && typeof payload === 'object' ? payload.conf : null
+      notifySettings.value = toNotifySettings(conf)
+      const channels = Array.isArray(payload?.channels) ? payload.channels : []
+      const kinds = Array.isArray(payload?.kinds) ? payload.kinds : []
+      notifyMeta.value = {
+        channels: channels
+          .map((row: any) => ({ name: String(row?.name || ''), label: String(row?.label || row?.name || '') }))
+          .filter((row: any) => row.name),
+        kinds: kinds
+          .map((row: any) => ({ name: String(row?.name || ''), label: String(row?.label || row?.name || '') }))
+          .filter((row: any) => row.name),
+        cronText: cronTextOf(payload?.cron),
+      }
+      notifyLoaded.value = true
+    } catch (err) {
+      notifySettings.value = { ...NOTIFY_DEFAULTS }
+      notifyLoadError.value = errorText(err)
+    }
+  }
+
+  function patchNotify(patch: Partial<NotifySettings>): void {
+    notifyPatches.value = { ...notifyPatches.value, ...patch }
+  }
+
+  async function testChannel(channel: string): Promise<void> {
+    try {
+      const res: any = await options.api.post('plugin/notify/test', { channel })
+      const payload = unwrap<any>(res)
+      if (payload && typeof payload === 'object' && payload.success === false) {
+        t.warning(str(payload.message) || `测试失败（${channel}）`)
+        return
+      }
+      t.info(str(payload?.message) || `已交给 MoviePilot 推送（${channel}）`)
+      await reloadNotices()
+    } catch (err) {
+      t.warning(`测试失败（${channel}）：${errorText(err)}`)
+    }
+  }
+
   const ruleDirty = computed(() => !sameRule(rule.value, ruleBase.value))
   const hostDirty = computed(() => !sameHost(hostConfig, hostBase.value))
-  const dirty = computed(() => ruleDirty.value || hostDirty.value)
+  const notifyDirty = computed(() => !sameNotify(notifyView.value, notifySettings.value))
+  const dirty = computed(() => ruleDirty.value || hostDirty.value || notifyDirty.value)
 
   const saveButtonLabel = computed(() => (dirty.value ? '保存修改 ● 未保存' : '保存修改'))
 
@@ -344,6 +444,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     const group = DIRTY_GROUPS[key] || 'none'
     if (group === 'rule') return ruleDirty.value
     if (group === 'host') return hostDirty.value
+    if (group === 'notify') return notifyDirty.value
     if (group === 'both') return dirty.value
     return false
   }
@@ -356,34 +457,44 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     if (saving.value || !dirty.value) return !dirty.value
     saving.value = true
     try {
-      // 第 1 步：插件自管数据（默认规则 + 站点范围）。
-      if (ruleDirty.value && rule.value) {
-        const res: any = await options.api.post('plugin/rule', { rule: { ...rule.value } })
+      // 第 1 步：插件自管数据（默认规则 + 站点范围 + 通知设置合并提交到 POST /rule）。
+      if ((ruleDirty.value && rule.value) || notifyDirty.value) {
+        const rulePayload: Record<string, unknown> = {
+          ...(ruleDirty.value && rule.value ? { ...rule.value } : {}),
+          ...(notifyDirty.value ? { ...notifyPatches.value } : {}),
+        }
+        const res: any = await options.api.post('plugin/rule', { rule: rulePayload })
         const payload = unwrap<any>(res) ?? {}
         if ((payload as any)?.success === false) {
           t.error(str((payload as any)?.message) || '默认规则保存失败')
           return false
         }
-        ruleBase.value = { ...rule.value }
+        if (ruleDirty.value && rule.value) ruleBase.value = { ...rule.value }
+        if (notifyDirty.value) {
+          notifySettings.value = toNotifySettings({ ...notifySettings.value, ...notifyPatches.value })
+          notifyPatches.value = {}
+        }
       }
 
       // 第 2 步：宿主配置（宿主接了 save 就交给宿主 PUT，没接就由调用方自己 PUT）。
       // 先提交、**成功之后**才挪基准：提交失败时「● 未保存」必须留着，否则用户以为存上了。
-      const host: HostConfigDraft = {
-        enabled: hostConfig.enabled,
-        proxy: str(hostConfig.proxy).trim(),
-        javdb_bin: str(hostConfig.javdb_bin).trim(),
-        data_root: str(hostConfig.data_root).trim(),
-        emby_host: str(hostConfig.emby_host).trim(),
-        emby_apikey: str(hostConfig.emby_apikey).trim(),
-        // 空/乱码/0 在**保存时**就归一成兜底值（1G）再提交：后端还会夹一道，
-        // 但存进去的应当是「真正生效的那个数」——否则整份 GET 回来是个空串，
-        // 用户下次打开只看到一个空输入框，根本不知道现在按几 G 淘汰。
-        cache_max_gb: toCacheGbText(str(hostConfig.cache_max_gb).trim()),
+      if (hostDirty.value) {
+        const host: HostConfigDraft = {
+          enabled: hostConfig.enabled,
+          proxy: str(hostConfig.proxy).trim(),
+          javdb_bin: str(hostConfig.javdb_bin).trim(),
+          data_root: str(hostConfig.data_root).trim(),
+          emby_host: str(hostConfig.emby_host).trim(),
+          emby_apikey: str(hostConfig.emby_apikey).trim(),
+          // 空/乱码/0 在**保存时**就归一成兜底值（1G）再提交：后端还会夹一道，
+          // 但存进去的应当是「真正生效的那个数」——否则整份 GET 回来是个空串，
+          // 用户下次打开只看到一个空输入框，根本不知道现在按几 G 淘汰。
+          cache_max_gb: toCacheGbText(str(hostConfig.cache_max_gb).trim()),
+        }
+        await options.onSaveHost({ ...host })
+        Object.assign(hostConfig, host)
+        hostBase.value = { ...host }
       }
-      await options.onSaveHost({ ...host })
-      Object.assign(hostConfig, host)
-      hostBase.value = { ...host }
 
       t.success('已保存')
       return true
@@ -404,6 +515,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   function reset(): void {
     resetRule()
     if (hostBase.value) Object.assign(hostConfig, hostBase.value)
+    notifyPatches.value = {}
   }
 
   async function clearNotices(): Promise<boolean> {
@@ -449,6 +561,10 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   return {
     rule,
     hostConfig,
+    notifyView,
+    notifyMeta,
+    notifyLoaded,
+    notifyLoadError,
     sites,
     sitesLoaded,
     notices,
@@ -457,6 +573,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     checkInfo,
     ruleDirty,
     hostDirty,
+    notifyDirty,
     dirty,
     enabledKnown,
     hostLoaded,
@@ -469,6 +586,10 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     error,
     sectionDirty,
     load,
+    ensureNotifyLoaded,
+    loadNotify,
+    patchNotify,
+    testChannel,
     applyBootstrap,
     hydrateHost,
     save,

@@ -34,22 +34,27 @@ export interface RuntimeOverview {
   check: CheckInfo | null
 }
 
-export const POLL_INTERVAL_MS = 15_000
+export const POLL_ACTIVE_MS = 15_000
+export const POLL_IDLE_MS = 60_000
+export const POLL_INTERVAL_MS = POLL_ACTIVE_MS
 
 function len(value: any): number | null {
   return Array.isArray(value) ? value.length : null
 }
 
 /**
- * 拉 `/bootstrap` 并算出右栏概况；每 15s 轮询，页面不可见时跳过
- * （`document.hidden` 时既不轮询也不发请求），回到可见时立刻补一次。
+ * 拉 `/bootstrap` 并算出右栏概况；自适应轮询（`downloading > 0` 时 15s，
+ * `=== 0` 时 60s），页面不可见时跳过，回到可见时立刻补一次并重排定时器。
+ * 非强制刷新时携带 `?rev=`，后端返回 `unchanged: true` 时跳过覆盖 `data`。
  */
 export function useRuntimeInfo(api: PluginApi) {
   const data: Ref<BootstrapData | null> = ref(null)
   const error: Ref<string> = ref('')
   const loading: Ref<boolean> = ref(false)
   const updatedAt: Ref<string> = ref('')
-  let timer: ReturnType<typeof setInterval> | null = null
+  const rev: Ref<string> = ref('')
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let active = false
   /** 在飞时被点下的手动刷新（A4）：当前请求结束后补跑一次 `fresh=1`。 */
   let pendingFresh = false
 
@@ -68,7 +73,12 @@ export function useRuntimeInfo(api: PluginApi) {
       awaitTasks: tasks
         ? tasks.filter((item: any) => item?.state === PENDING_TASK_STATE).length
         : null,
-      downloading: queue ? queue.filter((item: any) => item?.state !== 'done').length : null,
+      downloading: queue
+        ? queue.filter(
+            (item: any) =>
+              item?.state !== 'done' && item?.state !== 'failed' && item?.state !== 'canceled',
+          ).length
+        : null,
       favorites: len(d?.favs),
       notices: len(d?.notices),
       // 两个字段都是后端本轮在补的：取不到就 `—`，不编造。
@@ -84,69 +94,105 @@ export function useRuntimeInfo(api: PluginApi) {
     queue: Array.isArray(data.value?.queue) ? data.value?.queue ?? [] : [],
   }))
 
+  function nextPollDelay(): number {
+    const dl = overview.value.downloading
+    return typeof dl === 'number' && dl > 0 ? POLL_ACTIVE_MS : POLL_IDLE_MS
+  }
+
+  function clearTimer(): void {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+
+  function scheduleNext(): void {
+    clearTimer()
+    if (!active) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    timer = setTimeout(() => {
+      timer = null
+      if (!active) return
+      if (typeof document !== 'undefined' && document.hidden) return
+      void refresh(false)
+    }, nextPollDelay())
+  }
+
+  function nowText(): string {
+    const now = new Date()
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+  }
+
   /**
    * 拉一次 `/bootstrap`。
    *
-   * `fresh = true` 是**手动刷新**（右栏「刷新」、各视图的 `refresh-side`、运行与缓存栏的刷新）：
-   * 带上 `?fresh=1` 让后端同步问一次下载器，下载进度立刻是新的（代价约 0.6 秒）。
-   * 15 秒轮询与首屏**不带**它：后端回本地快照 + 后台补刷，首屏不被下载器拖慢
-   * （`TaskEngine.queue()` 里的两档年龄说明）。
+   * - `fresh = true`：手动刷新，带 `?fresh=1` 且不带 `rev`，强制拿最新全量并问一次下载器；
+   * - `fresh = false`：轮询/恢复可见，带 `?rev=<lastRev>`，若后端回 `unchanged: true` 则
+   *   只刷新时间戳，不覆盖 `data`（避免下游 `watch(bootstrap)` 重渲染）。
    */
   async function refresh(fresh = false): Promise<void> {
-    // A4：手动「立即刷新」（`fresh=true`）不能被静默丢弃 —— 15 秒轮询在飞时先排个队，
-    // 当前请求结束后立刻补跑一次真正带 `?fresh=1` 的请求（只排一次，不会雪崩）。
     if (loading.value) {
       if (fresh) pendingFresh = true
       return
     }
     loading.value = true
+    let queuedFresh = false
     try {
-      const res: any = await api.get(
-        'plugin/bootstrap',
-        fresh ? { params: { fresh: 1 } } : undefined,
-      )
-      // 兼容两种返回：完整信封 / 已拆包的裸数据。
+      const params: Record<string, string | number> = {}
+      if (fresh) params.fresh = 1
+      else if (rev.value) params.rev = rev.value
+      const config = Object.keys(params).length ? { params } : undefined
+      const res: any = await api.get('plugin/bootstrap', config)
       const payload: BootstrapData =
         res && typeof res === 'object' && 'data' in res && 'success' in res
           ? (res.data ?? {})
           : (res ?? {})
-      data.value = payload
+      if (typeof payload.rev === 'string' && payload.rev) {
+        rev.value = payload.rev
+      }
+      if (payload.unchanged !== true) {
+        data.value = payload
+      }
       error.value = ''
-      const now = new Date()
-      updatedAt.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+      updatedAt.value = nowText()
     } catch (err) {
       error.value = errorText(err)
     } finally {
       loading.value = false
-      // 排队的手动刷新在这里补跑：`pendingFresh` 先清零再递归，避免自己又排一次。
       if (pendingFresh) {
         pendingFresh = false
+        queuedFresh = true
         void refresh(true)
+      }
+      if (!queuedFresh) {
+        scheduleNext()
       }
     }
   }
 
   function onVisibility(): void {
-    if (!document.hidden) void refresh()
+    if (typeof document !== 'undefined' && !document.hidden) {
+      clearTimer()
+      void refresh(false)
+    }
   }
 
   function start(): void {
-    void refresh()
-    if (timer !== null) return
-    timer = setInterval(() => {
-      if (document.hidden) return
-      void refresh()
-    }, POLL_INTERVAL_MS)
-    document.addEventListener('visibilitychange', onVisibility)
+    if (active) return
+    active = true
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility)
+    }
+    void refresh(false)
   }
 
   function stop(): void {
-    if (timer !== null) {
-      clearInterval(timer)
-      timer = null
+    active = false
+    clearTimer()
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility)
     }
-    document.removeEventListener('visibilitychange', onVisibility)
   }
 
-  return { data, error, loading, updatedAt, overview, recovery, refresh, start, stop }
+  return { data, error, loading, updatedAt, rev, overview, recovery, refresh, start, stop }
 }

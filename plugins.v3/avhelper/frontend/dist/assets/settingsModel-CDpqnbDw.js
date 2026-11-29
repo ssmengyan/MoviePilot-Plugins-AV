@@ -1,0 +1,154 @@
+import { P as POLICY_MIN_INTERVAL_MIN, a as POLICY_MAX_PER_DAY } from './settingsPolicy-DBiOCUov.js';
+
+const RULE_FALLBACK = {
+  res: "1080p",
+  mustCnsub: false,
+  preferUncensored: true,
+  allow4k: true,
+  minSeeders: 3,
+  sites: [],
+  prefSites: ["馒头", "Rousi"],
+  btFallback: true,
+  trigger: "notify",
+  maxPerDay: 6,
+  minIntervalMin: POLICY_MIN_INTERVAL_MIN,
+  savePath: "",
+  category: "avi",
+  downloader: ""
+};
+function str(value, fallback = "") {
+  return typeof value === "string" ? value : value === null || value === void 0 ? fallback : String(value);
+}
+const CACHE_MAX_GB_FALLBACK = 1;
+const CACHE_MAX_GB_MIN = 0.1;
+const CACHE_MAX_GB_MAX = 4096;
+function toCacheGbText(value) {
+  if (typeof value === "string" && !value.trim()) return String(CACHE_MAX_GB_FALLBACK);
+  const parsed = typeof value === "number" ? value : Number.parseFloat(str(value));
+  if (!Number.isFinite(parsed) || parsed <= 0) return String(CACHE_MAX_GB_FALLBACK);
+  const clamped = Math.min(Math.max(parsed, CACHE_MAX_GB_MIN), CACHE_MAX_GB_MAX);
+  return String(Number(clamped.toFixed(3)));
+}
+function toCacheGb(value) {
+  return Number.parseFloat(toCacheGbText(value));
+}
+function strList(value) {
+  return Array.isArray(value) ? value.map((item) => str(item)).filter(Boolean) : [];
+}
+function bool(value, fallback) {
+  return typeof value === "boolean" ? value : fallback;
+}
+function num(value, fallback, floor = false, min = null) {
+  let parsed = typeof value === "number" ? value : Number.parseFloat(str(value));
+  if (!Number.isFinite(parsed)) return fallback;
+  if (floor) parsed = Math.floor(parsed);
+  if (min !== null && parsed < min) return min;
+  return parsed;
+}
+function toRuleState(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const res = str(src.res, RULE_FALLBACK.res);
+  return {
+    res: res === "2160p" || res === "only4k" || res === "1080p" ? res : RULE_FALLBACK.res,
+    mustCnsub: bool(src.mustCnsub, RULE_FALLBACK.mustCnsub),
+    preferUncensored: bool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
+    allow4k: bool(src.allow4k, RULE_FALLBACK.allow4k),
+    minSeeders: num(src.minSeeders, RULE_FALLBACK.minSeeders, true, 0),
+    // 「缺这个键」与「用户清空了列表」是两回事（0.9.3 D2 的测试查出来的）：
+    // 前者要回落后端 `DEFAULT_RULE` 的默认值（`馒头` / `Rousi`，否则界面显示"无优先站"
+    // 而后端实际按两个优先站打分），后者必须保留空数组。
+    sites: Array.isArray(src.sites) ? strList(src.sites) : RULE_FALLBACK.sites,
+    prefSites: Array.isArray(src.prefSites) ? strList(src.prefSites) : RULE_FALLBACK.prefSites,
+    btFallback: bool(src.btFallback, RULE_FALLBACK.btFallback),
+    trigger: str(src.trigger) === "auto" ? "auto" : "notify",
+    // 限流参数不由界面放宽：每日上限封顶政策值 6（后端 `merge_rule()` 还会再夹一道），
+    // 间隔拿不到就把政策固定值原样带回去。
+    maxPerDay: Math.min(num(src.maxPerDay, RULE_FALLBACK.maxPerDay, true, 1), POLICY_MAX_PER_DAY),
+    minIntervalMin: Math.max(
+      num(src.minIntervalMin, RULE_FALLBACK.minIntervalMin, true, 1),
+      POLICY_MIN_INTERVAL_MIN
+    ),
+    savePath: str(src.savePath, RULE_FALLBACK.savePath),
+    category: str(src.category, RULE_FALLBACK.category),
+    downloader: str(src.downloader, RULE_FALLBACK.downloader)
+  };
+}
+function toCheckInfo(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const src = raw;
+  const info = {
+    allowed: typeof src.allowed === "boolean" ? src.allowed : void 0,
+    reason: str(src.reason) || void 0,
+    nextAt: epochSecondsToMs(src.nextAt),
+    checkedToday: Number.isFinite(Number(src.checkedToday)) ? Number(src.checkedToday) : void 0,
+    lastCheck: epochSecondsToMs(src.lastCheck),
+    maxPerDay: Number.isFinite(Number(src.maxPerDay)) ? Number(src.maxPerDay) : void 0,
+    minIntervalMin: Number.isFinite(Number(src.minIntervalMin)) ? Number(src.minIntervalMin) : void 0
+  };
+  const known = Object.values(info).some((value) => value !== void 0);
+  return known ? info : null;
+}
+function epochSecondsToMs(value) {
+  if (value === null || value === void 0 || value === "") return void 0;
+  const parsed = typeof value === "number" ? value : Number.parseFloat(str(value));
+  if (!Number.isFinite(parsed) || parsed < 0) return void 0;
+  return parsed > 1e12 ? Math.floor(parsed) : Math.floor(parsed * 1e3);
+}
+function formatBytes(value) {
+  const parsed = typeof value === "number" ? value : Number.parseFloat(str(value));
+  if (!Number.isFinite(parsed) || parsed < 0) return "";
+  if (parsed < 1024) return `${Math.round(parsed)} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let size = parsed / 1024;
+  let index = 0;
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024;
+    index += 1;
+  }
+  return `${size >= 100 ? Math.round(size) : size.toFixed(1)} ${units[index]}`;
+}
+function formatMoment(value) {
+  let date;
+  if (typeof value === "number") {
+    date = new Date(value);
+  } else {
+    const text = str(value).trim();
+    if (!text) return "";
+    date = /^\d+$/.test(text) ? new Date(Number(text)) : new Date(text.includes("T") ? text : text.replace(" ", "T"));
+    if (Number.isNaN(date.getTime())) return text;
+  }
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function formatCheckTime(value, kind) {
+  if (value === void 0) return "—";
+  if (value <= 0) return kind === "next" ? "现在可检查" : "从未检查";
+  return formatMoment(value) || "—";
+}
+function sameValue(a, b) {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    const left = Array.isArray(a) ? a.map((item) => str(item)) : [];
+    const right = Array.isArray(b) ? b.map((item) => str(item)) : [];
+    return left.length === right.length && left.every((item, index) => item === right[index]);
+  }
+  return a === b;
+}
+function sameRule(a, b) {
+  if (!a || !b) return a === b;
+  return Object.keys(RULE_FALLBACK).every((key) => sameValue(a[key], b[key]));
+}
+function sameHost(a, b) {
+  if (!a || !b) return a === b;
+  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.cache_max_gb === b.cache_max_gb;
+}
+function embyHalfFilled(config) {
+  const host = str(config?.emby_host).trim();
+  const key = str(config?.emby_apikey).trim();
+  if (host && !key || !host && key) {
+    return "Emby 地址与 API 密钥要一起填；两栏都留空 = 复用 MoviePilot「设置 → 媒体服务器」。";
+  }
+  return "";
+}
+
+export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, CACHE_MAX_GB_MIN as a, formatCheckTime as b, toCheckInfo as c, toCacheGbText as d, sameRule as e, formatBytes as f, sameHost as g, embyHalfFilled as h, toRuleState as i, epochSecondsToMs as j, formatMoment as k, str as s, toCacheGb as t };

@@ -28,10 +28,38 @@ TIMEOUT = 60
 # 连续失败冷却：同一命令连续 2 次失败 → 冷却 1 小时（§8.2）
 COOLDOWN_AFTER = 2
 COOLDOWN_SECONDS = 3600
+LOGIN_ERROR_MARKERS = (
+    "JWTVerificationError",
+    "Invalid Signature",
+    "請登錄帳號",
+    "请登录账号",
+    "javdb auth login",
+)
 _FAIL_COUNT: Dict[str, int] = {}
 _COOLDOWN_UNTIL: Dict[str, float] = {}
 _LAST_ERROR: Dict[str, str] = {}       # key → 最近一次失败原因（进程内，重启即清）
 _LAST_FAIL_AT: Dict[str, float] = {}   # key → 最近一次失败时间戳
+_AUTH_EXPIRED: bool = False
+
+
+def is_auth_error(text: Any) -> bool:
+    """识别 javdb-cli 的登录失效错误（命中时不进 1h 冷却）。"""
+    s = str(text or "")
+    if not s:
+        return False
+    lower = s.lower()
+    return any(marker.lower() in lower for marker in LOGIN_ERROR_MARKERS)
+
+
+def auth_expired() -> bool:
+    """最近一次 javdb-cli 调用是否遇到登录失效。"""
+    return bool(_AUTH_EXPIRED)
+
+
+def clear_auth_expired() -> None:
+    """清除进程内登录失效标记。"""
+    global _AUTH_EXPIRED
+    _AUTH_EXPIRED = False
 
 
 def mask(text: Any) -> str:
@@ -73,6 +101,7 @@ def state() -> Dict[str, Any]:
         "lastFailAt": {k: int(v) for k, v in _LAST_FAIL_AT.items()},
         "failCount": dict(_FAIL_COUNT),
         "cooldownLeft": {k: left for k in list(_COOLDOWN_UNTIL) if (left := cooldown_left(k)) > 0},
+        "authExpired": bool(_AUTH_EXPIRED),
     }
 
 
@@ -82,10 +111,12 @@ def reset() -> None:
     冷却挂在模块级，改代理 / 换网络后必然重跑 `init_plugin`：不在这里清零，用户
     「改完代理点重试」会继续吃上一个代理留下的 1 小时冷却，把「已经修好了」误判成没修好。
     """
+    global _AUTH_EXPIRED
     _FAIL_COUNT.clear()
     _COOLDOWN_UNTIL.clear()
     _LAST_ERROR.clear()
     _LAST_FAIL_AT.clear()
+    _AUTH_EXPIRED = False
 
 
 class JavdbClient:
@@ -102,6 +133,22 @@ class JavdbClient:
     def cooldown_left(self, key: str) -> int:
         """该命令还剩多少秒冷却。"""
         return cooldown_left(key)
+
+    def auth_expired(self) -> bool:
+        """最近一次 javdb-cli 调用是否遇到登录失效。"""
+        return auth_expired()
+
+    def clear_auth_expired(self) -> None:
+        """清除进程内登录失效标记。"""
+        clear_auth_expired()
+
+    def _auth_fail(self, key: str, reason: str) -> None:
+        """记一次登录失效：写日志、存原因、置位 _AUTH_EXPIRED，但绝不累失败计数或进冷却。"""
+        global _AUTH_EXPIRED
+        _AUTH_EXPIRED = True
+        _LAST_ERROR[key] = reason
+        _LAST_FAIL_AT[key] = time.time()
+        logger.warning(f"AVHelper javdb 登录失效（不进冷却）：{key}；原因：{reason}")
 
     def _fail(self, key: str, reason: str) -> None:
         """记一次失败：留日志、存原因、连续 2 次就进 1 小时冷却。"""
@@ -158,20 +205,92 @@ class JavdbClient:
             self._fail(key, f"调用异常 {type(error).__name__}：{error}；命令：{shown}")
             return None
         elapsed = time.time() - started
+        out_raw = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, (bytes, bytearray)) else str(proc.stdout or "")
+        err_raw = proc.stderr.decode("utf-8", "replace") if isinstance(proc.stderr, (bytes, bytearray)) else str(proc.stderr or "")
+        combined = f"{err_raw}\n{out_raw}"
         if proc.returncode != 0:
+            err_tail = _tail(err_raw if err_raw.strip() else out_raw)
+            if is_auth_error(combined):
+                self._auth_fail(key, f"javdb 登录已失效（{elapsed:.1f}s）：{err_tail}；请重新登录（javdb auth login）")
+                return None
             self._fail(key, f"javdb 退出码 {proc.returncode}（{elapsed:.1f}s）："
                             f"{_tail(proc.stderr)}；命令：{shown}")
             return None
         try:
-            data = json.loads(proc.stdout.decode("utf-8", "replace"))
+            data = json.loads(out_raw)
         except Exception:
+            if is_auth_error(combined):
+                self._auth_fail(key, f"javdb 登录已失效（{elapsed:.1f}s）：{_tail(combined)}；请重新登录（javdb auth login）")
+                return None
             self._fail(key, f"javdb 输出不是合法 JSON（{elapsed:.1f}s，退出码 0）："
                             f"{_tail(proc.stdout)}；命令：{shown}")
             return None
+        if isinstance(data, dict) and data.get("error") and is_auth_error(data.get("error")):
+            self._auth_fail(key, f"javdb 登录已失效（{elapsed:.1f}s）：{_tail(data.get('error'))}；请重新登录（javdb auth login）")
+            return None
         if _LAST_ERROR.pop(key, None):
             logger.info(f"AVHelper javdb 恢复正常：{key}（{elapsed:.1f}s）")
+        clear_auth_expired()
         _FAIL_COUNT[key] = 0
         return data
+
+    def auth_check(self, timeout: int = 20) -> Dict[str, Any]:
+        """主动检测 javdb-cli 登录态（不走 1 小时冷却）。"""
+        wait = int(timeout or 20)
+        cmd = [self.bin_path] + (["--proxy", self.proxy] if self.proxy else []) + ["auth", "check"]
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                timeout=wait,
+                stdin=subprocess.DEVNULL,
+            )
+        except FileNotFoundError:
+            return {"ok": False, "logged_in": False, "reason": "bin_missing",
+                    "detail": f"javdb 二进制不存在或不可执行：{self.bin_path}"}
+        except PermissionError:
+            return {"ok": False, "logged_in": False, "reason": "permission_denied",
+                    "detail": f"javdb 二进制没有执行权限：{self.bin_path}"}
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "logged_in": False, "reason": "timeout",
+                    "detail": f"检测登录态超时（{wait}s）"}
+        except Exception as error:
+            return {"ok": False, "logged_in": False, "reason": "error",
+                    "detail": f"{type(error).__name__}: {error}"}
+
+        out_raw = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, (bytes, bytearray)) else str(proc.stdout or "")
+        err_raw = proc.stderr.decode("utf-8", "replace") if isinstance(proc.stderr, (bytes, bytearray)) else str(proc.stderr or "")
+        combined = f"{out_raw}\n{err_raw}"
+        if is_auth_error(combined):
+            global _AUTH_EXPIRED
+            _AUTH_EXPIRED = True
+            detail = _tail(err_raw if err_raw.strip() else out_raw)
+            return {"ok": True, "logged_in": False, "reason": "auth_expired",
+                    "detail": detail or "JavDB 登录已失效"}
+        try:
+            parsed = json.loads(out_raw) if out_raw.strip().startswith("{") else None
+        except Exception:
+            parsed = None
+        if isinstance(parsed, dict) and any(k in parsed for k in ("logged_in", "authenticated", "valid")):
+            logged = bool(parsed.get("logged_in", parsed.get("authenticated", parsed.get("valid"))))
+            detail = str(parsed.get("detail") or parsed.get("message") or "").strip()
+            if logged:
+                clear_auth_expired()
+                return {"ok": True, "logged_in": True, "reason": "", "detail": detail or "已登录"}
+            _AUTH_EXPIRED = True
+            return {"ok": True, "logged_in": False, "reason": "auth_expired", "detail": detail or "未登录"}
+        if proc.returncode == 0:
+            lower = combined.lower()
+            detail = _tail(out_raw if out_raw.strip() else err_raw) if combined.strip() else ""
+            if any(marker in lower for marker in ("not logged", "unauthenticated", "expired", "未登录", "未登錄", "已失效")):
+                _AUTH_EXPIRED = True
+                return {"ok": True, "logged_in": False, "reason": "auth_expired",
+                        "detail": detail or "未登录"}
+            clear_auth_expired()
+            return {"ok": True, "logged_in": True, "reason": "", "detail": detail or "已登录"}
+        detail = _tail(err_raw if err_raw.strip() else out_raw) if combined.strip() else ""
+        return {"ok": False, "logged_in": False, "reason": f"exit_{proc.returncode}",
+                "detail": detail or f"javdb 退出码 {proc.returncode}"}
 
     def rankings(self, period: str = "week", kind: str = "censored") -> Optional[Dict]:
         """榜单：period=day/week/month，kind=censored/uncensored/fc2。"""

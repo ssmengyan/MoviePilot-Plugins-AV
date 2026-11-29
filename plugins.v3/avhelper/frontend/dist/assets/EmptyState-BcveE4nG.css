@@ -1,0 +1,17 @@
+
+/* 对齐 `app.css` 的 `.empty`：居中、上下留白、行高 2 */
+.avh-empty[data-v-3b10bce4] {
+  padding: 48px 20px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 2;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-empty__hint[data-v-3b10bce4] {
+  font-size: 12px;
+  line-height: 1.8;
+}
+.avh-empty__slot[data-v-3b10bce4] {
+  margin-top: 12px;
+  line-height: 1.5;
+}

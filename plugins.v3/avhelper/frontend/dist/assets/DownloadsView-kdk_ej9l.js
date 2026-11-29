@@ -1,0 +1,985 @@
+import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
+import { T as Thumb } from './Thumb-DaFW_eAt.js';
+import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
+import { h as hostToast, e as errorText, u as unwrap } from './usePluginApi-BjaE5nzs.js';
+import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
+import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
+import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, r as recordKey, p as parseDownloadList } from './downloadHistory-Devq5_oO.js';
+import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+import { q as queueMissingThumbs, f as filledThumbs } from './common-Dt36kS2U.js';
+import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
+
+const {defineComponent:_defineComponent$1} = await importShared('vue');
+
+const {createElementVNode:_createElementVNode$1,resolveComponent:_resolveComponent$1,createVNode:_createVNode$1,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,toDisplayString:_toDisplayString$1,openBlock:_openBlock$1,createBlock:_createBlock$1,createCommentVNode:_createCommentVNode$1,createElementBlock:_createElementBlock$1,unref:_unref,renderList:_renderList$1,Fragment:_Fragment$1} = await importShared('vue');
+
+const _hoisted_1$1 = { class: "avh-history" };
+const _hoisted_2$1 = { class: "avh-history__toolbar" };
+const _hoisted_3$1 = {
+  key: 0,
+  class: "avh-history__stats"
+};
+const _hoisted_4$1 = { class: "avh-history__hint" };
+const _hoisted_5$1 = {
+  key: 1,
+  class: "avh-history__tablewrap",
+  "aria-busy": "true"
+};
+const _hoisted_6$1 = { class: "avh-history__table" };
+const _hoisted_7$1 = {
+  key: 3,
+  class: "avh-history__tablewrap"
+};
+const _hoisted_8$1 = { class: "avh-history__table" };
+const _hoisted_9$1 = { class: "avh-history__pic" };
+const _hoisted_10$1 = { class: "avh-history__no" };
+const _hoisted_11$1 = ["title"];
+const _hoisted_12$1 = ["title"];
+const _hoisted_13$1 = ["title"];
+const _hoisted_14$1 = ["title"];
+const _hoisted_15$1 = ["href"];
+const _hoisted_16$1 = { class: "avh-history__act" };
+const _hoisted_17$1 = { class: "avh-history__hint" };
+const {computed: computed$1,onMounted: onMounted$1,ref: ref$1} = await importShared('vue');
+const ENDPOINT = "plugin/downloads";
+const SKELETON_ROWS = 6;
+const HISTORY_PAGE_SIZE = 60;
+const IMPORT_GRACE_H = 48;
+const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
+  __name: "HistoryView",
+  props: {
+    api: { default: null },
+    pluginId: { default: "" },
+    toast: {}
+  },
+  setup(__props) {
+    const props = __props;
+    const t = hostToast(props.toast);
+    const confirm = useHostConfirm();
+    const items = ref$1([]);
+    const serverCounts = ref$1(null);
+    const loading = ref$1(false);
+    const error = ref$1("");
+    const loaded = ref$1(false);
+    const query = ref$1("");
+    const onlyMissing = ref$1(false);
+    const deletingKey = ref$1("");
+    const rows = computed$1(
+      () => filterRecords(items.value, query.value, onlyMissing.value)
+    );
+    const filtered = computed$1(() => !!String(query.value || "").trim() || onlyMissing.value);
+    const {
+      rows: pagedRows,
+      shown: shownRows,
+      total: pagedTotal,
+      hasMore,
+      sentinel
+    } = usePagedList(rows, { pageSize: HISTORY_PAGE_SIZE });
+    const pagedHint = computed$1(() => hasMore.value ? `已显示 ${shownRows.value} / ${pagedTotal.value} 条 · 继续下滑自动加载` : `已全部加载（${pagedTotal.value} 条）`);
+    const counts = computed$1(() => {
+      const given = serverCounts.value;
+      const local = {
+        total: items.value.length,
+        inLibrary: items.value.filter((item) => inLibrary(item)).length,
+        missing: items.value.filter((item) => !inLibrary(item)).length
+      };
+      if (!given) return local;
+      return {
+        total: typeof given.total === "number" ? given.total : local.total,
+        inLibrary: typeof given.inLibrary === "number" ? given.inLibrary : local.inLibrary,
+        missing: typeof given.missing === "number" ? given.missing : local.missing
+      };
+    });
+    function withinGrace(completedAt) {
+      const text = String(completedAt || "").trim();
+      if (!text) return false;
+      const stamp = Date.parse(text.replace(/-/g, "/"));
+      if (Number.isNaN(stamp)) return false;
+      return Date.now() - stamp < IMPORT_GRACE_H * 3600 * 1e3;
+    }
+    function libTier(item) {
+      if (inLibrary(item)) return "in";
+      return withinGrace(item.completedAt || item.createdAt) ? "pending" : "gone";
+    }
+    function libraryText(item) {
+      const tier = libTier(item);
+      if (tier === "in") return "在库";
+      return tier === "pending" ? "待入库" : "不在库（可能已删除）";
+    }
+    function libColor(item) {
+      const tier = libTier(item);
+      return tier === "in" ? "success" : tier === "pending" ? "warning" : void 0;
+    }
+    function libHint(item) {
+      const tier = libTier(item);
+      if (tier === "in") return String(item.lib?.path || "");
+      if (tier === "pending") {
+        return "刚下载完，Emby 还没扫到或刮削还没跑完；也可能这个番号刮不到（等一会儿再看）";
+      }
+      return "Emby 库里没有这个番号，文件可能已经删了";
+    }
+    const tiers = computed$1(() => {
+      const out = { in: 0, pending: 0, gone: 0 };
+      for (const item of items.value) out[libTier(item)] += 1;
+      return out;
+    });
+    const summary = computed$1(
+      () => `共 ${counts.value.total} 条 · 在库 ${tiers.value.in} · 待入库 ${tiers.value.pending} · 不在库 ${tiers.value.gone}`
+    );
+    function actorText(item) {
+      const list = item.actors;
+      if (Array.isArray(list)) {
+        const names = list.map((row) => String((row || {}).name || (row || {}).zh || "").trim()).filter(Boolean);
+        if (names.length) return names.join(" / ");
+      }
+      return String(item.actor || "");
+    }
+    function libUrl(item) {
+      return String(item.lib?.url || "");
+    }
+    function readList(response) {
+      return parseDownloadList(unwrap(response));
+    }
+    async function load(notify = false) {
+      if (loading.value) return;
+      loading.value = true;
+      error.value = "";
+      if (notify) t.info("正在刷新下载历史…");
+      try {
+        const client = props.api;
+        if (!client || typeof client.get !== "function") throw new Error("宿主 api 不可用");
+        const response = await client.get(ENDPOINT);
+        const parsed = readList(response);
+        items.value = parsed.items;
+        serverCounts.value = parsed.counts;
+        loaded.value = true;
+      } catch (err) {
+        error.value = errorText(err);
+        if (notify) t.warning(`下载历史读取失败：${error.value}`);
+      } finally {
+        loading.value = false;
+      }
+    }
+    async function removeRecord(item) {
+      const key = recordKey(item, 0);
+      if (!key || deletingKey.value) return;
+      const label = displayNumber(item) || key;
+      const ok = await confirm({
+        type: "warn",
+        title: "移除记录",
+        content: `将从下载历史里移除「${label}」这条记录（只删台账记录，不动已下载的文件与 Emby 里的条目）。移除后这个番号再出现在榜单/搜索里时会重新显得"没下载过"。确认继续？`,
+        confirmText: "移除记录",
+        cancelText: "先留着"
+      });
+      if (!ok) return;
+      const client = props.api;
+      if (!client || typeof client.delete !== "function") {
+        t.warning("移除记录失败");
+        t.info("宿主请求器不支持 DELETE，无法执行该操作");
+        return;
+      }
+      deletingKey.value = key;
+      try {
+        const response = await client.delete(ENDPOINT, { params: { key } });
+        const parsed = readList(response);
+        items.value = parsed.items;
+        serverCounts.value = parsed.counts;
+        loaded.value = true;
+        t.success("已移除记录");
+        t.info(label);
+      } catch (err) {
+        t.warning(`移除记录失败：${errorText(err)}`);
+      } finally {
+        deletingKey.value = "";
+      }
+    }
+    function rowKey(item, index) {
+      return recordKey(item, index);
+    }
+    function isDeleting(item, index) {
+      return !!deletingKey.value && deletingKey.value === rowKey(item, index);
+    }
+    const skeletonRows = Array.from({ length: SKELETON_ROWS }, (_, index) => index);
+    onMounted$1(() => {
+      void load(false);
+    });
+    return (_ctx, _cache) => {
+      const _component_v_text_field = _resolveComponent$1("v-text-field");
+      const _component_v_switch = _resolveComponent$1("v-switch");
+      const _component_v_btn = _resolveComponent$1("v-btn");
+      const _component_v_chip = _resolveComponent$1("v-chip");
+      return _openBlock$1(), _createElementBlock$1("div", _hoisted_1$1, [
+        _createElementVNode$1("div", _hoisted_2$1, [
+          _cache[5] || (_cache[5] = _createElementVNode$1("div", { class: "avh-history__spacer" }, null, -1)),
+          _createVNode$1(_component_v_text_field, {
+            modelValue: query.value,
+            "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => query.value = $event),
+            class: "avh-history__q",
+            density: "compact",
+            variant: "outlined",
+            "hide-details": "",
+            clearable: "",
+            "single-line": "",
+            "prepend-inner-icon": "mdi-magnify",
+            placeholder: "番号 / 标题 / 演员",
+            "aria-label": "按番号、标题或演员过滤下载历史"
+          }, null, 8, ["modelValue"]),
+          _createVNode$1(_component_v_switch, {
+            modelValue: onlyMissing.value,
+            "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => onlyMissing.value = $event),
+            class: "avh-history__switch",
+            color: "primary",
+            density: "compact",
+            "hide-details": "",
+            label: "只看未入库"
+          }, null, 8, ["modelValue"]),
+          _createVNode$1(_component_v_btn, {
+            variant: "outlined",
+            size: "small",
+            loading: loading.value,
+            onClick: _cache[2] || (_cache[2] = ($event) => load(true))
+          }, {
+            default: _withCtx$1(() => _cache[4] || (_cache[4] = [
+              _createTextVNode$1("↻ 刷新")
+            ])),
+            _: 1
+          }, 8, ["loading"])
+        ]),
+        !error.value && (loaded.value || items.value.length) ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_3$1, [
+          _createVNode$1(_component_v_chip, {
+            size: "x-small",
+            variant: "flat",
+            color: "success",
+            label: ""
+          }, {
+            default: _withCtx$1(() => [
+              _createTextVNode$1("在库 " + _toDisplayString$1(tiers.value.in), 1)
+            ]),
+            _: 1
+          }),
+          tiers.value.pending ? (_openBlock$1(), _createBlock$1(_component_v_chip, {
+            key: 0,
+            size: "x-small",
+            variant: "flat",
+            color: "warning",
+            label: "",
+            title: "刚下载完、Emby 还没扫到或刮削还没跑完；超过 48 小时仍未入库就归到「不在库」"
+          }, {
+            default: _withCtx$1(() => [
+              _createTextVNode$1("待入库 " + _toDisplayString$1(tiers.value.pending), 1)
+            ]),
+            _: 1
+          })) : _createCommentVNode$1("", true),
+          _createVNode$1(_component_v_chip, {
+            size: "x-small",
+            variant: "outlined",
+            label: ""
+          }, {
+            default: _withCtx$1(() => [
+              _createTextVNode$1("不在库 " + _toDisplayString$1(tiers.value.gone), 1)
+            ]),
+            _: 1
+          }),
+          _createElementVNode$1("span", _hoisted_4$1, _toDisplayString$1(summary.value), 1)
+        ])) : _createCommentVNode$1("", true),
+        loading.value && !items.value.length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_5$1, [
+          _cache[9] || (_cache[9] = _createElementVNode$1("div", { class: "avh-history__loading" }, "正在读取下载历史…", -1)),
+          _createElementVNode$1("table", _hoisted_6$1, [
+            _cache[7] || (_cache[7] = _createElementVNode$1("colgroup", null, [
+              _createElementVNode$1("col", { class: "avh-history__col-pic" }),
+              _createElementVNode$1("col", { class: "avh-history__col-no" }),
+              _createElementVNode$1("col"),
+              _createElementVNode$1("col", { class: "avh-history__col-actor" }),
+              _createElementVNode$1("col", { class: "avh-history__col-size" }),
+              _createElementVNode$1("col", { class: "avh-history__col-time" }),
+              _createElementVNode$1("col", { class: "avh-history__col-lib" }),
+              _createElementVNode$1("col", { class: "avh-history__col-act" })
+            ], -1)),
+            _cache[8] || (_cache[8] = _createElementVNode$1("thead", null, [
+              _createElementVNode$1("tr", null, [
+                _createElementVNode$1("th", null, "封面"),
+                _createElementVNode$1("th", null, "番号"),
+                _createElementVNode$1("th", null, "标题"),
+                _createElementVNode$1("th", null, "演员"),
+                _createElementVNode$1("th", null, "大小"),
+                _createElementVNode$1("th", null, "完成时间"),
+                _createElementVNode$1("th", null, "库状态"),
+                _createElementVNode$1("th", { class: "avh-history__act" }, "操作")
+              ])
+            ], -1)),
+            _createElementVNode$1("tbody", null, [
+              (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref(skeletonRows), (row) => {
+                return _openBlock$1(), _createElementBlock$1("tr", {
+                  key: `sk-${row}`
+                }, _cache[6] || (_cache[6] = [
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk avh-history__sk--pic" })
+                  ], -1),
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk" })
+                  ], -1),
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk" })
+                  ], -1),
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk" })
+                  ], -1),
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk" })
+                  ], -1),
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk" })
+                  ], -1),
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk" })
+                  ], -1),
+                  _createElementVNode$1("td", null, [
+                    _createElementVNode$1("div", { class: "avh-history__sk" })
+                  ], -1)
+                ]));
+              }), 128))
+            ])
+          ])
+        ])) : error.value ? (_openBlock$1(), _createBlock$1(ErrorState, {
+          key: 2,
+          message: `下载历史读取失败：${error.value}`,
+          retrying: loading.value,
+          onRetry: _cache[3] || (_cache[3] = ($event) => load(false))
+        }, null, 8, ["message", "retrying"])) : _unref(pagedRows).length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_7$1, [
+          _createElementVNode$1("table", _hoisted_8$1, [
+            _cache[11] || (_cache[11] = _createElementVNode$1("colgroup", null, [
+              _createElementVNode$1("col", { class: "avh-history__col-pic" }),
+              _createElementVNode$1("col", { class: "avh-history__col-no" }),
+              _createElementVNode$1("col"),
+              _createElementVNode$1("col", { class: "avh-history__col-actor" }),
+              _createElementVNode$1("col", { class: "avh-history__col-size" }),
+              _createElementVNode$1("col", { class: "avh-history__col-time" }),
+              _createElementVNode$1("col", { class: "avh-history__col-lib" }),
+              _createElementVNode$1("col", { class: "avh-history__col-act" })
+            ], -1)),
+            _cache[12] || (_cache[12] = _createElementVNode$1("thead", null, [
+              _createElementVNode$1("tr", null, [
+                _createElementVNode$1("th", null, "封面"),
+                _createElementVNode$1("th", null, "番号"),
+                _createElementVNode$1("th", null, "标题"),
+                _createElementVNode$1("th", null, "演员"),
+                _createElementVNode$1("th", null, "大小"),
+                _createElementVNode$1("th", null, "完成时间"),
+                _createElementVNode$1("th", null, "库状态"),
+                _createElementVNode$1("th", { class: "avh-history__act" }, "操作")
+              ])
+            ], -1)),
+            _createElementVNode$1("tbody", null, [
+              (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref(pagedRows), (item, index) => {
+                return _openBlock$1(), _createElementBlock$1("tr", {
+                  key: rowKey(item, index)
+                }, [
+                  _createElementVNode$1("td", _hoisted_9$1, [
+                    _createVNode$1(Thumb, {
+                      class: "avh-history__thumb",
+                      variant: "tposter",
+                      src: String(item.thumb || ""),
+                      alt: "无图",
+                      "plugin-id": _ctx.pluginId
+                    }, null, 8, ["src", "plugin-id"])
+                  ]),
+                  _createElementVNode$1("td", _hoisted_10$1, _toDisplayString$1(_unref(displayNumber)(item)), 1),
+                  _createElementVNode$1("td", {
+                    class: "avh-history__title",
+                    title: String(item.title || "")
+                  }, _toDisplayString$1(String(item.title || "") || "—"), 9, _hoisted_11$1),
+                  _createElementVNode$1("td", {
+                    title: actorText(item)
+                  }, _toDisplayString$1(actorText(item) || "—"), 9, _hoisted_12$1),
+                  _createElementVNode$1("td", null, _toDisplayString$1(_unref(sizeLabel)(item)), 1),
+                  _createElementVNode$1("td", {
+                    title: String(item.completedAt || item.createdAt || "")
+                  }, _toDisplayString$1(_unref(completedText)(item)), 9, _hoisted_13$1),
+                  _createElementVNode$1("td", {
+                    title: libHint(item)
+                  }, [
+                    _createVNode$1(_component_v_chip, {
+                      size: "x-small",
+                      label: "",
+                      variant: libTier(item) === "gone" ? "outlined" : "flat",
+                      color: libColor(item),
+                      class: "avh-history__lib"
+                    }, {
+                      default: _withCtx$1(() => [
+                        _createTextVNode$1(_toDisplayString$1(libraryText(item)), 1)
+                      ]),
+                      _: 2
+                    }, 1032, ["variant", "color"]),
+                    libUrl(item) ? (_openBlock$1(), _createElementBlock$1("a", {
+                      key: 0,
+                      class: "avh-history__embylink",
+                      href: libUrl(item),
+                      target: "_blank",
+                      rel: "noopener"
+                    }, "打开 ↗", 8, _hoisted_15$1)) : _createCommentVNode$1("", true)
+                  ], 8, _hoisted_14$1),
+                  _createElementVNode$1("td", _hoisted_16$1, [
+                    _createVNode$1(_component_v_btn, {
+                      variant: "outlined",
+                      size: "small",
+                      loading: isDeleting(item, index),
+                      onClick: ($event) => removeRecord(item)
+                    }, {
+                      default: _withCtx$1(() => _cache[10] || (_cache[10] = [
+                        _createTextVNode$1("移除记录")
+                      ])),
+                      _: 2
+                    }, 1032, ["loading", "onClick"])
+                  ])
+                ]);
+              }), 128))
+            ])
+          ]),
+          _unref(pagedRows).length ? (_openBlock$1(), _createElementBlock$1("div", {
+            key: 0,
+            ref_key: "sentinel",
+            ref: sentinel,
+            class: "avh-history__more"
+          }, [
+            _createElementVNode$1("span", _hoisted_17$1, _toDisplayString$1(pagedHint.value), 1)
+          ], 512)) : _createCommentVNode$1("", true)
+        ])) : filtered.value && loaded.value ? (_openBlock$1(), _createBlock$1(EmptyState, {
+          key: 4,
+          text: "没有匹配的下载记录",
+          hint: "试试清空搜索词，或关掉「只看不在库」"
+        })) : (_openBlock$1(), _createBlock$1(EmptyState, {
+          key: 5,
+          text: "还没有下载记录<br>插件下载过的番号会自动登记在这里，删掉文件也不会消失"
+        }))
+      ]);
+    };
+  }
+});
+
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-2ab94e2c"]]);
+
+const {defineComponent:_defineComponent} = await importShared('vue');
+
+const {renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,createCommentVNode:_createCommentVNode,normalizeClass:_normalizeClass,createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createBlock:_createBlock,createVNode:_createVNode,normalizeStyle:_normalizeStyle,vShow:_vShow,withDirectives:_withDirectives} = await importShared('vue');
+
+const _hoisted_1 = { class: "avh-downloads" };
+const _hoisted_2 = { class: "avh-downloads__toolbar" };
+const _hoisted_3 = { class: "avh-tabs" };
+const _hoisted_4 = ["onClick"];
+const _hoisted_5 = {
+  key: 0,
+  class: "avh-vbadge"
+};
+const _hoisted_6 = { class: "avh-q__hd" };
+const _hoisted_7 = { class: "avh-q__main" };
+const _hoisted_8 = { class: "avh-q__no" };
+const _hoisted_9 = {
+  key: 0,
+  class: "avh-q__ttl"
+};
+const _hoisted_10 = { class: "avh-q__hint avh-q__meta" };
+const _hoisted_11 = { class: "avh-q__hint avh-q__path" };
+const _hoisted_12 = { class: "avh-q__right" };
+const _hoisted_13 = { class: "avh-q__no" };
+const _hoisted_14 = {
+  key: 0,
+  class: "avh-q__hint"
+};
+const _hoisted_15 = {
+  key: 1,
+  class: "avh-q__hint"
+};
+const _hoisted_16 = { class: "avh-bar" };
+const _hoisted_17 = {
+  key: 1,
+  class: "avh-downloads__hint"
+};
+const _hoisted_18 = {
+  key: 2,
+  class: "avh-downloads__secttl"
+};
+const _hoisted_19 = {
+  key: 0,
+  class: "avh-vbadge"
+};
+const _hoisted_20 = { class: "avh-q__hd" };
+const _hoisted_21 = { class: "avh-q__main" };
+const _hoisted_22 = { class: "avh-q__no" };
+const _hoisted_23 = {
+  key: 0,
+  class: "avh-q__ttl"
+};
+const _hoisted_24 = { class: "avh-q__hint avh-q__meta" };
+const _hoisted_25 = ["title"];
+const _hoisted_26 = { class: "avh-downloads__secttl" };
+const _hoisted_27 = {
+  key: 0,
+  class: "avh-vbadge"
+};
+const _hoisted_28 = { class: "avh-q__hd" };
+const _hoisted_29 = { class: "avh-q__main" };
+const _hoisted_30 = { class: "avh-q__no" };
+const _hoisted_31 = {
+  key: 0,
+  class: "avh-q__ttl"
+};
+const _hoisted_32 = { class: "avh-q__hint avh-q__meta" };
+const _hoisted_33 = ["title"];
+const _hoisted_34 = { class: "avh-q__exits" };
+const {computed,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
+const WATCHDOG_MS = 18e4;
+const POLL_MS = 5e3;
+const _sfc_main = /* @__PURE__ */ _defineComponent({
+  __name: "DownloadsView",
+  props: {
+    store: {},
+    pluginId: { default: "" },
+    api: { default: null },
+    toast: {}
+  },
+  setup(__props) {
+    const props = __props;
+    const t = hostToast(props.toast);
+    const confirm = useHostConfirm();
+    const pending = ref({});
+    function pendingKey(action, item) {
+      return `${action}:${String(item.id || item.hash || item.number || "")}`;
+    }
+    function isPending(action, item) {
+      return !!pending.value[pendingKey(action, item)];
+    }
+    function withRowPending(action, item, run) {
+      const key = pendingKey(action, item);
+      if (pending.value[key]) return;
+      pending.value = { ...pending.value, [key]: true };
+      const clear = () => {
+        if (!pending.value[key]) return;
+        const next = { ...pending.value };
+        delete next[key];
+        pending.value = next;
+      };
+      window.setTimeout(clear, WATCHDOG_MS);
+      void run().finally(clear);
+    }
+    function isCanceled(item) {
+      return item.state === "canceled";
+    }
+    const TABS = [
+      { key: "active", name: "下载中" },
+      { key: "history", name: "下载历史" }
+    ];
+    const tab = ref("active");
+    const historyMounted = ref(false);
+    function pickTab(key) {
+      tab.value = key;
+      if (key === "history") historyMounted.value = true;
+    }
+    const rows = computed(
+      () => Array.isArray(props.store.queue.value) ? props.store.queue.value : []
+    );
+    function isDone(item) {
+      return item.state === "done";
+    }
+    function isFailed(item) {
+      return item.state === "failed";
+    }
+    const activeRows = computed(
+      () => rows.value.filter((item) => !isDone(item) && !isFailed(item) && !isCanceled(item))
+    );
+    const canceledRows = computed(
+      () => rows.value.filter((item) => isCanceled(item))
+    );
+    const failedRows = computed(() => rows.value.filter((item) => isFailed(item)));
+    function failReasonOf(item) {
+      return String(item.failed_reason || item.failedReason || "").trim() || "原因未知";
+    }
+    function speedOf(item) {
+      const row = item;
+      const speed = String(row.speed || "").trim();
+      const eta = String(row.eta || "").trim();
+      const parts = [];
+      if (speed && speed !== "0 B") parts.push(/\/s$/i.test(speed) ? speed : `${speed}/s`);
+      if (eta) parts.push(`剩余 ${eta}`);
+      return parts.join(" · ");
+    }
+    function hasBadge(item) {
+      return !!versionBadgeOf(item);
+    }
+    function versionBadgeOf(item) {
+      const row = item;
+      const direct = String(row.badge ?? "").trim();
+      const labels = [];
+      const push = (value) => {
+        const label = String(value ?? "").trim();
+        if (label && !labels.includes(label)) labels.push(label);
+      };
+      if (!direct) {
+        const tags = row.version_tags ?? row.versionTags;
+        if (Array.isArray(tags)) tags.forEach(push);
+        else if (tags && typeof tags === "object") {
+          const dict = tags;
+          if (dict.is_zh_sub) push("中字");
+          if (dict.is_uncensored_leak) push("流出");
+          const resolution = String(dict.resolution ?? "").trim();
+          if (resolution) push(/2160|4k/i.test(resolution) ? "4K" : resolution.toUpperCase());
+          if (dict.is_iso) push("ISO");
+          if (dict.is_vr) push("VR");
+          if (dict.part_no) push(String(dict.part_no));
+          if (dict.edition) push(String(dict.edition));
+        }
+      }
+      const merged = [direct, labels.join("/")].filter(Boolean).join(" ");
+      const count = Number(row.version_count ?? row.versions ?? 0);
+      if (count > 1) return merged ? `${merged} ${count}版本` : `${count}版本`;
+      return merged;
+    }
+    function progressOf(item) {
+      return Math.max(0, Math.min(100, Number(item.progress) || 0));
+    }
+    function metaOf(item) {
+      return [item.site, item.spec, item.size].filter(Boolean).join(" · ") || "—";
+    }
+    function pathOf(item) {
+      return String(item.savePath || "") + (item.added ? ` · ${item.added}` : "");
+    }
+    function rowKey(item, index) {
+      return String(item.hash || item.id || `${item.number || ""}#${index}`);
+    }
+    function thumbOf(item) {
+      return String(item.thumb || filledThumbs.value[String(item.number || "")] || "");
+    }
+    function labelOf(item) {
+      return String(item.number || item.title || item.site || "这条下载");
+    }
+    async function cancelDownload(item) {
+      const label = labelOf(item);
+      const ok = await confirm({
+        type: "warn",
+        title: "取消下载",
+        content: `将从下载器删除「${label}」的下载任务，并删除已下载的部分文件。条目会留在原位，之后可以「换资源」重新挑一个，或者「不要了」彻底取消。`,
+        confirmText: "取消下载",
+        cancelText: "先留着"
+      });
+      if (!ok) return;
+      withRowPending("cancel", item, async () => {
+        const res = await props.store.cancelDownload(String(item.id || ""));
+        if (res.ok) {
+          pushBottomToast("success", res.message || `已取消 ${label}`);
+          return true;
+        }
+        pushBottomToast("warning", `取消失败：${res.message || "请稍后重试"}`);
+        return false;
+      });
+    }
+    async function returnDownload(item) {
+      const label = labelOf(item);
+      withRowPending("return", item, async () => {
+        const res = await props.store.returnDownload(String(item.id || ""));
+        if (res.ok) {
+          pushBottomToast("success", res.message || `已把 ${label} 放回任务列表`);
+          return true;
+        }
+        pushBottomToast("warning", `操作失败：${res.message || "请稍后重试"}`);
+        return false;
+      });
+    }
+    async function discardDownload(item) {
+      const label = labelOf(item);
+      const ok = await confirm({
+        type: "warn",
+        title: "不要了",
+        content: `「${label}」会从下载列表移除，下载历史里也不再保留这条记录。如果它有番号订阅，会一并取消，以后不会再自动下载。`,
+        confirmText: "不要了",
+        cancelText: "先留着"
+      });
+      if (!ok) return;
+      withRowPending("discard", item, async () => {
+        const res = await props.store.discardDownload(String(item.id || ""), true);
+        if (res.ok) {
+          pushBottomToast("success", res.message || `已彻底取消 ${label}`);
+          return true;
+        }
+        pushBottomToast("warning", `取消失败：${res.message || "请稍后重试"}`);
+        return false;
+      });
+    }
+    async function dropCanceledRow(item) {
+      withRowPending("drop", item, async () => {
+        const res = await props.store.dropDownloadRow(String(item.id || ""));
+        if (res.ok) return true;
+        pushBottomToast("warning", `移除失败：${res.message || "请稍后重试"}`);
+        return false;
+      });
+    }
+    async function refreshQueue() {
+      const inflight = props.store.refreshTasks(false);
+      t.info("正在刷新进度…");
+      if (!await inflight) {
+        t.warning(`任务读取失败：${props.store.error.value || "请稍后重试"}`);
+      }
+    }
+    watch(
+      rows,
+      (items) => {
+        if (props.api) queueMissingThumbs(props.api, items);
+      },
+      { immediate: true }
+    );
+    let timer = null;
+    function shouldPoll() {
+      return tab.value === "active" && document.visibilityState === "visible";
+    }
+    function startPolling() {
+      if (timer !== null) return;
+      timer = window.setInterval(() => {
+        void props.store.refreshTasks(true);
+      }, POLL_MS);
+    }
+    function stopPolling() {
+      if (timer === null) return;
+      window.clearInterval(timer);
+      timer = null;
+    }
+    function syncPolling() {
+      if (shouldPoll()) startPolling();
+      else stopPolling();
+    }
+    function onVisibilityChange() {
+      syncPolling();
+    }
+    watch(tab, (key) => {
+      if (key === "active") void props.store.refreshTasks(true);
+      syncPolling();
+    });
+    onMounted(() => {
+      syncPolling();
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    });
+    onBeforeUnmount(() => {
+      stopPolling();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    });
+    return (_ctx, _cache) => {
+      const _component_v_btn = _resolveComponent("v-btn");
+      const _component_v_chip = _resolveComponent("v-chip");
+      return _openBlock(), _createElementBlock("div", _hoisted_1, [
+        _createElementVNode("div", _hoisted_2, [
+          _createElementVNode("div", _hoisted_3, [
+            (_openBlock(), _createElementBlock(_Fragment, null, _renderList(TABS, (item) => {
+              return _createElementVNode("button", {
+                key: item.key,
+                class: _normalizeClass({ "avh-tabs__on": item.key === tab.value }),
+                onClick: ($event) => pickTab(item.key)
+              }, [
+                _createTextVNode(_toDisplayString(item.name), 1),
+                item.key === "active" ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                  _createTextVNode("（" + _toDisplayString(activeRows.value.length) + "）", 1)
+                ], 64)) : _createCommentVNode("", true)
+              ], 10, _hoisted_4);
+            }), 64))
+          ]),
+          _cache[1] || (_cache[1] = _createElementVNode("div", { class: "avh-downloads__spacer" }, null, -1)),
+          tab.value === "active" ? (_openBlock(), _createBlock(_component_v_btn, {
+            key: 0,
+            variant: "outlined",
+            size: "small",
+            onClick: refreshQueue
+          }, {
+            default: _withCtx(() => _cache[0] || (_cache[0] = [
+              _createTextVNode("↻ 刷新进度")
+            ])),
+            _: 1
+          })) : _createCommentVNode("", true)
+        ]),
+        tab.value === "active" ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+          rows.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+            activeRows.value.length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 0 }, _renderList(activeRows.value, (item, index) => {
+              return _openBlock(), _createElementBlock("div", {
+                key: rowKey(item, index),
+                class: _normalizeClass(["avh-q", { "avh-q--vtag": hasBadge(item) }])
+              }, [
+                hasBadge(item) ? (_openBlock(), _createElementBlock("span", _hoisted_5, _toDisplayString(versionBadgeOf(item)), 1)) : _createCommentVNode("", true),
+                _createElementVNode("div", _hoisted_6, [
+                  _createVNode(Thumb, {
+                    class: "avh-q__poster",
+                    variant: "tposter",
+                    src: thumbOf(item),
+                    alt: "无图",
+                    "plugin-id": _ctx.pluginId
+                  }, null, 8, ["src", "plugin-id"]),
+                  _createElementVNode("div", _hoisted_7, [
+                    _createElementVNode("div", _hoisted_8, _toDisplayString(item.number || ""), 1),
+                    item.title ? (_openBlock(), _createElementBlock("div", _hoisted_9, _toDisplayString(item.title), 1)) : _createCommentVNode("", true),
+                    _createElementVNode("div", _hoisted_10, _toDisplayString(metaOf(item)), 1),
+                    _createElementVNode("div", _hoisted_11, _toDisplayString(pathOf(item)), 1)
+                  ]),
+                  _createElementVNode("div", _hoisted_12, [
+                    _createElementVNode("div", _hoisted_13, _toDisplayString(progressOf(item)) + "%", 1),
+                    speedOf(item) ? (_openBlock(), _createElementBlock("div", _hoisted_14, _toDisplayString(speedOf(item)), 1)) : (_openBlock(), _createElementBlock("div", _hoisted_15, "下载中…")),
+                    _createVNode(_component_v_btn, {
+                      class: "avh-q__act",
+                      variant: "text",
+                      size: "x-small",
+                      color: "error",
+                      loading: isPending("cancel", item),
+                      onClick: ($event) => cancelDownload(item)
+                    }, {
+                      default: _withCtx(() => _cache[2] || (_cache[2] = [
+                        _createTextVNode("取消下载")
+                      ])),
+                      _: 2
+                    }, 1032, ["loading", "onClick"])
+                  ])
+                ]),
+                _createElementVNode("div", _hoisted_16, [
+                  _createElementVNode("i", {
+                    style: _normalizeStyle({ width: `${progressOf(item)}%` })
+                  }, null, 4)
+                ])
+              ], 2);
+            }), 128)) : (_openBlock(), _createElementBlock("div", _hoisted_17, "没有下载中的任务")),
+            failedRows.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_18, [
+              _createElementVNode("span", null, "下载失败（" + _toDisplayString(failedRows.value.length) + "）", 1),
+              _cache[3] || (_cache[3] = _createElementVNode("span", { class: "avh-downloads__secttl-note" }, "在「任务」页可重新挑种下载", -1))
+            ])) : _createCommentVNode("", true),
+            failedRows.value.length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 3 }, _renderList(failedRows.value, (item, index) => {
+              return _openBlock(), _createElementBlock("div", {
+                key: rowKey(item, index),
+                class: _normalizeClass(["avh-q avh-q--failed", { "avh-q--vtag": hasBadge(item) }])
+              }, [
+                hasBadge(item) ? (_openBlock(), _createElementBlock("span", _hoisted_19, _toDisplayString(versionBadgeOf(item)), 1)) : _createCommentVNode("", true),
+                _createElementVNode("div", _hoisted_20, [
+                  _createVNode(Thumb, {
+                    class: "avh-q__poster",
+                    variant: "tposter",
+                    src: thumbOf(item),
+                    alt: "无图",
+                    "plugin-id": _ctx.pluginId
+                  }, null, 8, ["src", "plugin-id"]),
+                  _createElementVNode("div", _hoisted_21, [
+                    _createElementVNode("div", _hoisted_22, [
+                      _createTextVNode(_toDisplayString(item.number || "") + " ", 1),
+                      _createVNode(_component_v_chip, {
+                        size: "x-small",
+                        color: "error",
+                        variant: "tonal",
+                        class: "ms-1"
+                      }, {
+                        default: _withCtx(() => _cache[4] || (_cache[4] = [
+                          _createTextVNode("下载失败")
+                        ])),
+                        _: 1
+                      })
+                    ]),
+                    item.title ? (_openBlock(), _createElementBlock("div", _hoisted_23, _toDisplayString(item.title), 1)) : _createCommentVNode("", true),
+                    _createElementVNode("div", _hoisted_24, _toDisplayString(metaOf(item)), 1),
+                    _createElementVNode("div", {
+                      class: "avh-q__hint avh-q__path",
+                      title: failReasonOf(item)
+                    }, " 失败原因：" + _toDisplayString(failReasonOf(item)), 9, _hoisted_25)
+                  ])
+                ])
+              ], 2);
+            }), 128)) : _createCommentVNode("", true),
+            canceledRows.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 4 }, [
+              _createElementVNode("div", _hoisted_26, [
+                _createElementVNode("span", null, "已取消（" + _toDisplayString(canceledRows.value.length) + "）", 1),
+                _cache[5] || (_cache[5] = _createElementVNode("span", { class: "avh-downloads__secttl-note" }, "选「换资源」重新挑，或「不要了」彻底取消", -1))
+              ]),
+              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(canceledRows.value, (item, index) => {
+                return _openBlock(), _createElementBlock("div", {
+                  key: rowKey(item, index),
+                  class: _normalizeClass(["avh-q avh-q--canceled", { "avh-q--vtag": hasBadge(item) }])
+                }, [
+                  hasBadge(item) ? (_openBlock(), _createElementBlock("span", _hoisted_27, _toDisplayString(versionBadgeOf(item)), 1)) : _createCommentVNode("", true),
+                  _createElementVNode("div", _hoisted_28, [
+                    _createVNode(Thumb, {
+                      class: "avh-q__poster",
+                      variant: "tposter",
+                      src: thumbOf(item),
+                      alt: "无图",
+                      "plugin-id": _ctx.pluginId
+                    }, null, 8, ["src", "plugin-id"]),
+                    _createElementVNode("div", _hoisted_29, [
+                      _createElementVNode("div", _hoisted_30, [
+                        _createTextVNode(_toDisplayString(item.number || "") + " ", 1),
+                        _createVNode(_component_v_chip, {
+                          size: "x-small",
+                          variant: "tonal",
+                          class: "ms-1"
+                        }, {
+                          default: _withCtx(() => _cache[6] || (_cache[6] = [
+                            _createTextVNode("已取消")
+                          ])),
+                          _: 1
+                        })
+                      ]),
+                      item.title ? (_openBlock(), _createElementBlock("div", _hoisted_31, _toDisplayString(item.title), 1)) : _createCommentVNode("", true),
+                      _createElementVNode("div", _hoisted_32, _toDisplayString(metaOf(item)), 1),
+                      _createElementVNode("div", {
+                        class: "avh-q__hint avh-q__path",
+                        title: String(item.canceled_detail || "")
+                      }, _toDisplayString(item.canceled_detail || pathOf(item)), 9, _hoisted_33)
+                    ])
+                  ]),
+                  _createElementVNode("div", _hoisted_34, [
+                    _createVNode(_component_v_btn, {
+                      variant: "tonal",
+                      size: "small",
+                      loading: isPending("return", item),
+                      onClick: ($event) => returnDownload(item)
+                    }, {
+                      default: _withCtx(() => _cache[7] || (_cache[7] = [
+                        _createTextVNode("换资源")
+                      ])),
+                      _: 2
+                    }, 1032, ["loading", "onClick"]),
+                    _createVNode(_component_v_btn, {
+                      variant: "text",
+                      size: "small",
+                      color: "error",
+                      loading: isPending("discard", item),
+                      onClick: ($event) => discardDownload(item)
+                    }, {
+                      default: _withCtx(() => _cache[8] || (_cache[8] = [
+                        _createTextVNode("不要了")
+                      ])),
+                      _: 2
+                    }, 1032, ["loading", "onClick"]),
+                    _createVNode(_component_v_btn, {
+                      variant: "text",
+                      size: "small",
+                      loading: isPending("drop", item),
+                      onClick: ($event) => dropCanceledRow(item)
+                    }, {
+                      default: _withCtx(() => _cache[9] || (_cache[9] = [
+                        _createTextVNode("移除")
+                      ])),
+                      _: 2
+                    }, 1032, ["loading", "onClick"])
+                  ])
+                ], 2);
+              }), 128))
+            ], 64)) : _createCommentVNode("", true)
+          ], 64)) : (_openBlock(), _createBlock(EmptyState, {
+            key: 1,
+            text: "下载队列为空<br>在「任务」页挑好候选点「下载」，进度在这里看<br>完成的下载在「下载历史」页签"
+          }))
+        ], 64)) : _createCommentVNode("", true),
+        historyMounted.value ? _withDirectives((_openBlock(), _createBlock(HistoryView, {
+          key: 1,
+          api: props.api,
+          "plugin-id": props.pluginId,
+          toast: props.toast
+        }, null, 8, ["api", "plugin-id", "toast"])), [
+          [_vShow, tab.value === "history"]
+        ]) : _createCommentVNode("", true)
+      ]);
+    };
+  }
+});
+
+const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-fab21cd4"]]);
+
+export { DownloadsView as default };

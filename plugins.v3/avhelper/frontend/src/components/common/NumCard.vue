@@ -79,8 +79,8 @@ export interface CardMovie {
    * 优先于上面那个单串 `actor`（见 `actorLine()`）。
    */
   actors?: Array<{ name?: string; jp?: string; zh?: string; avatar?: string }>
-  /** 三段状态（投影口径：`{download, library, scrape}`）；库卡片可用它画「未刮」角标。 */
-  states?: { download?: string; library?: string; scrape?: string }
+  /** 状态标签（投影口径：`{download, library}`）。 */
+  states?: { download?: string; library?: string }
   /** 版本角标（投影口径，字符串数组）。 */
   versionTags?: string[]
   /**
@@ -208,14 +208,6 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
           重复标记只会让用户以为自己漏看了什么。徽标顺序：前四颗保持老实现原样，这颗排最末。
         -->
         <span v-if="movie.downloaded && !movie.lib" class="avh-badge avh-badge--dl">✔已下载</span>
-        <!--
-          「未刮」（2026-10-15 加，只给库模式）：投影说这个条目还没刮到元数据
-          （`states.scrape === 'unscraped'`）。用户诉求里「Emby 未刮削出数据时显示异常」的
-          另一半 —— 现在标题/演员会退回弱信息，所以必须**明说**这一条是没刮过的，
-          否则用户会以为插件抓错了信息。（已刮到一半 `scraped_partial` 不画：能看就行，别到处打标。）
-        -->
-        <span v-if="library() && movie.states?.scrape === 'unscraped'"
-              class="avh-badge avh-badge--unscraped">未刮</span>
       </div>
     </div>
     <div class="avh-card__meta">
@@ -381,14 +373,6 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
  */
 .avh-badge--dlg {
   background: rgba(var(--v-theme-warning), 0.9);
-}
-
-/*
- * 「未刮」（2026-10-15）：灰底 —— 它是个**质量提示**，不是状态（不是"正在进行"也不是"出错"），
- * 所以用最低调的中性色：看得见但不抢眼，与前几颗"有明确含义"的徽标区分开。
- */
-.avh-badge--unscraped {
-  background: rgba(var(--v-theme-on-surface), 0.55);
 }
 
 .avh-card__meta {

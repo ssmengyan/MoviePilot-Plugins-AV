@@ -83,7 +83,10 @@ def test_detector_flags_only_direct_calls_in_async_bodies():
 
 
 def test_no_sync_engine_or_store_calls_in_async_endpoints():
-    violations = _violations(ast.parse(ENTRY.read_text(encoding="utf-8")))
+    violations = []
+    for path in sorted(PLUGIN_DIR.glob("*.py")):
+        for name, line, call in _violations(ast.parse(path.read_text(encoding="utf-8"))):
+            violations.append((f"{path.name}:{name}", line, call))
     assert violations == [], "async 接口里出现了同步调用（应改用 asyncio.to_thread / _snapshot）：\n" + \
         "\n".join(f"  {name} 第 {line} 行：self.{call}" for name, line, call in violations)
 

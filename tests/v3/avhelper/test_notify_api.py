@@ -191,9 +191,10 @@ class TestServiceCron:
         assert kwargs["hour"] == "3"
         assert kwargs["day_of_week"] == "1"
 
-    def test_actor_sync_minute_is_a_cron_string(self, plugin):
+    def test_actorsync_service_removed(self, plugin):
         services = {item["id"]: item for item in plugin.get_service()}
-        assert services["actorsync"]["kwargs"]["minute"] == "5,20,35,50"
+        assert "actorsync" not in services
+        assert set(services) == {"subcheck", "cacheclean"}
 
 
 # ---------- 3. /notify 与 /notify/test ----------

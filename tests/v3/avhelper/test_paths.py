@@ -227,5 +227,5 @@ class TestResources:
         assert paths_mod.resources_dir() == override
         assert paths_mod.resource_file("mapping_actor.xml") == override / "mapping_actor.xml"
         # 没被覆盖的那份仍旧走内置
-        assert paths_mod.resource_file("zhcdict.json") == \
-            paths_mod.BUILTIN_RESOURCES / "zhcdict.json"
+        assert paths_mod.resource_file("NOTICE.md") == \
+            paths_mod.BUILTIN_RESOURCES / "NOTICE.md"

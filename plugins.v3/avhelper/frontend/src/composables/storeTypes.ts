@@ -204,7 +204,7 @@ export interface QueueItem {
   cover?: string
   /** 演员数组（投影口径；队列行一般用不到，留给密度更高的用法）。 */
   actors?: unknown
-  /** 三段状态（投影口径：`{download, library, scrape}`）。 */
+  /** 状态标签（投影口径：`{download, library}`）。 */
   states?: Record<string, string>
   /** 下载速度（`12.3 MB` 这类可读串，后端从下载器读数里抄的 `dlspeed`）。 */
   speed?: string
@@ -216,6 +216,8 @@ export interface QueueItem {
 
 /** `GET plugin/bootstrap` 的返回（已实测可用，S6 的单一数据源）。 */
 export interface BootstrapPayload {
+  rev?: string
+  unchanged?: boolean
   enabled?: boolean
   sites?: SiteOption[]
   favs?: FavActor[]

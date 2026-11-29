@@ -6,17 +6,64 @@
  * `enabled` / `proxy` / `javdb_bin` / `data_root` 只能在设置台里改 —— 这一栏是它们唯一的入口。
  * 数据归属：宿主配置，点「保存修改」时走 `emit('save', config)`。
  */
-import type { HostConfigDraft } from '../../composables/settingsModel'
+import { computed, onMounted } from 'vue'
+import { createJavdbAuthChecker } from '../../composables/javdbAuth'
+import { epochSecondsToMs, formatMoment, type HostConfigDraft } from '../../composables/settingsModel'
+import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 
-const props = defineProps<{
-  config: HostConfigDraft
-  enabledKnown: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    config: HostConfigDraft
+    enabledKnown: boolean
+    api?: PluginApi | null
+    toast?: unknown
+  }>(),
+  { api: null },
+)
 
 const emit = defineEmits<{
   /** 打补丁到宿主配置草稿（只传改动的字段）。 */
   (event: 'patch', patch: Partial<HostConfigDraft>): void
 }>()
+
+const t = hostToast(props.toast as any)
+const { checking: authChecking, state: authState, check: checkAuth } = createJavdbAuthChecker(
+  () => props.api,
+  t,
+)
+
+const authChipColor = computed(() => {
+  if (authState.value.status === 'valid') return 'success'
+  if (authState.value.status === 'error') return 'error'
+  if (authState.value.status === 'invalid' || authState.value.status === 'unavailable') return 'warning'
+  return 'default'
+})
+
+const authChipText = computed(() => {
+  switch (authState.value.status) {
+    case 'valid':
+      return '已登录'
+    case 'invalid':
+      return '未登录 / 已失效'
+    case 'unavailable':
+      return '未就绪'
+    case 'error':
+      return '检测失败'
+    default:
+      return '未检测'
+  }
+})
+
+const authTimeText = computed(() => {
+  const ms = epochSecondsToMs(authState.value.checkedAt)
+  return ms ? formatMoment(ms) : ''
+})
+
+onMounted(() => {
+  if (props.api && typeof props.api.get === 'function') {
+    void checkAuth(false)
+  }
+})
 
 function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K]): void {
   emit('patch', { [key]: value } as Partial<HostConfigDraft>)
@@ -87,6 +134,44 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         clearable
         @update:model-value="(value: any) => patch('data_root', value ?? '')"
       />
+
+      <v-divider class="my-4" />
+
+      <div class="avh-auth">
+        <div class="avh-auth__main">
+          <div class="avh-auth__head">
+            <span class="text-subtitle-2">JavDB 登录态</span>
+            <v-chip :color="authChipColor" variant="tonal" size="x-small" label>
+              {{ authChipText }}
+            </v-chip>
+            <span v-if="authTimeText" class="text-caption text-medium-emphasis">
+              检测于 {{ authTimeText }}
+            </span>
+          </div>
+          <div class="text-caption text-medium-emphasis mt-1">
+            {{ authState.message }}
+          </div>
+        </div>
+        <v-btn
+          variant="outlined"
+          size="small"
+          prepend-icon="mdi-shield-check-outline"
+          :loading="authChecking"
+          @click="checkAuth(true)"
+        >检测登录态</v-btn>
+      </div>
+
+      <v-alert
+        v-if="authState.status === 'invalid'"
+        type="warning"
+        variant="tonal"
+        density="compact"
+        class="text-caption mt-3"
+      >
+        JavDB 登录态已失效，榜单、搜索与选种会返回鉴权错误。请在容器内执行
+        <code>javdb auth login</code> 完成登录后再点击「检测登录态」。
+        <div v-if="authState.detail" class="mt-1 text-medium-emphasis">{{ authState.detail }}</div>
+      </v-alert>
     </v-card-text>
   </v-card>
 </template>
@@ -94,5 +179,24 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
 <style scoped>
 .avh-panel {
   margin-bottom: 12px;
+}
+
+.avh-auth {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.avh-auth__main {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.avh-auth__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 </style>

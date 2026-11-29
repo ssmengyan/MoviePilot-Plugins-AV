@@ -163,6 +163,7 @@ export function usePluginStore(api: PluginApi) {
   /** 上次成功刷新的本地时间（`HH:MM:SS`）。 */
   const updatedAt = ref('')
   const booted = ref(false)
+  let lastRev = ''
 
   /**
    * in-flight 标记：**同一个 key** 的重复触发被合并，不同 key 互不阻塞。
@@ -225,7 +226,8 @@ export function usePluginStore(api: PluginApi) {
     try {
       let raw: any
       if (method === 'get') {
-        raw = await client.get(`plugin/${path}`)
+        const config = query && Object.keys(query).length ? { params: query } : undefined
+        raw = await client.get(`plugin/${path}`, config)
       } else if (method === 'post') {
         raw = await client.post(`plugin/${path}`, body === undefined ? {} : body)
       } else {
@@ -308,6 +310,11 @@ export function usePluginStore(api: PluginApi) {
       return false
     }
     const data = ((envelope ? envelope.data : payload) || {}) as BootstrapPayload
+    if (typeof data.rev === 'string' && data.rev) lastRev = data.rev
+    if (data.unchanged === true) {
+      error.value = ''
+      return true
+    }
 
     if (typeof data.enabled === 'boolean') enabled.value = data.enabled
 
@@ -349,14 +356,19 @@ export function usePluginStore(api: PluginApi) {
    * 失败时**保留**已有数据（老实现同样只是记 `S.bootError` 并不清空），
    * 供界面继续显示上一份快照并提示错误。
    */
-  async function refresh(): Promise<boolean> {
+  async function refresh(fresh = false): Promise<boolean> {
     if (loading.value) return false
     loading.value = true
     // A4：这份读取和任务轮询写的是同一批任务/队列字段，同样要过序号闸 ——
     // 先发后到的旧 bootstrap 不许把刚下的单、刚取消的行覆盖回旧状态。
     const token = gate.start()
     try {
-      const outcome = await send('get', 'bootstrap')
+      const query: Record<string, string | number> | undefined = fresh
+        ? { fresh: 1 }
+        : lastRev
+          ? { rev: lastRev }
+          : undefined
+      const outcome = await send('get', 'bootstrap', undefined, query)
       if (!outcome.ok) {
         error.value = outcome.message || 'bootstrap 失败'
         return false
