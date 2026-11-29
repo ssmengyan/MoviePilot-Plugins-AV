@@ -63,6 +63,14 @@ import {
   setLongUrl,
 } from '../../composables/detailCache'
 import { rankCache } from '../../composables/discoverCache'
+import {
+  loadWashMode,
+  saveWashMode,
+  squareOf,
+  submitPtDownload,
+  type PtTorrent,
+  type WashMode,
+} from '../../composables/ptSquareCache'
 import type { PluginStore } from '../../composables/usePluginStore'
 import type { FavActor } from '../../composables/storeTypes'
 
@@ -705,6 +713,85 @@ async function downloadMagnet(magnet: any): Promise<void> {
   emit('refreshSide')
 }
 
+// ---------- PT 站点现货（方案 §4.2） ----------
+
+/**
+ * 当前番号的现货快照：由「PT 广场」点卡片时登记（`ptSquareCache.rememberSquare`）。
+ *
+ * 抽屉自己不请求站点：这个区块的用途是"在详情页挑具体资源"，数据在打开抽屉之前
+ * 已随卡片聚合完成；没有登记过就整块不渲染。
+ */
+const spot = computed(() => {
+  const number = num.value
+  if (!number) return null
+  /* 番号可能带或不带连字符（`SNIS-896` / `SNIS896`）：两种写法都查一次 */
+  return squareOf(number) || squareOf(number.replace(/[-\s]/g, ''))
+})
+const spotTorrents = computed<PtTorrent[]>(() => spot.value?.torrents || [])
+
+/** 库内信息：详情载荷优先，快照兜底（部分路径下的详情载荷不带 `lib`）。 */
+const spotLib = computed(() => movie.value.lib || spot.value?.lib || null)
+
+/** 库内版本摘要：`movie.lib.versionSummary` 优先，其次用快照里的版本串。 */
+const libVersion = computed(() => {
+  const direct = String(movie.value.lib?.versionSummary || '')
+  if (direct) return direct
+  return String(spot.value?.versionSummary || '')
+})
+
+/** 洗版方式：打开抽屉时读取记忆，切换即写入。 */
+const spotWashMode = ref<WashMode>(loadWashMode())
+
+function pickSpotWash(mode: WashMode): void {
+  if (spotWashMode.value === mode) return
+  spotWashMode.value = mode
+  saveWashMode(mode)
+}
+
+/** 每条现货的提交态：键 = 票据，按行独立转圈。 */
+const spotDlState = ref<Record<string, 'busy' | 'done'>>({})
+
+function spotBusy(token: string): boolean {
+  return spotDlState.value[token] === 'busy'
+}
+
+function spotLabel(token: string): string {
+  const state = spotDlState.value[token]
+  if (state === 'busy') return '⏳ 提交中…'
+  if (state === 'done') return '✅ 已提交'
+  return '⬇ 下载'
+}
+
+function spotSeeders(torrent: PtTorrent): string {
+  const value = torrent.seeders
+  return value === null || value === undefined ? '—' : String(value)
+}
+
+/** 是否 4K：以种子规格为准（后端给 `2160p` 这类写法）。 */
+function spot4k(torrent: PtTorrent): boolean {
+  return /2160|4k/i.test(String(torrent.res || ''))
+}
+
+/** 提交一条现货下载：已入库时带上洗版方式，未入库时不带。 */
+async function downloadSpot(torrent: PtTorrent): Promise<void> {
+  const token = String(torrent?.token || '')
+  if (!token || spotDlState.value[token]) return
+  spotDlState.value = { ...spotDlState.value, [token]: 'busy' }
+  const mode: WashMode | '' = spotLib.value ? spotWashMode.value : ''
+  const res = await submitPtDownload(props.api, token, mode)
+  if (!res.ok) {
+    const next = { ...spotDlState.value }
+    delete next[token]
+    spotDlState.value = next
+    pushBottomToast('warning', '下载失败')
+    pushBottomToast('info', res.message)
+    return
+  }
+  spotDlState.value = { ...spotDlState.value, [token]: 'done' }
+  pushBottomToast('success', res.message || '已提交下载')
+  emit('refreshSide')
+}
+
 // ---------- 详情里的三个动作（老 `bindDetail`） ----------
 
 /**
@@ -1265,7 +1352,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
               @click="openCover"
             >
             <!-- 老实现：后端没给封面时是一句文字提示，不是占位图 -->
-            <div v-else class="avh-hint">后端未返回封面（/img 代理可能不可用）</div>
+            <div v-else class="avh-hint">暂无封面</div>
           </div>
 
           <div class="avh-hero__info">
@@ -1274,6 +1361,12 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
             <!-- 老 `librow`：已在 Emby 库中（有合法 http(s) 地址才画入口，并可通知 Emby 重刷元数据） -->
             <div v-if="movie.lib" class="avh-librow">
               ✅ 已在 Emby 库中
+              <!-- 库内版本胶囊：直接判断现有文件是 1080P 还是 4K / AI破解，不必跳去 Emby -->
+              <span
+                v-if="libVersion"
+                class="avh-librow__ver"
+                :title="`库内版本：${libVersion}`"
+              >已存：{{ libVersion }}</span>
               <template v-if="safeUrl(movie.lib.url)">
                 · <a :href="safeUrl(movie.lib.url)" target="_blank" rel="noopener">在 Emby 中打开 ↗</a>
               </template>
@@ -1289,14 +1382,12 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
             </div>
 
             <!--
-              「已下载」（下载历史契约 §5.2）：与徽标同一个投放条件 `downloaded && !lib`
-              —— 已在库的片子上面那条已经说清楚了，不必重复。
-              补一句"文件可能已不在库"是因为这颗标记天然会出现在**库里没有**的片子上，
-              不解释一句，用户会以为是「已入库」的显示 bug（台账不因文件被删而消失，这正是它的用途）。
+              「已下载」（下载历史契约 §5.2）：与徽标同一个投放条件 `downloaded && !lib`。
+              台账记录不因文件被删除而消失，因此这条标记只说明「下载过」，
+              与「已入库」区分，不解释台账机制。
             -->
             <div v-if="movie.downloaded && !movie.lib" class="avh-dlrow">
-              ✔ 已下载
-              <span class="avh-hint">下载台账里有这个番号（文件可能已不在库）</span>
+              ✔ 曾下载（未入库）
             </div>
 
             <div v-if="movie.title" class="avh-hero__ttl">{{ movie.title }}</div>
@@ -1320,7 +1411,12 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
                     <!-- 附加行：自定义备注（BRIEF §3）只在非空时另起一行画，浅色小一号，不加图标不加前缀 -->
                     <span v-if="actor.alias" class="avh-actorchip__alias">{{ actor.alias }}</span>
                   </span>
-                  <span class="avh-hint">看全部作品 ›</span>
+                  <span
+                    class="avh-actorchip__more"
+                    role="img"
+                    aria-label="查看该演员的全部作品"
+                    title="查看该演员的全部作品"
+                  >›</span>
                 </div>
               </template>
               <span v-else class="avh-hint">未识别到演员</span>
@@ -1378,6 +1474,52 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
           </template>
           <span v-else class="avh-hint">该片没有预览图</span>
         </div>
+
+        <!--
+          PT 站点现货（方案 §4.2）：数据来自 `ptSquareCache.squareOf(番号)`，由「PT 广场」
+          点卡片时登记，这里不再请求站点。已在库时区块头附洗版方式切换胶囊。
+          没有现货数据时整块不渲染。
+        -->
+        <template v-if="spotTorrents.length">
+          <div class="avh-secttl avh-secttl--row">
+            <span>PT 站点现货（{{ spotTorrents.length }} 条）</span>
+            <div v-if="spotLib" class="avh-pills">
+              <button
+                type="button"
+                :class="{ 'avh-pills__on': spotWashMode === 'merge' }"
+                @click="pickSpotWash('merge')"
+              >合并保留</button>
+              <button
+                type="button"
+                :class="{ 'avh-pills__on': spotWashMode === 'replace' }"
+                @click="pickSpotWash('replace')"
+              >下完删旧文件</button>
+            </div>
+          </div>
+          <div class="avh-spot">
+            <div v-for="torrent in spotTorrents" :key="torrent.token" class="avh-spot__row">
+              <div class="avh-spot__main">
+                <div class="avh-spot__sub">{{ torrent.sub || torrent.title || '未命名资源' }}</div>
+                <div class="avh-spot__meta">
+                  <span v-if="torrent.site" class="avh-tag avh-tag--pref">{{ torrent.site }}</span>
+                  <span v-if="torrent.spec" class="avh-tag">{{ torrent.spec }}</span>
+                  <span v-if="torrent.aiUncensored" class="avh-tag avh-tag--ai">AI破解</span>
+                  <span v-if="torrent.cnsub" class="avh-tag avh-tag--on">中字</span>
+                  <span v-if="spot4k(torrent)" class="avh-tag avh-tag--4k">4K</span>
+                  <span v-if="torrent.free" class="avh-tag avh-tag--free">{{ torrent.discountLabel || 'FREE' }}</span>
+                  <span class="avh-hint">{{ torrent.size || '—' }} · ⬆{{ spotSeeders(torrent) }}</span>
+                </div>
+              </div>
+              <v-btn
+                variant="outlined"
+                size="small"
+                :loading="spotBusy(torrent.token)"
+                :disabled="spotBusy(torrent.token) || spotDlState[torrent.token] === 'done'"
+                @click="downloadSpot(torrent)"
+              >{{ spotLabel(torrent.token) }}</v-btn>
+            </div>
+          </div>
+        </template>
 
         <!--
           磁力区标题行：条数 > 3 时右侧追加筛选（全部 / 只看中字 / 只看高清）与排序
@@ -1698,6 +1840,16 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   color: rgb(var(--v-theme-primary));
 }
 
+/* 库内版本胶囊：与「✔ 已在 Emby 库中」同一行，比正文弱一档 */
+.avh-librow__ver {
+  padding: 1px 8px;
+  font-size: 11.5px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.45);
+  background: rgba(var(--v-theme-primary), 0.2);
+  font-variant-numeric: tabular-nums;
+}
+
 /*
  * 「已下载」行（契约 §5.2）：与 `.avh-librow` 同构（同一个位置、同一套留白与圆角），
  * 只把语义色从 `primary` 换成 `info` —— 理由与 `NumCard` 的 `.avh-badge--dl` 一样：
@@ -1772,6 +1924,19 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   flex: none;
   overflow: hidden;
   border-radius: 50%;
+}
+
+/* 演员胶囊右端的紧凑箭头：整颗胶囊可点，箭头只做指向，不占文字宽度 */
+.avh-actorchip__more {
+  flex: none;
+  margin-inline-start: 2px;
+  font-size: 15px;
+  line-height: 1;
+  color: rgba(var(--v-theme-on-surface), 0.45);
+}
+
+.avh-actorchip:hover .avh-actorchip__more {
+  color: rgb(var(--v-theme-secondary));
 }
 
 /* 老 `.kv`：键值对一行，键比正文更淡；P2-4 起每一项是一颗带柔和底色的小胶囊 */
@@ -1984,6 +2149,57 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   border-color: rgba(var(--v-theme-primary), 0.5);
   background: rgba(var(--v-theme-primary), 0.22);
   color: rgb(var(--v-theme-on-surface));
+}
+
+/* AI 破解：主色，与普通「破解」（次要色）区分 */
+.avh-tag--ai {
+  border-color: rgba(var(--v-theme-primary), 0.55);
+  background: rgba(var(--v-theme-primary), 0.26);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--4k {
+  border-color: rgba(var(--v-theme-info), 0.5);
+  background: rgba(var(--v-theme-info), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* PT 站点现货：与磁力行同一套排布（左内容 + 右按钮） */
+.avh-spot {
+  margin-top: 6px;
+}
+
+.avh-spot__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+
+.avh-spot__row:last-child {
+  border-bottom: none;
+}
+
+.avh-spot__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 完整副标题：折行显示，不省略 */
+.avh-spot__sub {
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  word-break: break-all;
+}
+
+.avh-spot__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
 }
 
 /* 老 `.longwrap` / `.longwrap img` / `.longerr` */

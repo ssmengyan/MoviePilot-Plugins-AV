@@ -87,6 +87,37 @@ describe('toRuleState', () => {
   })
 })
 
+describe('preferAiUncensored（AI 破解优先）', () => {
+  it('缺键回落 true，与后端 DEFAULT_RULE 同值', () => {
+    expect(RULE_FALLBACK.preferAiUncensored).toBe(true)
+    expect(toRuleState({}).preferAiUncensored).toBe(true)
+    expect(toRuleState(null).preferAiUncensored).toBe(true)
+    expect(toRuleState({ preferAiUncensored: null }).preferAiUncensored).toBe(true)
+  })
+
+  it('关闭取值：false / "0" / "off"（含大小写）', () => {
+    for (const value of [false, '0', 'off', 'OFF', 'no', 'none']) {
+      expect(toRuleState({ preferAiUncensored: value }).preferAiUncensored).toBe(false)
+    }
+  })
+
+  it('开启取值：true / "1" / "on"', () => {
+    for (const value of [true, '1', 'on', 'yes']) {
+      expect(toRuleState({ preferAiUncensored: value }).preferAiUncensored).toBe(true)
+    }
+  })
+
+  it('无法识别的文本回落 true，不把开关误判成关闭', () => {
+    expect(toRuleState({ preferAiUncensored: 'maybe' }).preferAiUncensored).toBe(true)
+  })
+
+  it('与 preferUncensored 各自独立（互斥取一由后端打分决定）', () => {
+    const rule = toRuleState({ preferUncensored: false, preferAiUncensored: true })
+    expect(rule.preferUncensored).toBe(false)
+    expect(rule.preferAiUncensored).toBe(true)
+  })
+})
+
 describe('epochSecondsToMs', () => {
   it('秒 → 毫秒；0 是合法哨兵值必须保留', () => {
     expect(epochSecondsToMs(1_700_000_000)).toBe(1_700_000_000_000)

@@ -13,6 +13,8 @@ export interface RuleState {
   res: string
   mustCnsub: boolean
   preferUncensored: boolean
+  /** AI 破解（`-LTX` / `-LXT` 等）资源优先；与 `preferUncensored` 互斥取一（后端 `scoring.py`）。 */
+  preferAiUncensored: boolean
   allow4k: boolean
   minSeeders: number
   /** 搜索范围站点；空数组 = 全部已配置站点。 */
@@ -104,6 +106,7 @@ export const RULE_FALLBACK: RuleState = {
   res: '1080p',
   mustCnsub: false,
   preferUncensored: true,
+  preferAiUncensored: true,
   allow4k: true,
   minSeeders: 3,
   sites: [],
@@ -155,6 +158,23 @@ function bool(value: unknown, fallback: boolean): boolean {
 }
 
 /**
+ * 开关归一：与后端 `projection.pick_bool()` 同口径。
+ *
+ * `null` / `undefined` / 空串（缺键）回落 `fallback`；布尔原样返回；数字按真假；
+ * 文本只认 `false` / `0` / `off` / `no` / `none` 与 `true` / `1` / `on` / `yes`，
+ * 其余无法识别的文本同样回落 `fallback`。
+ */
+export function pickBool(value: unknown, fallback: boolean): boolean {
+  if (value === null || value === undefined || value === '') return fallback
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  const text = String(value).trim().toLowerCase()
+  if (text === 'false' || text === '0' || text === 'off' || text === 'no' || text === 'none') return false
+  if (text === 'true' || text === '1' || text === 'on' || text === 'yes') return true
+  return fallback
+}
+
+/**
  * 数字归一：非数字回落兜底；`floor` 为真时取整（整数型字段）。
  * `min` 用来挡住负数（如「做种数下限」不该是负的）。
  */
@@ -174,6 +194,9 @@ export function toRuleState(raw: unknown): RuleState {
     res: res === '2160p' || res === 'only4k' || res === '1080p' ? res : RULE_FALLBACK.res,
     mustCnsub: bool(src.mustCnsub, RULE_FALLBACK.mustCnsub),
     preferUncensored: bool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
+    // 缺键回落 `true`（后端 `DEFAULT_RULE` 同值）；`false` / `'0'` / `'off'` 这类字符串布尔
+    // 也必须归到关闭，否则老配置里存成 `"0"` 的开关会在界面上显示成打开。
+    preferAiUncensored: pickBool(src.preferAiUncensored, RULE_FALLBACK.preferAiUncensored),
     allow4k: bool(src.allow4k, RULE_FALLBACK.allow4k),
     minSeeders: num(src.minSeeders, RULE_FALLBACK.minSeeders, true, 0),
     // 「缺这个键」与「用户清空了列表」是两回事（0.9.3 D2 的测试查出来的）：

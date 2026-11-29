@@ -7,7 +7,7 @@
  *   - 「选择站点」：全选 / 全不选 / 按名字筛选 / 逐项勾选 → 写入 `rule.sites`；
  *   - 「优先站点」：先勾（默认沿用 `rule.sites`），再上下移排序 → 写入 `rule.prefSites`。
  *
- * 数据归属：插件自管（`POST /rule` 的 `sites` / `prefSites`），点「保存修改」才真正落库。
+ * 数据归属：插件自管（默认规则里的 `sites` / `prefSites`），点「保存修改」才真正落库。
  *
  * 弹窗用 Vuetify 的 `v-dialog`（`attach="body"`，躲开宿主卡片的层叠上下文），
  * 不用注入的 `moviepilot:dialog`：设计文档 §4 明确两者二选一，而这两个弹窗自带数据、
@@ -131,7 +131,6 @@ function prefConfirm(): void {
         <v-icon icon="mdi-web" color="primary" />
       </template>
       <v-card-title>搜索站点</v-card-title>
-      <v-card-subtitle>勾选与排序都在弹窗里 · 数据走 POST /rule</v-card-subtitle>
     </v-card-item>
 
     <v-card-text>
@@ -139,7 +138,7 @@ function prefConfirm(): void {
         <div class="avh-row-main">
           <div class="text-caption text-medium-emphasis mb-1">当前搜索范围</div>
           <div class="avh-scope text-body-1">{{ scopeText }}</div>
-          <div class="text-caption text-medium-emphasis mt-3 mb-1">优先站点（命中即停，顺序有意义）</div>
+          <div class="text-caption text-medium-emphasis mt-3 mb-1">优先站点</div>
           <div class="avh-scope text-body-2">{{ prefText }}</div>
         </div>
         <div class="avh-row-actions">
@@ -166,11 +165,6 @@ function prefConfirm(): void {
         density="compact"
         class="mt-3 text-caption"
       >没有读到任何站点（MoviePilot 站点目录为空或读取失败），下面两个按钮打开也没有内容可选。</v-alert>
-
-      <p class="text-caption text-medium-emphasis mt-4 mb-0">
-        「当前搜索范围」留空 = 全部已配置站点；优先站点会先搜、命中即停，所以顺序有意义。
-        两处都只写进默认规则，按顶条「保存修改」才生效。
-      </p>
     </v-card-text>
   </v-card>
 

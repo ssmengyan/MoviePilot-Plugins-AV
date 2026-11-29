@@ -46,6 +46,15 @@ ADAPTER_LABELS = {
     ADAPTER_MP: "MoviePilot 原生索引器（不带媒体类型）",
 }
 
+# 馒头成人区的**真人 JAV** 分类 ID（实测：有码 410/424/431/437，无码 429/430/432/426）。
+# 必须限定在这 8 个分类内：`mode=adult` 下 413 韩漫、411 游戏、412 动画、440 同性等杂项
+# 与真人 JAV 混在同一个列表里，不筛分类的「最新发布」会被这些内容占满。
+MTEAM_JAV_CENSORED = ["410", "424", "431", "437"]
+MTEAM_JAV_UNCENSORED = ["429", "430", "432", "426"]
+MTEAM_JAV_ALL = MTEAM_JAV_CENSORED + MTEAM_JAV_UNCENSORED
+# 成人区浏览的页大小：馒头接口按页返回，100 是实测可接受的上限
+BROWSE_PAGE_SIZE = 100
+
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 PAGE_SIZE = 50
@@ -86,14 +95,54 @@ def mteam_hints(row: Dict[str, Any]) -> Dict[str, Any]:
 
     馒头成人区每条结果都带 `standard`（分辨率）、`videoCodec`、`hasChineseSubtitle`
     （中文字幕标记）与 `smallDescr`（含「[无码破解]」这类前缀），这些比种名正则准得多。
+    `labelsNew` 是站点的标签数组（`AI破解` / `中字` / `4k`），命中即可直接当判据。
     """
     status_text = f"{row.get('name') or ''} {row.get('smallDescr') or ''}".lower()
+    labels = row.get("labelsNew") or []
+    if not isinstance(labels, list):
+        labels = []
+    label_text = " ".join(str(x) for x in labels)
+    status = row.get("status") or {}
+    dvf, _uvf, _freedate = mteam_discount(status)
+    res_hint = MTEAM_STANDARD.get(str(row.get("standard") or ""), "")
+    if not res_hint and "4k" in label_text.lower():
+        # 标签写着 4k 但 `standard` 没映射上（老种子常见）：按 4K 认，
+        # 否则本地「4K」筛选会把服务端已经筛好的结果又剔掉一遍。
+        res_hint = "2160p"
     return {
-        "res_hint": MTEAM_STANDARD.get(str(row.get("standard") or ""), ""),
+        "res_hint": res_hint,
         "codec_hint": MTEAM_VIDEO_CODEC.get(str(row.get("videoCodec") or ""), ""),
         "cnsub_hint": bool(row.get("hasChineseSubtitle")),
         "uncensored_hint": any(mark in status_text for mark in _UNCENSORED_MARKERS),
+        # AI 破解（`-LTX` / `-LXT`）：标签里写着「AI破解」即认定，退一步才看文本
+        "ai_uncensored_hint": ("AI破解" in label_text) or ("ai破解" in status_text),
+        "category_id": str(row.get("category") or ""),
+        "topping_level": int_of(status.get("toppingLevel")),
+        # 促销标签直接由下载系数换算：0 → FREE、0.5 → 50%、0.3 → 30%（PERCENT_70 是「下载计 30%」）
+        "discount_label": ("FREE" if dvf <= 0 else f"{int(round(dvf * 100))}%")
+        if dvf < 1 else "",
+        "cover_hint": _mteam_cover(row),
     }
+
+
+def _mteam_cover(row: Dict[str, Any]) -> str:
+    """馒头 `imageList` 里第一张能过图片代理白名单的地址；一张都不合规就返回空串。
+
+    野图床地址必须在这里丢弃：`/img` 是匿名端点，白名单就是全部防线（见 imgproxy 的说明）。
+    """
+    images = row.get("imageList") or []
+    if not isinstance(images, list):
+        return ""
+    try:
+        from . import imgproxy
+    except Exception:
+        return ""
+    for item in images:
+        url = item.get("url") if isinstance(item, dict) else item
+        text = str(url or "").strip()
+        if text and imgproxy.is_allowed(text):
+            return text
+    return ""
 
 
 def text_of(row: Any, key: str, default: Any = "") -> Any:
@@ -196,6 +245,58 @@ def mteam_search_payload(keyword: str, mode: Optional[str] = "adult",
     if mode:
         payload["mode"] = mode
     return payload
+
+
+def mteam_browse_payload(*, categories: Optional[List[str]] = None,
+                         labels: Optional[List[str]] = None,
+                         keyword: str = "", page: int = 1,
+                         page_size: int = BROWSE_PAGE_SIZE) -> Dict[str, Any]:
+    """构造馒头成人区「最新发布」请求体（纯函数，便于单测）。
+
+    与 `mteam_search_payload()` 的区别：这里**必须**带分类集合（真人 JAV 的 8 个 ID），
+    并按创建时间倒序；标签筛选（`AI破解` / `中字` / `4k`）交给服务端直筛，
+    所以有筛选时请求体里会多一个 `labelsNew` 数组。
+    """
+    payload: Dict[str, Any] = {
+        "mode": "adult",
+        "categories": list(categories if categories is not None else MTEAM_JAV_ALL),
+        "pageNumber": max(1, int(page or 1)),
+        "pageSize": max(1, int(page_size or BROWSE_PAGE_SIZE)),
+        "sortField": "CREATED_DATE",
+        "sortDirection": "DESC",
+        "visible": 1,
+    }
+    if keyword:
+        payload["keyword"] = str(keyword)
+    if labels:
+        payload["labelsNew"] = list(labels)
+    return payload
+
+
+def drop_toppings(rows: List[Dict[str, Any]], keyword: str = "") -> List[Dict[str, Any]]:
+    """无关键词浏览时剔除全站历史置顶帖。
+
+    馒头按 `sortField=CREATED_DATE&sortDirection=DESC` 返回的前若干条仍会带上
+    `status.toppingLevel > 0` 的全站置顶（2013–2025 年的老帖）。有关键词时保留 ——
+    用户就是在找那一部片，置顶与否不影响命中。
+    """
+    items = [row for row in (rows or []) if isinstance(row, dict)]
+    if str(keyword or "").strip():
+        return items
+    return [row for row in items if int_of(row.get("topping_level")) <= 0]
+
+
+def browse_result(rows: List[Dict[str, Any]], page: int = 1, *, has_more: bool = False,
+                  total: int = 0, note: str = "", adapter: str = "") -> Dict[str, Any]:
+    """浏览结果的统一形状（`SiteSearcher.browse()` 的返回值）。"""
+    return {
+        "rows": list(rows or []),
+        "page": max(1, int(page or 1)),
+        "hasMore": bool(has_more),
+        "total": int(total or 0),
+        "note": str(note or ""),
+        "adapter": str(adapter or ""),
+    }
 
 
 def mteam_discount(status: Dict[str, Any]) -> Tuple[float, float, Optional[str]]:
@@ -346,6 +447,8 @@ def mteam_rows(site: Dict[str, Any], payload: Any, apikey: str,
             "category": "电影",
             "labels": labels,
             "adapter": ADAPTER_MTEAM,
+            # 站点侧种子 id（PT 广场的票据用它做稳定哈希，不参与打分）
+            "torrent_id": str(row.get("id") or ""),
         }
         entry.update(hints)
         out.append(entry)
@@ -396,6 +499,8 @@ def rousi_rows(site: Dict[str, Any], payload: Any, apikey: str,
             "category": "电影",
             "labels": [str(raw_cat)] if raw_cat else [],
             "adapter": ADAPTER_ROUSI,
+            # 站点侧种子 id（PT 广场的票据用它做稳定哈希，不参与打分）
+            "torrent_id": str(row.get("id") or ""),
         })
     return out
 
@@ -523,6 +628,127 @@ class SiteSearcher:
         if rows:
             return rows, f"{name} 原生索引器命中 {len(rows)} 条"
         return [], f"{name} 未命中"
+
+    # ---------- 成人区浏览（PT 广场）----------
+
+    def browse(self, site: Dict[str, Any], *, kind: str = "all", ai_only: bool = False,
+               cnsub_only: bool = False, res_4k: bool = False, keyword: str = "",
+               page: int = 1) -> Dict[str, Any]:
+        """浏览一个站点的成人区最新发布，返回 `browse_result()` 的形状。
+
+        这里**不做**打分与标签过滤：标签位由调用方按候选字段（`scoring` 那一套）统一判定，
+        否则「服务端按标签筛过一遍、本地又按另一套口径筛一遍」会把两边口径的差集悄悄吃掉。
+        唯一在这里做的过滤是**置顶帖**：馒头按创建时间倒序返回的前若干条仍是全站历史置顶
+        （2013–2025 年的老帖），无关键词浏览最新列表时必须剔除。
+        """
+        adapter = detect_adapter(site)
+        name = str(site.get("name") or "")
+        try:
+            if adapter == ADAPTER_MTEAM:
+                return self._browse_mteam(site, kind=kind, ai_only=ai_only,
+                                          cnsub_only=cnsub_only, res_4k=res_4k,
+                                          keyword=keyword, page=page)
+            if adapter == ADAPTER_ROUSI:
+                return self._browse_rousi(site, ai_only=ai_only, keyword=keyword, page=page)
+        except Exception as error:              # 站点异常不该让整页空白
+            _warn(f"{name} 浏览异常：{error}")
+            return browse_result([], page, note=f"{name} 浏览异常：{str(error)[:120]}",
+                                 adapter=adapter)
+        return browse_result([], page, note=f"{name} 不支持成人区浏览", adapter=adapter)
+
+    def _browse_mteam(self, site: Dict[str, Any], *, kind: str, ai_only: bool,
+                      cnsub_only: bool, res_4k: bool, keyword: str,
+                      page: int) -> Dict[str, Any]:
+        """馒头：成人区 + 真人 JAV 分类 + 创建时间倒序，标签交给服务端直筛。"""
+        name = str(site.get("name") or "")
+        apikey = str(site.get("apikey") or "")
+        if not apikey:
+            return browse_result([], page, note=f"{name} 未配置 API Key，无法浏览",
+                                 adapter=ADAPTER_MTEAM)
+        cats = {"censored": MTEAM_JAV_CENSORED,
+                "uncensored": MTEAM_JAV_UNCENSORED}.get(str(kind or "all"), MTEAM_JAV_ALL)
+        labels: List[str] = []
+        if ai_only:
+            labels.append("AI破解")
+        if cnsub_only:
+            labels.append("中字")
+        if res_4k:
+            labels.append("4k")             # 馒头 4K 标签是小写
+        payload = mteam_browse_payload(categories=cats, labels=labels,
+                                       keyword=keyword, page=page)
+        host = mteam_api_host(site)
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/plain, */*",
+            "User-Agent": str(site.get("ua") or UA),
+            "x-api-key": apikey,
+        }
+        client = self._http(headers=headers, site=site)
+        response, error = self._call(client, "post", f"https://{host}/api/torrent/search",
+                                     json=payload)
+        if response is None:
+            return browse_result([], page, note=f"{name} 浏览失败：{error or '无响应'}",
+                                 adapter=ADAPTER_MTEAM)
+        body = self._json(response)
+        if body is None:
+            return browse_result(
+                [], page, adapter=ADAPTER_MTEAM,
+                note=f"{name} 浏览失败（HTTP {getattr(response, 'status_code', '—')}）")
+        rows = mteam_rows(site, body, apikey, bool(site.get("proxy")))
+        data = body.get("data") if isinstance(body.get("data"), dict) else {}
+        raw_rows = data.get("data") if isinstance(data.get("data"), list) else []
+        rows = drop_toppings(rows, keyword)
+        total_pages = int_of(data.get("totalPages"), 0)
+        total = int_of(data.get("total"), 0) or int_of(data.get("totalCount"), 0)
+        has_more = (int(page) < total_pages if total_pages
+                    else len(raw_rows) >= int(payload["pageSize"]))
+        return browse_result(rows, page, has_more=has_more, total=total,
+                             adapter=ADAPTER_MTEAM,
+                             note=f"{name} 最新 {len(rows)} 条")
+
+    def _browse_rousi(self, site: Dict[str, Any], *, ai_only: bool, keyword: str,
+                      page: int) -> Dict[str, Any]:
+        """肉丝：`category=9kg` 即成人专区最新列表；未填关键词而开了 AI 破解时用 `LTX` 提纯。"""
+        name = str(site.get("name") or "")
+        apikey = str(site.get("apikey") or "")
+        if not apikey:
+            return browse_result([], page, note=f"{name} 未配置 API Key，无法浏览",
+                                 adapter=ADAPTER_ROUSI)
+        host = site_host(site)
+        if not host:
+            return browse_result([], page, note=f"{name} 未配置站点域名，无法浏览",
+                                 adapter=ADAPTER_ROUSI)
+        params: Dict[str, Any] = {"category": "9kg", "page": max(1, int(page or 1)),
+                                  "page_size": BROWSE_PAGE_SIZE}
+        if keyword:
+            params["keyword"] = str(keyword)
+        elif ai_only:
+            params["keyword"] = "LTX"
+        headers = {
+            "Authorization": f"Bearer {apikey}",
+            "Accept": "application/json",
+            "User-Agent": str(site.get("ua") or UA),
+        }
+        client = self._http(headers=headers, site=site)
+        response, error = self._call(client, "get", f"https://{host}/api/v1/torrents",
+                                     params=params)
+        if response is None:
+            return browse_result([], page, note=f"{name} 浏览失败：{error or '无响应'}",
+                                 adapter=ADAPTER_ROUSI)
+        body = self._json(response)
+        if body is None:
+            return browse_result(
+                [], page, adapter=ADAPTER_ROUSI,
+                note=f"{name} 浏览失败（HTTP {getattr(response, 'status_code', '—')}）")
+        rows = rousi_rows(site, body, apikey, bool(site.get("proxy")))
+        data = body.get("data") if isinstance(body.get("data"), dict) else {}
+        total_pages = int_of(data.get("total_pages"), 0) or int_of(data.get("totalPages"), 0)
+        total = int_of(data.get("total"), 0) or int_of(data.get("total_count"), 0)
+        has_more = (int(page) < total_pages if total_pages
+                    else len(rows) >= BROWSE_PAGE_SIZE)
+        return browse_result(rows, page, has_more=has_more, total=total,
+                             adapter=ADAPTER_ROUSI,
+                             note=f"{name} 最新 {len(rows)} 条")
 
     # ---------- 下载内容 ----------
 

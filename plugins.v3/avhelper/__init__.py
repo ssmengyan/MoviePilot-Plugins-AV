@@ -27,13 +27,13 @@ from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
-from . import cache, emby, imgproxy, notify, paths, projection, scoring
+from . import cache, emby, imgproxy, notify, paths, projection, ptsquare, scoring
 from .client import JavdbClient, mask, reset as reset_javdb_state
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
 from .ratelimit import RateLimiter
 from .schedule import host_kwargs
 from .store import Store
-from .tasks import TaskEngine, merge_rule
+from .tasks import TaskEngine, merge_rule, wash_mode_of
 
 PLUGIN_ID = "AVHelper"
 DEFAULT_PROXY = ""
@@ -50,6 +50,8 @@ CACHE_SIZE_TTL = cache.CACHE_SIZE_TTL
 ACTOR_PAGE = 30
 ACTOR_PAGE_MAX = 50
 ONCE_JOB_ID = "subcheck_now"
+# 洗版合并的延迟秒数：等 Emby 实时监控把新下载的文件收进库再查条目，早查只会看到一个条目
+MERGE_DELAY_SECONDS = 20
 JAVDB_AUTH_TTL = 60
 
 WARM_RANK_PERIODS = cache.WARM_RANK_PERIODS
@@ -133,7 +135,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "0.10.1"
+    plugin_version = "0.11.0"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -735,6 +737,22 @@ class AVHelper(_PluginBase):
                 "summary": "详情页磁力直接下载",
             },
             {
+                "path": "/pt-square",
+                "endpoint": self.api_pt_square,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "PT 广场最新发布(同番号聚合)",
+                "description": "馒头/Rousi 成人区浏览，按番号聚合并带库内版本画像",
+            },
+            {
+                "path": "/pt-square/download",
+                "endpoint": self.api_pt_square_download,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "PT 广场选种直下",
+                "description": "POST {token, washMode}：票据 30 分钟有效，过期要求刷新列表",
+            },
+            {
                 "path": "/check",
                 "endpoint": self.api_check,
                 "methods": ["POST"],
@@ -856,7 +874,8 @@ class AVHelper(_PluginBase):
         sig = (host, apikey)
         if self._emby_client is None or self._emby_client_sig != sig:
             try:
-                self._emby_client = cls(host, apikey)
+                # 带上只读索引：合并多版本 / 触发扫描成功后由客户端直接失效索引缓存
+                self._emby_client = cls(host, apikey, library=self.emby())
                 self._emby_client_sig = sig
             except Exception as error:
                 logger.error(f"AVHelper 创建 EmbyClient 失败：{error}")
@@ -1543,6 +1562,62 @@ class AVHelper(_PluginBase):
             return {"success": True, "items": [], "total": 0, "libraryReady": ready}
         return {"success": True, "items": items, "total": len(items), "libraryReady": True}
 
+    def api_pt_square(self, site: str = "", kind: str = "all", ai: int = 0, cnsub: int = 0,
+                      res4k: int = 0, free: int = 0, libFilter: str = "all",
+                      keyword: str = "", page: int = 1, fresh: int = 0,
+                      include_pack: int = 0) -> Dict[str, Any]:
+        """`GET /pt-square`：PT 广场一页（成人区最新发布，按番号聚合后的卡片墙）。"""
+        try:
+            return ptsquare.square_payload(
+                self,
+                site=site,
+                kind=kind,
+                ai=bool(to_int(ai)),
+                cnsub=bool(to_int(cnsub)),
+                res4k=bool(to_int(res4k)),
+                free=bool(to_int(free)),
+                lib_filter=libFilter,
+                keyword=keyword,
+                page=to_int(page) or 1,
+                fresh=bool(to_int(fresh)),
+                include_pack=bool(to_int(include_pack)),
+            )
+        except Exception as error:
+            logger.error(f"AVHelper PT 广场读取失败：{error}")
+            return {"success": False, "sites": [], "site": "", "items": [], "page": 1,
+                    "hasMore": False, "cachedAt": "",
+                    "message": f"PT 广场读取失败：{str(error)[:160]}"}
+
+    async def api_pt_square_download(self, request: Request) -> Dict[str, Any]:
+        """`POST /pt-square/download`：用服务端票据直接提交下载（票据过期要求刷新列表）。"""
+        payload = await self._json_body(request)
+        token = str(payload.get("token") or "").strip()
+        if not token:
+            return {"success": False, "ok": False, "message": "缺少下载票据，请刷新列表重试"}
+        ticket = ptsquare.take_ticket(token)
+        if not ticket:
+            return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
+        result = await asyncio.to_thread(
+            self.engine.download_direct,
+            ticket,
+            wash_mode=wash_mode_of(payload.get("washMode")),
+            image_base=str(request.base_url).rstrip("/"),
+        )
+        message = str(result.get("message") or "")
+        if result.get("ok"):
+            message += self._duplicate_note(result.get("number"))
+        return {
+            "success": bool(result.get("ok")),
+            "ok": bool(result.get("ok")),
+            "message": message,
+            "hash": result.get("hash"),
+            "downloader": result.get("downloader"),
+            "number": result.get("number"),
+            "site": result.get("site"),
+            "spec": result.get("spec"),
+            "queue": await self._queue_snapshot(fresh=True),
+        }
+
     def api_img(
         self,
         request: Request,
@@ -1719,7 +1794,7 @@ class AVHelper(_PluginBase):
         }
 
     async def api_task_download(self, request: Request) -> Dict[str, Any]:
-        """提交下载。"""
+        """提交下载（`washMode` 为洗版方式：`merge` 合并保留多版本 / `replace` 下完删旧文件）。"""
         payload = await self._json_body(request)
         tid = str(payload.get("id") or "").strip()
         if not tid:
@@ -1730,6 +1805,7 @@ class AVHelper(_PluginBase):
             str(payload.get("site") or ""),
             str(request.base_url).rstrip("/"),
             bool(payload.get("force")),
+            wash_mode_of(payload.get("washMode")),
         )
         message = str(result.get("message") or "")
         if result.get("ok"):
@@ -2010,6 +2086,58 @@ class AVHelper(_PluginBase):
     def job_cacheclean(self) -> int:
         """缓存清理：过期文件 → 元数据孤儿文件 → 容量上限淘汰。"""
         return cache.job_cacheclean(self)
+
+    def schedule_merge_versions(self, number: str, old_ids: Any = None) -> bool:
+        """洗版「合并保留多版本」的延迟收尾：`MERGE_DELAY_SECONDS` 后重查条目并合并。
+
+        `old_ids` 只用于日志（真正要合并的 id 在延迟任务里重查 —— 新文件入库后 Emby 会多出
+        一个条目，下单瞬间那份快照里没有它）。
+        """
+        target = str(number or "").strip()
+        if not target:
+            return False
+        job_id = "merge_" + hashlib.sha1(target.encode("utf-8")).hexdigest()[:10]
+        try:
+            ok = add_plugin_once_job(
+                self.__class__.__name__,
+                job_id,
+                self.job_merge_versions,
+                name=f"AV 洗版合并 {target}",
+                delay_seconds=MERGE_DELAY_SECONDS,
+                func_kwargs={"number": target},
+            )
+        except Exception as error:
+            logger.error(f"AVHelper 排期合并多版本失败（{target}）：{error}")
+            return False
+        logger.info(f"AVHelper 洗版合并已排期：{target}（{len(old_ids or [])} 个旧条目，"
+                    f"{MERGE_DELAY_SECONDS}s 后执行）")
+        return bool(ok)
+
+    def job_merge_versions(self, number: str = "") -> None:
+        """延迟任务：把该番号在 Emby 里的多个独立条目合并为一个多版本条目。"""
+        target = str(number or "").strip()
+        if not target:
+            return
+        client = self.emby_client()
+        if client is None or not client.ready():
+            logger.info(f"AVHelper 洗版合并跳过：Emby 未配置（{target}）")
+            return
+        try:
+            self.emby().invalidate()
+            entry = self.emby().lookup(target) or {}
+        except Exception as error:
+            logger.error(f"AVHelper 洗版合并读取库内条目失败（{target}）：{error}")
+            return
+        ids = [str(item) for item in (entry.get("item_ids") or []) if str(item)]
+        if len(ids) < 2:
+            logger.info(f"AVHelper 洗版合并跳过：{target} 库内只有 {len(ids)} 个条目")
+            return
+        ok = client.merge_versions(ids)
+        logger.info(f"AVHelper 洗版合并 {target}：{'成功' if ok else '失败'}"
+                    f"（{len(ids)} 个条目）")
+        if ok:
+            imgproxy.forget_emby(ids[0])
+            self.film_cache_forget()
 
     def trigger_check_now(self) -> None:
         """界面“立即检查”入口。"""

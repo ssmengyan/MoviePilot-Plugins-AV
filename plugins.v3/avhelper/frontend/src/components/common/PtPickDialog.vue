@@ -1,0 +1,351 @@
+<script setup lang="ts">
+/**
+ * 同番号选种弹层（方案 §4.1 的情况 B）。
+ *
+ * 只在两种情况下由 `PtSquareView.vue` 打开：该番号聚合了 2 条及以上种子，
+ * 或该番号已在 Emby 库中（此时需要先确定洗版方式）。
+ *
+ * 三个约定：
+ * 1. **弹层不自己发请求**：点行内按钮只发 `submit({token, washMode})`，
+ *    由视图提交下载并决定提示文案（与详情抽屉、卡片按钮同一条链）；
+ * 2. **行内转圈由 props 驱动**：`rowState` 记录每个票据的状态。弹层被
+ *    `definePluginAsync` 包成异步组件，模板 `ref` 取不到内部方法（见
+ *    `composables/asyncComponent.ts`），因此状态只能经属性下行；
+ * 3. **洗版方式切换即落盘**：`update:washMode` 交给视图写 `localStorage`，
+ *    弹层自身不读写存储，保持纯展示。
+ */
+import { computed } from 'vue'
+import type { PtSquareCard, PtTorrent, WashMode } from '../../composables/ptSquareCache'
+
+const props = withDefaults(
+  defineProps<{
+    /** 弹层开合（`v-model`）。 */
+    modelValue?: boolean
+    /** 当前番号卡片（含全部种子与库内信息）。 */
+    item?: PtSquareCard | null
+    /** 当前洗版方式：`merge` 合并保留多版本、`replace` 下完后删除旧版文件。 */
+    washMode?: WashMode
+    /** 每个票据的提交状态：`busy` 转圈、`done` 停在已提交。 */
+    rowState?: Record<string, 'busy' | 'done'>
+  }>(),
+  { modelValue: false, washMode: 'merge', rowState: () => ({}) },
+)
+
+const emit = defineEmits<{
+  /** 开合变化。 */
+  (event: 'update:modelValue', value: boolean): void
+  /** 洗版方式变化（视图负责写 `localStorage`）。 */
+  (event: 'update:washMode', value: WashMode): void
+  /** 选中一条种子：由视图提交下载。 */
+  (event: 'submit', payload: { token: string; washMode: WashMode }): void
+}>()
+
+/** 该番号的全部种子。 */
+const torrents = computed<PtTorrent[]>(() => props.item?.torrents || [])
+/** 已入库信息；非空时顶部展示库内版本并给出洗版方式。 */
+const lib = computed(() => props.item?.lib || null)
+/** 弹层标题里的番号。 */
+const number = computed(() => String(props.item?.number || props.item?.key || ''))
+
+/** 关闭弹层（遮罩、Esc 与右上角按钮同一条出口）。 */
+function close(): void {
+  emit('update:modelValue', false)
+}
+
+/** `v-dialog` 的开合回传。 */
+function onToggle(value: boolean): void {
+  emit('update:modelValue', value)
+}
+
+/** 切换洗版方式：先回传，再由视图落盘。 */
+function pickWash(mode: WashMode): void {
+  if (props.washMode === mode) return
+  emit('update:washMode', mode)
+}
+
+/** 是否 4K：以种子的 `res` 为准（后端给 `2160p` 这类写法）。 */
+function is4k(torrent: PtTorrent): boolean {
+  return /2160|4k/i.test(String(torrent.res || ''))
+}
+
+/** 做种数：缺省显示 `—`。 */
+function seedersOf(torrent: PtTorrent): string {
+  const value = torrent.seeders
+  return value === null || value === undefined ? '—' : String(value)
+}
+
+/** 发布时间只取日期（时间部分对「选哪一版」没有帮助）。 */
+function dateOf(torrent: PtTorrent): string {
+  const match = /(\d{4}-\d{2}-\d{2})/.exec(String(torrent.pubdate || ''))
+  return match ? match[1] : ''
+}
+
+/** 行内按钮文案。 */
+function rowLabel(torrent: PtTorrent): string {
+  const state = props.rowState[String(torrent.token || '')]
+  if (state === 'busy') return '⏳ 提交中…'
+  if (state === 'done') return '✅ 已提交'
+  return '⬇ 下载此条'
+}
+
+/** 行内按钮是否不可点（提交中与已提交都不再接受点击）。 */
+function rowDisabled(torrent: PtTorrent): boolean {
+  const state = props.rowState[String(torrent.token || '')]
+  return state === 'busy' || state === 'done'
+}
+
+/** 点行内按钮：把票据与当前洗版方式交给视图。 */
+function submit(torrent: PtTorrent): void {
+  const token = String(torrent.token || '')
+  if (!token || rowDisabled(torrent)) return
+  emit('submit', { token, washMode: props.washMode })
+}
+</script>
+
+<template>
+  <v-dialog :model-value="modelValue" max-width="760" scrollable @update:model-value="onToggle">
+    <v-card class="avh-pick">
+      <v-toolbar density="comfortable" color="surface" class="avh-pick__bar">
+        <v-icon icon="mdi-download-multiple" color="primary" class="ms-2" />
+        <v-toolbar-title class="avh-pick__title">
+          {{ number }} · {{ torrents.length }} 个资源
+        </v-toolbar-title>
+        <v-spacer />
+        <v-btn
+          icon="mdi-close"
+          variant="text"
+          size="small"
+          title="关闭"
+          aria-label="关闭"
+          @click="close"
+        />
+      </v-toolbar>
+
+      <v-divider />
+
+      <v-card-text class="avh-pick__body">
+        <!-- 已在库：先看清库内版本，再选洗版方式 -->
+        <div v-if="lib" class="avh-pick__lib">
+          <div class="avh-pick__lib-row">
+            <span class="avh-pick__lib-label">当前库内版本</span>
+            <span class="avh-pick__lib-ver">{{ lib.versionSummary || '未记录版本' }}</span>
+          </div>
+          <div class="avh-pills">
+            <button
+              type="button"
+              :class="{ 'avh-pills__on': washMode === 'merge' }"
+              @click="pickWash('merge')"
+            >合并保留多版本</button>
+            <button
+              type="button"
+              :class="{ 'avh-pills__on': washMode === 'replace' }"
+              @click="pickWash('replace')"
+            >下完后删除旧版文件</button>
+          </div>
+        </div>
+
+        <div
+          v-for="torrent in torrents"
+          :key="torrent.token"
+          class="avh-pick__row"
+        >
+          <div class="avh-pick__main">
+            <!-- 完整副标题：不省略，长文本按字符折行 -->
+            <div class="avh-pick__sub">{{ torrent.sub || torrent.title || '未命名资源' }}</div>
+            <div class="avh-pick__meta">
+              <span v-if="torrent.site" class="avh-tag avh-tag--site">{{ torrent.site }}</span>
+              <span v-if="torrent.aiUncensored" class="avh-tag avh-tag--ai">AI破解</span>
+              <span v-if="torrent.cnsub" class="avh-tag avh-tag--on">中字</span>
+              <span v-if="is4k(torrent)" class="avh-tag avh-tag--4k">4K</span>
+              <span v-if="torrent.free" class="avh-tag avh-tag--free">{{ torrent.discountLabel || 'FREE' }}</span>
+              <span v-if="torrent.spec" class="avh-tag">{{ torrent.spec }}</span>
+              <span class="avh-pick__hint">
+                {{ torrent.size || '—' }} · ⬆{{ seedersOf(torrent) }}<template v-if="dateOf(torrent)"> · {{ dateOf(torrent) }}</template>
+              </span>
+            </div>
+          </div>
+          <v-btn
+            variant="outlined"
+            size="small"
+            class="avh-pick__act"
+            :loading="rowState[String(torrent.token || '')] === 'busy'"
+            :disabled="rowDisabled(torrent)"
+            @click="submit(torrent)"
+          >{{ rowLabel(torrent) }}</v-btn>
+        </div>
+
+        <div v-if="!torrents.length" class="avh-pick__hint">该番号没有可用资源</div>
+      </v-card-text>
+    </v-card>
+  </v-dialog>
+</template>
+
+<style scoped>
+.avh-pick {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.avh-pick__bar {
+  flex: 0 0 auto;
+  padding-inline: 0;
+}
+
+.avh-pick__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.avh-pick__body {
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+}
+
+/* 库内版本横幅：与详情抽屉 `.avh-librow` 同一套语义色 */
+.avh-pick__lib {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.45);
+  border-radius: 8px;
+  background: rgba(var(--v-theme-primary), 0.14);
+}
+
+.avh-pick__lib-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.avh-pick__lib-label {
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.avh-pick__lib-ver {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+/* 种子行：左内容右按钮，窄屏折行 */
+.avh-pick__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+}
+
+.avh-pick__row:last-of-type {
+  border-bottom: none;
+}
+
+.avh-pick__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.avh-pick__sub {
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.avh-pick__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.avh-pick__hint {
+  font-size: 11.5px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.avh-pick__act {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 胶囊切换组：与详情抽屉 `.avh-pills` 同一套观感 */
+.avh-pills {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.avh-pills button {
+  padding: 3px 10px;
+  font-size: 11.5px;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.avh-pills button:hover {
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-pills__on {
+  color: rgb(var(--v-theme-on-primary)) !important;
+  background: rgb(var(--v-theme-primary)) !important;
+}
+
+/* 标签：颜色全部由主题语义色派生 */
+.avh-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.avh-tag--on {
+  border-color: rgba(var(--v-theme-success), 0.45);
+  background: rgba(var(--v-theme-success), 0.18);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* AI 破解：主色，与普通「破解」（次要色）区分 */
+.avh-tag--ai {
+  border-color: rgba(var(--v-theme-primary), 0.55);
+  background: rgba(var(--v-theme-primary), 0.24);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--4k {
+  border-color: rgba(var(--v-theme-info), 0.5);
+  background: rgba(var(--v-theme-info), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--free {
+  border-color: rgba(var(--v-theme-warning), 0.5);
+  background: rgba(var(--v-theme-warning), 0.18);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--site {
+  border-color: rgba(var(--v-theme-secondary), 0.45);
+  background: rgba(var(--v-theme-secondary), 0.16);
+  color: rgb(var(--v-theme-on-surface));
+}
+</style>

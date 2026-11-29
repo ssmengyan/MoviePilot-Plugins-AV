@@ -1,0 +1,30 @@
+
+.avh-panel[data-v-b4bf4682] {
+  margin-bottom: 12px;
+}
+.avh-grid[data-v-b4bf4682] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+}
+
+/* 搜索范围：单行只读文本 + 「选择站点」按钮 */
+.avh-scope[data-v-b4bf4682] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.avh-scope__text[data-v-b4bf4682] {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 站点弹窗内的勾选清单：超出高度后在弹窗内滚动 */
+.avh-list[data-v-b4bf4682] {
+  max-height: 46vh;
+  overflow-y: auto;
+}

@@ -81,7 +81,6 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         <v-icon icon="mdi-cog-outline" color="primary" />
       </template>
       <v-card-title>常规</v-card-title>
-      <v-card-subtitle>插件开关、代理与路径 · 属于宿主插件配置</v-card-subtitle>
     </v-card-item>
 
     <v-card-text>
@@ -94,9 +93,6 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         class="mb-2"
         @update:model-value="(value: any) => patch('enabled', value === true)"
       />
-      <p v-if="!props.enabledKnown" class="text-caption text-medium-emphasis mb-4">
-        拿不到当前开关状态（<code>/bootstrap</code> 未返回 <code>enabled</code>），保存前请确认。
-      </p>
       <p class="text-caption text-medium-emphasis mb-4">
         关闭后定时与手动订阅检查均不执行，界面仍可正常浏览。
       </p>
@@ -105,7 +101,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         :model-value="props.config.proxy"
         label="javdb 代理地址"
         placeholder="http://host:port"
-        hint="javdb 子进程与站点请求走这个代理；站点自己开了代理时按站点配置走。留空 = 直连。"
+        hint="留空直连"
         persistent-hint
         variant="outlined"
         density="comfortable"
@@ -118,7 +114,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         :model-value="props.config.javdb_bin"
         label="javdb 路径"
         placeholder="留空 = 自动下载 / 自动查找"
-        hint="发现层依赖 javdb-cli 单文件二进制。留空时插件启动后自动下一份到数据目录；网络不通就手工放一份再填这里。"
+        hint="留空自动查找"
         persistent-hint
         variant="outlined"
         density="comfortable"
@@ -131,7 +127,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         :model-value="props.config.data_root"
         label="数据目录"
         placeholder="留空 = MP 插件数据目录（/config/plugins/AVHelper）"
-        hint="SQLite 台账、JSON 缓存与图片缓存同根。改这里等于换一套数据，旧数据不会自动搬过去。"
+        hint="留空使用默认插件目录"
         persistent-hint
         variant="outlined"
         density="comfortable"

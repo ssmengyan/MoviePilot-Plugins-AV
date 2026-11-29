@@ -10,7 +10,15 @@ from typing import Any, Dict, List, Optional
 # 标题特征正则（执行方案 §6.5 指定的特征，并按方案要求"先在真实种名上调好再上线"）
 # 注意：chs/gb 必须加词边界——裸 `gb` 会命中 `GBR`（英国区码），把普通种子误判成有中字。
 _CNSUB_RE = re.compile(r"中字|中文|简体|\bchs\b|\bgb\b", re.IGNORECASE)
-_UNCENSORED_RE = re.compile(r"无码|破解|uncensored|leak|流出", re.IGNORECASE)
+# AI 破解（`-LTX` / `-LXT` 模型破解）与「无码/破解/流出」分开判定：前者是算法去码后的新片源，
+# 打分与升级提示都要能单独识别。三个字母的短词必须加前后边界，否则会命中普通英文单词。
+_AI_UNCENSORED_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:ltx|lxt)(?![A-Za-z0-9])"
+    r"|ai[-_ ]*破解|ltx[-_ ]*(?:模型)?破解|lxt[-_ ]*(?:模型)?破解",
+    re.IGNORECASE)
+_UNCENSORED_RE = re.compile(
+    r"无码|破解|uncensored|leak|流出|(?<![A-Za-z0-9])(?:ltx|lxt)(?![A-Za-z0-9])",
+    re.IGNORECASE)
 _RES_2160_RE = re.compile(r"2160p|4k|uhd", re.IGNORECASE)
 _RES_1080_RE = re.compile(r"1080p|fhd", re.IGNORECASE)
 _RES_720_RE = re.compile(r"720p", re.IGNORECASE)
@@ -39,6 +47,11 @@ def detect_cnsub(title: str) -> bool:
 def detect_uncensored(title: str) -> bool:
     """从种名判定是否无码/破解版。"""
     return bool(_UNCENSORED_RE.search(title or ""))
+
+
+def detect_ai_uncensored(title: str) -> bool:
+    """从种名判定是否 AI 破解（`-LTX` / `-LXT` 模型破解）。"""
+    return bool(_AI_UNCENSORED_RE.search(title or ""))
 
 
 def detect_codec(title: str) -> str:
@@ -103,6 +116,8 @@ def candidate_from_torrent(torrent: Any, pref_sites: Optional[List[str]] = None)
     cnsub = bool(_get(torrent, "cnsub_hint", False)) or detect_cnsub(title) or detect_cnsub(description)
     uncensored = (bool(_get(torrent, "uncensored_hint", False))
                   or detect_uncensored(title) or detect_uncensored(description))
+    ai_uncensored = (bool(_get(torrent, "ai_uncensored_hint", False))
+                     or detect_ai_uncensored(title) or detect_ai_uncensored(description))
     try:
         seeders = int(_get(torrent, "seeders", 0) or 0)
     except (TypeError, ValueError):
@@ -112,13 +127,20 @@ def candidate_from_torrent(torrent: Any, pref_sites: Optional[List[str]] = None)
         free = dvf is not None and float(dvf) == 0
     except (TypeError, ValueError):
         free = False
-    spec = f"{res or '未知'} / {codec}" + (" / 无码" if uncensored else "")
+    # AI 破解本身就是广义无码，`spec` 只写更具体的那一条（两个都写等于同一件事说两遍）
+    if ai_uncensored:
+        spec = f"{res or '未知'} / {codec} / AI破解"
+    else:
+        spec = f"{res or '未知'} / {codec}" + (" / 无码" if uncensored else "")
     return {
         "src": "PT",
         "site": site,
         "spec": spec,
         "cnsub": cnsub,
         "uncensored": uncensored,
+        "aiUncensored": ai_uncensored,
+        # 促销展示文本（`FREE` / `50%` / `30%`）：站点适配层给就原样用，没有则空串
+        "discountLabel": str(_get(torrent, "discount_label", "") or ""),
         "size": human_size(_get(torrent, "size", 0)),
         "seeders": seeders,
         "free": free,
@@ -157,8 +179,12 @@ def candidate_from_magnet(magnet: Dict[str, Any], pref_sites: Optional[List[str]
     """
     title = str(magnet.get("name") or "")
     uncensored = detect_uncensored(title) or bool(magnet.get("uncensored"))
+    ai_uncensored = detect_ai_uncensored(title)
     res = detect_resolution(title) or "1080p"
-    spec = f"{res} / {detect_codec(title) or 'H264'}" + (" / 无码" if uncensored else "")
+    if ai_uncensored:
+        spec = f"{res} / {detect_codec(title) or 'H264'} / AI破解"
+    else:
+        spec = f"{res} / {detect_codec(title) or 'H264'}" + (" / 无码" if uncensored else "")
     try:
         size_mb = float(magnet.get("size") or 0)
     except (TypeError, ValueError):
@@ -169,6 +195,8 @@ def candidate_from_magnet(magnet: Dict[str, Any], pref_sites: Optional[List[str]
         "spec": spec,
         "cnsub": bool(magnet.get("cnsub")) or detect_cnsub(title),
         "uncensored": uncensored,
+        "aiUncensored": ai_uncensored,
+        "discountLabel": "",
         "size": human_size(size_mb * 1024 * 1024) if size_mb else "—",
         "seeders": int(magnet.get("seeders") or 0),
         "free": True,
@@ -237,7 +265,12 @@ def score_candidate(cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any
         passed = False
         why.append("缺中字 ✗")
 
-    if cand.get("uncensored") and rule.get("preferUncensored"):
+    # AI 破解与「无码/破解」互斥取一：AI 破解本身就是广义无码，两项都加会让同一条资源
+    # 比普通无码高出 30 分，规则里的其他权重全部失去意义。
+    if cand.get("aiUncensored") and rule.get("preferAiUncensored", True):
+        score += 16
+        why.append("AI破解 +16")
+    elif cand.get("uncensored") and rule.get("preferUncensored"):
         score += 14
         why.append("破解 +14")
 

@@ -613,3 +613,23 @@ def test_redirect_handler_rechecks_allowlist(imgproxy):
     # 相对跳转也要拼成绝对地址再判（否则可以绕过）
     with pytest.raises(imgproxy.urllib.error.HTTPError):
         handler.redirect_request(allowed_req, _FP(), 302, "Found", {}, "//evil.example/x.jpg")
+
+
+def test_mteam_cover_allowed_with_dedicated_referer(imgproxy):
+    """馒头种子封面：白名单精确放行，且 Referer 固定发 `https://kp.m-team.cc/`。
+
+    实测空 Referer 返回 403、带该 Referer 返回 200 image/jpeg —— 这两条一起断言，
+    只改白名单不发 Referer 等于仍然拿不到图。
+    """
+    url = "https://img.m-team.cc/images/2026/11/28/abcdef.jpg"
+    assert imgproxy.is_allowed(url) is True
+    assert imgproxy.referer_for("img.m-team.cc") == "https://kp.m-team.cc/"
+
+
+@pytest.mark.parametrize("url", [
+    "https://thumbs2.imgbox.com/ab/cd/x.jpg",       # 任意第三方图床：映射阶段就该丢弃
+    "https://i.example-cdn.com/x.jpg",
+    "https://img.m-team.cc.evil.com/x.jpg",         # 精确域不认子域后缀
+])
+def test_unknown_image_hosts_rejected(imgproxy, url):
+    assert imgproxy.is_allowed(url) is False

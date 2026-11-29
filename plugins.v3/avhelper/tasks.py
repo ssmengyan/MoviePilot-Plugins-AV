@@ -14,6 +14,7 @@
 分类默认 `avi` —— 配合 qBittorrent 的 auto_tmm（分类即目录）就不必手工维护目录。
 """
 
+import os
 import re
 import threading
 import time
@@ -28,6 +29,7 @@ from app.sdk.network import SitesHelper
 from . import emby
 from . import scoring
 from .client import is_auth_error
+from .projection import pick_bool
 from .ratelimit import (POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN, is_antibot_error)
 from .sitesearch import SiteSearcher
 from .store import Store
@@ -39,6 +41,9 @@ DEFAULT_RULE: Dict[str, Any] = {
     # 默认「必须中字」会让绝大多数番号直接变成「没有合格候选」。想要硬门槛可在订阅规则里打开。
     "mustCnsub": False,
     "preferUncensored": True,
+    # AI 破解（`-LTX` / `-LXT` 模型破解）优先：默认开 —— 同番号的 AI 破解版通常画质与观感都更好，
+    # 且与「破解 / 无码版优先」互斥计分（见 `scoring.score_candidate`）。
+    "preferAiUncensored": True,
     "allow4k": True,
     "minSeeders": 3,
     "sites": [],
@@ -53,6 +58,11 @@ DEFAULT_RULE: Dict[str, Any] = {
 }
 
 QUEUE_KEY = "queue"
+# 洗版删旧的允许根目录（容器内路径）。Emby 侧路径前缀 `/Media/` 会先映射到 `/media/`；
+# 只有落在这些根目录**严格子路径**上的文件才允许删除，根目录本身与越界路径一律拒绝。
+DEFAULT_MEDIA_ROOTS = ("/media/9kg/avi",)
+# Emby 容器挂载点 `/Media/` 与本容器的 `/media/` 是同一个目录（大小写不敏感）
+_EMBY_MEDIA_RE = re.compile(r"^/media/", re.I)
 # 保存路径与下载器留空 = 交给 MoviePilot 用「设置 → 下载器」里的默认值；
 # 分类 `avi` 是给 qB 的一个标签，配合 qB 的 auto_tmm 就能自己落到分类目录。
 DEFAULT_SAVE_PATH = ""
@@ -261,6 +271,10 @@ def merge_rule(rule: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     merged = dict(DEFAULT_RULE)
     if isinstance(rule, dict):
         merged.update({k: v for k, v in rule.items() if v is not None})
+    # 布尔字段要归一化：前端与 kv 里存的可能是 `"false"` / `"0"` / `"off"`，
+    # 直接 `bool()` 会把它们全判成真（`preferAiUncensored` 缺省为真，写错值就是白开关）。
+    merged["preferAiUncensored"] = pick_bool(merged.get("preferAiUncensored"), True)
+    merged["preferUncensored"] = pick_bool(merged.get("preferUncensored"), True)
     merged["maxPerDay"] = min(max(_int_or(merged.get("maxPerDay"), POLICY_MAX_PER_DAY), 1),
                               POLICY_MAX_PER_DAY)
     merged["minIntervalMin"] = max(_int_or(merged.get("minIntervalMin"), POLICY_MIN_INTERVAL_MIN),
@@ -442,6 +456,12 @@ def _trim_queue(items: List[Dict[str, Any]], limit: int = QUEUE_MAX) -> List[Dic
     return kept
 
 
+def wash_mode_of(value: Any) -> str:
+    """洗版方式归一：只认 `merge` / `replace`，其余（含空串与缺键）一律回空串。"""
+    text = str(value or "").strip().lower()
+    return text if text in ("merge", "replace") else ""
+
+
 def _claim_refused_message(state: str) -> str:
     """认领下载失败时给用户的话：按当前状态说清「为什么不能再下一次」（0.9.2 A1）。"""
     if state == "pushed":
@@ -451,6 +471,118 @@ def _claim_refused_message(state: str) -> str:
     if state == "canceled":
         return "该任务已取消；要重下请先点「换资源」把它放回任务页"
     return "该任务当前状态不能下载，请刷新任务列表后重试"
+
+
+# ---------- 洗版：删旧媒体文件（四重校验）----------
+
+def container_media_path(path: Any) -> str:
+    """Emby 侧路径 → 本容器路径：`/Media/9kg/avi/x.mkv` → `/media/9kg/avi/x.mkv`。
+
+    两个容器把同一个媒体目录挂在不同位置（Emby 是 `/Media`，MoviePilot 是 `/media`），
+    大小写不同但指向同一份数据；其余路径原样返回（Windows 开发机上的临时路径也走这条）。
+    """
+    text = str(path or "").strip().replace("\\", "/")
+    if not text:
+        return ""
+    if text.startswith("/") and _EMBY_MEDIA_RE.match(text) and not text.startswith("/media/"):
+        return "/media/" + text[len("/media/"):]
+    return text
+
+
+def _path_under(real: Path, root: Path) -> bool:
+    """`real` 是否是 `root` 的**严格子路径**（等于根目录本身不算）。"""
+    if real == root:
+        return False
+    try:
+        return root in real.parents
+    except Exception:                       # 不同盘符 / 无法比较
+        return False
+
+
+def safe_delete_old_media(old_paths: Any, *, new_paths: Any = (),
+                          allowed_roots: Any = ()) -> Dict[str, Any]:
+    """洗版完成后删除旧版媒体文件：四重校验，只删旧视频与同名 `.nfo`。
+
+    四重校验（任何一重不过就跳过这一条，记进 `skipped`）：
+
+    ① 根目录边界：`resolve()` 后必须落在 `allowed_roots` 的严格子路径上，等于根目录或跳出根目录一律拒绝；
+    ② 扩展名：必须是**文件**且后缀在 `emby._MEDIA_EXT` 里（严禁删目录树或非媒体文件）；
+    ③ 新旧互斥：与新种子在下载器上报的落盘路径相同 → 说明新片复用了同名路径，立即跳过；
+    ④ 精准清理：只 `os.unlink()` 该视频与同主干名的 `.nfo`；父目录完全空了才 `rmdir()`，
+       **绝不** `shutil.rmtree`。
+
+    完全不触碰下载器里的旧种子：旧种子因文件缺失在下载器里自然停止，留给用户定期手动清理。
+    返回 `{"deleted": [...], "skipped": [{"path", "reason"}], "message": str}`。
+    """
+    roots: List[Path] = []
+    for root in (allowed_roots or DEFAULT_MEDIA_ROOTS):
+        text = container_media_path(root)
+        if not text:
+            continue
+        try:
+            roots.append(Path(text).resolve())
+        except Exception:
+            continue
+    roots = list(dict.fromkeys(roots))
+    new_set: Set[Path] = set()
+    for item in (new_paths or []):
+        text = container_media_path(item)
+        if not text:
+            continue
+        try:
+            new_set.add(Path(text).resolve())
+        except Exception:
+            continue
+
+    result: Dict[str, Any] = {"deleted": [], "skipped": [], "message": ""}
+    if not roots:
+        result["message"] = "没有可用的媒体根目录，已跳过删除"
+        return result
+    for raw in (old_paths or []):
+        text = container_media_path(raw)
+        if not text:
+            result["skipped"].append({"path": str(raw or ""), "reason": "路径为空"})
+            continue
+        try:
+            real = Path(text).resolve()
+        except Exception as error:
+            result["skipped"].append({"path": text, "reason": f"路径无法解析：{error}"})
+            continue
+        root = next((item for item in roots if _path_under(real, item)), None)
+        if root is None:
+            result["skipped"].append({"path": text, "reason": "不在允许的媒体根目录内"})
+            continue
+        if not real.is_file():
+            result["skipped"].append({"path": text, "reason": "不是文件（目录或已不存在）"})
+            continue
+        if not emby._MEDIA_EXT.search(real.name):
+            result["skipped"].append({"path": text, "reason": "不是媒体文件"})
+            continue
+        if real in new_set:
+            result["skipped"].append({"path": text, "reason": "与新下载文件同路径"})
+            continue
+        try:
+            os.unlink(real)
+        except OSError as error:
+            result["skipped"].append({"path": text, "reason": f"删除失败：{error}"})
+            continue
+        result["deleted"].append(str(real))
+        nfo = real.with_suffix(".nfo")
+        try:
+            if nfo.is_file():
+                os.unlink(nfo)
+                result["deleted"].append(str(nfo))
+        except OSError as error:
+            logger.warning(f"AVHelper 删除旧版伴生字幕失败：{nfo}（{error}）")
+        if real.parent != root:
+            try:
+                if not any(real.parent.iterdir()):
+                    real.parent.rmdir()
+            except OSError:
+                pass
+    result["message"] = (f"已删除 {len(result['deleted'])} 个旧文件"
+                         if result["deleted"] else "没有可删除的旧文件")
+    return result
 
 
 class TaskEngine:
@@ -654,7 +786,7 @@ class TaskEngine:
     # ---------- 下载 ----------
 
     def download(self, tid: str, site_name: str = "", image_base: str = "",
-                 force: bool = False) -> Dict[str, Any]:
+                 force: bool = False, wash_mode: str = "") -> Dict[str, Any]:
         """按任务 id 提交下载（用户点“下载”或自动订阅命中后调用）。
 
         **一单只下一次**（0.9.2 A1）：进来先用 `task_set_state(only_from=…)` 做原子认领 ——
@@ -667,6 +799,8 @@ class TaskEngine:
 
         :param image_base: 通知附图的绝对地址前缀（由调用方从请求里取），为空时退化为不带图
         :param force: 允许下载被规则淘汰的候选（界面上的「仍要下载」，手动挑选时用）
+        :param wash_mode: 洗版方式 `merge`（合并保留多版本）/ `replace`（下完删旧文件）；
+            空串 = 已入库时默认 `merge`、未入库不洗版（见 `_wash_snapshot()`）
         """
         task = self.store.task_get(tid)
         if not task:
@@ -679,7 +813,7 @@ class TaskEngine:
         settled = False
         try:
             try:
-                result = self._submit_download(task, site_name, image_base, force)
+                result = self._submit_download(task, site_name, image_base, force, wash_mode)
             except Exception as error:      # 提交链上的意外也不能把任务永久卡在 submitting
                 logger.error(f"AVHelper 提交下载异常：{error}")
                 result = {"ok": False, "message": f"提交下载失败：{str(error)[:160]}",
@@ -692,7 +826,7 @@ class TaskEngine:
                 self.store.task_set_state(tid, "await", only_from=(DOWNLOAD_CLAIMING,))
 
     def _submit_download(self, task: Dict[str, Any], site_name: str, image_base: str,
-                         force: bool) -> Dict[str, Any]:
+                         force: bool, wash_mode: str = "") -> Dict[str, Any]:
         """认领成功之后的真正提交（状态收口在 `download()`，这里只管把种子推进下载器）。"""
         tid = str(task.get("id") or "")
         cands = task.get("cands") or []
@@ -708,6 +842,39 @@ class TaskEngine:
             return {"ok": False, "message": "该任务没有可下载的候选", "notice": None}
 
         rule = merge_rule(task.get("rule"))
+        pushed = self._resolve_and_download(cand, rule)
+        if not pushed.get("ok"):
+            return pushed
+
+        # 以前这里还有一行 `cand["picked"] = True`：只改了内存、没落库；任务紧接着就转
+        # `pushed`，不会再被拿来挑种，所以那行没有任何作用（0.9.2 删除）。
+        # 写终态也走条件写：认领还在手上（期间不可能有人改），失败就当没改，让上面的 finally
+        # 把状态放回 await，而不是留下一个「种子进了下载器、任务却是 submitting」的假象。
+        if not self.store.task_set_state(tid, "pushed", only_from=(DOWNLOAD_CLAIMING,)):
+            return {"ok": False, "message": "任务状态在提交期间被改动，请刷新后核对下载器",
+                    "notice": None}
+        number = str(task.get("number") or "")
+        self.store.known_add(number, task.get("actor") or "")
+        thumb = task.get("thumb") or self.plugin.thumbs_of([number]).get(number, "")
+        return self._record_download(
+            cand,
+            number=number,
+            actor=str(task.get("actor") or ""),
+            thumb=str(thumb or ""),
+            rule=rule,
+            torrent_hash=str(pushed.get("hash") or ""),
+            downloader_name=str(pushed.get("downloader") or ""),
+            message=str(pushed.get("message") or ""),
+            wash_mode=wash_mode,
+            image_base=image_base,
+        )
+
+    def _resolve_and_download(self, cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any]:
+        """换票 + 推给下载器。成功时返回 `{ok, hash, downloader, message}`。
+
+        两段式 enclosure（馒头换票 / 肉丝详情）必须先在插件侧换成种子字节：
+        下载链只认种子内容或磁力，宿主解析换票的 `download_torrent()` 不在插件的可用面上。
+        """
         save_path = str(rule.get("savePath") or DEFAULT_SAVE_PATH)
         category = str(rule.get("category") or DEFAULT_CATEGORY)
         content = str(cand.get("_enclosure") or "")
@@ -715,9 +882,6 @@ class TaskEngine:
             content = f"magnet:?xt=urn:btih:{cand['hash']}"
         if not content:
             return {"ok": False, "message": "候选缺少下载地址（种子链接或磁力）", "notice": None}
-
-        # 两段式 enclosure（馒头换票 / 肉丝详情）必须先在插件侧换成种子字节：
-        # 下载链只认种子内容或磁力，宿主解析换票的 download_torrent() 不在插件的可用面上。
         site = self._site_by_name(str(cand.get("_site_name") or "")) or {}
         cookie = str(site.get("cookie") or "")
         resolved, why = self.searcher.resolve(content, site)
@@ -747,19 +911,43 @@ class TaskEngine:
         if not torrent_hash:
             return {"ok": False, "message": f"下载器未返回种子 Hash：{message or '未知原因'}",
                     "notice": None}
+        return {"ok": True, "hash": str(torrent_hash or ""),
+                "downloader": str(downloader_name or ""),
+                "message": str(message or "已提交下载"), "notice": None}
 
-        # 以前这里还有一行 `cand["picked"] = True`：只改了内存、没落库；任务紧接着就转
-        # `pushed`，不会再被拿来挑种，所以那行没有任何作用（0.9.2 删除）。
-        # 写终态也走条件写：认领还在手上（期间不可能有人改），失败就当没改，让下面的 finally
-        # 把状态放回 await，而不是留下一个「种子进了下载器、任务却是 submitting」的假象。
-        if not self.store.task_set_state(tid, "pushed", only_from=(DOWNLOAD_CLAIMING,)):
-            return {"ok": False, "message": "任务状态在提交期间被改动，请刷新后核对下载器",
-                    "notice": None}
-        self.store.known_add(task["number"], task.get("actor") or "")
+    def _wash_snapshot(self, number: str, wash_mode: str) -> Tuple[str, List[str], List[str]]:
+        """下单瞬间快照库内旧版本 → `(wash_mode, 旧物理路径, 旧条目 id)`。
+
+        未入库的新片返回 `("", [], [])`；已入库而调用方没指定模式时默认 `merge`
+        （多版本合并保留，不删任何文件）。
+        """
+        mode = wash_mode_of(wash_mode)
+        try:
+            entry = self.plugin.emby().lookup(number) or {}
+        except Exception as error:
+            logger.error(f"AVHelper 读取 Emby 库内版本失败（{number}）：{error}")
+            entry = {}
+        if not isinstance(entry, dict) or not entry:
+            return "", [], []
+        versions = [row for row in (entry.get("versions") or []) if isinstance(row, dict)]
+        paths = [str(row.get("path") or "") for row in versions if str(row.get("path") or "")]
+        ids = [str(item) for item in (entry.get("item_ids") or []) if str(item)]
+        if not ids and entry.get("id"):
+            ids = [str(entry.get("id"))]
+        return (mode or "merge"), paths, ids
+
+    def _record_download(self, cand: Dict[str, Any], *, number: str, actor: str, thumb: str,
+                         rule: Dict[str, Any], torrent_hash: str, downloader_name: str,
+                         message: str, wash_mode: str = "",
+                         image_base: str = "") -> Dict[str, Any]:
+        """下载器已接受之后的收尾：写下载队列、写台账、发开始下载通知。"""
+        save_path = str(rule.get("savePath") or DEFAULT_SAVE_PATH)
+        category = str(rule.get("category") or DEFAULT_CATEGORY)
+        mode, old_paths, old_ids = self._wash_snapshot(number, wash_mode)
         entry = {
             "id": "q" + uuid.uuid4().hex[:8],
-            "number": task["number"],
-            "thumb": task.get("thumb") or self.plugin.thumbs_of([task["number"]]).get(task["number"], ""),
+            "number": number,
+            "thumb": thumb,
             "site": cand.get("site") or "",
             "spec": cand.get("spec") or "",
             "size": cand.get("size") or "",
@@ -771,15 +959,20 @@ class TaskEngine:
             "progress": 0,
             "added": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
+        if mode:
+            # 洗版快照：`_flush_done()` 首次确认下载完成时按这个口径收尾
+            entry["wash_mode"] = mode
+            entry["replace_old_paths"] = old_paths
+            entry["old_emby_ids"] = old_ids
         # 队列与「进度刷新」共写：插入必须走原子读改写，别拿旧快照整份覆盖；
         # 上限只裁灰行（`_trim_queue`），活动项一条都不丢（0.9.2 A2）。
         self.store.kv_update(QUEUE_KEY, lambda cur: _trim_queue([entry] + (cur or [])))
         # 台账登记（设计文档 §3）：提交成功先记「下载中」，完成时间等队列那一路补。
         # 写台账只是旁路记录，失败绝不影响这次提交的结果（`_ledger_upsert` 自己兜异常）。
         self._ledger_upsert(
-            str(task["number"] or ""),
+            number,
             title=str(cand.get("title") or ""),
-            actor=str(task.get("actor") or ""),
+            actor=actor,
             thumb=self._ledger_thumb(entry["thumb"]),
             size=_size_bytes(cand.get("size")),
             hash=str(torrent_hash or ""),
@@ -789,15 +982,122 @@ class TaskEngine:
             source="plugin",
         )
 
-        notice = self.notifier.download_start(
-            task["number"], cand, image=self._absolute(task.get("thumb"), image_base)
-        )
+        notice = self.notifier.download_start(number, cand, image=self._absolute(thumb, image_base))
         # 带上 number：接口层要靠它给「该番号已下载过」的提示（任务页那条路以前拿不到番号）
         # 带上 site/spec/src：`acquire()` 的成功提示要写清"下的是哪一条"
         return {"ok": True, "message": str(message or "已提交下载"), "notice": notice,
-                "hash": torrent_hash, "downloader": downloader_name, "number": task["number"],
+                "hash": torrent_hash, "downloader": downloader_name, "number": number,
                 "site": str(cand.get("site") or ""), "spec": str(cand.get("spec") or ""),
                 "src": str(cand.get("src") or "")}
+
+    def download_direct(self, ticket: Dict[str, Any], *, wash_mode: str = "",
+                        image_base: str = "") -> Dict[str, Any]:
+        """PT 广场直下：按服务端票据里缓存的候选一步推给下载器（不建任务）。
+
+        票据由 `ptsquare` 生成并在服务端内存里保留 30 分钟；这里拿到的 `cand` 仍带
+        `_enclosure`（换票配方含站点 API Key / Passkey），**只在这一层使用，绝不回给前端**。
+        """
+        if not isinstance(ticket, dict) or not ticket:
+            return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
+        cand = ticket.get("cand")
+        number = str(ticket.get("number") or "")
+        if not isinstance(cand, dict) or not number:
+            return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
+        rule = merge_rule(self.plugin.global_rule())
+        pushed = self._resolve_and_download(cand, rule)
+        if not pushed.get("ok"):
+            pushed["success"] = False
+            return pushed
+        result = self._record_download(
+            cand,
+            number=number,
+            actor=str(ticket.get("actor") or ""),
+            thumb=str(ticket.get("thumb") or ""),
+            rule=rule,
+            torrent_hash=str(pushed.get("hash") or ""),
+            downloader_name=str(pushed.get("downloader") or ""),
+            message=str(pushed.get("message") or ""),
+            wash_mode=wash_mode,
+            image_base=image_base,
+        )
+        result["success"] = bool(result.get("ok"))
+        return result
+
+    # ---------- 洗版收尾 ----------
+
+    def _media_roots(self, entry: Dict[str, Any]) -> List[str]:
+        """洗版删旧允许的根目录：默认媒体目录 + 该条目的 `savePath`（都在容器内）。"""
+        roots = list(DEFAULT_MEDIA_ROOTS)
+        save = str((entry or {}).get("savePath") or "").strip()
+        if save and save not in roots:
+            roots.append(save)
+        return roots
+
+    def _new_media_paths(self, entry: Dict[str, Any]) -> List[str]:
+        """新种子在下载器上报的落盘路径（只用于「新旧互斥」那一重校验）。"""
+        paths: List[str] = []
+        hash_key = str((entry or {}).get("hash") or "").strip().lower()
+        torrent: Any = {}
+        if hash_key:
+            try:
+                torrents, _ok = self._query_torrents([hash_key])
+                torrent = torrents.get(hash_key) or {}
+            except Exception as error:
+                logger.error(f"AVHelper 查询新种子落盘路径失败：{error}")
+                torrent = {}
+        for name in ("content_path", "save_path", "path", "name", "title"):
+            value = getattr(torrent, name, None)
+            if value in (None, "") and isinstance(torrent, dict):
+                value = torrent.get(name)
+            if value:
+                paths.append(str(value))
+        save = str((entry or {}).get("savePath") or "").strip()
+        name = getattr(torrent, "name", None)
+        if name in (None, "") and isinstance(torrent, dict):
+            name = torrent.get("name")
+        if save and name:
+            paths.append(str(Path(save) / str(name)))
+        return paths
+
+    def _schedule_merge(self, number: str, old_ids: Any = None) -> None:
+        """把「合并多版本」排进后台延迟任务（插件侧实现，缺失时只记日志）。"""
+        scheduler = getattr(self.plugin, "schedule_merge_versions", None)
+        if not callable(scheduler):
+            logger.info(f"AVHelper 洗版合并跳过：宿主未提供延迟任务入口（{number}）")
+            return
+        try:
+            scheduler(number, [str(item) for item in (old_ids or []) if str(item)])
+        except Exception as error:
+            logger.error(f"AVHelper 排期合并多版本失败（{number}）：{error}")
+
+    def _wash_after_done(self, entry: Dict[str, Any]) -> None:
+        """洗版收尾（首次确认下载完成时跑一次）：`replace` 删旧文件、`merge` 延迟合并。"""
+        mode = str((entry or {}).get("wash_mode") or "")
+        number = str((entry or {}).get("number") or "")
+        if mode not in ("merge", "replace") or not number:
+            return
+        client = None
+        try:
+            client = self.plugin.emby_client()
+        except Exception as error:
+            logger.error(f"AVHelper 取 Emby 客户端失败（{number}）：{error}")
+        if mode == "replace":
+            old_paths = [str(item) for item in (entry.get("replace_old_paths") or []) if str(item)]
+            if not old_paths:
+                return
+            result = safe_delete_old_media(old_paths,
+                                           new_paths=self._new_media_paths(entry),
+                                           allowed_roots=self._media_roots(entry))
+            logger.info(f"AVHelper 洗版删旧 {number}：{result.get('message')}")
+            for item in result.get("skipped") or []:
+                logger.info(f"AVHelper 洗版跳过 {item.get('path')}：{item.get('reason')}")
+            if client is not None:
+                client.refresh_library()
+            return
+        # merge：先让 Emby 扫一遍，延迟任务再查条目并合并（等实时监控把新文件收进库）
+        if client is not None:
+            client.refresh_library()
+        self._schedule_merge(number, entry.get("old_emby_ids") or [])
 
 
     def acquire(self, number: str, actor: str = "", rule: Optional[Dict[str, Any]] = None,
@@ -1716,6 +2016,8 @@ class TaskEngine:
             if not number:
                 continue            # 没番号归一不出 key：留在队列里当「已完成」显示，别悄悄丢掉
             finished = finished_by_fp.get(_queue_fingerprint(entry), "") or stamp
+            # 「首次确认完成」= 传进来的旧快照里还没有 `finished_at`：洗版收尾只在这时候跑一次
+            first_time = not str(entry.get("finished_at") or "").strip()
             if self._ledger_upsert(
                 number,
                 title=str(entry.get("title") or ""),
@@ -1732,6 +2034,13 @@ class TaskEngine:
                 completed_at=finished,
             ):
                 moved.add(_queue_fingerprint(entry))
+                if first_time:
+                    # 洗版收尾放在入账之后：入账失败的那条会留在队列里下轮重试，
+                    # 这里也就不会提前删旧文件 / 提前合并。
+                    try:
+                        self._wash_after_done(entry)
+                    except Exception as error:
+                        logger.error(f"AVHelper 洗版收尾失败（{number}）：{error}")
         if not moved:
             return queue
 

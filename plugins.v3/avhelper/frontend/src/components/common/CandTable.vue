@@ -164,16 +164,21 @@ function isPass(cand: Candidate): boolean {
 }
 
 /**
- * 「标记」列的标签（列合并后由 `中字`/`破解`/`免费`/`优先站` 四类拼成）。
+ * 「标记」列的标签（列合并后由 `中字`/`破解`/`AI破解`/`免费`/`优先站` 拼成）。
  *
- * 顺序固定：中字 → 破解 → 免费 → 优先站。**只返回存在的标签**：老实现「中字」列
+ * 顺序固定：中字 → 破解（AI破解 优先）→ 免费 → 优先站。**只返回存在的标签**：老实现「中字」列
  * 每行都画「有/无」、「破解」列每行都画「破解/—」，两个占位符吃掉两列宽度却没有信息量。
- * 四个都没有时返回空数组，由模板画一个弱化的 `—`（沿用 `.avh-cand__hint` 的观感）。
+ * 全无标签时返回空数组，由模板画一个弱化的 `—`（沿用 `.avh-cand__hint` 的观感）。
+ *
+ * `AI破解`（方案 §4.2）与普通 `破解` 互斥：`aiUncensored` 为真时只画前者，
+ * 两者都真时也只画 `AI破解`，避免同一件事在同一行出现两次。
  */
 function marks(cand: Candidate): Array<{ text: string; cls: string }> {
   const out: Array<{ text: string; cls: string }> = []
   if (cand.cnsub) out.push({ text: '中字', cls: 'avh-tag--on' })
-  if (cand.uncensored) out.push({ text: '破解', cls: 'avh-tag--uc' })
+  /* `aiUncensored` 是读侧投影新增的字段（`storeTypes.Candidate` 未登记），按字典读取 */
+  if ((cand as Record<string, any>).aiUncensored) out.push({ text: 'AI破解', cls: 'avh-tag--ai' })
+  else if (cand.uncensored) out.push({ text: '破解', cls: 'avh-tag--uc' })
   if (cand.free) out.push({ text: '免费', cls: 'avh-tag--free' })
   if (cand.pref) out.push({ text: '优先站', cls: 'avh-tag--pref' })
   return out
@@ -824,6 +829,13 @@ const poster = computed(() => {
 .avh-tag--uc {
   border-color: rgba(var(--v-theme-secondary), 0.5);
   background: rgba(var(--v-theme-secondary), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* AI 破解：主色，与普通「破解」（次要色）区分 */
+.avh-tag--ai {
+  border-color: rgba(var(--v-theme-primary), 0.55);
+  background: rgba(var(--v-theme-primary), 0.24);
   color: rgb(var(--v-theme-on-surface));
 }
 

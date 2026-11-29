@@ -11,14 +11,14 @@
  *
  * | 区块 | 存哪 | 键 |
  * | --- | --- | --- |
- * | ① 推送渠道（13 个，逐个勾选 + 每个一颗「测试」） | `POST /rule` 那份 kv | `notifyChannels` |
+ * | ① 推送渠道（13 个，逐个勾选 + 每个一颗「测试」） | 默认规则那份 kv | `notifyChannels` |
  * | ② 推哪些通知（4 类） | 同上 | `notifyKinds` |
  * | ③ 时间频率（标准 5 段 CRON，默认值写死） | 同上 | `notifyCron` |
  * | ④ 收件箱（通知列表 / 清空） | 后端通知表 | `GET/DELETE /notices` |
  *
  * 三条口径写死在代码里，改之前先读 `panels.ts` 的 `NOTIFY_DEFAULTS` 与后端 `notify.py`：
  * 1. **本栏只 `emit('patch')`，不发任何写请求**：补丁由壳（`Console.vue`）合并进
- *    `POST /rule` —— 与「下载规则」「刮削」「演员」完全同一条保存路径，顶条「保存修改」。
+ *    默认规则的保存请求 —— 与「下载规则」「刮削」「演员」完全同一条保存路径，顶条「保存修改」。
  * 2. **渠道清单以 `GET /notify` 下发的为准**（后端 `notify.CHANNELS` 是唯一真值），
  *    拿不到时才用内置镜像表先画（`NOTIFY_CHANNEL_FALLBACK`）；**不发清单外的名字**。
  * 3. **空选择 = 不过滤**：一个渠道都不勾 = 推给你在 MoviePilot「设置 → 通知」里配过的
@@ -197,7 +197,7 @@ const groupedChannels = computed(() => props.channels)
           <v-icon icon="mdi-bell" color="primary" />
         </template>
         <v-card-title>推送渠道</v-card-title>
-        <v-card-subtitle>发给哪几个渠道 · 走 MoviePilot 原生通知（POST /rule 的 notifyChannels）</v-card-subtitle>
+        <v-card-subtitle>发给哪几个渠道 · 走 MoviePilot 原生通知</v-card-subtitle>
       </v-card-item>
 
       <v-card-text>
@@ -214,7 +214,7 @@ const groupedChannels = computed(() => props.channels)
           color="primary"
           hide-details
           inset
-          label="推送开关（关掉 = 通知只进插件收件箱，一个渠道都不发）"
+          label="启用外部渠道推送"
           class="mb-2"
           @update:model-value="(value: any) => patch({ notifyPush: value === true })"
         />
@@ -248,12 +248,6 @@ const groupedChannels = computed(() => props.channels)
             >测试</v-btn>
           </div>
         </div>
-
-        <p class="text-caption text-medium-emphasis mb-0 mt-2">
-          清单就是 MoviePilot 当前版本支持的全部通知渠道（后端 <code>notify.CHANNELS</code> 下发）。
-          勾了但宿主那边没配好该渠道（比如没填 Telegram 的 token/chat_id），宿主会自己跳过 ——
-          这时候用旁边那颗「测试」就能看出来。
-        </p>
       </v-card-text>
     </v-card>
 
@@ -263,7 +257,7 @@ const groupedChannels = computed(() => props.channels)
           <v-icon icon="mdi-filter-variant" color="primary" />
         </template>
         <v-card-title>推哪些通知</v-card-title>
-        <v-card-subtitle>分类过滤 · 限流提示与界面内提示永远只进收件箱（POST /rule 的 notifyKinds）</v-card-subtitle>
+        <v-card-subtitle>分类过滤</v-card-subtitle>
       </v-card-item>
 
       <v-card-text>
@@ -290,7 +284,7 @@ const groupedChannels = computed(() => props.channels)
           <v-icon icon="mdi-clock-outline" color="primary" />
         </template>
         <v-card-title>时间频率（CRON）</v-card-title>
-        <v-card-subtitle>订阅检查什么时候跑 · 默认值 {{ NOTIFY_DEFAULTS.notifyCron }}（POST /rule 的 notifyCron）</v-card-subtitle>
+        <v-card-subtitle>订阅检查什么时候跑 · 默认值 {{ NOTIFY_DEFAULTS.notifyCron }}</v-card-subtitle>
       </v-card-item>
 
       <v-card-text>
@@ -319,12 +313,11 @@ const groupedChannels = computed(() => props.channels)
           <v-btn variant="text" size="x-small" prepend-icon="mdi-restore" @click="resetCron">恢复默认</v-btn>
         </div>
         <p class="text-caption text-medium-emphasis mb-0">
-          默认 <code>{{ NOTIFY_DEFAULTS.notifyCron }}</code> = 每天 09:30 / 14:30 / 21:30（与 0.9.0 之前一致）。
+          默认 <code>{{ NOTIFY_DEFAULTS.notifyCron }}</code> = 每天 09:30 / 14:30 / 21:30。
           <template v-if="props.cronText">
             实际生效：<code>{{ props.cronText }}</code>。
           </template>
           写错的值保存时会被夹回默认值；<b>改完要重载插件</b>宿主才会按新时间表调度。
-          另外还有一层限流不受时间表影响：每天最多检查 6 次、两次之间至少 240 分钟。
         </p>
       </v-card-text>
     </v-card>

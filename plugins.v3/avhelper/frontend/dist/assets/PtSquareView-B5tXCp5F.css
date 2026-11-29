@@ -1,0 +1,238 @@
+
+/* 筛选栏：一行放下四组控件 + 关键词 + 计数 + 刷新，窄屏自然折行 */
+.avh-pt__toolbar[data-v-cf27d1b7] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.avh-pt__spacer[data-v-cf27d1b7] {
+  flex: 1;
+}
+.avh-pt__hint[data-v-cf27d1b7] {
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 页签容器：与发现榜单的 `.avh-tabs` 同一套观感 */
+.avh-tabs[data-v-cf27d1b7] {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+.avh-tabs button[data-v-cf27d1b7] {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.avh-tabs__on[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-primary)) !important;
+  background: rgb(var(--v-theme-primary)) !important;
+}
+
+/* 标签多选胶囊：未点亮是描边，点亮走主色 */
+.avh-pt__pills[data-v-cf27d1b7] {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.avh-pt__pills button[data-v-cf27d1b7] {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  background: none;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.avh-pt__pills button[data-v-cf27d1b7]:hover {
+  border-color: var(--avh-border-hover);
+}
+.avh-pt__pill--on[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-primary)) !important;
+  border-color: rgb(var(--v-theme-primary)) !important;
+  background: rgb(var(--v-theme-primary)) !important;
+}
+.avh-pt__q[data-v-cf27d1b7] {
+  flex: 0 1 180px;
+  min-width: 120px;
+}
+
+/* 卡片墙：列宽与发现榜单一致（172px 起），封面比例 377/538 */
+.avh-pt__grid[data-v-cf27d1b7] {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+}
+.avh-pt__card[data-v-cf27d1b7] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 10px;
+  background: rgb(var(--v-theme-surface));
+  transition:
+    transform 0.28s var(--avh-ease),
+    box-shadow 0.28s var(--avh-ease),
+    border-color 0.2s ease;
+}
+.avh-pt__card[data-v-cf27d1b7]:hover {
+  border-color: var(--avh-border-hover);
+  transform: translateY(-3px);
+  box-shadow: var(--avh-card-hover-shadow);
+}
+.avh-pt__cover[data-v-cf27d1b7] {
+  position: relative;
+  aspect-ratio: 377 / 538;
+  overflow: hidden;
+}
+.avh-pt__cover[data-v-cf27d1b7] .avh-thumb {
+  height: 100%;
+}
+.avh-pt__badges[data-v-cf27d1b7] {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+.avh-pt__badge-group[data-v-cf27d1b7] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.avh-pt__badge-group--state[data-v-cf27d1b7] {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/* 徽标：底色走主题语义色，不写死色值；文字色取对应的 on-* 通道 */
+.avh-pt__badge[data-v-cf27d1b7] {
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 500;
+  border-radius: 4px;
+  color: rgb(var(--v-theme-on-surface));
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  background: rgba(var(--v-theme-surface), 0.82);
+}
+.avh-pt__badge--cn[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-success));
+  background: rgba(var(--v-theme-success), 0.88);
+}
+
+/* AI 破解：主色，与普通「破解」（次要色）区分 */
+.avh-pt__badge--ai[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-primary));
+  background: rgba(var(--v-theme-primary), 0.9);
+}
+.avh-pt__badge--4k[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-info));
+  background: rgba(var(--v-theme-info), 0.88);
+}
+.avh-pt__badge--star[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-warning));
+  background: rgba(var(--v-theme-warning), 0.88);
+}
+.avh-pt__badge--lib[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-primary));
+  background: rgba(var(--v-theme-primary), 0.88);
+}
+.avh-pt__badge--up[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-warning));
+  background: rgba(var(--v-theme-warning), 0.88);
+}
+.avh-pt__badge--dlg[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-warning));
+  background: rgba(var(--v-theme-warning), 0.88);
+}
+.avh-pt__badge--dl[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-info));
+  background: rgba(var(--v-theme-info), 0.88);
+}
+.avh-pt__badge--count[data-v-cf27d1b7] {
+  background: rgba(var(--v-theme-surface), 0.9);
+}
+.avh-pt__meta[data-v-cf27d1b7] {
+  padding: 8px 9px 10px;
+}
+.avh-pt__row[data-v-cf27d1b7] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+}
+.avh-pt__row--num[data-v-cf27d1b7] {
+  margin-top: 0;
+}
+.avh-pt__num[data-v-cf27d1b7] {
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 促销标：`FREE` 绿标、其余折扣橙标 */
+.avh-pt__discount[data-v-cf27d1b7] {
+  flex: none;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.avh-pt__discount--free[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-success));
+  background: rgb(var(--v-theme-success));
+}
+.avh-pt__discount--cut[data-v-cf27d1b7] {
+  color: rgb(var(--v-theme-on-warning));
+  background: rgb(var(--v-theme-warning));
+}
+
+/* 副标题：单行省略，全文看 `title` 属性 */
+.avh-pt__sub[data-v-cf27d1b7] {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.5;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avh-pt__spec[data-v-cf27d1b7] {
+  overflow: hidden;
+  font-size: 11px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.avh-pt__dl[data-v-cf27d1b7] {
+  flex: none;
+  white-space: nowrap;
+}
+.avh-pt__more[data-v-cf27d1b7] {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 4px;
+}

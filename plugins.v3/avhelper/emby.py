@@ -72,6 +72,13 @@ _VERSION_WORDS = {
     "中文字幕": "is_zh_sub",
     "字幕": "is_zh_sub",
     "vr": "is_vr",
+    # AI 破解（`-LTX` / `-LXT` 模型破解）：独立布尔位，与「流出」分开记账 ——
+    # 前者是算法去码后的新片源，后者是原盘泄露，打分与升级提示要能分辨。
+    "ltx": "is_ai_uncensored",
+    "lxt": "is_ai_uncensored",
+    "aicrack": "is_ai_uncensored",
+    "ai破解": "is_ai_uncensored",
+    "无码破解": "is_uncensored_leak",
     **_VERSION_MEDIA,
 }
 # ★ 这些词**同时**点亮两个位（实测样本 `IPZZ-912-UC`：既有中字又是流出，契约 §3.1 的
@@ -87,7 +94,7 @@ _VERSION_WORD_BOTH = {"uc": ("is_zh_sub", "is_uncensored_leak")}
 _VERSION_SUFFIX = re.compile(
     r"(?:"
     r"(?:[-_\s]+\d(?![0-9A-Za-z]))"
-    r"|(?:(?<![A-Za-z])(?:4K|8K|FHD|HD|SD|VR|UC|LEAK|中字|中文字幕|字幕|无码|流出)(?![A-Za-z0-9]))"
+    r"|(?:(?<![A-Za-z])(?:4K|8K|FHD|HD|SD|VR|UC|LEAK|LTX|LXT|AICRACK|AI破解|无码破解|中字|中文字幕|字幕|无码|流出)(?![A-Za-z0-9]))"
     r"|(?:[-_\s]*(?:CD|PART|DISC)\d{1,2}(?![0-9]))"
     # 版本字母：1 个字母可以紧跟数字（`IPOK-025L` 的 L），2 个字母必须落在分隔符之后
     # ——否则 `IPOK-025L` 会被切成 `5L`、`FC2-PPV-…` 会被切成 `-PPV`。
@@ -96,14 +103,18 @@ _VERSION_SUFFIX = re.compile(
     r")\s*$",
     re.I,
 )
+# 中文关键词必须排在前面（`无码破解` 是 `无码` 的扩展写法，先到先得），
+# 英文的 `LTX` / `LXT` / `AICRACK` 靠 `(?<![A-Za-z])` 与词尾断言避免误伤普通单词。
 _VERSION_KEYWORD = re.compile(
-    r"(?:^|[-_\s])(4K|8K|FHD|HD|SD|VR|UC|LEAK|中字|中文字幕|字幕|无码|流出)\s*$", re.I)
+    r"(?:^|[-_\s])(4K|8K|FHD|HD|SD|VR|UC|LEAK|LTX|LXT|AICRACK|AI破解|无码破解|中字|中文字幕|字幕|无码|流出)\s*$",
+    re.I)
 _VERSION_PART = re.compile(r"(?:^|[-_\s])(?:CD|PART|DISC)(\d{1,2})\s*$", re.I)
 
 # 后缀关键词的**兜底**扫描：后缀循环只吃紧邻结尾的那一个，`MIDV-946-UC_4KD` 这种怪写法会漏；
 # 这里按整个字符串再扫一遍（同样要求前后不是字母数字，避免误伤 `HDD` / `4Koma` 这类词）。
 _VERSION_WORD_SCAN = re.compile(
-    r"(?<![A-Za-z0-9])(4K|8K|FHD|HD|SD|VR|UC|LEAK|中字|中文字幕|字幕|无码|流出)(?![A-Za-z0-9])", re.I)
+    r"(?<![A-Za-z0-9])(4K|8K|FHD|HD|SD|VR|UC|LEAK|LTX|LXT|AICRACK|AI破解|无码破解|中字|中文字幕|字幕|无码|流出)(?![A-Za-z0-9])",
+    re.I)
 _ZH_SUB_ONLY = re.compile(
     r"(?<![A-Za-z0-9])(?:中字|中文字幕|-C(?![A-Za-z0-9]))", re.I)
 
@@ -343,6 +354,7 @@ def _normalize_tags(tags: Dict[str, Any]) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     out["is_zh_sub"] = bool(tags.get("is_zh_sub"))
     out["is_uncensored_leak"] = bool(tags.get("is_uncensored_leak"))
+    out["is_ai_uncensored"] = bool(tags.get("is_ai_uncensored"))
     out["resolution"] = str(tags.get("resolution") or "")
     part = tags.get("part_no")
     out["part_no"] = int(part) if str(part or "").strip().isdigit() else 0
@@ -491,6 +503,71 @@ def canon_key(text: Any) -> str:
     return norm_key(text)
 
 
+# 种名里番号只出现在**开头那一段**：`SNIS-896-LTX 国民的アイドル…`。
+# 用「字母数字 + 连字符/下划线」拼出的首个词做候选，空格与日文/中文一律截断 ——
+# 放开空格会让 `Ocean Taylor OnlyFans Pack` 整句进解析器，普通英文词就有机会被拼成伪番号。
+_TITLE_TOKEN = re.compile(r"^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
+# FC2 在种名里可能不排在最前（`[无码]FC2-PPV-1234567 …`），先全文找一遍。
+_TITLE_FC2 = re.compile(r"FC2[-_ ]*PPV?[-_ ]*(\d{3,8})", re.I)
+# 种名/副标题里的版本特征（与 `scoring` 的判定口径一致，但这里只补角标、不做打分）。
+_TITLE_AI = re.compile(
+    r"(?<![A-Za-z0-9])(?:LTX|LXT|AICRACK)(?![A-Za-z0-9])"
+    r"|AI[-_ ]*破解|LTX[-_ ]*(?:模型)?破解|LXT[-_ ]*(?:模型)?破解",
+    re.I)
+_TITLE_ZH = re.compile(r"中字|中文字幕|软中|简体|字幕")
+_TITLE_4K = re.compile(r"(?<![A-Za-z0-9])(?:2160P|4K|UHD)(?![A-Za-z0-9])", re.I)
+_TITLE_1080 = re.compile(r"(?<![A-Za-z0-9])(?:1080P|FHD)(?![A-Za-z0-9])", re.I)
+
+
+def extract_av_from_title(title: Any, subtitle: Any = "") -> ParsedNumber:
+    """从 PT 种名（标题 + 副标题）解析番号与版本角标。
+
+    与 `parse_av_number()` 的分工：那个吃**文件名**（整串都是番号），这个吃**种名**——
+    番号只占开头一段，后面跟着日文片名、演员表、水印与标签。做法是剥掉站点前缀与域名水印后
+    取首个「字母数字 + 连字符」词送进 `parse_av_number()` 校验，认不出就回 `matched=False`。
+
+    `subtitle` 只参与角标扫描（站点发布者常把 `LTX模型破解`、`无水印`、`中字` 写在副标题里），
+    **不参与番号定位**：副标题里出现的另一部片的番号会把卡片挂到错的片子上。
+    """
+    raw_title = str(title or "").strip()
+    parsed = ParsedNumber(raw=raw_title)
+    if not raw_title:
+        return parsed
+
+    text = raw_title
+    while True:                             # 循环剥站点前缀 / 域名水印（可能叠着写）
+        before = text
+        text = _SITE_PREFIX.sub("", text).strip()
+        text = _DOMAIN_PREFIX.sub("", text).strip()
+        if text == before:
+            break
+
+    fc2 = _TITLE_FC2.search(text)
+    if fc2:
+        parsed = parse_av_number(fc2.group(0))
+    else:
+        token = _TITLE_TOKEN.match(text)
+        if token:
+            parsed = parse_av_number(token.group(0))
+    if not (parsed.matched and parsed.norm_key):
+        # 合集包（`Ocean Taylor OnlyFans Pack`、`JAV Stocking Collection`）走到这里：
+        # 宁可整条跳过，也不截普通英文单词拼一个不存在的番号。
+        return ParsedNumber(raw=raw_title)
+
+    tags = dict(parsed.version_tags or {})
+    scan = f"{raw_title} {str(subtitle or '').strip()}"
+    if _TITLE_AI.search(scan):
+        tags["is_ai_uncensored"] = True
+    if _TITLE_ZH.search(scan):
+        tags["is_zh_sub"] = True
+    if _TITLE_4K.search(scan):
+        tags["resolution"] = "4K"
+    elif _TITLE_1080.search(scan):
+        tags["resolution"] = "1080P"
+    parsed.version_tags = _normalize_tags(tags) if _has_tags(tags) else {}
+    return parsed
+
+
 def norm_key(text: Any) -> str:
     """番号归一化：去掉非字母数字、统一大写，并抹掉数字段的前导零。
 
@@ -598,6 +675,158 @@ def _label_lookup(table: Dict[str, str], candidates: Tuple[str, str, str]) -> st
     return ""
 
 
+# 分辨率归一与排序（库内版本画像、升级对比、候选种名共用一套口径）：
+# 库内版本写 `4K`/`1080P`，候选种名写 `2160p`/`1080p`，两种写法都收。
+_RES_RANK = {"": 0, "720p": 1, "hd": 1, "1080p": 2, "fhd": 2,
+             "4k": 3, "2160p": 3, "8k": 3, "uhd": 3}
+# 视频流宽高阈值（Emby `MediaStreams` 里 Type == "Video" 的那一条）：
+# 3600×2000 以上按 4K 认（3840×2160 与 4096×2160 都在内），1800×1000 以上按 1080P。
+_RES_4K_W, _RES_4K_H = 3600, 2000
+_RES_1080_W, _RES_1080_H = 1800, 1000
+_RES_720_W = 1200
+# 文件名里解析出的 resolution 写法（`parse_av_number().version_tags`）→ 统一档位
+_RES_ALIAS = {"4k": "4K", "8k": "4K", "fhd": "1080P", "hd": "720P", "sd": ""}
+
+# 版本特征（库内文件路径 / 名称 / 条目名里出现即认定）
+_AI_MARK = re.compile(
+    r"(?<![A-Za-z0-9])(?:LTX|LXT|AICRACK)(?![A-Za-z0-9])|AI[-_ ]*破解", re.I)
+_CNSUB_MARK = re.compile(
+    r"(?:^|[-_\s])UC(?![A-Za-z0-9])|(?:^|[-_\s])C(?![A-Za-z0-9])|中字|中文字幕|软中", re.I)
+_UNCENSORED_MARK = re.compile(
+    r"(?:^|[-_\s])UC(?![A-Za-z0-9])|无码|無碼|流出|破解|uncensored|leak", re.I)
+
+
+# 分辨率档位 → 展示写法（`version_summary()` 与升级提示共用）
+_RES_LABEL_BY_RANK = {3: "4K", 2: "1080P", 1: "720P", 0: ""}
+
+
+def _res_label(text: Any) -> str:
+    """档位写法归一（`4K` / `2160p` / `FHD` 都收），认不出返回空串。"""
+    return _RES_ALIAS.get(str(text or "").strip().lower(), "")
+
+
+def _res_rank(text: Any) -> int:
+    """任意分辨率写法 → 档位序号（4K=3 / 1080P=2 / 720P=1 / 未知=0）。"""
+    return _RES_RANK.get(str(text or "").strip().lower(), 0)
+
+
+def _stream_resolution(source: Dict[str, Any]) -> str:
+    """从一条 `MediaSources` 的视频流读真实分辨率档位；读不出返回空串。"""
+    streams = source.get("MediaStreams") if isinstance(source.get("MediaStreams"), list) else []
+    for stream in streams:
+        if not isinstance(stream, dict) or str(stream.get("Type") or "") != "Video":
+            continue
+        try:
+            width = int(stream.get("Width") or 0)
+        except (TypeError, ValueError):
+            width = 0
+        try:
+            height = int(stream.get("Height") or 0)
+        except (TypeError, ValueError):
+            height = 0
+        if width >= _RES_4K_W or height >= _RES_4K_H:
+            return "4K"
+        if width >= _RES_1080_W or height >= _RES_1080_H:
+            return "1080P"
+        if width >= _RES_720_W:
+            return "720P"
+        # 流里写了分辨率但没到 720P 的阈值（如 640×480）：仍按「已知但不是高清」处理，
+        # 直接返回空串，交给文件名兜底，别凭 DisplayTitle 猜。
+        break
+    return ""
+
+
+def extract_item_versions(item: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """一条 Emby 条目 → 库内版本画像数组（`MediaSources` 每条一个版本）。
+
+    多版本合并过的条目在 Emby 里是一个 `ItemId` 带多条 `MediaSources`，每条各有自己的
+    `Path` 与视频流；`MediaSources` 缺失时用顶层 `Path` 构造单元素列表，保证老条目也有画像。
+    """
+    if not isinstance(item, dict):
+        return []
+    name_top = str(item.get("Name") or "")
+    sources = item.get("MediaSources") if isinstance(item.get("MediaSources"), list) else []
+    if not sources:
+        sources = [{"Path": item.get("Path") or "", "Name": name_top}]
+    out: List[Dict[str, Any]] = []
+    for index, source in enumerate(sources):
+        if not isinstance(source, dict):
+            continue
+        path = str(source.get("Path") or item.get("Path") or "")
+        name = str(source.get("Name") or name_top)
+        res = _stream_resolution(source)
+        if not res:
+            parsed = parse_av_number(path or name)
+            res = _res_label((parsed.version_tags or {}).get("resolution"))
+        text = " ".join(part for part in (path, name, name_top) if part)
+        out.append({
+            "itemId": str(item.get("Id") or ""),
+            "sourceId": str(source.get("Id") or index),
+            "name": name,
+            "path": path,
+            "res": res,
+            "cnsub": bool(_CNSUB_MARK.search(text)),
+            "aiUncensored": bool(_AI_MARK.search(text)),
+            "uncensored": bool(_UNCENSORED_MARK.search(text)),
+        })
+    return out
+
+
+def version_summary(versions: List[Dict[str, Any]]) -> str:
+    """版本画像数组 → 一句精炼摘要（`1080P · 中字`、`4K · AI破解 · 中字`）。"""
+    rows = [row for row in (versions or []) if isinstance(row, dict)]
+    if not rows:
+        return ""
+    best_rank = max(_res_rank(row.get("res")) for row in rows)
+    parts: List[str] = []
+    label = _RES_LABEL_BY_RANK.get(best_rank, "")
+    if label:
+        parts.append(label)
+    if any(row.get("aiUncensored") for row in rows):
+        parts.append("AI破解")
+    elif any(row.get("uncensored") for row in rows):
+        parts.append("破解")
+    if any(row.get("cnsub") for row in rows):
+        parts.append("中字")
+    return " · ".join(parts)
+
+
+def compare_upgrade(lib_entry: Optional[Dict[str, Any]], cand: Dict[str, Any]) -> str:
+    """库内现有版本 vs PT 新种 → 精炼升级提示（空串表示不在库，无需比较）。
+
+    只在**确有提升**的维度上写：分辨率更高 → `升级 4K`；库里还没有 AI 破解 → `升级 AI破解`；
+    库里还没有中字 → `补中字`。一个维度都没提升时返回 `已有同规版`。
+    """
+    if not isinstance(lib_entry, dict) or not lib_entry:
+        return ""
+    versions = [row for row in (lib_entry.get("versions") or []) if isinstance(row, dict)]
+    if not versions:
+        # 老索引没有画像字段时按「库里什么都没有」处理：新种一律算提升
+        best_rank = 0
+        has_ai = has_cn = False
+    else:
+        best_rank = 0
+        has_ai = has_cn = False
+        for row in versions:
+            best_rank = max(best_rank,
+                            _RES_RANK.get(str(row.get("res") or "").strip().lower(), 0))
+            has_ai = has_ai or bool(row.get("aiUncensored"))
+            has_cn = has_cn or bool(row.get("cnsub"))
+    cand = cand if isinstance(cand, dict) else {}
+    cand_res = str(cand.get("res") or "")
+    cand_rank = _RES_RANK.get(cand_res.strip().lower(), 0)
+    parts: List[str] = []
+    if cand_rank > best_rank:
+        label = "4K" if cand_rank >= 3 else ("1080P" if cand_rank == 2 else "720P")
+        parts.append(f"升级 {label}")
+    if cand.get("aiUncensored") and not has_ai:
+        # 与分辨率同时提升时省掉第二个「升级」，读起来是「升级 4K·AI破解」
+        parts.append("升级 AI破解" if not parts else "AI破解")
+    if cand.get("cnsub") and not has_cn:
+        parts.append("补中字")
+    return "·".join(parts) if parts else "已有同规版"
+
+
 def library_rows(index: Dict[str, Dict[str, Any]],
                  thumbs: Optional[Dict[str, str]] = None,
                  actors: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
@@ -646,6 +875,11 @@ def library_rows(index: Dict[str, Dict[str, Any]],
                 "name": str(entry.get("name") or ""),
                 "path": str(entry.get("path") or ""),
                 "url": str(entry.get("url") or ""),
+                # 库内版本画像（`4K · AI破解 · 中字`）：库页与详情抽屉直接显示，
+                # 不必跳去 Emby 就能判断现有文件是不是 LTX / 4K / 中字。
+                "versionSummary": str(entry.get("versionSummary") or ""),
+                "versions": list(entry.get("versions") or []),
+                "itemIds": list(entry.get("item_ids") or []),
             },
             "addedAt": emby_time_text(entry.get("created")),
         })
@@ -874,17 +1108,43 @@ class EmbyLibrary:
             items = self._items(str(folder.get("ItemId") or ""))
             total += len(items)
             for item in items:
+                item_id = str(item.get("Id") or "")
+                versions = extract_item_versions(item)
                 entry = {
-                    "id": str(item.get("Id") or ""),
+                    "id": item_id,
                     "name": str(item.get("Name") or ""),
                     "path": str(item.get("Path") or ""),
-                    "url": self._web_url(str(item.get("Id") or "")),
+                    "url": self._web_url(item_id),
                     # 入库时间（Emby 的 UTC ISO）：下载台账拿它当「完成时间」——
                     # 片子是被整理入库那一刻进的库，比「插件第一次看到它」真实得多。
                     "created": str(item.get("DateCreated") or ""),
+                    # 库内版本画像：同一部片在 Emby 里可能有多条独立条目（未合并的多版本），
+                    # 也可能是一条带多条 `MediaSources` 的合并条目，两种都要能读出「有没有 4K/LTX/中字」。
+                    "item_ids": [item_id] if item_id else [],
+                    "versions": versions,
+                    "versionSummary": version_summary(versions),
                 }
                 for key in _item_keys(item):
-                    index.setdefault(key, entry)
+                    existing = index.get(key)
+                    if not isinstance(existing, dict):
+                        index[key] = entry
+                        continue
+                    # 同一番号的第二条独立条目：**只归并版本信息，不覆盖先扫到的条目字段**
+                    # （`best_keys()` 与库页一行一片靠先到的那份 `id`/`path`/`url`）。
+                    ids = existing.setdefault("item_ids", [existing.get("id")] if existing.get("id") else [])
+                    if item_id and item_id not in ids:
+                        ids.append(item_id)
+                    merged = existing.setdefault("versions", [])
+                    # 身份是「条目 id + 源 id」：不同条目的 `MediaSources[].Id` 会重号（都是 "1"），
+                    # 只按 sourceId 去重会把第二条条目的版本整个丢掉。
+                    known = {(str(row.get("itemId") or ""), str(row.get("sourceId") or ""))
+                             for row in merged if isinstance(row, dict)}
+                    for row in versions:
+                        identity = (str(row.get("itemId") or ""), str(row.get("sourceId") or ""))
+                        if identity not in known:
+                            merged.append(row)
+                            known.add(identity)
+                    existing["versionSummary"] = version_summary(merged)
         logger.info(f"AVHelper Emby 索引就绪：{len(index)} 个番号键 / {total} 条条目"
                     f"（库 {[f.get('Name') for f in targets]}）")
         return index
@@ -897,14 +1157,14 @@ class EmbyLibrary:
         start = 0
         while len(out) < MAX_ITEMS:
             data = self._api(self._items_base or "/emby/Items", ParentId=parent, Recursive="true",
-                             IncludeItemTypes="Movie", Fields="Path,ProviderIds,Name,DateCreated",
+                             IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
                              StartIndex=start, Limit=PAGE, EnableTotalRecordCount="false",
                              SortBy="DateCreated", SortOrder="Descending")
             if not isinstance(data, dict) and not self._items_base:
                 # 管理员直查不被接受时退回用户维度（Emby 各版本行为不一）
                 self._items_base = self._user_items_base()
                 data = self._api(self._items_base, ParentId=parent, Recursive="true",
-                                 IncludeItemTypes="Movie", Fields="Path,ProviderIds,Name,DateCreated",
+                                 IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
                                  StartIndex=start, Limit=PAGE, EnableTotalRecordCount="false")
             if not isinstance(data, dict):
                 break
@@ -960,10 +1220,13 @@ CLIENT_TIMEOUT = 30
 class EmbyClient:
     """Emby 轻量写侧客户端（只读索引仍由 `EmbyLibrary` 负责）。"""
 
-    def __init__(self, host: str, apikey: str, timeout: int = CLIENT_TIMEOUT) -> None:
+    def __init__(self, host: str, apikey: str, timeout: int = CLIENT_TIMEOUT,
+                 library: Any = None) -> None:
         self._host = str(host or "").strip().rstrip("/")
         self._apikey = str(apikey or "").strip()
         self._timeout = int(timeout or CLIENT_TIMEOUT)
+        # 写操作成功后要失效只读索引的缓存，否则界面继续显示合并前的旧画像
+        self._library = library
 
     def ready(self) -> bool:
         """连接信息是否齐备（不齐时所有方法返回失败而不抛异常）。"""
@@ -992,6 +1255,56 @@ class EmbyClient:
         return False, f"HTTP {res.status_code}: {self._snippet(res)}"
 
     # ---------- 内部 ----------
+
+    def merge_versions(self, item_ids: List[str]) -> bool:
+        """把多条独立影片条目合并为一个多版本条目（洗版的「合并保留多版本」出口）。
+
+        调用 Emby 的 `POST /emby/Videos/MergeVersions?Ids=a,b`；**绝不**走
+        `DELETE /emby/Items/{Id}` —— 删条目会连带把已入库的文件从库里摘掉。
+        每个 id 先过 `imgproxy.image_id_ok()`：这是拼进查询串的原始参数，只收字母数字与 `_-`。
+        """
+        ids = [str(item or "").strip() for item in (item_ids or [])]
+        ids = [item for item in dict.fromkeys(ids) if item]
+        if len(ids) < 2:
+            return False
+        try:
+            from . import imgproxy
+        except Exception:                   # 图片代理不可用时不能借道放行未校验的 id
+            return False
+        for item in ids:
+            if not imgproxy.image_id_ok(item):
+                return False
+        res = self._request("post", "/emby/Videos/MergeVersions",
+                            params={"Ids": ",".join(ids)})
+        if res is None:
+            return False
+        if res.status_code not in (200, 204):
+            logger.warning(f"AVHelper 合并多版本失败：HTTP {res.status_code} "
+                           f"{self._snippet(res)}")
+            return False
+        self._invalidate_library()
+        return True
+
+    def refresh_library(self) -> bool:
+        """触发一次 Emby 库扫描（新片落盘后让它立刻入库），并失效本地索引缓存。"""
+        res = self._request("post", "/emby/Library/Refresh")
+        if res is None:
+            return False
+        if res.status_code not in (200, 204):
+            logger.warning(f"AVHelper 通知 Emby 扫描媒体库失败：HTTP {res.status_code}")
+            return False
+        self._invalidate_library()
+        return True
+
+    def _invalidate_library(self) -> None:
+        """失效只读索引缓存（合并/扫描之后，下一次查询要拿到新画像）。"""
+        library = self._library
+        if library is None or not callable(getattr(library, "invalidate", None)):
+            return
+        try:
+            library.invalidate()
+        except Exception as error:
+            logger.error(f"AVHelper 丢弃 Emby 索引缓存失败：{error}")
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         """发一个带 X-Emby-Token 的请求；异常吞掉并返回 `None`。"""

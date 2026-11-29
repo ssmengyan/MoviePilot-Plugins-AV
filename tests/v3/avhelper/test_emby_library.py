@@ -122,6 +122,10 @@ class TestLibraryRows:
             "name": "IPZZ-961 某部片",
             "path": "/media/9kg/avi/IPZZ-961.mp4",
             "url": "http://emby:8096/web/index.html#!/item?id=12334&serverId=abc",
+            # 库内版本画像：老索引里没有这两项时按「无画像」输出，界面据此不画版本胶囊
+            "versionSummary": "",
+            "versions": [],
+            "itemIds": [],
         }
         assert row["addedAt"] == emby_mod.emby_time_text("2026-10-05T04:34:56.0000000Z")
 

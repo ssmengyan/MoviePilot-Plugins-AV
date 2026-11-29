@@ -25,7 +25,7 @@
  * | `renderActorDetail`：加载态 `正在抓取演员档案与作品史…`；错误 `errHtml(entry.error,'actor-retry')`；两种状态下 `← 返回` 都在 | 同顺序、同文案；重试 = 清 `page:actor:<name>` 缓存后重抓 |
  * | 档案卡：`.profile` 头像 132×132 + `h2`（`名字 / 中文名`）+ `.kv`（`作品/年龄/生日/身高cm/罩杯/出身/IG` + 无条件 `本次返回作品 n 部`）+ `.acts` 三颗按钮 | 同一结构、同一字段顺序；按钮文案 `★ 已收藏`／`☆ 收藏该演员`、`✓ 已订阅新片`(禁用)／`📌 订阅该演员的新片`、`⚡ 检查她的新片` 逐字一致 |
  * | 订阅判定 `S.subs.filter(s => s.type==='actor' && s.name===name)[0]` | `store.subs` 同一条过滤 |
- * | `subActorDialog(name, zh, avatar)`：**弹出规则编辑器** → `POST /subs` → 成功顺手收藏该演员 + `toast('订阅已创建', name,'ok')` + 切到订阅页 | 按 S6-4 订阅页的先例**不做规则编辑器**（规则唯一归属设置台「下载规则」栏）：直接 `store.subscribeNumber(name,'actor')`，先提示一句规则从哪来，成功后仍**顺手收藏**该演员、`t.success('订阅已创建')` + `t.info(name)`；**不切页**（宿主合同里没有"切到数据台某栏"的事件，见下） |
+ * | `subActorDialog(name, zh, avatar)`：**弹出规则编辑器** → `POST /subs` → 成功顺手收藏该演员 + `toast('订阅已创建', name,'ok')` + 切到订阅页 | 按 S6-4 订阅页的先例**不做规则编辑器**（规则唯一归属设置台「下载规则」栏）：直接 `store.subscribeNumber(name,'actor')`，成功后仍**顺手收藏**该演员、`t.success('订阅已创建')` + `t.info(name)`；**不切页**（宿主合同里没有"切到数据台某栏"的事件，见下） |
  * | `runCheck(name)`：订阅检查那条 toast 链（正在检查 / 限流 / 完成 / 失败） | 与 S6-4 订阅页**同一段实现**（先提示再请求；限流是业务结果，不是失败），文案一字不改 |
  * | `filmRow(mv,i)`：`.pic`（`--bg` 模糊底 + 竖版 `contain` 封面）+ `.fn` 番号 + `.ftt` 标题（有才画）+ `.fd`（日期 ／ `中字`\|`无中字` ／ `🧲 n` ／ 有 `lib` 才画 `已入库`） | 同一字段、同一顺序；**封面口径 2026-10-21 换成大图档**：`cover` 优先、`thumb` 兜底，`Thumb variant="thumb"`（cover + 贴右裁出 377/538 那段），盒子 `aspect-ratio: 377/538`；模糊底用本地 `--bg` + `::before`（`--bg` 的 URL 转义照抄 `cssUrl`） |
  * | **作品史服务端分页**（老 `#btnMoreFilms`）：首屏 `page=1&limit=30`，`.morebar` 里一颗「加载更多（已显示 n / 共 m 部）」，续拉下一页按 `id|番号` 去重后追加；`hasMore` 为假且不止一页时显示 `已加载全部 n 部` | `loadMoreFilms()` 同一套（页码存进页内缓存，切走只更新缓存不重绘），按钮 `:loading` 转圈 |
@@ -767,7 +767,7 @@ async function loadAllFilms(): Promise<void> {
   if (actor.value !== name) return
   if (stopped) t.info(`已停止，共加载 ${acc.length} 部`)
   if (allCapped.value) {
-    t.info(`已一次拉满 ${ALL_MAX_PAGES * ALL_LIMIT} 部（与 javdb-cli 的 --all 同口径），再点「加载全部」可以继续`)
+    t.info(`已一次拉满 ${ALL_MAX_PAGES * ALL_LIMIT} 部，再点「加载全部」可以继续`)
   }
 }
 
@@ -815,8 +815,6 @@ async function subscribeActor(): Promise<void> {
   const name = actor.value
   if (!name || sub.value || subscribing.value) return
   subscribing.value = true
-  // 老实现这里弹的是规则编辑器；规则现在唯一归属设置台「下载规则」栏（S6-4 的先例），先说明一句。
-  t.info('按「设置台 → 下载规则」的默认规则订阅该演员的新片')
   try {
     const res = await props.store.subscribeNumber(name, 'actor')
     if (!res.ok) {
@@ -1258,7 +1256,7 @@ watch(
           </div>
           <div v-if="allCapped" class="avh-morebar">
             <span class="avh-hint avh-morebar__tip">
-              已一次拉满 {{ ALL_MAX_PAGES * ALL_LIMIT }} 部（与 javdb-cli 的 --all 同口径），
+              已一次拉满 {{ ALL_MAX_PAGES * ALL_LIMIT }} 部，
               再点一次「加载全部」可以接着往下拉。
             </span>
           </div>

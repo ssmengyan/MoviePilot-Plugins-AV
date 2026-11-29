@@ -3,7 +3,7 @@
  * 设置台 · 媒体库。
  *
  * Emby 地址 / API 密钥：**两栏都空 = 复用 MoviePilot「设置 → 媒体服务器」**里配置的 Emby
- * （后端 `__init__.py` 的 `_emby()` 就是这个回落逻辑）。数据归属：宿主配置，
+ * （后端 `__init__.py` 的 `_emby()` 就是这个回退逻辑）。数据归属：宿主配置，
  * 点「保存修改」时走 `emit('save', config)`，宿主负责 `PUT plugin/<id>`。
  *
  * 这一栏的值会随宿主配置保存，插件用它来判断番号是否已入库（打「已入库」标记）。
@@ -27,7 +27,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
   emit('patch', { [key]: value } as Partial<HostConfigDraft>)
 }
 
-/** 两栏都空 = 复用宿主配置，这一句在界面上必须说清楚。 */
+/** 三态判定：两栏都空 = 复用宿主配置；只填一栏 = 半填，界面出警告条。 */
 function mode(): 'reuse' | 'own' | 'half' {
   const host = (props.config.emby_host || '').trim()
   const key = (props.config.emby_apikey || '').trim()
@@ -44,33 +44,23 @@ function mode(): 'reuse' | 'own' | 'half' {
         <v-icon icon="mdi-server" color="primary" />
       </template>
       <v-card-title>媒体库</v-card-title>
-      <v-card-subtitle>Emby 地址与密钥 · 两栏都空 = 复用 MoviePilot 的媒体服务器</v-card-subtitle>
     </v-card-item>
 
     <v-card-text>
       <v-alert
-        :type="mode() === 'half' ? 'warning' : mode() === 'own' ? 'success' : 'info'"
+        v-if="mode() === 'half'"
+        type="warning"
         variant="tonal"
         density="compact"
         class="text-caption mb-4"
       >
-        <template v-if="mode() === 'reuse'">
-          当前：复用 MoviePilot「设置 → 媒体服务器」里已配置的 Emby（两栏留空即是这个状态）。
-        </template>
-        <template v-else-if="mode() === 'own'">
-          当前：使用下面填写的 Emby，不再走 MoviePilot 的媒体服务器配置。
-        </template>
-        <template v-else>
-          {{ props.validation || 'Emby 地址与 API 密钥要一起填，否则会回落到 MoviePilot 的媒体服务器。' }}
-        </template>
+        {{ props.validation || 'Emby 地址与 API 密钥需要一起填写，只填一项会继续使用 MoviePilot 的媒体服务器。' }}
       </v-alert>
 
       <v-text-field
         :model-value="props.config.emby_host"
         label="Emby 地址"
-        placeholder="http://emby:8096"
-        hint="可留空；两栏都空时自动复用 MoviePilot 已配置的 Emby"
-        persistent-hint
+        placeholder="留空复用 MoviePilot 媒体服务器"
         variant="outlined"
         density="comfortable"
         clearable
@@ -82,8 +72,7 @@ function mode(): 'reuse' | 'own' | 'half' {
         :model-value="props.config.emby_apikey"
         :type="showKey ? 'text' : 'password'"
         label="Emby API 密钥"
-        hint="可留空；留空时自动复用 MoviePilot 已配置的 Emby"
-        persistent-hint
+        placeholder="留空复用 MoviePilot 媒体服务器"
         variant="outlined"
         density="comfortable"
         clearable

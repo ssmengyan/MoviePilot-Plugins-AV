@@ -234,3 +234,91 @@ class TestRanking:
                "seeders": 0, "free": False}
         ranked = scoring.rank_candidates([bad], rule(mustCnsub=True, minSeeders=5))
         assert "没有候选满足规则" in scoring.explain(ranked, rule(mustCnsub=True, minSeeders=5))
+
+
+class TestAiUncensored:
+    """AI 破解（`-LTX` / `-LXT`）识别与打分（0.11.0 阶段一）。"""
+
+    def test_detect_ai_uncensored(self):
+        assert scoring.detect_ai_uncensored("SNIS-896-LTX 4K") is True
+        assert scoring.detect_ai_uncensored("SNIS-896-LXT") is True
+        assert scoring.detect_ai_uncensored("SNIS-896 AI破解 1080p") is True
+        assert scoring.detect_ai_uncensored("SNIS-896 ltx模型破解") is True
+        assert scoring.detect_ai_uncensored("SNIS-896 中字") is False
+        # 前后边界：普通英文单词里的 ltx / lxt 不算
+        assert scoring.detect_ai_uncensored("MyLTXrelease") is False
+        assert scoring.detect_ai_uncensored("") is False
+
+    def test_ai_counts_as_uncensored(self):
+        """AI 破解同时具备广义无码属性（`_UNCENSORED_RE` 补了 ltx|lxt 词边界）。"""
+        assert scoring.detect_uncensored("SNIS-896-LTX") is True
+        assert scoring.detect_uncensored("SNIS-896-LXT 4K") is True
+
+    def test_candidate_flags_and_spec(self):
+        cand = scoring.candidate_from_torrent({
+            "title": "SNIS-896-LTX 4K", "site_name": "馒头", "size": 1024 ** 3,
+            "seeders": 12, "downloadvolumefactor": 0, "discount_label": "FREE",
+        })
+        assert cand["aiUncensored"] is True
+        assert cand["uncensored"] is True
+        assert cand["discountLabel"] == "FREE"
+        # AI 破解写具体的那一条，不再重复写「无码」
+        assert cand["spec"].endswith("/ AI破解")
+        assert "无码" not in cand["spec"]
+
+    def test_candidate_hint_wins_without_title_marker(self):
+        cand = scoring.candidate_from_torrent({
+            "title": "SNIS-896 4K", "site_name": "馒头", "ai_uncensored_hint": True,
+        })
+        assert cand["aiUncensored"] is True
+        assert cand["discountLabel"] == ""
+
+    @staticmethod
+    def _plain(**overrides):
+        """基线候选：1080p / 无中字 / PT 源 / 5 个做种，其它维度全不加分。"""
+        base = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+                "uncensored": False, "aiUncensored": False, "pref": False,
+                "seeders": 5, "free": False}
+        base.update(overrides)
+        return base
+
+    def test_ai_branch_adds_16(self):
+        cand = self._plain(uncensored=True, aiUncensored=True)
+        scoring.score_candidate(cand, rule(mustCnsub=False))
+        # 1080P +30、PT +8、做种5 +2、AI破解 +16
+        assert cand["score"] == 56
+        assert "AI破解 +16" in cand["breakdown"]
+
+    def test_ai_and_uncensored_are_mutually_exclusive(self):
+        """AI 破解不会再叠 +14：两项同时成立时只取 AI 那一条。"""
+        cand = self._plain(uncensored=True, aiUncensored=True)
+        scoring.score_candidate(cand, rule(mustCnsub=False, preferUncensored=True))
+        assert cand["score"] == 56
+        assert "破解 +14" not in cand["breakdown"]
+
+    def test_plain_uncensored_still_gets_14(self):
+        cand = self._plain(uncensored=True)
+        scoring.score_candidate(cand, rule(mustCnsub=False))
+        assert cand["score"] == 54
+        assert "破解 +14" in cand["breakdown"]
+
+    def test_switch_off_falls_back_to_uncensored_branch(self):
+        cand = self._plain(uncensored=True, aiUncensored=True)
+        scoring.score_candidate(cand, rule(mustCnsub=False, preferAiUncensored=False))
+        assert cand["score"] == 54
+        assert "破解 +14" in cand["breakdown"]
+
+    def test_both_switches_off_gives_no_bonus(self):
+        cand = self._plain(uncensored=True, aiUncensored=True)
+        scoring.score_candidate(cand, rule(mustCnsub=False, preferAiUncensored=False,
+                                           preferUncensored=False))
+        assert cand["score"] == 40
+        assert "AI破解" not in cand["breakdown"] and "破解 +14" not in cand["breakdown"]
+
+    def test_switch_defaults_to_on(self):
+        """规则里没有这个键时按「开」处理（与 `tasks.DEFAULT_RULE` 一致）。"""
+        cand = self._plain(uncensored=True, aiUncensored=True)
+        base_rule = rule(mustCnsub=False)
+        base_rule.pop("preferAiUncensored", None)
+        scoring.score_candidate(cand, base_rule)
+        assert cand["score"] == 56

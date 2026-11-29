@@ -170,3 +170,21 @@ def paths_mod():
 def tasks_mod():
     """tasks 模块（下载队列的进度合并与台账收尾）。"""
     return _load("tasks")
+
+
+@pytest.fixture(scope="session")
+def sitesearch_mod():
+    """sitesearch 模块（站点适配、成人区浏览参数与结果映射）。"""
+    return _load("sitesearch")
+
+
+@pytest.fixture(scope="session")
+def projection_mod():
+    """projection 模块（读侧投影与有界 TTL 缓存）。"""
+    return _load("projection")
+
+
+@pytest.fixture(scope="session")
+def ptsquare_mod():
+    """ptsquare 模块（PT 广场聚合与票据池）。"""
+    return _load("ptsquare")

@@ -45,6 +45,9 @@ ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
     # Gfriends 索引镜像（jsdelivr 代理 GitHub 仓库）
     "cdn.jsdelivr.net",
+    # 馒头成人区种子封面（`imageList` 首图）。空 Referer 实测 403，
+    # 带 `Referer: https://kp.m-team.cc/` 返回 200 image/jpeg（见 REFERERS）。
+    "img.m-team.cc",
 }
 
 #: 后缀匹配的图床域（**必须以 `.` 开头**，只匹配子域，不匹配域本身）。
@@ -74,6 +77,8 @@ REFERERS: Dict[str, str] = {
     "img.j-cdn.com": "https://javtxt.net/",
     # 实测空 Referer 200（GitHub raw 是公共 CDN，不校验）
     "raw.githubusercontent.com": "",
+    # **严格**：空 Referer 实测 403，带 `https://kp.m-team.cc/` 返回 200 image/jpeg
+    "img.m-team.cc": "https://kp.m-team.cc/",
     "pics.dmm.co.jp": "",
     "awsimgsrc.dmm.co.jp": "",
 }

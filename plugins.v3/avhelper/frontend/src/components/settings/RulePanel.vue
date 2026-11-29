@@ -2,25 +2,34 @@
 /**
  * 设置台 · 下载规则（全局默认规则）。
  *
- * 字段与文案对齐旧界面的「默认规则」弹窗（`ui/views/subs.js` 的 `ruleFieldsHtml`），
- * 只是搬进设置台常驻，不再每次开弹窗。数据归属：插件自管（`POST /rule`），
- * 点顶条「保存修改」才落库。
+ * 字段对齐旧界面的「默认规则」弹窗（`ui/views/subs.js` 的 `ruleFieldsHtml`），
+ * 只是搬进设置台常驻，不再每次开弹窗。规则由插件自管，点顶条「保存修改」才落库。
  *
  * `minIntervalMin` **只读展示**、`maxPerDay` **封顶 6**：这两个是按用户明确要求定的政策值
  * （每天 ≤6 次、间隔 ≥240 分钟），界面不给放宽入口；后端 `merge_rule()` / `check_allowed()`
  * 还会再夹一道（0.6.0 修：此前每天上限能填 100，写进规则就真按 100 放行）。
+ *
+ * 搜索范围只回显一行文本，勾选在「选择站点」弹窗里完成（与设置台「搜索站点」栏同一份
+ * `rule.sites`，弹窗控件同构，避免两处各自维护一套勾选逻辑）。
  */
-import { computed } from 'vue'
-import type { RuleState } from '../../composables/settingsModel'
+import { computed, ref } from 'vue'
+import type { RuleState, SiteOption } from '../../composables/settingsModel'
 import { POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN } from '../../composables/settingsPolicy'
 
-const props = defineProps<{
-  rule: RuleState
-  /** `/bootstrap.check.minIntervalMin`（拿不到时按政策固定值展示）。 */
-  policyMinInterval: number
-  /** 搜索范围站点数（规则栏只做提示，勾选在「搜索站点」栏）。 */
-  siteScopeCount: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    rule: RuleState
+    /** `/bootstrap.check.minIntervalMin`（拿不到时按政策固定值展示）。 */
+    policyMinInterval: number
+    /** 搜索范围站点数（与 `rule.sites` 同源；站点名列表拿不到时用它回显条数）。 */
+    siteScopeCount: number
+    /** 宿主索引器清单（`/bootstrap.sites`），供「选择站点」弹窗使用。 */
+    siteOptions?: SiteOption[]
+    /** 站点清单是否已经拿到（区分「没选」与「还没加载」）。 */
+    sitesLoaded?: boolean
+  }>(),
+  { siteOptions: () => [], sitesLoaded: false },
+)
 
 const emit = defineEmits<{
   (event: 'patch', patch: Partial<RuleState>): void
@@ -54,6 +63,58 @@ function patchMaxPerDay(raw: string): void {
   }
   patch('maxPerDay', Math.min(Math.max(parsed, 1), POLICY_MAX_PER_DAY))
 }
+
+/* ---------- 搜索范围回显与站点选择 ---------- */
+
+/** 搜索范围单行文本：空表 = 全部已配置站点。 */
+const scopeText = computed(() => {
+  const names = props.rule.sites || []
+  if (names.length) return names.join('、')
+  return props.siteScopeCount > 0 ? `限 ${props.siteScopeCount} 站` : '全部已配置站点'
+})
+
+const pickOpen = ref(false)
+const pickQuery = ref('')
+const pickDraft = ref<string[]>([])
+
+const filteredOptions = computed(() => {
+  const keyword = pickQuery.value.trim().toLowerCase()
+  const list = (props.siteOptions || []).filter(item => item.name)
+  if (!keyword) return list
+  return list.filter(item =>
+    `${item.name} ${item.adapter || ''} ${item.adapterLabel || ''}`.toLowerCase().includes(keyword),
+  )
+})
+
+function openPick(): void {
+  pickDraft.value = [...(props.rule.sites || [])]
+  pickQuery.value = ''
+  pickOpen.value = true
+}
+
+function pickToggle(name: string): void {
+  const index = pickDraft.value.indexOf(name)
+  if (index >= 0) pickDraft.value.splice(index, 1)
+  else pickDraft.value.push(name)
+}
+
+/** 全选只作用于当前筛选结果，便于先按名字筛再批量勾选。 */
+function pickAll(): void {
+  const names = filteredOptions.value.map(item => item.name)
+  pickDraft.value = Array.from(new Set([...pickDraft.value, ...names]))
+}
+
+function pickNone(): void {
+  const names = new Set(filteredOptions.value.map(item => item.name))
+  pickDraft.value = pickDraft.value.filter(name => !names.has(name))
+}
+
+/** 确定：顺序按站点清单排，勾选顺序不影响落库内容。 */
+function pickConfirm(): void {
+  const order = new Map((props.siteOptions || []).map((item, index) => [item.name, index]))
+  patch('sites', [...pickDraft.value].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)))
+  pickOpen.value = false
+}
 </script>
 
 <template>
@@ -63,7 +124,6 @@ function patchMaxPerDay(raw: string): void {
         <v-icon icon="mdi-filter-cog" color="primary" />
       </template>
       <v-card-title>下载规则</v-card-title>
-      <v-card-subtitle>手动搜索与新建订阅的基准 · 数据走 POST /rule</v-card-subtitle>
     </v-card-item>
 
     <v-card-text>
@@ -83,21 +143,15 @@ function patchMaxPerDay(raw: string): void {
           :value="option.value"
         >{{ option.label }}</v-btn>
       </v-btn-toggle>
-      <p class="text-caption text-medium-emphasis mb-4">
-        这一项会真正参与打分与淘汰：「仅 4K」把非 4K 的种子直接淘汰。
-      </p>
       <v-switch
         :model-value="props.rule.mustCnsub"
         color="primary"
         hide-details
         inset
         label="必须中文字幕"
-        class="mb-1"
+        class="mb-3"
         @update:model-value="(value: any) => patch('mustCnsub', value === true)"
       />
-      <p class="text-caption text-medium-emphasis mb-3">
-        打开则没有中字的种直接淘汰；默认关（AV 站中字少，关掉时中字仍加 32 分优先选）。
-      </p>
 
       <v-switch
         :model-value="props.rule.preferUncensored"
@@ -105,8 +159,18 @@ function patchMaxPerDay(raw: string): void {
         hide-details
         inset
         label="破解 / 无码版优先"
-        class="mb-3"
+        class="mb-1"
         @update:model-value="(value: any) => patch('preferUncensored', value === true)"
+      />
+
+      <v-switch
+        :model-value="props.rule.preferAiUncensored"
+        color="primary"
+        hide-details
+        inset
+        label="AI 破解（LTX）优先"
+        class="mb-3"
+        @update:model-value="(value: any) => patch('preferAiUncensored', value === true)"
       />
 
       <v-switch
@@ -116,15 +180,11 @@ function patchMaxPerDay(raw: string): void {
         inset
         :disabled="!allow4kMatters"
         label="允许 4K 择优"
-        class="mb-1"
+        class="mb-3"
         @update:model-value="(value: any) => patch('allow4k', value === true)"
       />
-      <p class="text-caption text-medium-emphasis mb-3">
-        <template v-if="allow4kMatters">1080P 没有好种时升级 4K。</template>
-        <template v-else>已选「4K 优先 / 仅 4K」，这一项不再起作用。</template>
-      </p>
 
-      <div class="avh-grid mb-2">
+      <div class="avh-grid mb-3">
         <v-text-field
           :model-value="String(props.rule.minSeeders)"
           type="number"
@@ -142,7 +202,7 @@ function patchMaxPerDay(raw: string): void {
           min="1"
           :max="POLICY_MAX_PER_DAY"
           label="每日检查上限"
-          :hint="`每天最多检查订阅几次（政策上限 ${POLICY_MAX_PER_DAY}）`"
+          :hint="`最多 ${POLICY_MAX_PER_DAY} 次/天`"
           persistent-hint
           variant="outlined"
           density="comfortable"
@@ -151,8 +211,6 @@ function patchMaxPerDay(raw: string): void {
         <v-text-field
           :model-value="String(props.policyMinInterval || POLICY_MIN_INTERVAL_MIN)"
           label="检查间隔下限（分钟，只读）"
-          hint="政策固定值，界面不放宽"
-          persistent-hint
           variant="outlined"
           density="comfortable"
           readonly
@@ -166,13 +224,9 @@ function patchMaxPerDay(raw: string): void {
         hide-details
         inset
         label="PT 搜不到时用 BT 兜底"
-        class="mb-1"
+        class="mb-3"
         @update:model-value="(value: any) => patch('btFallback', value === true)"
       />
-      <p class="text-caption text-medium-emphasis mb-3">
-        关：PT 没搜到就直接进「任务」页待确认（标记「PT/BT 待确认」），不试 BT。<br>
-        开：自动再去 javdb 搜磁力；BT 也没有则进「任务」页并提示「该资源在所有源中均未找到」。
-      </p>
 
       <div class="text-caption text-medium-emphasis mb-1">命中之后</div>
       <v-btn-toggle
@@ -181,24 +235,80 @@ function patchMaxPerDay(raw: string): void {
         density="comfortable"
         variant="outlined"
         color="primary"
-        class="mb-1"
+        class="mb-4"
         @update:model-value="(value: any) => value && patch('trigger', value)"
       >
         <v-btn value="notify">仅通知</v-btn>
         <v-btn value="auto">自动下载</v-btn>
       </v-btn-toggle>
-      <p class="text-caption text-medium-emphasis mb-4">
-        「自动下载」＝ 详情页「⬇ 下载该影片」与订阅检查命中时都直接提交下载（挑打分最高的合格候选）；
-        「仅通知」时命中的片进「任务」页等你手动下载。
-      </p>
 
-      <v-alert type="info" variant="tonal" density="compact" class="text-caption">
-        搜索范围由左栏「搜索站点」决定：当前
-        {{ props.siteScopeCount ? `限定 ${props.siteScopeCount} 个站点` : '全部已配置站点' }}。
-        保存路径 / 下载器 / qB 分类仍在插件存储里沿用现值（本栏暂不提供编辑入口）。
-      </v-alert>
+      <div class="avh-scope">
+        <div class="text-caption text-medium-emphasis">搜索范围</div>
+        <div class="avh-scope__text text-body-2">{{ scopeText }}</div>
+        <v-btn
+          size="small"
+          variant="tonal"
+          color="primary"
+          prepend-icon="mdi-checkbox-multiple-marked-outline"
+          @click="openPick"
+        >选择站点</v-btn>
+      </div>
     </v-card-text>
   </v-card>
+
+  <!-- 选择站点：写入 `rule.sites`，由顶条「保存修改」统一提交 -->
+  <v-dialog v-model="pickOpen" max-width="640" scrollable attach="body">
+    <v-card>
+      <v-card-title class="d-flex align-center">
+        <v-icon icon="mdi-checkbox-multiple-marked-outline" color="primary" class="me-2" />
+        选择站点
+      </v-card-title>
+      <v-card-subtitle>不勾任何站点 = 搜索全部已配置站点（{{ (props.siteOptions || []).length }} 个）</v-card-subtitle>
+      <v-card-text>
+        <v-text-field
+          v-model="pickQuery"
+          label="按名字筛选"
+          prepend-inner-icon="mdi-magnify"
+          variant="outlined"
+          density="compact"
+          clearable
+          hide-details
+          class="mb-3"
+        />
+        <div class="d-flex align-center mb-2">
+          <v-btn size="small" variant="text" @click="pickAll">全选（当前筛选）</v-btn>
+          <v-btn size="small" variant="text" @click="pickNone">全不选（当前筛选）</v-btn>
+          <v-spacer />
+          <span class="text-caption text-medium-emphasis">已选 {{ pickDraft.length }}</span>
+        </div>
+        <v-divider class="mb-1" />
+        <div class="avh-list">
+          <v-checkbox
+            v-for="item in filteredOptions"
+            :key="item.name"
+            :model-value="pickDraft.includes(item.name)"
+            :label="item.name"
+            density="compact"
+            hide-details
+            color="primary"
+            @update:model-value="() => pickToggle(item.name)"
+          >
+            <template #append>
+              <span class="text-caption text-medium-emphasis">{{ item.adapterLabel || item.adapter || '' }}</span>
+            </template>
+          </v-checkbox>
+          <div v-if="!filteredOptions.length" class="text-caption text-medium-emphasis pa-2">
+            {{ props.sitesLoaded ? '没有匹配的站点。' : '站点清单尚未读到。' }}
+          </div>
+        </div>
+      </v-card-text>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn variant="text" @click="pickOpen = false">取消</v-btn>
+        <v-btn color="primary" variant="flat" @click="pickConfirm">确定</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
@@ -210,5 +320,27 @@ function patchMaxPerDay(raw: string): void {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 12px 16px;
+}
+
+/* 搜索范围：单行只读文本 + 「选择站点」按钮 */
+.avh-scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.avh-scope__text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 站点弹窗内的勾选清单：超出高度后在弹窗内滚动 */
+.avh-list {
+  max-height: 46vh;
+  overflow-y: auto;
 }
 </style>

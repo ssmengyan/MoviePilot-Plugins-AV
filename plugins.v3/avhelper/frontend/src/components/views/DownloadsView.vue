@@ -16,7 +16,7 @@
  * | 保存路径行 `savePath` ＋（有 `added` 时）` · added`，无条件渲染 | 同（空串也保留那一行） |
  * | 进度 `Math.max(0, Math.min(100, Number(progress) || 0))` → `width:{pct}%` | 同 |
  * | 状态文案 `q.state === 'done' ? '已下载' : '下载中…'`；进度条 `bar.done` 换绿 | 老实现那两句现在只剩「下载中…」（只画在下载中那一节）；完成条目按 §5.3 不再画百分比/状态/进度条，所以 `.bar.done` 那条绿色规则已随之下线 |
- * | 空态 `下载队列为空<br>在「任务」页挑好候选点「下载」，进度在这里看` | `EmptyState`，文案逐字一致（含 `<br>`；**队列整体为空**时才是它，某一节为空只画一行小字提示） |
+ * | 空态 `下载队列为空<br>在「任务」页挑好候选点「下载」，进度在这里看` | `EmptyState` 一行 `暂无进行中的下载`（**队列整体为空**时才是它，某一节为空只画一行小字提示） |
  * | 封面 `imgWithPlaceholder(q.thumb,'无图')`；`applyThumb` 补到就地换图 | `common/Thumb.vue`（`variant="tposter"`）＋ `common.queueThumb`／`queueMissingThumbs` 串行补图，**只回填不重绘**（`filledThumbs` 变了只换 `<img>` 的 src） |
  * | `queueMissingThumbs(S.queue)`（每轮最多 3 个、补过的番号不再排队） | 同（`common.queueMissingThumbs`），队列每次变化补一轮 |
  * | 轮询：`startTaskPolling()` 每 5 秒 `loadTasks(false)`，靠 `S.view` 是 tasks 或 downloads 判断"只在任务/下载页" | 本视图挂载且 `document.visibilityState === 'visible'` 时每 5 秒 `store.refreshTasks(true)`；**卸载或不可见即停**（不会在别的栏目里偷偷轮询） |
@@ -50,7 +50,7 @@
  *   （数据来自 `badge` 或 `version_tags`，与 `LibraryView` 同一口径；**缺字段整颗不渲染**）。
  *
  * 刻意**不做**（老实现也没有，别顺手加）：
- * - 没有行内动作（取消下载 / 重试 / 打开目录）：老下载页只有 `↻ 刷新进度` 一个按钮；
+ * - 行内动作只有后端既有出口：「取消下载」「换资源 / 重选资源」「不要了」「移除」，没有打开目录这类本地操作；
  * - 不渲染 `item.category` / `item.hash` / `item.downloader` / `item.id`：老 `queueRow` 没用它们；
  * - 不在节内重排：两节各自的顺序仍是 `S.queue` 的原样顺序（老实现不过滤，这里只按 `state` 一刀切）；
  * - 不在轮询里刷右栏「运行概况」：老 `loadTasks` 只重画自己（`renderPills` 是本地计数、不发请求），
@@ -624,7 +624,6 @@ onBeforeUnmount(() => {
         -->
         <div v-if="failedRows.length" class="avh-downloads__secttl">
           <span>下载失败（{{ failedRows.length }}）</span>
-          <span class="avh-downloads__secttl-note">在「任务」页可重新挑种下载</span>
         </div>
 
         <template v-if="failedRows.length">
@@ -656,6 +655,14 @@ onBeforeUnmount(() => {
                   失败原因：{{ failReasonOf(item) }}
                 </div>
               </div>
+              <div class="avh-q__right">
+                <v-btn
+                  variant="tonal"
+                  size="x-small"
+                  :loading="isPending('return', item)"
+                  @click.stop="returnDownload(item)"
+                >重选资源</v-btn>
+              </div>
             </div>
           </div>
         </template>
@@ -674,7 +681,6 @@ onBeforeUnmount(() => {
         <template v-if="canceledRows.length">
           <div class="avh-downloads__secttl">
             <span>已取消（{{ canceledRows.length }}）</span>
-            <span class="avh-downloads__secttl-note">选「换资源」重新挑，或「不要了」彻底取消</span>
           </div>
 
           <div
@@ -732,11 +738,10 @@ onBeforeUnmount(() => {
       </template>
 
       <!--
-        队列整体为空时的空态：**只留指路**（2026-10-15 精简）。
-        完成条目会被后端写进台账并**从队列摘掉**，所以"没有任何下载在进行"时这一页永远是空的
-        —— 不告诉用户"完成的在下载历史里"，那个页签就等于藏起来了，所以第三句保留。
+        队列整体为空时的空态：只留一句结论（指路文字已按用户要求删除）。
+        完成条目会被后端写进台账并**从队列摘掉**，所以"没有任何下载在进行"时这一页永远是空的。
       -->
-      <EmptyState v-else text="下载队列为空<br>在「任务」页挑好候选点「下载」，进度在这里看<br>完成的下载在「下载历史」页签" />
+      <EmptyState v-else text="暂无进行中的下载" />
     </template>
 
     <!--
@@ -809,12 +814,6 @@ onBeforeUnmount(() => {
   font-size: 12px;
   letter-spacing: 0.4px;
   color: rgba(var(--v-theme-on-surface), 0.5);
-}
-
-/* 小节标题右侧那句指路（契约 §5.3）：靠右、不参与标题的字距，免得挤成标题的一部分 */
-.avh-downloads__secttl-note {
-  margin-left: auto;
-  letter-spacing: 0;
 }
 
 /* 对齐 `.q`：卡片底色 + 描边 + 10px 圆角。

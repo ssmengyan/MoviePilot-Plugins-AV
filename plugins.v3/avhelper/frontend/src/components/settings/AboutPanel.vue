@@ -50,7 +50,6 @@ const javdbBin = computed(() => {
         <v-icon icon="mdi-information-outline" color="primary" />
       </template>
       <v-card-title>关于</v-card-title>
-      <v-card-subtitle>AVHelper · Vue 联邦渲染模式</v-card-subtitle>
     </v-card-item>
 
     <v-card-text>
@@ -92,16 +91,6 @@ const javdbBin = computed(() => {
           </template>
         </v-list-item>
       </v-list>
-
-      <v-divider class="my-3" />
-
-      <p class="text-caption text-medium-emphasis mb-2">
-        数据根里 SQLite 落在 <code>{{ dataRoot.value }}/meta/avhelper.db</code>，
-        图片与 JSON 缓存同根。
-      </p>
-      <p class="text-caption text-medium-emphasis mb-0">
-        版本号来自 <code>plugin/page/&lt;id&gt;</code> 的 <code>plugin_version</code>，取不到显示 <code>—</code>。
-      </p>
     </v-card-text>
   </v-card>
 </template>

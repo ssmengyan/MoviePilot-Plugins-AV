@@ -1,0 +1,108 @@
+
+/* 对齐 `app.css` 的 `.toolbar` / `.hint` / `.spacer` */
+.avh-subs__toolbar[data-v-f6a1b56a] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.avh-subs__hint[data-v-f6a1b56a] {
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-subs__spacer[data-v-f6a1b56a] {
+  flex: 1;
+}
+
+/* 对齐 `.q`：卡片底色 + 描边 + 10px 圆角 */
+.avh-subs__rulecard[data-v-f6a1b56a],
+.avh-sub[data-v-f6a1b56a] {
+  padding: 12px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 10px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+/* 规则卡头部：标题在左、「编辑规则」按钮在右（窄屏自动折行） */
+.avh-subs__rulehd[data-v-f6a1b56a] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.avh-subs__ruletitle[data-v-f6a1b56a] {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+/* 只读回显：自动铺列，窄屏自然折成一列 */
+.avh-subs__rulegrid[data-v-f6a1b56a] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px 18px;
+}
+.avh-subs__ruleitem[data-v-f6a1b56a] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.avh-subs__rulelabel[data-v-f6a1b56a] {
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+.avh-subs__rulevalue[data-v-f6a1b56a] {
+  color: rgba(var(--v-theme-on-surface), 0.85);
+  white-space: nowrap;
+}
+.avh-subs__rulevalue--on[data-v-f6a1b56a] {
+  color: rgb(var(--v-theme-success));
+}
+
+/* 对齐 `.q .top`：左右两端对齐 */
+.avh-sub__hd[data-v-f6a1b56a] {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.avh-sub__icon[data-v-f6a1b56a] {
+  opacity: 0.7;
+  margin-top: 3px;
+}
+
+/* 老实现的内联 `flex:1;min-width:0` */
+.avh-sub__main[data-v-f6a1b56a] {
+  flex: 1;
+  min-width: 0;
+}
+.avh-sub__name[data-v-f6a1b56a] {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 演员 / 番号订阅的名称可点：指针与悬停主色过渡（其余类型的名称保持纯文本） */
+.avh-sub__name--link[data-v-f6a1b56a] {
+  cursor: pointer;
+  transition: color 0.18s var(--avh-ease);
+}
+.avh-sub__name--link[data-v-f6a1b56a]:hover {
+  color: rgb(var(--v-theme-primary));
+}
+.avh-sub__rule[data-v-f6a1b56a] {
+  margin-top: 3px;
+}
+.avh-sub__stat[data-v-f6a1b56a] {
+  margin-top: 2px;
+}
+
+/* 老实现右列 `display:flex;gap:6px` */
+.avh-sub__right[data-v-f6a1b56a] {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}

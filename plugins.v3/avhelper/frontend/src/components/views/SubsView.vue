@@ -8,8 +8,8 @@
  *
  * | 老实现 | 这里 |
  * | --- | --- |
- * | 工具条 `<span class="hint">默认规则：{ruleSummary(S.rule)}</span>` + 右侧 `⚙ 默认规则`、`⚡ 检查一次` | 同一句话 + 同一个「检查一次」(`⚡` 由 `mdi-lightning-bolt` 画，文字不变) |
- * | `⚙ 默认规则` → `openRuleDialog()`：**弹出完整规则编辑器**（`ruleFieldsHtml` / `bindRuleFields` / `collectRule`）→ `POST /rule` | **不做编辑器**：规则唯一归属是设置台「下载规则」栏（`RulePanel.vue`）。本视图只读回显 + 一个「去设置台改规则」按钮 → 先 `toast` 说明去处，再 `emit('switch')`（写法照 S6-1 站点搜索的「改范围」） |
+ * | 工具条 `<span class="hint">默认规则：{ruleSummary(S.rule)}</span>` + 右侧 `⚙ 默认规则`、`⚡ 检查一次` | 工具条只保留「检查一次」；默认规则不在工具条重复显示（下方规则卡已逐项回显） |
+ * | `⚙ 默认规则` → `openRuleDialog()`：**弹出完整规则编辑器**（`ruleFieldsHtml` / `bindRuleFields` / `collectRule`）→ `POST /rule` | **不做编辑器**：规则唯一归属是设置台「下载规则」栏（`RulePanel.vue`）。本视图只读回显 + 规则卡头部右侧的「⚙ 编辑规则」按钮 → 写一次性便签后 `emit('switch')`，设置台直接落在该栏 |
  * | 列表 `S.subs.map(...)`：`.q > .top`，左列 `👤/🎞 + name`、`hint` 行 `ruleSummary(s.rule)`、`hint` 行 `命中 n 次 · 上次检查 {shortTime(last)}`；右列 `检查` / `取消` | 同一结构、同一顺序、同一文案；图标 `mdi-account` / `mdi-movie-open`（老实现是 emoji），**行内规则摘要照旧逐字用 `ruleSummary(s.rule)`** |
  * | ——（老实现**没有**，P2-6 加）订阅名可点 | `type==='actor'` 点名称 `emit('openActor', name)` 打开该演员作品史；`type==='number'` 点名称 `emit('openMovie', {number: name, id: ''})` 打开影片详情；行内「检查」「取消」保持原逻辑 |
  * | `last = s.last || s.created || ''`，空 → `—`（`shortTime` 自身也把空串映射成 `—`） | 同（`lastText`） |
@@ -42,6 +42,7 @@ import EmptyState from '../common/EmptyState.vue'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { requestSettingsSection } from '../../composables/settingsJump'
+import { toRuleState } from '../../composables/settingsModel'
 import type { PluginStore } from '../../composables/usePluginStore'
 import { shortTime, toRule, type RuleValue, type Subscription } from '../../composables/storeTypes'
 
@@ -60,7 +61,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  /** 用户点「去设置台改规则」：请壳把弹窗切到设置台（宿主合同里的 switch）。 */
+  /** 用户点「编辑规则」：请壳把弹窗切到设置台（宿主合同里的 switch）。 */
   (event: 'switch'): void
   /** 检查完成：请壳刷新右栏「运行概况」（限流窗口/检查次数只有它读得到）。 */
   (event: 'refreshSide'): void
@@ -91,9 +92,6 @@ const subs = computed<Subscription[]>(() =>
 
 /** 空数组也**不画一行**（老实现 `.length ? … : 空态`，两者是互斥的）。 */
 const hasSubs = computed(() => subs.value.length > 0)
-
-/** 工具条那行默认规则（老 `ruleSummary(S.rule)`；store 的 `rule` 已按后端默认值归一）。 */
-const defaultSummary = computed(() => ruleSummary(props.store.rule.value))
 
 /**
  * 老实现 `ruleSummary(r)`：拼一串 `1080p 优先 · 必须中字 · 破解优先 · 4K 择优 · 做种≥3 ·
@@ -180,12 +178,16 @@ const resText = computed(() => {
  * 取值口径与 `ruleSummary` 完全一致（布尔项用 ✓ / ✗，数字项带单位）。
  * 老弹窗里还有 `savePath` / `downloader` / `category` / `minIntervalMin`，那是编辑项；
  * 本栏是"规则长什么样"的说明牌，只列老 `ruleSummary` 覆盖的那一串 + 每日上限。
+ *
+ * 取值先过 `toRuleState()`：`store.rule` 的类型是宽松的 `RuleValue`（缺键合法），
+ * 归一后新增开关（`preferAiUncensored`）才有确定的默认值，不会显示成空白。
  */
 const ruleRows = computed<Array<{ label: string; text: string; on: boolean }>>(() => {
-  const r = props.store.rule.value
+  const r = toRuleState(props.store.rule.value)
   return [
     { label: '必须中文字幕', text: r.mustCnsub ? '开' : '关', on: !!r.mustCnsub },
     { label: '破解 / 无码版优先', text: r.preferUncensored ? '开' : '关', on: !!r.preferUncensored },
+    { label: 'AI 破解（LTX）优先', text: r.preferAiUncensored ? '开' : '关', on: !!r.preferAiUncensored },
     { label: '允许 4K 择优', text: r.allow4k ? '开' : '关', on: !!r.allow4k },
     { label: '做种数下限', text: `${r.minSeeders || 0} 个`, on: false },
     { label: 'PT 搜不到时允许 BT 磁力兜底', text: r.btFallback ? '开' : '关', on: !!r.btFallback },
@@ -271,9 +273,8 @@ async function onUnsubscribe(sub: Subscription): Promise<void> {
   emit('refreshSide')
 }
 
-/** 「去设置台改规则」：本视图不做编辑器，改规则只有设置台「下载规则」一栏（先说明去处再跳）。 */
+/** 「⚙ 编辑规则」：本视图不做编辑器，直接打开设置窗口并落在「下载规则」栏。 */
 function goRuleSettings(): void {
-  t.info('规则在「设置台 → 下载规则」里改')
   // `switch` 只互换两个弹窗、不带载荷：用一次性便签让设置台实例直接落在「下载规则」栏。
   requestSettingsSection('rule')
   emit('switch')
@@ -283,11 +284,7 @@ function goRuleSettings(): void {
 <template>
   <div class="avh-subs">
     <div class="avh-subs__toolbar">
-      <span class="avh-subs__hint">默认规则：{{ defaultSummary }}</span>
       <div class="avh-subs__spacer" />
-      <v-btn variant="outlined" size="small" prepend-icon="mdi-cog-outline" @click="goRuleSettings">
-        去设置台改规则
-      </v-btn>
       <v-btn
         variant="outlined"
         size="small"
@@ -302,9 +299,15 @@ function goRuleSettings(): void {
     <div class="avh-subs__rulecard">
       <div class="avh-subs__rulehd">
         <div class="avh-subs__ruletitle">默认规则（手动搜索与新建订阅的基准）</div>
-        <div class="avh-subs__hint">分辨率策略：{{ resText }}</div>
-        <div class="avh-subs__hint">规则在「设置台 → 下载规则」里改</div>
+        <v-btn
+          variant="tonal"
+          color="primary"
+          size="small"
+          prepend-icon="mdi-cog-outline"
+          @click="goRuleSettings"
+        >编辑规则</v-btn>
       </div>
+      <div class="avh-subs__hint mb-2">分辨率策略：{{ resText }}</div>
       <div class="avh-subs__rulegrid">
         <div v-for="row in ruleRows" :key="row.label" class="avh-subs__ruleitem">
           <span class="avh-subs__rulelabel">{{ row.label }}</span>
@@ -389,8 +392,14 @@ function goRuleSettings(): void {
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
 
+/* 规则卡头部：标题在左、「编辑规则」按钮在右（窄屏自动折行） */
 .avh-subs__rulehd {
-  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
 }
 
 .avh-subs__ruletitle {

@@ -1,0 +1,363 @@
+/**
+ * PT 广场的模块级共享状态（方案 §4.1）。
+ *
+ * 为什么放在模块作用域：`Console.vue` 的 `<component :is>` 没有 keep-alive，切到别的栏目
+ * 就是卸载视图组件；筛选条件、已加载卡片与「当前番号的 PT 现货」必须跨栏目存活，
+ * 否则每次切回来都要重新请求站点（PT 站点有速率限制）。
+ *
+ * 四块内容：
+ * 1. `squareFilter`：筛选状态（站点、分类、四个标签位、库状态、关键词）；
+ * 2. `filterKey()`：筛选状态的稳定字符串，作为页面缓存的键，并供单测直接断言；
+ * 3. `squareCache`：按筛选键分组的已加载卡片（`items` / `page` / `hasMore` / `cachedAt`）；
+ * 4. `squareTable`：番号 → 现货快照（`rememberSquare` / `squareOf`）。详情抽屉据此渲染
+ *    「PT 站点现货」区块，不必再次请求站点。
+ *
+ * 洗版方式记忆走 `localStorage`（键名带 `avhelper.` 前缀）；读取失败或取值非法时回退 `merge`。
+ */
+import { reactive, ref } from 'vue'
+import { errorText, unwrap, type PluginApi } from './usePluginApi'
+
+/** 站点分类：全部 / 有码 / 无码。 */
+export type PtKind = 'all' | 'censored' | 'uncensored'
+/** 库状态：全部 / 未入库 / 已入库。 */
+export type PtLibFilter = 'all' | 'unowned' | 'owned'
+/** 洗版方式：合并保留多版本 / 下完后删除旧版文件。 */
+export type WashMode = 'merge' | 'replace'
+
+/** 筛选状态（模块级单例，切换栏目后保持不变）。 */
+export interface PtSquareFilter {
+  /** 站点名；空串表示由后端取第一个可用成人区站点。 */
+  site: string
+  kind: PtKind
+  /** 标签位：AI 破解。 */
+  ai: boolean
+  /** 标签位：中文字幕。 */
+  cnsub: boolean
+  /** 标签位：4K。 */
+  res4k: boolean
+  /** 标签位：免费或促销。 */
+  free: boolean
+  libFilter: PtLibFilter
+  /** 站内关键词。 */
+  keyword: string
+}
+
+/** 站点选项（后端 `sites`）。 */
+export interface PtSquareSite {
+  name: string
+  adapterLabel?: string
+}
+
+/** 一条 PT 种子（后端 `PtTorrentOption`，绝不含 `_enclosure`）。 */
+export interface PtTorrent {
+  /** 服务端票据，提交下载时回传。 */
+  token: string
+  site?: string
+  title?: string
+  /** 站点副标题（发布者填写的那一行）。 */
+  sub?: string
+  spec?: string
+  res?: string
+  size?: string
+  seeders?: number | null
+  pubdate?: string
+  free?: boolean
+  discountLabel?: string
+  cnsub?: boolean
+  uncensored?: boolean
+  aiUncensored?: boolean
+  score?: number | null
+  pass?: boolean
+  pageUrl?: string
+}
+
+/** 库内一个版本（后端 `lib.versions[]`）。 */
+export interface PtLibVersion {
+  sourceId?: string
+  name?: string
+  path?: string
+  res?: string
+  cnsub?: boolean
+  aiUncensored?: boolean
+  uncensored?: boolean
+}
+
+/** 已入库信息（后端 `lib`）。 */
+export interface PtLib {
+  id?: string
+  name?: string
+  path?: string
+  url?: string
+  versionSummary?: string
+  versions?: PtLibVersion[]
+}
+
+/** 一张番号卡片（后端 `PtSquareCard`）。 */
+export interface PtSquareCard {
+  key?: string
+  number?: string
+  title?: string
+  cover?: string
+  thumb?: string
+  actor?: string
+  actorFavorited?: boolean
+  downloaded?: boolean
+  downloading?: boolean
+  cnsub?: boolean
+  aiUncensored?: boolean
+  res4k?: boolean
+  free?: boolean
+  lib?: PtLib | null
+  upgradeHint?: string
+  torrents?: PtTorrent[]
+}
+
+/** 一页缓存（方案 §4.1：`items` / `page` / `hasMore` / `cachedAt`）。 */
+export interface PtSquarePage {
+  items: PtSquareCard[]
+  page: number
+  hasMore: boolean
+  cachedAt: string
+  /** 本页请求失败的原因（空串 = 正常）。 */
+  error: string
+  /** 后端实际采用的站点名（`site` 传空时由后端决定）。 */
+  site: string
+}
+
+/** 番号 → 现货快照（详情抽屉读它）。 */
+export interface PtSquareSnapshot {
+  number: string
+  torrents: PtTorrent[]
+  lib: PtLib | null
+  versionSummary: string
+}
+
+/** 当前筛选状态。 */
+export const squareFilter = reactive<PtSquareFilter>({
+  site: '',
+  kind: 'all',
+  ai: false,
+  cnsub: false,
+  res4k: false,
+  free: false,
+  libFilter: 'all',
+  keyword: '',
+})
+
+/** 页面缓存：键 = `filterKey()`（站点本身也是筛选键的一部分）。 */
+export const squareCache = reactive(new Map<string, PtSquarePage>())
+
+/** 可用成人区站点（后端每次响应都会带，供筛选栏画站点页签）。 */
+export const squareSites = ref<PtSquareSite[]>([])
+
+/** 番号 → 现货快照（模块级，详情抽屉与 PT 广场共用）。 */
+export const squareTable = reactive(new Map<string, PtSquareSnapshot>())
+
+/** 分类归一：认不出的一律按「全部」处理。 */
+export function normalizeKind(value: unknown): PtKind {
+  const raw = String(value ?? '')
+  if (raw === 'censored' || raw === 'uncensored') return raw
+  return 'all'
+}
+
+/** 库状态归一：认不出的一律按「全部」处理。 */
+export function normalizeLibFilter(value: unknown): PtLibFilter {
+  const raw = String(value ?? '')
+  if (raw === 'unowned' || raw === 'owned') return raw
+  return 'all'
+}
+
+/** 布尔标签位的键值写法：真为 `1`、假为 `0`。 */
+function flagOf(value: unknown): '1' | '0' {
+  return value ? '1' : '0'
+}
+
+/**
+ * 筛选状态的稳定字符串（方案 §4.1）。
+ *
+ * 键顺序固定为「站点 → 分类 → AI破解 → 中字 → 4K → 免费 → 库状态 → 关键词」，
+ * 与调用方书写属性的先后无关；分类与库状态先归一，因此 `undefined` / 非法值
+ * 不会生成第二个键。关键词做 URI 编码，避免正文里的 `|` 让相邻字段错位。
+ */
+export function filterKey(state: Partial<PtSquareFilter> | null | undefined): string {
+  const value = state || {}
+  return [
+    String(value.site ?? '').trim(),
+    normalizeKind(value.kind),
+    flagOf(value.ai),
+    flagOf(value.cnsub),
+    flagOf(value.res4k),
+    flagOf(value.free),
+    normalizeLibFilter(value.libFilter),
+    encodeURIComponent(String(value.keyword ?? '').trim()),
+  ].join('|')
+}
+
+/** 卡片身份：`key` 优先，没有才用番号（后端两个字段都有，取第一个非空）。 */
+function cardKeyOf(card: PtSquareCard): string {
+  return String(card?.key || card?.number || '').trim()
+}
+
+/** 合并同一番号的两批种子：按 `token` 去重，保留首次出现的顺序。 */
+export function mergeTorrents(
+  current: PtTorrent[] | null | undefined,
+  incoming: PtTorrent[] | null | undefined,
+): PtTorrent[] {
+  const out: PtTorrent[] = []
+  const seen = new Set<string>()
+  for (const list of [current, incoming]) {
+    for (const torrent of list || []) {
+      const token = String(torrent?.token || '')
+      if (!token || seen.has(token)) continue
+      seen.add(token)
+      out.push(torrent)
+    }
+  }
+  return out
+}
+
+/**
+ * 翻页合并（方案 §4.1：同番号的新种子并入已有卡片，不出现两张同番号卡片）。
+ *
+ * 已有卡片上的封面与库信息优先保留：下一页的同番号条目可能缺少这些字段，
+ * 直接覆盖会让已经画出来的封面退回占位。
+ */
+export function mergeSquareItems(
+  current: PtSquareCard[] | null | undefined,
+  incoming: PtSquareCard[] | null | undefined,
+): PtSquareCard[] {
+  const out: PtSquareCard[] = (current || []).slice()
+  const index = new Map<string, number>()
+  out.forEach((card, position) => index.set(cardKeyOf(card), position))
+  for (const card of incoming || []) {
+    const key = cardKeyOf(card)
+    const position = index.get(key)
+    if (position === undefined) {
+      index.set(key, out.length)
+      out.push(card)
+      continue
+    }
+    const previous = out[position]!
+    out[position] = {
+      ...previous,
+      ...card,
+      key: previous.key || card.key,
+      number: previous.number || card.number,
+      cover: card.cover || previous.cover,
+      thumb: card.thumb || previous.thumb,
+      lib: card.lib || previous.lib,
+      torrents: mergeTorrents(previous.torrents, card.torrents),
+    }
+  }
+  return out
+}
+
+/**
+ * 登记一个番号的现货快照（方案 §4.1：点卡片打开详情时写入）。
+ *
+ * `versionSummary` 允许只由 `lib` 提供：详情抽屉既要能读 `movie.lib.versionSummary`，
+ * 也要能读这份快照，两处口径必须一致。
+ */
+export function rememberSquare(
+  number: unknown,
+  snapshot:
+    | {
+        torrents?: PtTorrent[] | null
+        lib?: PtLib | null
+        versionSummary?: unknown
+      }
+    | null
+    | undefined,
+): void {
+  const key = String(number ?? '').trim()
+  if (!key) return
+  const lib = snapshot?.lib || null
+  squareTable.set(key, {
+    number: key,
+    torrents: Array.isArray(snapshot?.torrents) ? snapshot!.torrents! : [],
+    lib,
+    versionSummary: String(snapshot?.versionSummary ?? lib?.versionSummary ?? ''),
+  })
+}
+
+/** 读取一个番号的现货快照；未登记时返回 `null`。 */
+export function squareOf(number: unknown): PtSquareSnapshot | null {
+  const key = String(number ?? '').trim()
+  if (!key) return null
+  return squareTable.get(key) || null
+}
+
+/** 洗版方式在 `localStorage` 里的键名。 */
+export const WASH_MODE_KEY = 'avhelper.pt.washMode'
+
+/** 洗版方式归一：只认 `replace`，其余（含空值与非法值）一律回退 `merge`。 */
+export function normalizeWashMode(value: unknown): WashMode {
+  return String(value ?? '') === 'replace' ? 'replace' : 'merge'
+}
+
+/**
+ * 读取洗版方式。
+ *
+ * 浏览器禁用本地存储、隐私模式拒绝写入、以及存了非法值时都必须给出可用值，
+ * 因此三处失败统一回退 `merge`（方案 §4.1 的默认值）。
+ */
+export function loadWashMode(): WashMode {
+  try {
+    const store = typeof globalThis === 'undefined' ? null : globalThis.localStorage
+    if (!store || typeof store.getItem !== 'function') return 'merge'
+    return normalizeWashMode(store.getItem(WASH_MODE_KEY))
+  } catch {
+    return 'merge'
+  }
+}
+
+/** 写入洗版方式；本地存储不可用时静默放弃（只影响记忆，不影响本次下载）。 */
+export function saveWashMode(mode: WashMode): void {
+  try {
+    const store = typeof globalThis === 'undefined' ? null : globalThis.localStorage
+    if (!store || typeof store.setItem !== 'function') return
+    store.setItem(WASH_MODE_KEY, normalizeWashMode(mode))
+  } catch {
+    /* 本地存储被拒绝：保持默认值，不打扰用户 */
+  }
+}
+
+/** 一次直下提交的归一结果。 */
+export interface PtDownloadResult {
+  ok: boolean
+  message: string
+  data: Record<string, any>
+}
+
+/**
+ * 提交一条 PT 现货下载（`POST plugin/pt-square/download`）。
+ *
+ * 三个调用方（PT 广场的卡片按钮、选种弹层、详情抽屉的现货行）共用这一处：
+ * 票据、洗版方式与失败文案只有一种写法，不会各自漂移。
+ * 后端成功时回 `{success, ok, message, hash, downloader, number, site, spec}`，
+ * 失败时回 `{success: false, ok: false, message}`（票据过期提示刷新列表）。
+ */
+export async function submitPtDownload(
+  api: PluginApi | null | undefined,
+  token: string,
+  washMode: WashMode | '' = '',
+): Promise<PtDownloadResult> {
+  const ticket = String(token || '').trim()
+  if (!ticket) return { ok: false, message: '资源票据为空，请刷新列表后重试', data: {} }
+  const client = api
+  if (!client || typeof client.post !== 'function') {
+    return { ok: false, message: '宿主请求器不可用', data: {} }
+  }
+  let raw: any
+  try {
+    raw = await client.post('plugin/pt-square/download', { token: ticket, washMode: washMode || '' })
+  } catch (err) {
+    return { ok: false, message: `提交下载失败：${errorText(err)}`, data: {} }
+  }
+  const payload: any = unwrap<any>(raw) || {}
+  const data: Record<string, any> = payload && typeof payload === 'object' ? payload : {}
+  if (data.success === false || data.ok === false) {
+    return { ok: false, message: String(data.message || '提交下载失败，请刷新列表后重试'), data }
+  }
+  return { ok: true, message: String(data.message || '已提交下载'), data }
+}

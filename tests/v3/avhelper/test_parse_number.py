@@ -158,3 +158,85 @@ class TestLegacyCompatibility:
     def test_canon_key_falls_back_to_norm_key(self, emby_mod):
         # 解析不出番号形态时退回旧口径，绝不返回空串（调用方拿它当查询键）
         assert emby_mod.canon_key("SSIS1") == emby_mod.norm_key("SSIS1")
+
+
+class TestAiUncensoredSuffix:
+    """`-LTX` / `-LXT`（AI 破解）后缀：番号要剥干净，角标要落在 `is_ai_uncensored` 上。"""
+
+    @pytest.mark.parametrize("text", [
+        "SNIS-896-LTX.mp4",
+        "SNIS-896-LXT.mp4",
+    ])
+    def test_ai_suffix(self, emby_mod, text):
+        display, key, tags = _p(emby_mod, text)
+        assert (display, key) == ("SNIS-896", "SNIS896")
+        assert tags.get("is_ai_uncensored") is True
+        # AI 破解不是「流出」：两个位各记各的
+        assert tags.get("is_uncensored_leak") is False
+
+    def test_ai_suffix_with_cnsub_and_4k(self, emby_mod):
+        display, key, tags = _p(emby_mod, "SNIS-896-C-LTX_4K.mkv")
+        assert (display, key) == ("SNIS-896", "SNIS896")
+        assert tags.get("is_ai_uncensored") is True
+        assert tags.get("is_zh_sub") is True
+        assert tags.get("resolution") == "4K"
+
+    @pytest.mark.parametrize("text,flag", [
+        ("SNIS-896-AICRACK.mp4", "is_ai_uncensored"),
+        ("SNIS-896-AI破解.mp4", "is_ai_uncensored"),
+        ("SNIS-896-无码破解.mp4", "is_uncensored_leak"),
+    ])
+    def test_other_ai_words(self, emby_mod, text, flag):
+        assert _p(emby_mod, text)[2].get(flag) is True
+
+    def test_plain_number_has_no_ai_flag(self, emby_mod):
+        assert not _p(emby_mod, "CAWB-040.mp4")[2]
+
+
+class TestExtractFromTitle:
+    """PT 种名 → 番号 + 角标（`extract_av_from_title()`）。"""
+
+    def test_standard_title(self, emby_mod):
+        parsed = emby_mod.extract_av_from_title("SNIS-896-LTX 国民的アイドル 三上悠亜")
+        assert parsed.matched is True
+        assert (parsed.display_number, parsed.norm_key) == ("SNIS-896", "SNIS896")
+        assert parsed.version_tags.get("is_ai_uncensored") is True
+
+    def test_title_with_site_prefix_and_tags(self, emby_mod):
+        parsed = emby_mod.extract_av_from_title("[98堂]SSIS-001-C 【高清】中字", "无水印")
+        assert parsed.matched is True
+        assert (parsed.display_number, parsed.norm_key) == ("SSIS-001", "SSIS1")
+        assert parsed.version_tags.get("is_zh_sub") is True
+
+    def test_subtitle_supplies_version_tags(self, emby_mod):
+        parsed = emby_mod.extract_av_from_title("ABF-125 いいなりっ娘", "LTX模型破解 4K 中文字幕")
+        assert parsed.matched is True
+        assert parsed.version_tags.get("is_ai_uncensored") is True
+        assert parsed.version_tags.get("is_zh_sub") is True
+        assert parsed.version_tags.get("resolution") == "4K"
+
+    def test_1080p_falls_back(self, emby_mod):
+        parsed = emby_mod.extract_av_from_title("ABF-125 いいなりっ娘 1080p")
+        assert parsed.version_tags.get("resolution") == "1080P"
+
+    def test_fc2_title(self, emby_mod):
+        parsed = emby_mod.extract_av_from_title("FC2-PPV-1234567 素人 4K")
+        assert parsed.matched is True
+        assert (parsed.display_number, parsed.norm_key) == ("FC2-PPV-1234567", "FC2PPV1234567")
+
+    @pytest.mark.parametrize("title", [
+        "Ocean Taylor OnlyFans Pack",
+        "JAV Stocking Collection",
+        "My Favorite Scenes Vol.3",
+        "",
+    ])
+    def test_collections_are_not_numbers(self, emby_mod, title):
+        parsed = emby_mod.extract_av_from_title(title)
+        assert parsed.matched is False
+        assert parsed.norm_key == ""
+        assert parsed.display_number == ""
+
+    def test_subtitle_never_locates_number(self, emby_mod):
+        """副标题里出现的另一部片番号不许把卡片挂到错的片子上。"""
+        parsed = emby_mod.extract_av_from_title("Ocean Taylor OnlyFans Pack", "SSIS-001 中字")
+        assert parsed.matched is False

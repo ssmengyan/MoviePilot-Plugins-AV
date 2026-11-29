@@ -38,6 +38,7 @@ const TasksView = definePluginAsync(() => import('./views/TasksView.vue'))
 const DownloadsView = definePluginAsync(() => import('./views/DownloadsView.vue'))
 const LibraryView = definePluginAsync(() => import('./views/LibraryView.vue'))
 const SiteSearchView = definePluginAsync(() => import('./views/SiteSearchView.vue'))
+const PtSquareView = definePluginAsync(() => import('./views/PtSquareView.vue'))
 
 const DetailDrawer = definePluginAsync(() => import('./detail/DetailDrawer.vue'))
 const NotifyDrawer = definePluginAsync(() => import('./detail/NotifyDrawer.vue'))
@@ -78,6 +79,8 @@ const emit = defineEmits(CONSOLE_EMIT_NAMES)
 
 const DATA_SECTIONS: SectionItem[] = [
   { key: 'discover', title: '发现榜单', icon: 'mdi-chart-line' },
+  // 「PT 广场」（方案 §4.1）：站点成人区的当页种子按番号聚合成卡片墙，卡片上直接下单。
+  { key: 'ptsquare', title: 'PT 广场', icon: 'mdi-compass-rose' },
   { key: 'actors', title: '我的演员', icon: 'mdi-account-star' },
   { key: 'subs', title: '订阅', icon: 'mdi-rss' },
   { key: 'tasks', title: '任务', icon: 'mdi-clipboard-list' },
@@ -104,6 +107,7 @@ const pluginId = computed(() => props.pluginId || props.sourcePluginId || '')
  */
 const NATIVE_VIEWS: Record<string, Component> = {
   discover: DiscoverView,
+  ptsquare: PtSquareView,
   sitesearch: SiteSearchView,
   downloads: DownloadsView,
   library: LibraryView,
@@ -226,19 +230,16 @@ const activeSetting = computed<SectionItem>(
 )
 
 /**
- * 每个栏目的**一句话用途**（画在右栏标题头右侧）。
- *
- * 写在壳里而不是 `panels.ts`：这份文案只服务于「我知道自己进的是哪一栏」，
- * 面板自己已经有一句副标题；两处都改反而容易出现第三种说法。
+ * 每个栏目的短词提示（画在右栏标题头右侧）：只标用途，具体说明由面板自身承担。
  */
 const SETTINGS_HINTS: Record<string, string> = {
-  general: '启用开关、代理、数据目录与 JavDB 登录态',
-  sites: '搜索范围与优先站点',
-  rule: '打分与淘汰的基准，订阅检查、自动下载都按它走',
-  notify: '推送渠道、推送哪些通知、订阅检查时间表',
-  library: 'Emby 媒体库与识别参数',
-  runtime: '缓存占用、清理与运行状态',
-  about: '版本与仓库地址',
+  general: '启用、代理与路径',
+  sites: '搜索范围',
+  rule: '打分与淘汰',
+  notify: '推送与时间表',
+  library: 'Emby 媒体库',
+  runtime: '缓存与运行状态',
+  about: '版本与仓库',
 }
 
 const activeSettingHint = computed(() => SETTINGS_HINTS[activeSetting.value.key] || '')
@@ -1084,6 +1085,8 @@ onBeforeUnmount(() => {
               :rule="ruleView"
               :policy-min-interval="checkInfo?.minIntervalMin || 0"
               :site-scope-count="ruleView.sites.length"
+              :site-options="sites"
+              :sites-loaded="sitesLoaded"
               @patch="patchRule"
             />
 

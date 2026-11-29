@@ -135,7 +135,7 @@ def to_int(value: Any, default: int = 0) -> int:
 
 
 def version_labels(tags: Any) -> List[str]:
-    """`version_tags` 字典 → 展示角标数组（中字 → 流出 → 分辨率 → VR → 版本/分集）。"""
+    """`version_tags` 字典 → 展示角标数组（中字 → AI破解 → 流出 → 分辨率 → VR → 版本/分集）。"""
     if not isinstance(tags, dict):
         return []
     out: List[str] = []
@@ -146,6 +146,8 @@ def version_labels(tags: Any) -> List[str]:
 
     if tags.get("is_zh_sub"):
         add("中字")
+    if tags.get("is_ai_uncensored"):
+        add("AI破解")
     if tags.get("is_uncensored_leak"):
         add("流出")
     add(str(tags.get("resolution") or "").strip())

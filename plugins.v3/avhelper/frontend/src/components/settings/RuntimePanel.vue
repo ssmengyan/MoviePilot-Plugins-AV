@@ -4,8 +4,7 @@
  *
  * - **缓存上限（0.6.3 加，用户要求）**：一个可编辑的 GB 输入框，属于**宿主插件配置**
  *   （`cache_max_gb`，与 `proxy` 同类：点「保存修改」时随整份配置 PUT 上去）。
- *   默认 1G —— 老版本写死 60G，对小硬盘用户是纯粹的恐吓，实测长期占用不到 0.3G。
- *   输入框旁边实时给出「已用 / 上限」的占比，改完不必保存也能先看到效果。
+ *   默认 1G。输入框旁边实时给出「已用 / 上限」的占比，改完不必保存也能先看到效果。
  * - 缓存占用（`/bootstrap.cacheSizeText`，拿不到就用 `cacheSize` 自己换算，都没有显示 `—`）
  *   与「清理缓存」按钮（破坏性操作，先过注入的宿主确认弹窗）。
  * - 订阅检查限流**只读展示**：今天已检查 n/上限、上次检查时间、下次可检查时间、间隔下限。
@@ -65,14 +64,13 @@ const usageLabel = computed(() => {
   return `已用 ${props.cacheText || formatBytes(bytes)} / 上限 ${limitText}（${percent}%）`
 })
 
-/** 输入框的提示：默认值 + 现在到底按几 G 生效（用户填了 0.05 也能立刻看到会被抬到 0.1）。 */
+/** 输入框的提示：上限的清理口径（用户填了 0.05 也能立刻看到会被抬到 0.1）。 */
 const limitHint = computed(() => {
   const raw = String(props.config.cache_max_gb ?? '').trim()
   const normalized = toCacheGb(raw)
-  const base = `超过上限就按最旧淘汰（每天 4 点跑一次）。默认 ${CACHE_MAX_GB_FALLBACK}G 就够用：`
-    + `实测长期占用不到 0.3G；留空按默认值处理。`
+  const base = `超出上限按最旧自动清理（默认 ${CACHE_MAX_GB_FALLBACK} GB）`
   if (!raw || Number.parseFloat(raw) === normalized) return base
-  return `${base} 当前输入按 ${normalized}G 生效（下限 ${CACHE_MAX_GB_MIN}G）。`
+  return `${base} 当前输入按 ${normalized} GB 生效（下限 ${CACHE_MAX_GB_MIN} GB）。`
 })
 
 const todayLabel = computed(() => {
@@ -105,7 +103,6 @@ const blockedLabel = computed(() => {
         <v-icon icon="mdi-database-cog" color="primary" />
       </template>
       <v-card-title>运行与缓存</v-card-title>
-      <v-card-subtitle>缓存上限与清理 · 限流参数只读</v-card-subtitle>
     </v-card-item>
 
     <v-card-text>
@@ -152,7 +149,7 @@ const blockedLabel = computed(() => {
 
       <v-divider class="my-4" />
 
-      <div class="text-subtitle-2 mb-2">订阅检查限流（只读）</div>
+      <div class="text-subtitle-2 mb-2">订阅检查配额</div>
       <v-list density="compact" class="pa-0">
         <v-list-item class="px-0">
           <v-list-item-title class="text-body-2">今天已检查</v-list-item-title>
@@ -187,10 +184,6 @@ const blockedLabel = computed(() => {
         density="compact"
         class="text-caption mt-2"
       >{{ blockedLabel }}</v-alert>
-
-      <p class="text-caption text-medium-emphasis mt-3 mb-0">
-        限流参数按用户明确要求固定（每天 ≤6 次、间隔 ≥240 分钟），界面不提供放宽入口。
-      </p>
     </v-card-text>
   </v-card>
 </template>

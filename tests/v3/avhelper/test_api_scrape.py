@@ -297,6 +297,16 @@ class TestRouteTable:
                 assert pair not in seen, pair
                 seen.add(pair)
 
+    def test_pt_square_routes_registered_and_authed(self, plugin):
+        """PT 广场两条端点都必须是 bear：票据能直接下单，绝不能匿名。"""
+        routes = {route["path"]: route for route in plugin.get_api()}
+        for path in ("/pt-square", "/pt-square/download"):
+            assert path in routes, path
+            assert routes[path].get("auth") == "bear", path
+            assert str(routes[path].get("summary") or "").strip(), path
+        assert routes["/pt-square"]["methods"] == ["GET"]
+        assert routes["/pt-square/download"]["methods"] == ["POST"]
+
     def test_endpoints_are_callable(self, plugin):
         for route in plugin.get_api():
             assert callable(route.get("endpoint")), route.get("path")
@@ -315,6 +325,33 @@ class TestRouteTable:
         routes = {route["path"] for route in plugin.get_api()}
         for path in ("/bootstrap", "/library", "/downloads", "/tasks", "/detail", "/img"):
             assert path in routes, path
+
+
+class TestPtSquareApi:
+    """PT 广场两条端点的回执形状与票据过期口径。"""
+
+    def test_square_without_adult_site(self, plugin, api_mod):
+        api_mod.ptsquare.forget()
+        payload = plugin.api_pt_square()
+        assert payload["success"] is False
+        assert payload["items"] == []
+        for key in ("sites", "site", "page", "hasMore", "cachedAt", "message"):
+            assert key in payload, key
+        assert "成人区站点" in payload["message"]
+
+    def test_download_requires_token(self, plugin, api_mod):
+        api_mod.ptsquare.forget()
+        request = FakeRequest(method="POST", body={"washMode": "merge"})
+        payload = call(plugin.api_pt_square_download(request))
+        assert payload["success"] is False and payload["ok"] is False
+        assert "缺少下载票据" in payload["message"]
+
+    def test_download_rejects_expired_ticket(self, plugin, api_mod):
+        api_mod.ptsquare.forget()
+        request = FakeRequest(method="POST", body={"token": "pt_deadbeef00000000"})
+        payload = call(plugin.api_pt_square_download(request))
+        assert payload["success"] is False and payload["ok"] is False
+        assert "过期" in payload["message"]
 
 
 # ---------------------------------------------------------------------------
