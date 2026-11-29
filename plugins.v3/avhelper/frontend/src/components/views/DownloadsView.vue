@@ -34,10 +34,12 @@
  * 「下载中」= 上面这套（队列 + 旧快照的完成节），「下载历史」= 原第七栏 `HistoryView`
  * （插件下载过的番号台账，见 `docs/AVHelper-下载历史设计.md`）。两件事本来就同源
  * （历史 = 队列里完成的那些），合成一栏后左栏省下一格给新的「已入库的番号」。
- * 两条与之配套的规矩：
- * - **历史页签一旦打开就留在 DOM 里**（`v-show` 而不是 `v-if`）：用户可能在那里搜索/看
- *   「只看不在库」，切回下载中再切回来不该把筛选和滚动位置清掉；
- * - **只在「下载中」页签里轮询**：5 秒一次的进度轮询是为进度条服务的，看历史时白打
+ * 三条与之配套的规矩：
+ * - **历史页签一旦打开就留在 DOM 里**（`v-show` 而不是 `v-if`）：用户可能在那里搜索、开着
+ *   「只看未入库」，切回下载中再切回来不该把筛选与滚动位置清掉；
+ * - **从「下载中」切回已挂载的「下载历史」时静默刷新**（`historyRef.reload()`）：刚完成并
+ *   写入台账的条目无需手动刷新即可呈现，且不重置搜索词、筛选开关与滚动位置；
+ * - **只在「下载中」页签里轮询**：5 秒一次的进度轮询是为进度条服务的，看历史时重复请求
  *   `/tasks` 没有意义（`syncPolling()`）。
  *
  * **v4 刮削线（0.7.0）在本栏加的两样**（都在「下载中」页签里，`QueueItem` 之外的字段全部可选读）：
@@ -158,9 +160,20 @@ const tab = ref<TabKey>('active')
  */
 const historyMounted = ref(false)
 
+/**
+ * 历史页签的组件引用：从「下载中」切回已挂载的「下载历史」时调用其 `reload()`
+ * 静默刷新台账（`HistoryView` 以 `defineExpose` 暴露该方法）。
+ */
+const historyRef = ref<InstanceType<typeof HistoryView> | null>(null)
+
 function pickTab(key: TabKey): void {
+  const switching = key === 'history' && tab.value === 'active'
+  const mounted = historyMounted.value
   tab.value = key
-  if (key === 'history') historyMounted.value = true
+  if (key !== 'history') return
+  historyMounted.value = true
+  // 首次挂载由 `HistoryView` 的 `onMounted` 读取，这里只对已挂载的页签补一次静默刷新。
+  if (switching && mounted) void historyRef.value?.reload()
 }
 
 /** 队列原样取（老实现直接 `S.queue.map(queueRow)`，不过滤、不排序）。 */
@@ -700,6 +713,7 @@ onBeforeUnmount(() => {
     -->
     <HistoryView
       v-if="historyMounted"
+      ref="historyRef"
       v-show="tab === 'history'"
       :api="props.api"
       :plugin-id="props.pluginId"

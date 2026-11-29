@@ -32,11 +32,15 @@ const { checking: authChecking, state: authState, check: checkAuth } = createJav
   t,
 )
 
+/**
+ * 登录态 chip 的颜色：Vuetify 只认主题色名，`default` 不是合法值（会渲染成未定义配色），
+ * 未检测时不传 color，由组件自己的默认外观兜底。
+ */
 const authChipColor = computed(() => {
   if (authState.value.status === 'valid') return 'success'
   if (authState.value.status === 'error') return 'error'
   if (authState.value.status === 'invalid' || authState.value.status === 'unavailable') return 'warning'
-  return 'default'
+  return undefined
 })
 
 const authChipText = computed(() => {
@@ -94,7 +98,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         拿不到当前开关状态（<code>/bootstrap</code> 未返回 <code>enabled</code>），保存前请确认。
       </p>
       <p class="text-caption text-medium-emphasis mb-4">
-        关闭后定时订阅检查与「运行一次」都不执行，界面仍可浏览。
+        关闭后定时与手动订阅检查均不执行，界面仍可正常浏览。
       </p>
 
       <v-text-field

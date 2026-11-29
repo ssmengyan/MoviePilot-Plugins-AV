@@ -70,6 +70,7 @@ import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
 import Thumb from '../common/Thumb.vue'
 import { errorText, hostToast, type PluginApi } from '../../composables/usePluginApi'
+import { splitActorName } from '../../composables/actorName'
 import { cssUrl } from '../../composables/cssUrl'
 import { PREFETCH_N, createDetailPrefetcher, warmImage } from '../../composables/prefetchDetail'
 import { usePagedList } from '../../composables/usePagedList'
@@ -367,6 +368,12 @@ const entity = computed<ActorEntity>(() => pageData.value.entity || {})
 const movies = computed<ActorMovie[]>(() =>
   Array.isArray(pageData.value.movies) ? (pageData.value.movies as ActorMovie[]) : [],
 )
+
+/**
+ * 档案头名称：判据在 `composables/actorName.ts`（与演员卡、详情抽屉同一份）。
+ * 主位优先中文名；汉字艺名的中文名与原名相同，辅位为空串，绝不渲染第二行重复名称。
+ */
+const displayName = computed(() => splitActorName(entity.value.name || actor.value, entity.value.zh))
 
 /** 是否已收藏（作品史里那颗按钮的文案与样式都看它）。 */
 const faved = computed(() => !!findFav(actor.value))
@@ -924,7 +931,9 @@ function pickerFaved(name: string): boolean {
 /** 抓演员榜（老 `openActorPicker` 里那次 `apiGet('/actors')` + `put('actors', …)`）。 */
 async function loadRank(force: boolean): Promise<void> {
   if (!force && rankCache.data) {
-    pickerRows.value = rankCache.data.slice()
+    // 缓存命中同样按「未收藏」过滤：首次加载与二次打开的快照语义必须一致，
+    // 否则缓存里已收藏的演员会在第二次打开弹窗时重新出现。
+    pickerRows.value = rankCache.data.filter(item => !findFav(item.name))
     return
   }
   pickerLoading.value = true
@@ -1030,9 +1039,9 @@ watch(
           </div>
           <div class="avh-profile__main">
             <!-- 主位（大字）：有中文名就上中文名，没有才退回原名 —— 备注永远进不来（老实现的 `/ zh` 斜杠后缀已取消） -->
-            <h2 class="avh-profile__name">{{ entity.zh || entity.name || actor }}</h2>
-            <!-- 辅位（小字）：仅当主位已经是中文名时，才在下面另画一行原名；主位已是原名就不重复画 -->
-            <div v-if="entity.zh" class="avh-profile__zh">{{ entity.name || actor }}</div>
+            <h2 class="avh-profile__name">{{ displayName.primary }}</h2>
+            <!-- 辅位（小字）：仅当中文名与原名不是同一个名称时才渲染；同名（汉字艺名）不渲染第二行 -->
+            <div v-if="displayName.secondary" class="avh-profile__zh">{{ displayName.secondary }}</div>
             <!-- 附加行：备注独立成行（更小更浅），有才画 —— 空行会把档案头撑高，有无备注两块就对不齐了 -->
             <div v-if="aliasOf(actor)" class="avh-profile__alias">{{ aliasOf(actor) }}</div>
             <div class="avh-kv">

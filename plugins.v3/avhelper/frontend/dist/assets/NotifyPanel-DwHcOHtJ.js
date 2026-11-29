@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { s as seenAt, m as markNoticesSeen } from './noticesSeen-Bm-N8klj.js';
-import { N as NOTIFY_KIND_FALLBACK, a as NOTIFY_CHANNEL_FALLBACK, b as NOTIFY_DEFAULTS } from './panels-CXT1ta8I.js';
+import { N as NOTIFY_KIND_FALLBACK, a as NOTIFY_CHANNEL_FALLBACK, b as NOTIFY_DEFAULTS } from './panels-BC690RoL.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');

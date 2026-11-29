@@ -64,4 +64,23 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: { input: 'src/main.ts' },
   },
+  /**
+   * 异步分包里的资源引用必须相对**导入方**解析。
+   *
+   * Vite 默认把 `__vitePreload` 的 `assetsURL` 编译成 `"/" + dep`，异步分包第一次加载时
+   * 会向宿主根路径请求 `/assets/<chunk>.css`（宿主返回 404 text/html），`__vitePreload`
+   * 随即抛 `Unable to preload CSS` —— 按需拆包的视图与弹层整块空白，且失败的包装器不会
+   * 重新调用加载器。`base: './'` 不是替代方案：它同时改掉 `remoteEntry.js` 里
+   * `dynamicLoadingCss` 依赖的 `base` 拼接分支。
+   *
+   * 钩子只对 `hostType === 'js'` 生效，CSS 与 HTML 里的引用保持默认（联邦产物只被 JS 引入）。
+   */
+  experimental: {
+    renderBuiltUrl(_filename, { hostType }) {
+      if (hostType === 'js') {
+        return { relative: true }
+      }
+      return undefined
+    },
+  },
 })

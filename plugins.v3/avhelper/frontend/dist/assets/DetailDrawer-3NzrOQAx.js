@@ -4,6 +4,7 @@ import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-DaFW_eAt.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { h as hostToast } from './usePluginApi-BjaE5nzs.js';
+import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { c as createLibraryRefresher } from './libraryRefresh-D9H2rizj.js';
 import { p as pushBottomToast, a as playBottomToasts } from './bottomToast-BaSx_bbH.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
@@ -336,25 +337,40 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const list = props.store.favs.value || [];
       return list.filter((item) => String(item.name || "") === name)[0] || null;
     }
-    const faved = computed(() => {
-      const actor = String(movie.value.actor || "");
-      return actor ? !!findFav(actor) : false;
-    });
+    function displayNames(name, zh) {
+      const names = splitActorName(name, zh);
+      return { primaryName: names.primary, secondaryName: names.secondary };
+    }
     const actorChips = computed(() => {
       if (actors.value.length) {
-        return actors.value.map((item) => ({
-          name: String(item?.name || ""),
-          zh: String(item?.zh || ""),
-          avatar: String(item?.avatar || ""),
-          alias: aliasOf(String(item?.name || ""))
-        }));
+        return actors.value.map((item) => {
+          const name = String(item?.name || "");
+          const zh = String(item?.zh || "");
+          return {
+            name,
+            zh,
+            avatar: String(item?.avatar || ""),
+            alias: aliasOf(name),
+            ...displayNames(name, zh)
+          };
+        });
       }
       const single = String(movie.value.actor || "");
       if (single) {
-        return [{ name: single, zh: "", avatar: String(movie.value.actor_avatar || ""), alias: aliasOf(single) }];
+        return [{
+          name: single,
+          zh: "",
+          avatar: String(movie.value.actor_avatar || ""),
+          alias: aliasOf(single),
+          ...displayNames(single, "")
+        }];
       }
       return [];
     });
+    const primaryActor = computed(
+      () => String(movie.value.actor || actorChips.value[0]?.name || "")
+    );
+    const faved = computed(() => primaryActor.value ? !!findFav(primaryActor.value) : false);
     const title = computed(() => `影片详情 · ${activeNumber.value}`);
     function aliasOf(name) {
       const key = String(name || "");
@@ -513,7 +529,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     const favBusy = ref(false);
     async function toggleFav() {
-      const actor = String(movie.value.actor || "");
+      const actor = primaryActor.value;
       if (!actor || favBusy.value) return;
       favBusy.value = true;
       try {
@@ -531,7 +547,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         }
         const res = await props.store.addFav(
           actor,
-          "",
+          actorChips.value.find((item) => item.name === actor)?.zh || "",
           String(movie.value.actor_avatar || actorChips.value[0] && actorChips.value[0].avatar || "")
         );
         if (!res.ok) {
@@ -859,8 +875,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           "plugin-id": _ctx.pluginId
                         }, null, 8, ["src", "alt", "plugin-id"]),
                         _createElementVNode("span", _hoisted_15, [
-                          _createElementVNode("span", _hoisted_16, _toDisplayString(actor.zh || actor.name), 1),
-                          actor.zh ? (_openBlock(), _createElementBlock("span", _hoisted_17, _toDisplayString(actor.name), 1)) : _createCommentVNode("", true),
+                          _createElementVNode("span", _hoisted_16, _toDisplayString(actor.primaryName), 1),
+                          actor.secondaryName ? (_openBlock(), _createElementBlock("span", _hoisted_17, _toDisplayString(actor.name), 1)) : _createCommentVNode("", true),
                           actor.alias ? (_openBlock(), _createElementBlock("span", _hoisted_18, _toDisplayString(actor.alias), 1)) : _createCommentVNode("", true)
                         ]),
                         _cache[11] || (_cache[11] = _createElementVNode("span", { class: "avh-hint" }, "看全部作品 ›", -1))
@@ -1066,6 +1082,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0f22d32d"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-443c5e1c"]]);
 
 export { DetailDrawer as default };

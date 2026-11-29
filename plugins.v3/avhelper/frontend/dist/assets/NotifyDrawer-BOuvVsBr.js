@@ -171,6 +171,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0a21181e"]]);
+const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-4e72fcdc"]]);
 
 export { NotifyDrawer as default };

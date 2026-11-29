@@ -1043,6 +1043,31 @@ class AVHelper(_PluginBase):
                 logger.warning(f"AVHelper 查演员中文名失败（{text}）：{error}")
         return ""
 
+    def resolve_actor_zh(self, name: Any, raw_zh: Any = "") -> str:
+        """演员中文名的统一出口：内存 `namemap` 简体标准名优先，未命中回退原始值。
+
+        javdb-cli 返回的 `name_zht` 是繁体且常为空，而 `namemap` 是方案 A 的简体标准名。
+        详情页、演员榜、演员档案、搜索演员区与收藏列表都走这一处，同一演员在各栏显示
+        同一个名字。
+        """
+        zh = self.actor_zh(name)
+        if zh:
+            return zh
+        return str(raw_zh or "").strip()
+
+    def _enriched_favs(self) -> List[Dict[str, Any]]:
+        """收藏列表补中文名：入库时 `zh` 为空的条目按内存映射表回填。
+
+        纯内存字典查找，不写数据库；返回新字典，不改动 `store.fav_list()` 的对象。
+        """
+        favs: List[Dict[str, Any]] = []
+        for row in self.store.fav_list() or []:
+            item = dict(row) if isinstance(row, dict) else row
+            if isinstance(item, dict) and not str(item.get("zh") or "").strip():
+                item["zh"] = self.actor_zh(item.get("name"))
+            favs.append(item)
+        return favs
+
     # ---------- 读侧投影委托 ----------
 
     def film_cache_forget(self) -> None:
@@ -1169,7 +1194,7 @@ class AVHelper(_PluginBase):
             "success": True,
             "enabled": self._enabled,
             "sites": self.engine.site_options(),
-            "favs": self.store.fav_list(),
+            "favs": self._enriched_favs(),
             "aliases": self.store.alias_map(),
             "subs": self.store.sub_list(),
             "known": self.store.known_all(),
@@ -1229,7 +1254,7 @@ class AVHelper(_PluginBase):
         actors = [
             {
                 "name": a.get("name") or "",
-                "zh": a.get("name_zht") or "",
+                "zh": self.resolve_actor_zh(a.get("name"), a.get("name_zht")),
                 "avatar": self.image_url(a.get("avatar_url")),
                 "id": a.get("id") or "",
             }
@@ -1258,9 +1283,12 @@ class AVHelper(_PluginBase):
         movies = [self._movie(m, actor=name) for m in raw_movies]
         self.remember_actor([m["number"] for m in movies], name)
         total = int(raw_entity.get("videos_count") or 0)
+        entity_name = raw_entity.get("name") or name
         entity = {
-            "name": raw_entity.get("name") or name,
-            "zh": raw_entity.get("name_zht") or raw_entity.get("zh") or "",
+            "name": entity_name,
+            "zh": self.resolve_actor_zh(
+                entity_name, raw_entity.get("name_zht") or raw_entity.get("zh")
+            ),
             "avatar": self.image_url(raw_entity.get("avatar_url") or raw_entity.get("avatar")),
             "videos_count": total or len(movies),
             "age": raw_entity.get("age") or "",
@@ -1296,7 +1324,7 @@ class AVHelper(_PluginBase):
         actors = [
             {
                 "name": a.get("name") or "",
-                "zh": a.get("name_zht") or "",
+                "zh": self.resolve_actor_zh(a.get("name"), a.get("name_zht")),
                 "avatar": self.image_url(a.get("avatar_url")),
                 "id": a.get("id") or "",
             }
@@ -1317,7 +1345,7 @@ class AVHelper(_PluginBase):
         actors = [
             {
                 "name": a.get("name") or "",
-                "zh": self.actor_zh(a.get("name")),
+                "zh": self.resolve_actor_zh(a.get("name"), a.get("name_zht")),
                 "avatar": self.image_url(a.get("avatar_url")),
                 "id": a.get("id") or "",
             }
@@ -1549,28 +1577,33 @@ class AVHelper(_PluginBase):
     # ---------- API：收藏 / 订阅 / 任务 / 通知 ----------
 
     async def api_favs(self, request: Request) -> Dict[str, Any]:
-        """收藏演员：GET 列表、POST 新增、DELETE 取消。"""
+        """收藏演员：GET 列表、POST 新增、DELETE 取消。
+
+        `POST` 收到空的 `zh` 时先按内存映射表兜底再落库：`actor_fav` 的冲突更新是
+        `zh=excluded.zh`，空串会把已存的中文名一起清掉。
+        """
         if request.method == "POST":
             payload = await self._json_body(request)
             name = str(payload.get("name") or "").strip()
             if not name:
                 return {"success": False, "message": "缺少演员名"}
+            zh = str(payload.get("zh") or "").strip() or self.actor_zh(name)
             await asyncio.to_thread(
                 self.store.fav_add,
                 name,
-                str(payload.get("zh") or ""),
+                zh,
                 str(payload.get("avatar") or ""),
             )
-            favs = await asyncio.to_thread(self.store.fav_list)
+            favs = await asyncio.to_thread(self._enriched_favs)
             return {"success": True, "favs": favs, "message": f"已收藏 {name}"}
         if request.method == "DELETE":
             name = str(request.query_params.get("name") or "").strip()
             if not name:
                 return {"success": False, "message": "缺少演员名"}
             await asyncio.to_thread(self.store.fav_del, name)
-            favs = await asyncio.to_thread(self.store.fav_list)
+            favs = await asyncio.to_thread(self._enriched_favs)
             return {"success": True, "favs": favs, "message": f"已取消收藏 {name}"}
-        return {"success": True, "favs": await asyncio.to_thread(self.store.fav_list)}
+        return {"success": True, "favs": await asyncio.to_thread(self._enriched_favs)}
 
     async def api_aliases(self, request: Request) -> Dict[str, Any]:
         """演员自定义备注：GET 全表、POST 写一位。"""
@@ -1598,7 +1631,8 @@ class AVHelper(_PluginBase):
             rule = merge_rule({**self.global_rule(), **(payload.get("rule") or {})})
             await asyncio.to_thread(self.store.sub_add, sub_type, name, rule)
             if sub_type == "actor":
-                await asyncio.to_thread(self.store.fav_add, name, "", "")
+                # 订阅演员会顺带收藏：中文名同样按映射表兜底，空串会清掉已存的名字。
+                await asyncio.to_thread(self.store.fav_add, name, self.actor_zh(name), "")
             subs = await asyncio.to_thread(self.store.sub_list)
             return {"success": True, "subs": subs, "message": f"已订阅 {name}"}
         if request.method == "DELETE":

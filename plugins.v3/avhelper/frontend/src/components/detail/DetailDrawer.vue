@@ -48,6 +48,7 @@ import ErrorState from '../common/ErrorState.vue'
 import Thumb from '../common/Thumb.vue'
 import Lightbox from './Lightbox.vue'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
+import { splitActorName } from '../../composables/actorName'
 import { createLibraryRefresher } from '../../composables/libraryRefresh'
 import { playBottomToasts, pushBottomToast } from '../../composables/bottomToast'
 import { cssUrl } from '../../composables/cssUrl'
@@ -249,12 +250,6 @@ function findFav(name: string): FavActor | null {
   return list.filter(item => String(item.name || '') === name)[0] || null
 }
 
-/** 「☆ 收藏该演员」那颗按钮的当前态：老 `faved = mv.actor ? !!findFav(mv.actor) : false`。 */
-const faved = computed(() => {
-  const actor = String(movie.value.actor || '')
-  return actor ? !!findFav(actor) : false
-})
-
 /**
  * 演员行（老 `detailHtml` 的 `.actorchips`）：
  * `actors` 非空就逐个画；否则退到 `mv.actor` 一个；再没有就一句「未识别到演员」。
@@ -265,23 +260,59 @@ interface ActorChip {
   avatar: string
   /** 自定义备注（BRIEF §3）：空串 = 不画那一行。 */
   alias: string
+  /** 主位名字：`zh || name`。 */
+  primaryName: string
+  /** 辅位名字：中文名与原名不同时才取原名，同名为空串。 */
+  secondaryName: string
+}
+
+/**
+ * 主位 / 辅位的判据在 `composables/actorName.ts`（与 `ActorRow.vue`、`ActorsView.vue` 同一份）：
+ * 主位 = `zh || name`；辅位 = `zh` 非空且与原名不同时才取原名，否则为空串 ——
+ * 汉字艺名（如「河北彩花」）的原名与中文名相同时绝不重复画第二行。
+ */
+function displayNames(name: string, zh: string): { primaryName: string; secondaryName: string } {
+  const names = splitActorName(name, zh)
+  return { primaryName: names.primary, secondaryName: names.secondary }
 }
 
 const actorChips = computed<ActorChip[]>(() => {
   if (actors.value.length) {
-    return actors.value.map(item => ({
-      name: String(item?.name || ''),
-      zh: String(item?.zh || ''),
-      avatar: String(item?.avatar || ''),
-      alias: aliasOf(String(item?.name || '')),
-    }))
+    return actors.value.map(item => {
+      const name = String(item?.name || '')
+      const zh = String(item?.zh || '')
+      return {
+        name,
+        zh,
+        avatar: String(item?.avatar || ''),
+        alias: aliasOf(name),
+        ...displayNames(name, zh),
+      }
+    })
   }
   const single = String(movie.value.actor || '')
   if (single) {
-    return [{ name: single, zh: '', avatar: String(movie.value.actor_avatar || ''), alias: aliasOf(single) }]
+    return [{
+      name: single,
+      zh: '',
+      avatar: String(movie.value.actor_avatar || ''),
+      alias: aliasOf(single),
+      ...displayNames(single, ''),
+    }]
   }
   return []
 })
+
+/**
+ * 详情页的主演员（老 `mv.actor`）：详情载荷缺失时退到演员行第一位的原名。
+ * `faved` 与 `toggleFav()` 都以它为准，两处判定不会漂到不同的名字上。
+ */
+const primaryActor = computed(() =>
+  String(movie.value.actor || actorChips.value[0]?.name || ''),
+)
+
+/** 「☆ 收藏该演员」那颗按钮的当前态：老 `faved = mv.actor ? !!findFav(mv.actor) : false`。 */
+const faved = computed(() => (primaryActor.value ? !!findFav(primaryActor.value) : false))
 
 /** 抽屉标题（老 `openDrawer('影片详情 · ' + number, '')`）。 */
 const title = computed(() => `影片详情 · ${activeNumber.value}`)
@@ -552,7 +583,7 @@ async function subscribeNumber(): Promise<void> {
 /** 「☆ 收藏该演员 / ★ 已收藏」：老 `toggleFav(mv.actor, mv.actor_avatar || '')`。 */
 const favBusy = ref(false)
 async function toggleFav(): Promise<void> {
-  const actor = String(movie.value.actor || '')
+  const actor = primaryActor.value
   if (!actor || favBusy.value) return
   favBusy.value = true
   try {
@@ -568,9 +599,11 @@ async function toggleFav(): Promise<void> {
       emit('refreshSide')
       return
     }
+    // 中文名与 `faved` 同源：从演员行里同名的那一条读取 `zh`，不得传空串 ——
+    // 后端按 `ON CONFLICT(name) DO UPDATE SET zh=excluded.zh` 落库，空串会覆盖已有中文名。
     const res = await props.store.addFav(
       actor,
-      '',
+      actorChips.value.find(item => item.name === actor)?.zh || '',
       String(movie.value.actor_avatar || (actorChips.value[0] && actorChips.value[0].avatar) || ''),
     )
     if (!res.ok) {
@@ -1043,9 +1076,9 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
                   <Thumb class="avh-actorchip__av" variant="av" :src="actor.avatar" :alt="actor.name" :plugin-id="pluginId" />
                   <span class="avh-actorchip__body">
                     <!-- 主位（大字）：有中文名就上中文名，没有才退回原名 —— 备注永远进不来 -->
-                    <span class="avh-actorchip__nm">{{ actor.zh || actor.name }}</span>
-                    <!-- 辅位（小字）：仅当主位已经是中文名时，才在下面另画一行原名；主位已是原名就不重复画 -->
-                    <span v-if="actor.zh" class="avh-actorchip__zh">{{ actor.name }}</span>
+                    <span class="avh-actorchip__nm">{{ actor.primaryName }}</span>
+                    <!-- 辅位（小字）：中文名与原名不同才另画一行；同名时为空串，不渲染节点 -->
+                    <span v-if="actor.secondaryName" class="avh-actorchip__zh">{{ actor.name }}</span>
                     <!-- 附加行：自定义备注（BRIEF §3）只在非空时另起一行画，浅色小一号，不加图标不加前缀 -->
                     <span v-if="actor.alias" class="avh-actorchip__alias">{{ actor.alias }}</span>
                   </span>
@@ -1211,6 +1244,15 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 </template>
 
 <style scoped>
+/*
+ * 窄视口宽度上限：抽屉宽度由 `v-navigation-drawer` 的 `width` 属性给出（1080px），
+ * 窗口宽度小于该值时抽屉左边缘会超出屏幕，标题与关闭按钮不可见 ——
+ * 用 `max-width` 把抽屉收进视口，正文区域自行滚动。
+ */
+.avh-detail {
+  max-width: 96vw !important;
+}
+
 /*
  * 把 Vuetify 的滚动槽改成 flex 列、并**收掉它自己的滚动**。
  *

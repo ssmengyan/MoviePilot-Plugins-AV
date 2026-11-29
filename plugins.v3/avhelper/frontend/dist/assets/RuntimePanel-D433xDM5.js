@@ -4,7 +4,7 @@ import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createElementBlock:_createElementBlock} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-cache" };
 const _hoisted_2 = { class: "text-h6" };
@@ -14,8 +14,6 @@ const _hoisted_5 = { class: "text-body-2 font-weight-medium" };
 const _hoisted_6 = { class: "text-body-2" };
 const _hoisted_7 = { class: "text-body-2" };
 const _hoisted_8 = { class: "text-body-2" };
-const _hoisted_9 = { class: "text-caption text-medium-emphasis mt-3 mb-0" };
-const _hoisted_10 = { key: 0 };
 const {computed} = await importShared('vue');
 const DASH = "—";
 const _sfc_main = /* @__PURE__ */ _defineComponent({
@@ -62,7 +60,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const minutes = props.check?.minIntervalMin;
       return minutes === void 0 ? DASH : `${minutes} 分钟`;
     });
-    const checkMissing = computed(() => props.check === null);
     const blockedLabel = computed(() => {
       const info = props.check;
       if (!info) return "";
@@ -163,7 +160,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 "onUpdate:modelValue": _cache[2] || (_cache[2] = (value) => emit("patch", { cache_max_gb: value ?? "" }))
               }, null, 8, ["model-value", "hint"]),
               _createVNode(_component_v_divider, { class: "my-4" }),
-              _cache[14] || (_cache[14] = _createElementVNode("div", { class: "text-subtitle-2 mb-2" }, "订阅检查限流（只读）", -1)),
+              _cache[12] || (_cache[12] = _createElementVNode("div", { class: "text-subtitle-2 mb-2" }, "订阅检查限流（只读）", -1)),
               _createVNode(_component_v_list, {
                 density: "compact",
                 class: "pa-0"
@@ -240,16 +237,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 ]),
                 _: 1
               })) : _createCommentVNode("", true),
-              _createElementVNode("p", _hoisted_9, [
-                _cache[13] || (_cache[13] = _createTextVNode(" 限流参数按用户明确要求固定（每天 ≤6 次、间隔 ≥240 分钟），界面不提供放宽入口。 ")),
-                checkMissing.value ? (_openBlock(), _createElementBlock("span", _hoisted_10, _cache[12] || (_cache[12] = [
-                  _createTextVNode(" 当前后端还没返回 "),
-                  _createElementVNode("code", null, "check", -1),
-                  _createTextVNode(" 字段（本轮正在补），所以上面几行显示 "),
-                  _createElementVNode("code", null, "—", -1),
-                  _createTextVNode("；字段上线后自动显示。 ")
-                ]))) : _createCommentVNode("", true)
-              ])
+              _cache[13] || (_cache[13] = _createElementVNode("p", { class: "text-caption text-medium-emphasis mt-3 mb-0" }, " 限流参数按用户明确要求固定（每天 ≤6 次、间隔 ≥240 分钟），界面不提供放宽入口。 ", -1))
             ]),
             _: 1
           })
@@ -260,6 +248,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const RuntimePanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0f556e47"]]);
+const RuntimePanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-4b075a70"]]);
 
 export { RuntimePanel as default };

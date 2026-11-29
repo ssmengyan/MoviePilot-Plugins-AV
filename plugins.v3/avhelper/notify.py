@@ -54,7 +54,8 @@ CHANNELS: List[str] = [
 PUSH_KINDS: Dict[str, str] = {
     "sub": "订阅命中（新片 / 番号命中开始搜索）",
     "download": "开始下载",
-    "scrape": "刮削与入库（正在刮削 / 已入库）",
+    # 键名保持 `scrape`：用户已保存的 `notifyKinds` 配置里存的是这个键，改键会让旧配置失效。
+    "scrape": "入库通知（Emby 扫描入库）",
     "candidate": "发现候选、等待确认",
 }
 

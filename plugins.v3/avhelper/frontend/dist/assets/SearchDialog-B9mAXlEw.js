@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { A as ActorRow } from './ActorRow-DoCVLOMR.js';
+import { A as ActorRow } from './ActorRow-Cn1Ip2eR.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-DaFW_eAt.js';
@@ -50,7 +50,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     keyword: { default: "" },
     searchNonce: { default: 0 },
     pluginId: { default: "" },
-    api: { default: null }
+    api: { default: null },
+    store: {}
   },
   emits: ["close", "openMovie", "openActor"],
   setup(__props, { expose: __expose, emit: __emit }) {
@@ -62,6 +63,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const movies = ref([]);
     const actors = ref([]);
     const searched = ref(false);
+    function isFavorited(name) {
+      const target = String(name || "");
+      const list = props.store?.favs?.value;
+      return !!target && Array.isArray(list) && list.some((item) => String(item?.name || "") === target);
+    }
+    function aliasOf(name) {
+      const key = String(name || "");
+      const map = props.store?.aliases?.value;
+      if (!key || !map) return "";
+      return String(map[key] || "");
+    }
     const title = computed(() => {
       const head = `搜索「${activeKeyword.value}」`;
       if (!searched.value) return head;
@@ -189,8 +201,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             zh: actor.zh || "",
                             avatar: actor.avatar || "",
                             "plugin-id": _ctx.pluginId,
+                            favorited: isFavorited(String(actor.name || "")),
+                            alias: aliasOf(String(actor.name || "")),
                             onSelect: pickActor
-                          }, null, 8, ["name", "zh", "avatar", "plugin-id"]);
+                          }, null, 8, ["name", "zh", "avatar", "plugin-id", "favorited", "alias"]);
                         }), 128))
                       ])
                     ], 64)) : _createCommentVNode("", true),
@@ -258,6 +272,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-72a6a26c"]]);
+const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6fd1de33"]]);
 
 export { SearchDialog as default };

@@ -230,6 +230,22 @@ const rows = computed(() =>
 </template>
 
 <style scoped>
+/*
+ * 与 `DetailDrawer.vue` 一致的容器覆盖：把 Vuetify 的滚动槽改为 flex 列并取消其自身滚动，
+ * 使顶栏「🔔 通知 / 清空 / 关闭」常驻，正文 `.avh-notify__body` 成为唯一滚动容器 ——
+ * 否则滚动发生在 `__content` 上，顶栏随列表滚走，`bodyEl.scrollTop = 0` 无效。
+ */
+.avh-notify :deep(.v-navigation-drawer__content) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 窄视口宽度上限：抽屉宽度为 470px，窗口更窄时同样会把左边缘推出屏幕。 */
+.avh-notify {
+  max-width: 96vw !important;
+}
+
 /* 老 `.drawer .dh` */
 .avh-notify__head {
   display: flex;

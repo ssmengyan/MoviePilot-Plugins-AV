@@ -70,8 +70,14 @@ const confirm = useHostConfirm()
 
 /** 正在检查的订阅名；`''` = 没有在检查。用来给对应那一行的按钮转圈。 */
 const checking = ref('')
-/** 全部订阅检查的哨兵值（老实现 `runCheck('')` 表示检查全部）。 */
-const ALL = ''
+/**
+ * 全部订阅检查的哨兵值。
+ *
+ * 该值必须与 `checking` 的空闲初值 `''` 区分：两者相同会导致全量检查期间
+ * `checkBusy` 恒为 `false`，顶栏按钮既不转圈也不防重。下发给 `store.runCheck()`
+ * 时再还原成后端约定的空串（空串表示检查全部订阅）。
+ */
+const ALL = '__all__'
 
 /** 列表：老实现直接 `S.subs.map(...)`，不过滤、不排序、不分组。 */
 const subs = computed<Subscription[]>(() =>
@@ -188,12 +194,14 @@ const checkBusy = computed(() => checking.value !== '')
  * 顺序照老实现：**先**提示正在检查，**再**发请求；限流（`kind === 'limited'`）走警告级提示、
  * 不算失败（`res.ok` 仍为 `true`）。
  */
-async function runCheck(name: string): Promise<void> {
+async function runCheck(target: string): Promise<void> {
   if (checkBusy.value) return
-  checking.value = name || ALL
-  t.info(name ? `正在检查 ${name}` : '正在检查全部订阅…')
+  const all = target === ALL
+  checking.value = target
+  t.info(all ? '正在检查全部订阅…' : `正在检查 ${target}`)
   try {
-    const res = await props.store.runCheck(name)
+    // 后端以空串表示检查全部订阅，哨兵值不直接下发。
+    const res = await props.store.runCheck(all ? '' : target)
     if (!res.ok) {
       t.warning(`检查失败：${res.message || '请稍后重试'}`)
       return
@@ -264,7 +272,7 @@ function goRuleSettings(): void {
         variant="outlined"
         size="small"
         prepend-icon="mdi-lightning-bolt"
-        :loading="checkBusy"
+        :loading="checking === ALL"
         :disabled="checkBusy || !hasSubs"
         @click="runCheck(ALL)"
       >检查一次</v-btn>

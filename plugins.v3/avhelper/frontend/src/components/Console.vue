@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { definePluginAsync } from '../composables/asyncComponent'
 import { DEFAULT_MAX_WIDTH, type ConfigProps } from './contract'
 import { CONSOLE_EMIT_NAMES } from './emitContract'
 import {
@@ -19,24 +20,26 @@ import { usePluginStore } from '../composables/usePluginStore'
 import { countUnread } from '../composables/noticesSeen'
 import { takePendingSettingsSection } from '../composables/settingsJump'
 
-// 非首屏 15 个按需拆包：6 个数据台视图 + 6 个设置面板 + 3 个跨栏弹层
-const SitesPanel = defineAsyncComponent(() => import('./settings/SitesPanel.vue'))
-const RulePanel = defineAsyncComponent(() => import('./settings/RulePanel.vue'))
-const NotifyPanel = defineAsyncComponent(() => import('./settings/NotifyPanel.vue'))
-const LibraryPanel = defineAsyncComponent(() => import('./settings/LibraryPanel.vue'))
-const RuntimePanel = defineAsyncComponent(() => import('./settings/RuntimePanel.vue'))
-const AboutPanel = defineAsyncComponent(() => import('./settings/AboutPanel.vue'))
+// 非首屏 15 个按需拆包：6 个数据台视图 + 6 个设置面板 + 3 个跨栏弹层。
+// 统一走 `definePluginAsync`：带加载占位、错误提示与「重试」出口，分包加载失败不会
+// 静默渲染成空白（裸 `defineAsyncComponent` 会把失败态缓存到会话结束，见该文件说明）。
+const SitesPanel = definePluginAsync(() => import('./settings/SitesPanel.vue'))
+const RulePanel = definePluginAsync(() => import('./settings/RulePanel.vue'))
+const NotifyPanel = definePluginAsync(() => import('./settings/NotifyPanel.vue'))
+const LibraryPanel = definePluginAsync(() => import('./settings/LibraryPanel.vue'))
+const RuntimePanel = definePluginAsync(() => import('./settings/RuntimePanel.vue'))
+const AboutPanel = definePluginAsync(() => import('./settings/AboutPanel.vue'))
 
-const ActorsView = defineAsyncComponent(() => import('./views/ActorsView.vue'))
-const SubsView = defineAsyncComponent(() => import('./views/SubsView.vue'))
-const TasksView = defineAsyncComponent(() => import('./views/TasksView.vue'))
-const DownloadsView = defineAsyncComponent(() => import('./views/DownloadsView.vue'))
-const LibraryView = defineAsyncComponent(() => import('./views/LibraryView.vue'))
-const SiteSearchView = defineAsyncComponent(() => import('./views/SiteSearchView.vue'))
+const ActorsView = definePluginAsync(() => import('./views/ActorsView.vue'))
+const SubsView = definePluginAsync(() => import('./views/SubsView.vue'))
+const TasksView = definePluginAsync(() => import('./views/TasksView.vue'))
+const DownloadsView = definePluginAsync(() => import('./views/DownloadsView.vue'))
+const LibraryView = definePluginAsync(() => import('./views/LibraryView.vue'))
+const SiteSearchView = definePluginAsync(() => import('./views/SiteSearchView.vue'))
 
-const DetailDrawer = defineAsyncComponent(() => import('./detail/DetailDrawer.vue'))
-const NotifyDrawer = defineAsyncComponent(() => import('./detail/NotifyDrawer.vue'))
-const SearchDialog = defineAsyncComponent(() => import('./detail/SearchDialog.vue'))
+const DetailDrawer = definePluginAsync(() => import('./detail/DetailDrawer.vue'))
+const NotifyDrawer = definePluginAsync(() => import('./detail/NotifyDrawer.vue'))
+const SearchDialog = definePluginAsync(() => import('./detail/SearchDialog.vue'))
 
 /**
  * 壳只有两种**入口模式**，决定设置窗口的初始开合：
@@ -594,13 +597,18 @@ function openSettings(): void {
  * 而宿主配置是整份覆盖的 `PUT plugin/<id>` —— 拿空草稿去 PUT 会把 `enabled` / `proxy`
  * 一起写没。2026-10-11 真机就是这么把插件关掉、代理也清空的（详见 `hostLoaded` 的说明）。
  * `./Config` 入口（宿主传了 `initialConfig`）不需要这一步：`hostLoaded` 一开始就是 true。
+ *
+ * 规则与通知只在首次打开时拉取；**宿主配置每次打开都补一次**：`loadHostConfig()` 自己
+ * 在 `hostLoaded` 为真时立即返回，读失败过一次的用户重开设置窗口即可再试，不会被
+ * `hostLoaded` 闸门永久挡在「保存失败」上。
  */
 let draftLoaded = false
 function ensureDraft(): void {
-  if (draftLoaded) return
-  draftLoaded = true
-  void loadHostConfig()
-  void loadDraft()
+  if (!draftLoaded) {
+    draftLoaded = true
+    void loadDraft()
+  }
+  if (!hostLoaded.value) void loadHostConfig()
 }
 
 /** 读一次宿主保存的插件配置（宿主路由 `GET plugin/<实例id>`），给草稿补上基准值。 */
@@ -949,12 +957,14 @@ onBeforeUnmount(() => {
 
           <v-spacer />
 
-          <!-- 保存按钮跟着设置窗口走：数据台没有可保存的东西。 -->
+          <!-- 保存按钮跟着设置窗口走：数据台没有可保存的东西。
+               草稿还在读（`draftLoading`）时禁用：此时提交的是空草稿，会把宿主配置清空。 -->
           <v-btn
             :color="dirty ? 'warning' : 'primary'"
             :variant="dirty ? 'flat' : 'tonal'"
             prepend-icon="mdi-content-save"
             :loading="draftSaving"
+            :disabled="draftLoading"
             class="me-2"
             @click="saveAll"
           >{{ saveButtonLabel }}</v-btn>
@@ -1087,6 +1097,7 @@ onBeforeUnmount(() => {
               :version="version"
               :plugin-id="props.pluginId"
               :source-plugin-id="props.sourcePluginId"
+              :config="hostConfig"
             />
 
             <v-alert v-else-if="!sectionHasPanel" type="warning" variant="tonal" density="compact" class="text-caption mb-3">
@@ -1121,6 +1132,7 @@ onBeforeUnmount(() => {
       :open="searchOpen"
       :keyword="searchKeyword"
       :search-nonce="searchNonce"
+      :store="store"
       :plugin-id="framePluginId"
       :api="currentApi()"
       @close="searchOpen = false"
@@ -1436,24 +1448,152 @@ onBeforeUnmount(() => {
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
+/*
+ * 响应式两档断点。
+ *
+ * 中等视口（769–1100px，笔记本 150% 缩放或分屏窗口）：**保持左右双栏横向并排、不折行**。
+ * 原来的 `flex-wrap: wrap` 会让左栏独占第一行并撑高约 480px，把内容区顶出定高容器
+ * （`.avh-console` 是 `overflow: hidden`），表现为内容整块消失。这里改为收窄左栏、
+ * 收起标题里的次要装饰，把宽度留给内容区。
+ */
 @media (max-width: 1100px) {
   .avh-body {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
-  /* 窄屏降级：左栏不再钉 216px，交给 flex 分配（`.avh-side` 已随右栏一起删除） */
   .avh-nav {
-    flex: 1 1 auto;
-    max-width: none;
-  }
-
-  .avh-settings__body {
-    flex-wrap: wrap;
+    flex: 0 0 180px;
+    max-width: 180px;
   }
 
   .avh-settings__nav {
+    flex: 0 0 160px;
+    max-width: 160px;
+  }
+
+  /* 版本号是装饰性信息，窄视口优先保证搜索框与右侧按钮不挤压 */
+  .avh-title .text-caption {
+    display: none;
+  }
+}
+
+/*
+ * 窄屏 / 移动端（≤768px）：顶栏两行、左栏改为顶部胶囊横条、内容区吃满剩余高度。
+ * 定高模型不变（仍由根盒子定高 + 内容区内部滚动消化），只把 78vh 放宽到 86vh。
+ */
+@media (max-width: 768px) {
+  .avh-console {
+    height: 86vh;
+  }
+
+  /* 顶栏两行：第一行标题 + 通知 + 关闭，第二行全宽搜索框 */
+  .avh-topbar {
+    height: auto;
+  }
+
+  .avh-topbar :deep(.v-toolbar__content) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    height: auto;
+    padding-block: 4px;
+  }
+
+  .avh-topbar__left,
+  .avh-topbar__right {
     flex: 1 1 auto;
+  }
+
+  .avh-searchbox {
+    order: 3;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  /* 左栏变为顶部紧凑横条：栏目横向滚动，概况卡片折叠，「打开设置」钉在尾端 */
+  .avh-body {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .avh-body > .v-divider--vertical {
+    display: none;
+  }
+
+  .avh-nav {
+    flex: 0 0 auto;
+    width: 100%;
     max-width: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .avh-nav__scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .avh-nav__scroll > .v-list {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .avh-nav__scroll :deep(.v-list-subheader) {
+    display: none;
+  }
+
+  .avh-nav__scroll :deep(.v-list-item) {
+    flex: 0 0 auto;
+    width: auto;
+    border-radius: 999px;
+  }
+
+  /* 运行概况在窄屏收起：7 行信息会把横条撑成两屏 */
+  .avh-overview {
+    display: none;
+  }
+
+  .avh-nav__switch {
+    margin-top: 0;
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  .avh-content {
+    flex: 1 1 0;
+    min-height: 0;
+    padding-inline: 0;
+  }
+
+  /* 设置窗口：左栏同样改为纵向排列，右栏吃满剩余高度 */
+  .avh-settings__body {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .avh-settings__body > .v-divider--vertical {
+    display: none;
+  }
+
+  .avh-settings__nav {
+    flex: 0 0 auto;
+    max-width: none;
+  }
+
+  .avh-settings__content {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    padding-inline: 0;
   }
 }
 </style>

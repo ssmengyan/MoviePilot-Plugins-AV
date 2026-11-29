@@ -90,9 +90,6 @@ const intervalLabel = computed(() => {
   return minutes === undefined ? DASH : `${minutes} 分钟`
 })
 
-/** 后端 `check` 字段还没上线时给一句解释，避免以为是界面坏了。 */
-const checkMissing = computed(() => props.check === null)
-
 const blockedLabel = computed(() => {
   const info = props.check
   if (!info) return ''
@@ -193,10 +190,6 @@ const blockedLabel = computed(() => {
 
       <p class="text-caption text-medium-emphasis mt-3 mb-0">
         限流参数按用户明确要求固定（每天 ≤6 次、间隔 ≥240 分钟），界面不提供放宽入口。
-        <span v-if="checkMissing">
-          当前后端还没返回 <code>check</code> 字段（本轮正在补），所以上面几行显示
-          <code>—</code>；字段上线后自动显示。
-        </span>
       </p>
     </v-card-text>
   </v-card>

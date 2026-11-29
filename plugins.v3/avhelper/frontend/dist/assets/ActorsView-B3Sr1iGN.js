@@ -1,10 +1,11 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { A as ActorRow } from './ActorRow-DoCVLOMR.js';
+import { A as ActorRow } from './ActorRow-Cn1Ip2eR.js';
 import { B as BackToTop } from './BackToTop-j1UtqtPc.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-DaFW_eAt.js';
 import { h as hostToast, e as errorText } from './usePluginApi-BjaE5nzs.js';
+import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { w as warmImage, c as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-DgM0Hk7e.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
@@ -204,6 +205,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const movies = computed(
       () => Array.isArray(pageData.value.movies) ? pageData.value.movies : []
     );
+    const displayName = computed(() => splitActorName(entity.value.name || actor.value, entity.value.zh));
     const faved = computed(() => !!findFav(actor.value));
     const sub = computed(
       () => (Array.isArray(props.store.subs.value) ? props.store.subs.value : []).filter(
@@ -536,7 +538,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     async function loadRank(force) {
       if (!force && rankCache.data) {
-        pickerRows.value = rankCache.data.slice();
+        pickerRows.value = rankCache.data.filter((item) => !findFav(item.name));
         return;
       }
       pickerLoading.value = true;
@@ -634,8 +636,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 }, null, 8, ["src", "alt", "plugin-id"])
               ]),
               _createElementVNode("div", _hoisted_5, [
-                _createElementVNode("h2", _hoisted_6, _toDisplayString(entity.value.zh || entity.value.name || actor.value), 1),
-                entity.value.zh ? (_openBlock(), _createElementBlock("div", _hoisted_7, _toDisplayString(entity.value.name || actor.value), 1)) : _createCommentVNode("", true),
+                _createElementVNode("h2", _hoisted_6, _toDisplayString(displayName.value.primary), 1),
+                displayName.value.secondary ? (_openBlock(), _createElementBlock("div", _hoisted_7, _toDisplayString(displayName.value.secondary), 1)) : _createCommentVNode("", true),
                 aliasOf(actor.value) ? (_openBlock(), _createElementBlock("div", _hoisted_8, _toDisplayString(aliasOf(actor.value)), 1)) : _createCommentVNode("", true),
                 _createElementVNode("div", _hoisted_9, [
                   entity.value.videos_count ? (_openBlock(), _createElementBlock("span", _hoisted_10, [
@@ -1018,6 +1020,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2169d6fa"]]);
+const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-874a02a6"]]);
 
 export { ActorsView as default };

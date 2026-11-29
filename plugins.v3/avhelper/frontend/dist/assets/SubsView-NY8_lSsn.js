@@ -26,7 +26,7 @@ const _hoisted_13 = { class: "avh-subs__hint avh-sub__rule" };
 const _hoisted_14 = { class: "avh-subs__hint avh-sub__stat" };
 const _hoisted_15 = { class: "avh-sub__right" };
 const {computed,ref} = await importShared('vue');
-const ALL = "";
+const ALL = "__all__";
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "SubsView",
   props: {
@@ -101,12 +101,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       ];
     });
     const checkBusy = computed(() => checking.value !== "");
-    async function runCheck(name) {
+    async function runCheck(target) {
       if (checkBusy.value) return;
-      checking.value = name || ALL;
-      t.info(name ? `正在检查 ${name}` : "正在检查全部订阅…");
+      const all = target === ALL;
+      checking.value = target;
+      t.info(all ? "正在检查全部订阅…" : `正在检查 ${target}`);
       try {
-        const res = await props.store.runCheck(name);
+        const res = await props.store.runCheck(all ? "" : target);
         if (!res.ok) {
           t.warning(`检查失败：${res.message || "请稍后重试"}`);
           return;
@@ -174,7 +175,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             variant: "outlined",
             size: "small",
             "prepend-icon": "mdi-lightning-bolt",
-            loading: checkBusy.value,
+            loading: checking.value === ALL,
             disabled: checkBusy.value || !hasSubs.value,
             onClick: _cache[0] || (_cache[0] = ($event) => runCheck(ALL))
           }, {
@@ -259,6 +260,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SubsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-00f02db9"]]);
+const SubsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-c16f172d"]]);
 
 export { SubsView as default };

@@ -5,6 +5,7 @@ import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { h as hostToast, e as errorText, u as unwrap } from './usePluginApi-BjaE5nzs.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
+import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, r as recordKey, p as parseDownloadList } from './downloadHistory-Devq5_oO.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { q as queueMissingThumbs, f as filledThumbs } from './common-Dt36kS2U.js';
@@ -53,7 +54,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     pluginId: { default: "" },
     toast: {}
   },
-  setup(__props) {
+  setup(__props, { expose: __expose }) {
     const props = __props;
     const t = hostToast(props.toast);
     const confirm = useHostConfirm();
@@ -115,7 +116,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       const tier = libTier(item);
       if (tier === "in") return String(item.lib?.path || "");
       if (tier === "pending") {
-        return "刚下载完，Emby 还没扫到或刮削还没跑完；也可能这个番号刮不到（等一会儿再看）";
+        return "刚下载完成，等待 Emby / MetaTube 扫描入库（超过 48 小时未入库将归为不在库）";
       }
       return "Emby 库里没有这个番号，文件可能已经删了";
     }
@@ -134,9 +135,6 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         if (names.length) return names.join(" / ");
       }
       return String(item.actor || "");
-    }
-    function libUrl(item) {
-      return String(item.lib?.url || "");
     }
     function readList(response) {
       return parseDownloadList(unwrap(response));
@@ -161,6 +159,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         loading.value = false;
       }
     }
+    __expose({ reload: () => load(false) });
     async function removeRecord(item) {
       const key = recordKey(item, 0);
       if (!key || deletingKey.value) return;
@@ -264,7 +263,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             variant: "flat",
             color: "warning",
             label: "",
-            title: "刚下载完、Emby 还没扫到或刮削还没跑完；超过 48 小时仍未入库就归到「不在库」"
+            title: "刚下载完成，等待 Emby / MetaTube 扫描入库（超过 48 小时未入库将归为不在库）"
           }, {
             default: _withCtx$1(() => [
               _createTextVNode$1("待入库 " + _toDisplayString$1(tiers.value.pending), 1)
@@ -411,10 +410,10 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                       ]),
                       _: 2
                     }, 1032, ["variant", "color"]),
-                    libUrl(item) ? (_openBlock$1(), _createElementBlock$1("a", {
+                    _unref(safeUrl)(item.lib?.url) ? (_openBlock$1(), _createElementBlock$1("a", {
                       key: 0,
                       class: "avh-history__embylink",
-                      href: libUrl(item),
+                      href: _unref(safeUrl)(item.lib?.url),
                       target: "_blank",
                       rel: "noopener"
                     }, "打开 ↗", 8, _hoisted_15$1)) : _createCommentVNode$1("", true)
@@ -447,7 +446,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         ])) : filtered.value && loaded.value ? (_openBlock$1(), _createBlock$1(EmptyState, {
           key: 4,
           text: "没有匹配的下载记录",
-          hint: "试试清空搜索词，或关掉「只看不在库」"
+          hint: "试试清空搜索词，或关掉「只看未入库」"
         })) : (_openBlock$1(), _createBlock$1(EmptyState, {
           key: 5,
           text: "还没有下载记录<br>插件下载过的番号会自动登记在这里，删掉文件也不会消失"
@@ -457,7 +456,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-2ab94e2c"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-374e6c66"]]);
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -571,9 +570,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     ];
     const tab = ref("active");
     const historyMounted = ref(false);
+    const historyRef = ref(null);
     function pickTab(key) {
+      const switching = key === "history" && tab.value === "active";
+      const mounted = historyMounted.value;
       tab.value = key;
-      if (key === "history") historyMounted.value = true;
+      if (key !== "history") return;
+      historyMounted.value = true;
+      if (switching && mounted) void historyRef.value?.reload();
     }
     const rows = computed(
       () => Array.isArray(props.store.queue.value) ? props.store.queue.value : []
@@ -969,6 +973,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         ], 64)) : _createCommentVNode("", true),
         historyMounted.value ? _withDirectives((_openBlock(), _createBlock(HistoryView, {
           key: 1,
+          ref_key: "historyRef",
+          ref: historyRef,
           api: props.api,
           "plugin-id": props.pluginId,
           toast: props.toast
@@ -980,6 +986,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-fab21cd4"]]);
+const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-ad0b02a2"]]);
 
 export { DownloadsView as default };

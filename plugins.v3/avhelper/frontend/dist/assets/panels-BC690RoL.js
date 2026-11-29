@@ -46,7 +46,7 @@ const NOTIFY_CHANNEL_FALLBACK = [
 const NOTIFY_KIND_FALLBACK = [
   { name: "sub", label: "订阅命中（新片 / 番号命中开始搜索）" },
   { name: "download", label: "开始下载" },
-  { name: "scrape", label: "刮削与入库（正在刮削 / 已入库）" },
+  { name: "scrape", label: "入库通知（Emby 扫描入库）" },
   { name: "candidate", label: "发现候选、等待确认" }
 ];
 function listOfText(value) {

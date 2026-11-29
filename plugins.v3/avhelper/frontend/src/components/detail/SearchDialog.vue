@@ -10,7 +10,7 @@
  * | 弹窗标题先 `搜索「kw」`，结果回来后改成 `搜索「kw」 · n 部影片` / `… · n 部影片 / m 位演员` | 同一句话、同一个出现时机（标题由 `title` 计算属性驱动） |
  * | 正文加载态 `loadingHtml('正在搜索…')` | 同一个 `.avh-search__loading`、同一句文案 |
  * | 失败 `errHtml(r.message \|\| '搜索失败，请稍后重试', 'id="sRetry"')` + 那颗「重试」重跑 `doSearch(kw)` | `ErrorState` 同一句文案 + `@retry` 重跑同一次搜索 |
- * | 演员区：`<div class="hint">演员</div>` + `.actors` 网格（头像 + 艺名 + 中文名），点一下 `closeAll(); openActor(name)` | 同一句话、同一个网格（`common/ActorRow.vue`），点一下 `emit('openActor')` |
+ * | 演员区：`<div class="hint">演员</div>` + `.actors` 网格（头像 + 艺名 + 中文名），点一下 `closeAll(); openActor(name)` | 同一句话、同一个网格（`common/ActorRow.vue`，`:favorited` 与 `:alias` 由 `store` 派生），点一下 `emit('openActor')` |
  * | 影片区：`<div class="hint">影片</div>` + `.searchrow`（`mini` 封面、番号、`演员 · 日期 · 🧲 n` + 中字/破解/已入库 tag、标题截断 60 字、右侧「查看 ›」） | 同一字段、同一顺序、同一句「查看 ›」；点一下 `closeAll(); openMovie(num, id)` → `emit('openMovie')` |
  * | 没有影片时的兜底 `<div class="hint">没有匹配的影片</div>` | 同一句 |
  * | `preload(movies.map(x => x.thumb))`：把结果封面预热一遍 | 同（`new Image()` 预取，失败静默） |
@@ -26,6 +26,7 @@ import ErrorState from '../common/ErrorState.vue'
 import Thumb from '../common/Thumb.vue'
 import { errorText, type PluginApi } from '../../composables/usePluginApi'
 import type { FavActor } from '../../composables/storeTypes'
+import type { PluginStore } from '../../composables/usePluginStore'
 
 const props = withDefaults(
   defineProps<{
@@ -39,6 +40,8 @@ const props = withDefaults(
     pluginId?: string
     /** 宿主请求器：`GET plugin/search?keyword=` 走它。 */
     api?: PluginApi | null
+    /** 数据台单一数据源：演员区的收藏态与备注从它读取（壳传入；缺失时按未收藏处理）。 */
+    store?: PluginStore
   }>(),
   { open: false, keyword: '', searchNonce: 0, pluginId: '', api: null },
 )
@@ -78,6 +81,24 @@ const movies = ref<SearchMovie[]>([])
 const actors = ref<FavActor[]>([])
 /** 有没有搜过（老实现靠 `#modalBody` 的内容判断；这里显式记一笔，好区分"没搜过"与"搜到 0 部"）。 */
 const searched = ref(false)
+
+/**
+ * 演员是否已收藏：按原名精确匹配 `store.favs`，与 `ActorsView.vue::findFav` 同一口径。
+ * 壳没有传入 store 时一律按未收藏处理，不阻断搜索结果的渲染。
+ */
+function isFavorited(name: string): boolean {
+  const target = String(name || '')
+  const list = props.store?.favs?.value
+  return !!target && Array.isArray(list) && list.some(item => String(item?.name || '') === target)
+}
+
+/** 演员备注：`store.aliases` 按原名查询；后端只回非空项，查不到就是没有备注。 */
+function aliasOf(name: string): string {
+  const key = String(name || '')
+  const map = props.store?.aliases?.value
+  if (!key || !map) return ''
+  return String(map[key] || '')
+}
 
 /** 老实现那句标题：先 `搜索「kw」`，结果回来再补计数。 */
 const title = computed(() => {
@@ -217,6 +238,8 @@ defineExpose({ search })
                 :zh="actor.zh || ''"
                 :avatar="actor.avatar || ''"
                 :plugin-id="pluginId"
+                :favorited="isFavorited(String(actor.name || ''))"
+                :alias="aliasOf(String(actor.name || ''))"
                 @select="pickActor"
               />
             </div>

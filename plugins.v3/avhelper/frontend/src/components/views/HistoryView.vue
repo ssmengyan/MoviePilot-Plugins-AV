@@ -33,6 +33,7 @@ import Thumb from '../common/Thumb.vue'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { usePagedList } from '../../composables/usePagedList'
+import { safeUrl } from '../../composables/safeUrl'
 import {
   completedText,
   displayNumber,
@@ -200,7 +201,7 @@ function libHint(item: DownloadRecord): string {
   const tier = libTier(item)
   if (tier === 'in') return String(item.lib?.path || '')
   if (tier === 'pending') {
-    return '刚下载完，Emby 还没扫到或刮削还没跑完；也可能这个番号刮不到（等一会儿再看）'
+    return '刚下载完成，等待 Emby / MetaTube 扫描入库（超过 48 小时未入库将归为不在库）'
   }
   return 'Emby 库里没有这个番号，文件可能已经删了'
 }
@@ -228,11 +229,6 @@ function actorText(item: DownloadRecord): string {
     if (names.length) return names.join(' / ')
   }
   return String(item.actor || '')
-}
-
-/** Emby 条目地址（在库的行给一颗「在 Emby 打开 ↗」）。 */
-function libUrl(item: DownloadRecord): string {
-  return String(item.lib?.url || '')
 }
 
 /**
@@ -274,6 +270,14 @@ async function load(notify = false): Promise<void> {
     loading.value = false
   }
 }
+
+/**
+ * 静默刷新入口（供外层 `DownloadsView.vue` 的页签切换调用）。
+ *
+ * `notify = false`：不弹提示、不清空搜索词与筛选开关，也不重置滚动位置；
+ * 页签切回来时只需把新完成的记录补进表格。
+ */
+defineExpose({ reload: () => load(false) })
 
 /**
  * 「移除记录」：只删台账里这一行，**不动文件、也不动 Emby**。
@@ -393,7 +397,7 @@ onMounted(() => {
         variant="flat"
         color="warning"
         label
-        title="刚下载完、Emby 还没扫到或刮削还没跑完；超过 48 小时仍未入库就归到「不在库」"
+        title="刚下载完成，等待 Emby / MetaTube 扫描入库（超过 48 小时未入库将归为不在库）"
       >待入库 {{ tiers.pending }}</v-chip>
       <v-chip
         size="x-small"
@@ -512,11 +516,12 @@ onMounted(() => {
                 :color="libColor(item)"
                 class="avh-history__lib"
               >{{ libraryText(item) }}</v-chip>
-              <!-- 在库的行给一个直达 Emby 的入口（`lib.url` 现成，判"是不是同一部片"时有用） -->
+              <!-- 在库的行给一个直达 Emby 的入口（`lib.url` 现成，判"是不是同一部片"时有用）；
+                   动态链接统一过 `safeUrl()`，只放行绝对 http(s) -->
               <a
-                v-if="libUrl(item)"
+                v-if="safeUrl(item.lib?.url)"
                 class="avh-history__embylink"
-                :href="libUrl(item)"
+                :href="safeUrl(item.lib?.url)"
                 target="_blank"
                 rel="noopener"
               >打开 ↗</a>
@@ -548,7 +553,7 @@ onMounted(() => {
     <EmptyState
       v-else-if="filtered && loaded"
       text="没有匹配的下载记录"
-      hint="试试清空搜索词，或关掉「只看不在库」"
+      hint="试试清空搜索词，或关掉「只看未入库」"
     />
 
     <EmptyState

@@ -1,91 +1,91 @@
 
 /* 对齐 `app.css` 的 `.toolbar` / `.hint` / `.spacer` */
-.avh-subs__toolbar[data-v-00f02db9] {
+.avh-subs__toolbar[data-v-c16f172d] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.avh-subs__hint[data-v-00f02db9] {
+.avh-subs__hint[data-v-c16f172d] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-subs__spacer[data-v-00f02db9] {
+.avh-subs__spacer[data-v-c16f172d] {
   flex: 1;
 }
 
 /* 对齐 `.q`：卡片底色 + 描边 + 10px 圆角 */
-.avh-subs__rulecard[data-v-00f02db9],
-.avh-sub[data-v-00f02db9] {
+.avh-subs__rulecard[data-v-c16f172d],
+.avh-sub[data-v-c16f172d] {
   padding: 12px;
   margin-bottom: 10px;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
   border-radius: 10px;
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
-.avh-subs__rulehd[data-v-00f02db9] {
+.avh-subs__rulehd[data-v-c16f172d] {
   margin-bottom: 10px;
 }
-.avh-subs__ruletitle[data-v-00f02db9] {
+.avh-subs__ruletitle[data-v-c16f172d] {
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 3px;
 }
 
 /* 只读回显：自动铺列，窄屏自然折成一列 */
-.avh-subs__rulegrid[data-v-00f02db9] {
+.avh-subs__rulegrid[data-v-c16f172d] {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 6px 18px;
 }
-.avh-subs__ruleitem[data-v-00f02db9] {
+.avh-subs__ruleitem[data-v-c16f172d] {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
   font-size: 12.5px;
 }
-.avh-subs__rulelabel[data-v-00f02db9] {
+.avh-subs__rulelabel[data-v-c16f172d] {
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
-.avh-subs__rulevalue[data-v-00f02db9] {
+.avh-subs__rulevalue[data-v-c16f172d] {
   color: rgba(var(--v-theme-on-surface), 0.85);
   white-space: nowrap;
 }
-.avh-subs__rulevalue--on[data-v-00f02db9] {
+.avh-subs__rulevalue--on[data-v-c16f172d] {
   color: rgb(var(--v-theme-success));
 }
 
 /* 对齐 `.q .top`：左右两端对齐 */
-.avh-sub__hd[data-v-00f02db9] {
+.avh-sub__hd[data-v-c16f172d] {
   display: flex;
   align-items: flex-start;
   gap: 10px;
 }
-.avh-sub__icon[data-v-00f02db9] {
+.avh-sub__icon[data-v-c16f172d] {
   opacity: 0.7;
   margin-top: 3px;
 }
 
 /* 老实现的内联 `flex:1;min-width:0` */
-.avh-sub__main[data-v-00f02db9] {
+.avh-sub__main[data-v-c16f172d] {
   flex: 1;
   min-width: 0;
 }
-.avh-sub__name[data-v-00f02db9] {
+.avh-sub__name[data-v-c16f172d] {
   font-size: 14px;
   font-weight: 600;
 }
-.avh-sub__rule[data-v-00f02db9] {
+.avh-sub__rule[data-v-c16f172d] {
   margin-top: 3px;
 }
-.avh-sub__stat[data-v-00f02db9] {
+.avh-sub__stat[data-v-c16f172d] {
   margin-top: 2px;
 }
 
 /* 老实现右列 `display:flex;gap:6px` */
-.avh-sub__right[data-v-00f02db9] {
+.avh-sub__right[data-v-c16f172d] {
   display: flex;
   gap: 6px;
   white-space: nowrap;

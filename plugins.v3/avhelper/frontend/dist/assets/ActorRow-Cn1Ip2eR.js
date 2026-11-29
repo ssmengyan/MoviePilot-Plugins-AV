@@ -1,4 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { T as Thumb } from './Thumb-DaFW_eAt.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
@@ -12,18 +13,16 @@ const _hoisted_2 = {
   class: "avh-actor__star"
 };
 const _hoisted_3 = { class: "avh-actor__nm" };
-const _hoisted_4 = {
-  key: 1,
-  class: "avh-actor__zh"
-};
+const _hoisted_4 = { class: "avh-actor__zh" };
 const _hoisted_5 = {
-  key: 2,
+  key: 1,
   class: "avh-actor__alias"
 };
 const _hoisted_6 = {
-  key: 3,
+  key: 2,
   class: "avh-actor__tag"
 };
+const {computed} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "ActorRow",
   props: {
@@ -40,6 +39,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   setup(__props, { emit: __emit }) {
     const props = __props;
     const emit = __emit;
+    const names = computed(() => splitActorName(props.name, props.zh));
     function onSelect() {
       if (props.picker && props.favorited) return;
       if (props.picker) {
@@ -62,8 +62,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           alt: _ctx.name,
           "plugin-id": _ctx.pluginId
         }, null, 8, ["src", "alt", "plugin-id"]),
-        _createElementVNode("div", _hoisted_3, _toDisplayString(_ctx.zh || _ctx.name), 1),
-        _ctx.zh ? (_openBlock(), _createElementBlock("div", _hoisted_4, _toDisplayString(_ctx.name), 1)) : _createCommentVNode("", true),
+        _createElementVNode("div", _hoisted_3, _toDisplayString(names.value.primary), 1),
+        _createElementVNode("div", _hoisted_4, _toDisplayString(names.value.secondary), 1),
         _ctx.alias ? (_openBlock(), _createElementBlock("div", _hoisted_5, _toDisplayString(_ctx.alias), 1)) : _createCommentVNode("", true),
         _ctx.picker ? (_openBlock(), _createElementBlock("div", _hoisted_6, [
           _createElementVNode("span", {
@@ -75,6 +75,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorRow = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-a1504c28"]]);
+const ActorRow = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-79bf1bb6"]]);
 
 export { ActorRow as A };

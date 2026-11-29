@@ -19,10 +19,12 @@
  * 差异：老实现用 `data-n`/`data-av`/`data-zh` + 事件委托，Vue 里改成 props + emit，
  * 行为（点卡片 = 打开作品史 / 加收藏）不变。
  *
- * 0.7.2 起改为「三个互不顶替的显示项」（老实现的 `/ zh` 斜杠后缀已取消）：
- * 主位 = 中文名优先（无中文名才退回原名）；辅位 = 仅当主位是中文名时另画一行原名；
+ * 三个互不顶替的显示项（老实现的 `/ zh` 斜杠后缀已取消）：
+ * 主位 = `zh || name`；辅位 = 仅当 `zh` 非空且与原名不同时另画一行原名（同名为空串）；
  * 附加行 = 备注（有才画），**永不占用主位**。
  */
+import { computed } from 'vue'
+import { splitActorName } from '../../composables/actorName'
 import Thumb from './Thumb.vue'
 
 const props = withDefaults(
@@ -65,6 +67,13 @@ const emit = defineEmits<{
   (event: 'add', name: string): void
 }>()
 
+/**
+ * 主位与辅位名称：判据在 `composables/actorName.ts`（与详情抽屉、演员档案同一份）。
+ * 辅位为空串时容器仍保留占位（见 `.avh-actor__zh` 的 `min-height` 与 `line-height`），
+ * 使同一行的卡片高度严格一致。
+ */
+const names = computed(() => splitActorName(props.name, props.zh))
+
 function onSelect(): void {
   if (props.picker && props.favorited) return
   if (props.picker) {
@@ -91,9 +100,9 @@ function onSelect(): void {
       :plugin-id="pluginId"
     />
     <!-- 主位（大字）：有中文名就上中文名，没有才退回原名 —— 备注永远进不来 -->
-    <div class="avh-actor__nm">{{ zh || name }}</div>
-    <!-- 辅位（小字）：仅当主位已经是中文名时，才在下面另画一行原名；主位已是原名就不重复画 -->
-    <div v-if="zh" class="avh-actor__zh">{{ name }}</div>
+    <div class="avh-actor__nm">{{ names.primary }}</div>
+    <!-- 辅位（小字）：中文名与原名不同才另画一行；同名时为空串，容器常驻以保持卡片等高 -->
+    <div class="avh-actor__zh">{{ names.secondary }}</div>
     <!-- 附加行：备注独立成行（更小更浅），有才画 —— 空行会把没备注的卡片撑高，网格里两种卡片就对不齐了 -->
     <div v-if="alias" class="avh-actor__alias">{{ alias }}</div>
     <div v-if="picker" class="avh-actor__tag">
@@ -148,6 +157,7 @@ function onSelect(): void {
 
 .avh-actor__zh {
   min-height: 16px;
+  line-height: 16px;
   font-size: 11px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
