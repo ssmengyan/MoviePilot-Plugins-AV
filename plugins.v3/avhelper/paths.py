@@ -44,9 +44,15 @@ LEGACY_JAVDB = LEGACY_ROOT / "bin" / "javdb"
 # javdb-cli 上游（Go 单文件二进制，官方 Release 提供各平台压缩包）
 JAVDB_REPO = "FlanChanXwO/javdb-cli"
 # 自动下载锁定的版本：本插件在这版上实测通过；不追 latest，避免上游改动把用户装崩
-# 0.8.3 相对 0.8.2 只有一条：Go 工具链 1.27.1→1.27.3（crypto/x509 的 CVE-2026-111943
-# / GO-2026-6809），CLI 命令/参数/输出结构零变化（help 逐字节相同，各命令实测比对一致）
-JAVDB_VERSION = "0.8.3"
+# 0.8.4（2026-11-17）只修了搜索与三个榜单；**实体命令没修**，于是 `actor` / `series` /
+# `maker` / `director` / `code` / `list` 仍在 `client.New(options, "")` 里传空 token ——
+# 演员详情页（`javdb actor <名字>`）在 2026-11-15 之后一律 `JWTVerificationError: Invalid Signature`。
+# 0.8.5（2026-11-20）把这一批连同 browse / tags / collection 一并改成读已保存的默认账号
+# （上游 PR #111），并对缺失/被拒的凭据给出可操作的 `javdb auth login` 提示。
+# CLI 命令/参数/输出结构零变化（`--help` 逐字节相同）；无破坏性变更、无新依赖。
+# **只升二进制不会让这些命令恢复**：必须先 `javdb auth login`（登录态在 ~/.javdb-cli/auth.json，
+# 容器里还要保证它持久化，见 docs/agent/pitfalls.md「取数与站点」）
+JAVDB_VERSION = "0.8.5"
 # Go 的 GOOS/GOARCH 命名口径（平台的其它写法在 _platform_tag() 里归一）
 _SYSTEMS = {"linux": "linux", "darwin": "darwin", "windows": "windows"}
 _MACHINES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}

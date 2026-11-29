@@ -180,6 +180,26 @@ def seed(store, *entries):
     store.kv_set("queue", list(entries))
 
 
+def age_suspect(store, seconds=30.0):
+    """把队列里「怀疑」的起点往前挪 `seconds` 秒。
+
+    为什么要它：「completed 但进度没到 100」只是怀疑，要连着两轮、且跨过
+    `QUEUE_FAIL_CONFIRM`（25 秒）才落 failed（见 `tasks.QUEUE_FAIL_STRIKES`）。
+    单测里两轮之间不会真的等 25 秒，所以直接把起点挪走 —— 这与真机「12 秒一轮、
+    第二轮才认账」的时序等价。
+    """
+
+    def bump(cur):
+        out = []
+        for item in (cur or []):
+            if isinstance(item, dict) and item.get("suspect_since"):
+                item = dict(item, suspect_since=float(item["suspect_since"]) - seconds)
+            out.append(item)
+        return out
+
+    store.kv_update("queue", bump)
+
+
 def ledger_row(store, key="IPZZ961"):
     return (store.download_map() or {}).get(key)
 
@@ -244,11 +264,19 @@ class TestFailureLedger:
         assert any("下载失败" in title for title, _ in notifier.notices)
 
     def test_host_lossy_completed_marks_ledger_failed(self, tasks_mod, store_mod, tmp_path):
-        """真机现场的案子：状态被宿主写成 `completed`，进度只有 12% —— 那就是失败。"""
+        """真机现场的案子：状态被宿主写成 `completed`，进度只有 12% —— 连看两轮就是失败。
+
+        第一轮只记「怀疑」（宿主对过渡态也这么报，见 `TestTransientCompleted`），
+        跨过确认窗口仍在原地才落 `failed`。
+        """
         engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
         store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
-        seed(store, make_entry())
+        seed(store, make_entry(progress=12))
         chain.torrents = [_Torrent("h" * 40, progress=12.0, state="completed")]
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "down"                 # 第一轮不下结论
+        assert ledger_row(store)["state"] == "downloading"
+        age_suspect(store)
         engine.queue(fresh=True)
         row = ledger_row(store)
         assert row["state"] == "failed"
@@ -258,8 +286,11 @@ class TestFailureLedger:
         """失败之后连问三轮，台账与队列都不许变成"已下载"。"""
         engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
         store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
-        seed(store, make_entry())
+        seed(store, make_entry(progress=12))
         chain.torrents = [_Torrent("h" * 40, progress=12.0, state="completed")]
+        engine.queue(fresh=True)                           # 第一轮：怀疑
+        age_suspect(store)
+        engine.queue(fresh=True)                           # 第二轮：落 failed
         for _ in range(3):
             rows = engine.queue(fresh=True)
         # 条目**留在队列里**（S8/S9 要能把它画成一行"失败：<原因>"，不是悄悄消失）
@@ -283,9 +314,11 @@ class TestFailureLedger:
         """台账只在首次判失败那一轮写一次（不是每 12 秒重写一遍）。"""
         engine, store, chain, notifier = make_engine(tasks_mod, store_mod, tmp_path)
         store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
-        seed(store, make_entry())
+        seed(store, make_entry(progress=12))
         chain.torrents = [_Torrent("h" * 40, progress=12.0, state="completed")]
-        engine.queue(fresh=True)
+        engine.queue(fresh=True)                            # 怀疑
+        age_suspect(store)
+        engine.queue(fresh=True)                            # 落 failed + 登记
         first = len([n for n in notifier.notices if "下载失败" in n[0]])
         engine.queue(fresh=True)
         engine.queue(fresh=True)
@@ -296,9 +329,11 @@ class TestFailureLedger:
         """「除非 qB 真的报完成」：进度到 100 才允许翻回 done → 台账 downloaded。"""
         engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
         store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
-        seed(store, make_entry())
+        seed(store, make_entry(progress=12))
         chain.torrents = [_Torrent("h" * 40, progress=12.0, state="completed")]
-        engine.queue(fresh=True)
+        engine.queue(fresh=True)                            # 怀疑
+        age_suspect(store)
+        engine.queue(fresh=True)                            # 落 failed
         assert ledger_row(store)["state"] == "failed"
         chain.torrents = [_Torrent("h" * 40, progress=100.0, state="completed")]
         rows = engine.queue(fresh=True)
@@ -333,6 +368,119 @@ class TestFailureLedger:
         assert engine.queue(fresh=True) == []
         row = ledger_row(store)
         assert row["state"] == "downloaded" and row["completed_at"]
+
+
+# ---------- 过渡态误判（2026-11-26 真机现场） ----------
+
+
+class TestTransientCompleted:
+    """宿主把 qB 的**过渡态**也归一成 `completed`，而那时进度还是 0。
+
+    2026-11-26 的现场：四部片子加进 qB 才 3 秒（`checkingResumeData` 之类还没过去），
+    插件就判了「下载失败」并推了通知，实际全在下；而且判过之后只认「进度到 100」，
+    界面上「失败」与一路上涨的进度条并存。改后：
+
+    1. 「completed 但没到 100」只是怀疑，要连着两轮、跨过 `QUEUE_FAIL_CONFIRM` 才落 failed；
+    2. 判过失败的条目，只要宿主报 `downloading` 或进度往前走了，就翻回「下载中」，
+       台账里那一笔 failed 一并撤掉（`_flush_recovered`）。
+    """
+
+    def test_first_sighting_is_not_failure(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, notifier = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
+        seed(store, make_entry())
+        chain.torrents = [_Torrent("h" * 40, progress=0.0, state="completed")]
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "down"                  # 按「还在下」画
+        assert rows[0]["suspect"] == 1                     # 记了一笔怀疑
+        assert "failed_reason" not in rows[0]
+        assert ledger_row(store)["state"] == "downloading"
+        assert not [n for n in notifier.notices if "下载失败" in n[0]]
+
+    def test_rapid_polls_do_not_confirm(self, tasks_mod, store_mod, tmp_path):
+        """连点刷新凑出来的连续几轮不算证据：中间必须跨过 `QUEUE_FAIL_CONFIRM` 秒。"""
+        engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
+        seed(store, make_entry())
+        chain.torrents = [_Torrent("h" * 40, progress=0.0, state="completed")]
+        for _ in range(4):
+            rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "down"
+        assert ledger_row(store)["state"] == "downloading"
+
+    def test_zero_progress_needs_a_longer_window(self, tasks_mod, store_mod, tmp_path):
+        """进度还是 0 的怀疑要看得更久：qB 刚加进去的大种子会先「校验恢复数据」十几秒。
+
+        25 秒（`QUEUE_FAIL_CONFIRM`）不够，得等到 60 秒（`QUEUE_FAIL_CONFIRM_ZERO`）。
+        """
+        engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
+        seed(store, make_entry())
+        chain.torrents = [_Torrent("h" * 40, progress=0.0, state="completed")]
+        engine.queue(fresh=True)                            # 怀疑 1
+        age_suspect(store, 30.0)                            # 30 秒：过 25 但没过 60
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "down"
+        age_suspect(store, 40.0)                            # 累计 70 秒
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "failed"
+
+    def test_progress_movement_clears_suspicion(self, tasks_mod, store_mod, tmp_path):
+        """第二轮进度往前走了 → 刚才那次「completed + 0%」是过渡态，怀疑清零、不算失败。"""
+        engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
+        seed(store, make_entry())
+        chain.torrents = [_Torrent("h" * 40, progress=0.0, state="completed")]
+        engine.queue(fresh=True)
+        age_suspect(store)
+        chain.torrents = [_Torrent("h" * 40, progress=40.0, state="completed")]
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "down"
+        assert "suspect" not in rows[0]
+        assert ledger_row(store)["state"] == "downloading"
+
+    def test_downloading_state_recovers_sticky_failed(self, tasks_mod, store_mod, tmp_path):
+        """旧版本留下的假失败：这一轮宿主报 downloading + 进度在涨 → 翻回「下载中」。"""
+        engine, store, chain, notifier = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="failed",
+                              failed_reason="下载器报已完成但进度只有 0%",
+                              hash="h" * 40, source="plugin")
+        seed(store, make_entry(state="failed", failed_reason="下载器报已完成但进度只有 0%",
+                               failed_ledger=True, progress=0))
+        chain.torrents = [_Torrent("h" * 40, progress=23.0, state="downloading")]
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "down"
+        assert "failed_reason" not in rows[0]
+        assert "recovered" not in rows[0]                  # 标记用完就摘
+        row = ledger_row(store)
+        assert row["state"] == "downloading"
+        assert row["failed_reason"] == ""
+        assert [n for n in notifier.notices if "下载恢复正常" in n[0]]
+
+    def test_recovery_also_needs_life_evidence(self, tasks_mod, store_mod, tmp_path):
+        """判过失败、这一轮又读到「completed 但没到 100」且进度没动 → 仍算失败，不来回跳。"""
+        engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="failed", failed_reason="种子状态 error",
+                              hash="h" * 40, source="plugin")
+        seed(store, make_entry(state="failed", failed_reason="种子状态 error",
+                               failed_ledger=True, progress=12))
+        chain.torrents = [_Torrent("h" * 40, progress=12.0, state="completed")]
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "failed"
+        assert ledger_row(store)["state"] == "failed"
+
+    def test_real_error_is_not_recovered(self, tasks_mod, store_mod, tmp_path):
+        """真失败（种子自己报 error）不许被「completed + 进度没动」或 downloading 洗白。"""
+        engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="downloading", hash="h" * 40, source="plugin")
+        seed(store, make_entry())
+        chain.torrents = [_Torrent("h" * 40, progress=12.0, state="error")]
+        engine.queue(fresh=True)
+        assert ledger_row(store)["state"] == "failed"
+        chain.torrents = [_Torrent("h" * 40, progress=12.0, state="completed")]
+        rows = engine.queue(fresh=True)
+        assert rows[0]["state"] == "failed"
+        assert ledger_row(store)["state"] == "failed"
 
 
 # ---------- 下载器失联 ----------

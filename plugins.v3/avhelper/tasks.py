@@ -77,6 +77,20 @@ QUEUE_MISS_LIMIT = 2
 QUEUE_DONE_STATE = "completed"
 # 进度数字只作兜底：原生读数就是百分比口径时 ≥ 99.5 也算下完（状态万一没归一到 completed）。
 QUEUE_DONE_RAW = 99.5
+# 「宿主归一成 completed 但进度没到 100」这条判据要**连着看两轮**才下结论（2026-11-26 加）。
+# 起因：宿主那份「下载中」名单只有 7 个 qB 状态（allocating / checkingDL / downloading /
+# forcedDL / metaDL / queuedDL / stalledDL），其余一律归一成 completed —— 而 qB 5.x 里刚加进
+# 下载器的种子会有一小段过渡态（`checkingResumeData` / `queuedForChecking` / `forcedMetaDL` /
+# `unknown` 都不在名单里），此时进度还是 0。旧写法一眼就判失败：2026-11-26 那四部片子加进 qB
+# 才 3 秒就被记成「下载失败」并推了通知，实际全在下；而且判过之后只认「进度到 100」，
+# 于是界面上「失败」与一路上涨的进度条并存。真失败（error / missingFiles）会一直停在那儿，
+# 晚 25 秒认账没有任何损失。
+QUEUE_FAIL_STRIKES = 2          # 连续几轮读到「completed 且没到 100」才认账
+QUEUE_FAIL_CONFIRM = 25.0       # 且首轮怀疑到认账至少隔这么多秒（挡住连点刷新凑出来的两轮）
+# 进度还是 0 的怀疑要看得更久（60 秒）：qB 对**刚加进去的大种子**会做一次「校验恢复数据」，
+# 那段时间状态不在名单里、进度就是 0 —— 一颗 8 GB 的种子校验十几秒是常事。真失败（磁盘满、
+# 权限、tracker 全挂）在 0% 也会一直停着，晚 35 秒认账远比再冤枉一次划算。
+QUEUE_FAIL_CONFIRM_ZERO = 60.0
 
 # 「用户主动取消，条目留在原位」的队列状态（2026-10-15 加的取消三出口，用户明确要求
 # 「取消后条目不要立即消失，应保留在原位置，再让用户选『换资源』还是『不要了』」）。
@@ -152,6 +166,19 @@ def _torrent_states(torrent: Any) -> Set[str]:
     return found
 
 
+def _hard_fail_state(torrent: Any) -> str:
+    """种子**自己报的**失败态（`QUEUE_FAIL_STATES` 里的那个串），没有就空串。
+
+    这是硬证据：不依赖进度、不需要观察窗口，读到就该判失败。与 `_failure_reason()` 的
+    第二条判据（「宿主报 completed 但进度没到 100」）区分开，是因为后者只是**怀疑** ——
+    宿主把 qB 的过渡态也归一到 completed，见 `QUEUE_FAIL_STRIKES`。
+    """
+    for state in sorted(_torrent_states(torrent)):
+        if state in QUEUE_FAIL_STATES:
+            return state
+    return ""
+
+
 def _failure_reason(torrent: Any, progress: float) -> str:
     """种子是不是失败态：失败给一句原因，不失败给空串。
 
@@ -160,15 +187,18 @@ def _failure_reason(torrent: Any, progress: float) -> str:
     1. 状态串本身落在 `QUEUE_FAIL_STATES`（宿主把 qB 原始状态透传过来时走这条）；
     2. 宿主归一成了 `completed` **而进度不到 100%** —— 真做完的种子（qB 的 uploading /
        stalledUP / queuedUP / checkingUP / moving）进度必然是 100，反过来说「说完成了却
-       没到 100」只可能是被吞掉的 `error` / `missingFiles` / `unknown`。
+       没到 100」只可能是被吞掉的 `error` / `missingFiles` / `unknown`，或者**过渡态**。
+
+    ⚠️ 第 2 条只是**怀疑**，不是结论：过渡态（刚加进下载器的 `checkingResumeData` 之类）
+    同样长这样。落 `failed` 之前还要过 `_merge_queue()` 的确认窗口（`QUEUE_FAIL_STRIKES`）。
 
     ⚠️ 已知的边界：`missingFiles` 且进度正好 100%（下完了才把文件挪走/删掉）在本判据下
     **仍算完成** —— 那一颗种子的事实是"文件不在了"，但这次下载确实下完过。这条边界在
     本机无从观测（没有处于该状态的种子），见交付报告的未验证项。
     """
-    for state in sorted(_torrent_states(torrent)):
-        if state in QUEUE_FAIL_STATES:
-            return f"下载器报种子状态 {state}"
+    state = _hard_fail_state(torrent)
+    if state:
+        return f"下载器报种子状态 {state}"
     if (str(getattr(torrent, "state", "") or "").strip().lower() == QUEUE_DONE_STATE
             and progress < QUEUE_DONE_RAW):
         return (f"下载器报已完成但进度只有 {progress:.0f}%"
@@ -1346,6 +1376,7 @@ class TaskEngine:
             命中缺失的条目累加 `miss` 轮数（查到就清零），够 `QUEUE_MISS_LIMIT` 由
             `_flush_gone` 收尾；用户手动在下载器里取消下载就是这么被发现的。
         """
+        now = time.time()
         for entry in queue:
             # 冻结条目（`canceled`）**整条跳过**：下载器里可能还查得到那个 hash（删种子失败、
             # 或用户是在别处删的），照常合并就会把它翻回 `down`/`done` —— 用户刚点的取消白点了。
@@ -1384,27 +1415,75 @@ class TaskEngine:
                 raw = float(getattr(torrent, "progress", 0) or 0)
             except (TypeError, ValueError):
                 raw = 0.0
+            try:
+                prev_percent = float(entry.get("progress") or 0)
+            except (TypeError, ValueError):
+                prev_percent = 0.0
             percent = self._percent(raw, name)
             entry["progress"] = int(round(percent))
             state = str(getattr(torrent, "state", "") or "").lower()
+            hard = _hard_fail_state(torrent)
+            # 「活着的证据」：宿主报 downloading（只可能是那七个下载态之一），或者进度往前走了。
+            alive = state == "downloading" or percent > prev_percent + 0.01
             reason = _failure_reason(torrent, percent)
+            was_failed = str(entry.get("state") or "") == "failed"
+            if reason and not hard and alive:
+                # 「completed 但没到 100」被活着的证据推翻：刚加进下载器的过渡态过去了
+                reason = ""
             if reason:
                 # 失败态优先：既不能算「下完了」，也不许被后面的轮次翻回来。台账那一笔交给
                 # `_flush_failed()` 在本次 `kv_update` 之外写 —— 与 `_flush_done` / `_flush_gone`
                 # 同一套分工：`_merge_queue` 只改快照（它跑在 `kv_update` 的锁里），
                 # 「登记成功才打标记、失败留队列下轮重试」这条只能等锁放掉才做得了。
-                if str(entry.get("state") or "") != "failed":
+                #
+                # 认账分两种证据强度（2026-11-26，见 `QUEUE_FAIL_STRIKES`）：
+                # ① 种子自己报的失败态 = 硬证据，读到就落 failed；
+                # ② 「completed 但没到 100」= 只是**怀疑** —— 宿主把过渡态也归一到 completed，
+                #    刚加进下载器那几秒正好落在那里。要连着两轮、且跨过 `QUEUE_FAIL_CONFIRM`
+                #    才落 failed；确认之前一律按「还在下」画，别冤枉一颗正在跑的种子。
+                if hard or was_failed:
+                    confirm = True
+                else:
+                    strikes = int(entry.get("suspect") or 0) + 1
+                    since = float(entry.get("suspect_since") or 0.0) or now
+                    entry["suspect"] = strikes
+                    entry["suspect_since"] = since
+                    window = (QUEUE_FAIL_CONFIRM_ZERO if percent < 0.5
+                              else QUEUE_FAIL_CONFIRM)
+                    confirm = strikes >= QUEUE_FAIL_STRIKES and now - since >= window
+                if not confirm:
+                    entry["state"] = "down"
+                    continue
+                entry.pop("suspect", None)
+                entry.pop("suspect_since", None)
+                if not was_failed:
                     entry["failed_ledger"] = False      # 这一轮才判失败 → 等 `_flush_failed` 登记
                 entry["state"] = "failed"
                 entry["failed_reason"] = reason
                 continue
-            if str(entry.get("state") or "") == "failed":
-                # 判过失败的条目只能被「下载器真的报完成」翻回来：进度到 100 才算
-                # （`completed` + 进度不足 100 正是宿主吞掉 error/missingFiles/unknown 的样子）。
-                if percent < QUEUE_DONE_RAW:
+            # 走到这里 = 这一轮没有任何（站得住的）失败证据：怀疑计数清零
+            # （真失败不会自己好，会一直读得到）
+            entry.pop("suspect", None)
+            entry.pop("suspect_since", None)
+            if was_failed:
+                # 判过失败的条目要能被**活着的证据**翻回来（2026-11-26）：宿主报 downloading
+                # 或进度往前走了，都说明刚才那笔「失败」是过渡态误判。旧写法只认「进度到 100」，
+                # 于是误判的条目会一直挂着「下载失败」、进度条却在涨 —— 2026-11-26 的现场
+                # 就是这样（四部片子 28%~74% 还在下，界面上却写着「下载失败」）。
+                if not alive and percent < QUEUE_DONE_RAW:
                     continue
                 entry.pop("failed_reason", None)
-                entry.pop("failed_ledger", None)
+                if entry.pop("failed_ledger", None):
+                    # 台账里那一笔 failed 也要撤掉：`_flush_recovered()` 在锁外做
+                    entry["recovered"] = True
+                if percent < QUEUE_DONE_RAW:
+                    entry["state"] = "down"
+                    continue
+            elif state == QUEUE_DONE_STATE and percent < QUEUE_DONE_RAW:
+                # 宿主说完成、进度却没到 100，又不算失败（过渡态 / 刚掉回重新校验）：
+                # **不许**落成 done —— 那会直接入账成「已下载」。按还在下画。
+                entry["state"] = "down"
+                continue
             # 状态是主判据；`upload`/`做种` 与进度数字都是给「宿主没把状态归一好」留的兜底。
             # 数字兜底仍然用**原始读数** `raw` 而不是换算后的 `percent`：`_percent()` 在
             # 「这台下载器还没有过 >1 的读数」时会按小数口径 ×100，于是 qB 上真实的 1%
@@ -1474,9 +1553,65 @@ class TaskEngine:
             queue = self.store.kv_update(
                 QUEUE_KEY,
                 lambda cur: self._merge_queue(cur or [], by_hash, thumbs, missing))
-        # 收尾顺序：完成 → 失败 → 消失。失败排在「消失」前面，是因为它的证据更硬
-        # （种子自己报的失败态），不能被「查不到它了 + Emby 库里恰好有这个番号」改写成已完成。
-        return self._flush_gone(self._flush_failed(self._flush_done(queue)))
+        # 收尾顺序：撤销误判 → 完成 → 失败 → 消失。撤销排最前，因为它处理的是「这一轮已经
+        # 不算失败」的条目（翻回 down 或 done），后面三步都不该再看见它们。失败排在「消失」
+        # 前面，是因为它的证据更硬（种子自己报的失败态），不能被「查不到它了 + Emby 库里恰好
+        # 有这个番号」改写成已完成。
+        return self._flush_gone(
+            self._flush_failed(self._flush_done(self._flush_recovered(queue))))
+
+    def _flush_recovered(self, queue: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """把「判过失败、这一轮又证明还活着」的条目从台账里撤掉，返回原队列（2026-11-26 加）。
+
+        为什么需要这一步：判失败的第 2 条判据是「宿主报 completed 但进度没到 100」，而宿主
+        把 qB 的**过渡态**也归一到 completed —— 刚加进下载器的种子有一小段 `checkingResumeData`
+        之类，进度还是 0。这种误判现在会被后续轮次的「还在下」证据翻回来（见 `_merge_queue`），
+        台账里那一笔 `failed` 必须跟着撤：否则历史页会永远挂着一条「下载失败」，而这部片子
+        明明下完了（`_flush_done` 只改 state，`failed_reason` 按「非空不覆盖」永远留在那儿）。
+
+        分工与 `_flush_failed` 完全对称：台账写在 `kv_update` 之外，「撤成功才清标记」，
+        撤不掉就留着标记下轮重试。
+        """
+        rows = [e for e in (queue or []) if isinstance(e, dict) and e.get("recovered")]
+        if not rows:
+            return queue
+        cleared = set()
+        for entry in rows:
+            number = str(entry.get("number") or "")
+            if not number:
+                continue
+            try:
+                reverted = self.store.download_clear_failure(number)
+            except Exception as error:
+                logger.error(f"AVHelper 撤销下载失败登记失败（{number}）：{error}")
+                continue
+            # 标记一律清掉：台账里没有那一行（比如已经被 `_flush_done` 改成 downloaded）
+            # 也算处理完了，否则这个标记会跟着条目一直重试到它离开队列。
+            cleared.add(_queue_fingerprint(entry))
+            if not reverted:
+                continue
+            logger.info(f"AVHelper 撤销下载失败登记：{number}（下载器仍在下载，不是失败）")
+            self.notifier.info(
+                "下载恢复正常",
+                f"{number} 其实还在下载（{int(entry.get('progress') or 0)}%），"
+                "已撤销刚才那条失败记录")
+        if not cleared:
+            return queue
+
+        def mark(cur: Any) -> List[Dict[str, Any]]:
+            """就地摘掉 `recovered` 标记；其余条目与顺序原样保留（期间新插入的不能丢）。"""
+            out = []
+            for item in (cur or []):
+                if isinstance(item, dict) and _queue_fingerprint(item) in cleared:
+                    item = {k: v for k, v in item.items() if k != "recovered"}
+                out.append(item)
+            return out
+
+        try:
+            return self.store.kv_update(QUEUE_KEY, mark)
+        except Exception as error:
+            logger.error(f"AVHelper 清除「失败已撤销」标记失败：{error}")
+            return queue
 
     def _flush_failed(self, queue: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """把这一轮新判为失败的条目登记进台账（`state='failed'` + `failed_reason`），返回原队列。

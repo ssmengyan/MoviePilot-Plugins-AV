@@ -1733,6 +1733,23 @@ class Store:
         )
         return True
 
+    def download_clear_failure(self, key_or_number: str) -> bool:
+        """撤掉一条「下载失败」：`state` 回到 `downloading`、清空 `failed_reason`，返回是否真撤掉一行。
+
+        为什么要一个专门的写口（2026-11-26）：`download_upsert` 的合并规则是「非空才覆盖」，
+        空串一律当「这次没拿到」，所以它**清不掉** `failed_reason`；而误判（宿主把 qB 的过渡态
+        归一成 completed，见 `tasks.QUEUE_FAIL_STRIKES`）必须能整笔撤销，否则历史页会一直挂着
+        一条假的「下载失败」，哪怕片子后来下完了（`_flush_done` 只改 state，原因列按口径留着）。
+
+        只动 `state='failed'` 的行：一条已经 `downloaded` 的记录不该被这条路径降级回下载中。
+        """
+        key = _norm_key(key_or_number)
+        if not key:
+            return False
+        return bool(self._exec_count(
+            "UPDATE downloads SET state='downloading', failed_reason='', updated_at=? "
+            "WHERE key=? AND state='failed'", (_now(), key)))
+
     def _download_merge(self, key_from: str, number: str, fields: Dict[str, Any],
                         only_fill_empty: bool = False) -> bool:
         """插入或就地合并一条台账，返回是否**新插入**。
