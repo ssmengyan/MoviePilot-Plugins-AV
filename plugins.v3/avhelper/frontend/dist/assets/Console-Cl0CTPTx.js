@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-CogVxSox.js","./__federation_fn_import-JrT3xvdd.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-DiCLJks-.css","./RulePanel-eSN7PCF9.js","./settingsPolicy-DBiOCUov.js","./RulePanel-BWVATV5s.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-CVrS3xA_.js","./LibraryPanel-BMIrvZ2K.css","./RuntimePanel-COZDb_yQ.js","./settingsModel-CxYsjWDE.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BNjLHu2j.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-j1UtqtPc.js","./BackToTop-Cy_et6vk.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./usePluginApi-BjaE5nzs.js","./cssUrl-BPDSSGOV.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./ActorsView-BQAYv2Z2.css","./SubsView-B5NrptUi.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-ChcVOz55.js","./CandTable-CXDzeSUh.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-DjDjkbPs.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-qlbuXo_g.css","./DownloadsView-B0lrftBm.js","./DownloadsView-CHLEaUlj.css","./LibraryView-DVSzzCYs.js","./NumCard-BZkE9MIZ.js","./NumCard-DMP1tUaY.css","./libraryRefresh-D9H2rizj.js","./LibraryView-DSDKW9-Y.css","./SiteSearchView-BwBaHPif.js","./SiteSearchView-qrsC-h-i.css","./PtSquareView-CtDjrigQ.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-bbn6aNG3.js","./PtSquareView-B5tXCp5F.css","./DetailDrawer-BlCEc0dQ.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-Bfip8mt5.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-ZWHQffH7.js","./SearchDialog-Q3ixmSi2.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-CogVxSox.js","./__federation_fn_import-JrT3xvdd.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-DiCLJks-.css","./RulePanel-eSN7PCF9.js","./settingsPolicy-DBiOCUov.js","./RulePanel-BWVATV5s.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-CVrS3xA_.js","./LibraryPanel-BMIrvZ2K.css","./RuntimePanel-COZDb_yQ.js","./settingsModel-CxYsjWDE.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-DEw1PyaS.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./usePluginApi-BjaE5nzs.js","./cssUrl-BPDSSGOV.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./ActorsView-BQAYv2Z2.css","./SubsView-B5NrptUi.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-ChcVOz55.js","./CandTable-CXDzeSUh.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-DjDjkbPs.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-qlbuXo_g.css","./DownloadsView-B0lrftBm.js","./DownloadsView-CHLEaUlj.css","./LibraryView-DVSzzCYs.js","./NumCard-BZkE9MIZ.js","./NumCard-DMP1tUaY.css","./libraryRefresh-D9H2rizj.js","./LibraryView-DSDKW9-Y.css","./SiteSearchView-BwBaHPif.js","./SiteSearchView-qrsC-h-i.css","./PtSquareView-DvIJQbtp.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-bbn6aNG3.js","./PtSquareView-B5tXCp5F.css","./DetailDrawer-BlCEc0dQ.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-Bfip8mt5.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-ZWHQffH7.js","./SearchDialog-Q3ixmSi2.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BjaE5nzs.js';
@@ -6,8 +6,8 @@ import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-Cm6XWz3Q.js';
 import { d as toCheckInfo, b as formatCheckTime, f as formatBytes, e as toCacheGbText, s as str, g as sameRule, h as sameHost, i as embyHalfFilled, c as toRuleState, R as RULE_FALLBACK, j as epochSecondsToMs, k as formatMoment } from './settingsModel-CxYsjWDE.js';
 import { b as NOTIFY_DEFAULTS, t as toNotifySettings, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-BC690RoL.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
+import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-CiUKlGnl.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
-import { B as BackToTop } from './BackToTop-j1UtqtPc.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { N as NumCard } from './NumCard-BZkE9MIZ.js';
@@ -1776,17 +1776,16 @@ const _hoisted_17 = {
 };
 const _hoisted_18 = { class: "avh-overview__row" };
 const _hoisted_19 = { class: "avh-overview__value" };
-const _hoisted_20 = { class: "avh-content" };
-const _hoisted_21 = { class: "avh-settings__body" };
-const _hoisted_22 = { class: "avh-settings__nav" };
-const _hoisted_23 = { class: "avh-settings__content" };
-const _hoisted_24 = { class: "avh-settings__head" };
-const _hoisted_25 = { class: "avh-settings__title" };
-const _hoisted_26 = {
+const _hoisted_20 = { class: "avh-settings__body" };
+const _hoisted_21 = { class: "avh-settings__nav" };
+const _hoisted_22 = { class: "avh-settings__content" };
+const _hoisted_23 = { class: "avh-settings__head" };
+const _hoisted_24 = { class: "avh-settings__title" };
+const _hoisted_25 = {
   key: 0,
   class: "avh-settings__hint"
 };
-const {computed,inject,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
+const {computed,inject,nextTick,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "Console",
   props: {
@@ -1809,13 +1808,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-CVrS3xA_.js'),true?__vite__mapDeps([11,1,2,12]):void 0,import.meta.url));
     const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-COZDb_yQ.js'),true?__vite__mapDeps([13,1,14,5,2,15]):void 0,import.meta.url));
     const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([16,1,2,17]):void 0,import.meta.url));
-    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-BNjLHu2j.js'),true?__vite__mapDeps([18,1,19,20,21,2,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36]):void 0,import.meta.url));
+    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-DEw1PyaS.js'),true?__vite__mapDeps([18,1,19,20,21,2,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36]):void 0,import.meta.url));
     const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-B5NrptUi.js'),true?__vite__mapDeps([37,1,26,2,27,32,38,39,14,5,40,41]):void 0,import.meta.url));
     const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-ChcVOz55.js'),true?__vite__mapDeps([42,1,43,21,2,22,44,45,46,26,27,47,32,48,40,49]):void 0,import.meta.url));
     const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-B0lrftBm.js'),true?__vite__mapDeps([50,1,26,2,27,21,22,28,29,32,38,35,45,48,44,47,51]):void 0,import.meta.url));
     const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-DVSzzCYs.js'),true?__vite__mapDeps([52,1,26,2,27,28,29,53,21,22,45,54,30,31,34,32,55,35,56]):void 0,import.meta.url));
     const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-BwBaHPif.js'),true?__vite__mapDeps([57,1,43,21,2,22,44,45,46,26,27,28,29,47,32,39,40,58]):void 0,import.meta.url));
-    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-CtDjrigQ.js'),true?__vite__mapDeps([59,60,1,2,28,29,61,24,25,26,27,30,31,21,22,44,47,32,62,63]):void 0,import.meta.url));
+    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-DvIJQbtp.js'),true?__vite__mapDeps([59,60,1,2,28,29,61,24,25,26,27,30,31,21,22,44,47,32,62,63]):void 0,import.meta.url));
     const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-BlCEc0dQ.js'),true?__vite__mapDeps([64,1,26,2,27,28,29,21,22,32,20,55,47,33,45,34,65,62,66]):void 0,import.meta.url));
     const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-BsPaFj_0.js'),true?__vite__mapDeps([67,1,26,2,27,21,22,38,8,40,68]):void 0,import.meta.url));
     const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-ZWHQffH7.js'),true?__vite__mapDeps([69,1,19,20,21,2,22,23,26,27,28,29,32,70]):void 0,import.meta.url));
@@ -1850,6 +1849,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const framePluginId = computed(() => props.pluginId || props.sourcePluginId || "");
     const section = ref(DATA_SECTIONS[0].key);
     const settingsSection = ref(SETTINGS_SECTIONS[0].key);
+    const contentEl = ref(null);
+    watch(section, (next, prev) => {
+      if (!prev || prev === next) return;
+      saveSectionScroll(prev, contentEl.value);
+      void nextTick(() => restoreSectionScroll(next, contentEl.value));
+    });
     const settingsOpen = ref(props.mode === "settings");
     const version = ref("");
     const noticeClearing = ref(false);
@@ -2472,7 +2477,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             })
           ]),
           _createVNode(_component_v_divider, { vertical: "" }),
-          _createElementVNode("section", _hoisted_20, [
+          _createElementVNode("section", {
+            ref_key: "contentEl",
+            ref: contentEl,
+            class: "avh-content"
+          }, [
             nativeView.value && framePluginId.value ? (_openBlock(), _createBlock(_resolveDynamicComponent(nativeView.value), {
               key: section.value === "actors" ? `actors:${actorNonce.value}` : section.value,
               store: _unref(store),
@@ -2494,7 +2503,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ]),
               _: 1
             }))
-          ])
+          ], 512)
         ]),
         _createVNode(_component_v_dialog, {
           modelValue: settingsOpen.value,
@@ -2548,8 +2557,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _: 1
                 }),
                 _createVNode(_component_v_divider),
-                _createElementVNode("div", _hoisted_21, [
-                  _createElementVNode("nav", _hoisted_22, [
+                _createElementVNode("div", _hoisted_20, [
+                  _createElementVNode("nav", _hoisted_21, [
                     _createVNode(_component_v_list, {
                       density: "compact",
                       nav: "",
@@ -2582,7 +2591,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     }, 8, ["selected"])
                   ]),
                   _createVNode(_component_v_divider, { vertical: "" }),
-                  _createElementVNode("section", _hoisted_23, [
+                  _createElementVNode("section", _hoisted_22, [
                     _unref(draftError) ? (_openBlock(), _createBlock(_component_v_alert, {
                       key: 0,
                       type: "warning",
@@ -2595,14 +2604,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       ]),
                       _: 1
                     })) : _createCommentVNode("", true),
-                    _createElementVNode("div", _hoisted_24, [
+                    _createElementVNode("div", _hoisted_23, [
                       _createVNode(_component_v_icon, {
                         icon: activeSetting.value.icon,
                         size: "18",
                         color: "primary"
                       }, null, 8, ["icon"]),
-                      _createElementVNode("span", _hoisted_25, _toDisplayString(activeSetting.value.title), 1),
-                      activeSettingHint.value ? (_openBlock(), _createElementBlock("span", _hoisted_26, _toDisplayString(activeSettingHint.value), 1)) : _createCommentVNode("", true)
+                      _createElementVNode("span", _hoisted_24, _toDisplayString(activeSetting.value.title), 1),
+                      activeSettingHint.value ? (_openBlock(), _createElementBlock("span", _hoisted_25, _toDisplayString(activeSettingHint.value), 1)) : _createCommentVNode("", true)
                     ]),
                     _unref(draftLoading) && !ruleView.value ? (_openBlock(), _createBlock(_component_v_skeleton_loader, {
                       key: 1,
@@ -2728,6 +2737,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0890aa23"]]);
+const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-571440b6"]]);
 
 export { CONSOLE_EMIT_NAMES as C, Console as a };

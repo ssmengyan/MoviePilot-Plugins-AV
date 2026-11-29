@@ -135,7 +135,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "0.11.0"
+    plugin_version = "0.11.1"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"

@@ -22,6 +22,7 @@
  * 刻意**不做**：不做进度环 / 不做滚动条美化 / 不监听键盘（老实现 `#main` 也没有这些）。
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { activeScrollTarget, findScroller, type ScrollTarget } from '../../composables/sectionScroll'
 
 const props = withDefaults(
   defineProps<{
@@ -42,33 +43,18 @@ let scroller: HTMLElement | null = null
 /** rAF 节流用的句柄（滚动事件很密，只保留最后一帧）。 */
 let frame = 0
 
-/** 往上找最近一个「自己滚」的祖先；`overflow: hidden` 的中间层直接跳过。 */
-function findScroller(start: HTMLElement | null): HTMLElement | null {
-  let el: HTMLElement | null = start
-  while (el && el !== document.body && el !== document.documentElement) {
-    const overflowY = window.getComputedStyle(el).overflowY
-    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') return el
-    el = el.parentElement
-  }
-  return null
-}
+/** 往上找最近一个「自己滚」的祖先；`overflow: hidden` 的中间层直接跳过（实现见 `sectionScroll.ts`）。 */
 
 /**
  * 此刻真正在滚的那一层。
  *
  * 为什么不能只看那个候选：壳的内容区（`.avh-content`）天生带 `overflow: auto`，但它**未必真的能滚**
  * —— 宿主没给它限高、或者内容还不够长的时候，滚的是整页（本地工装换个宿主布局就会变成这样）。
- * 所以规则是「候选容器真的能滚（`scrollHeight > clientHeight`）就用它；否则用整页」，
- * 两边都动过时以**已经动了的那个**为准 —— 真机与工装因此走同一套判定，不会出现"本地测不出来、
- * 只有真机才动"的假绿。
+ * 判定规则与「切栏目还原滚动位置」共用一处（`composables/sectionScroll.ts`），
+ * 真机与工装因此走同一套逻辑，不会出现"本地测不出来、只有真机才动"的假绿。
  */
-function active(): { el: HTMLElement | Window; top: number } {
-  const winTop = window.scrollY || document.documentElement.scrollTop || 0
-  const inner = scroller
-  if (inner && inner.scrollHeight - inner.clientHeight > 1) {
-    if (inner.scrollTop > 0 || winTop <= 0) return { el: inner, top: inner.scrollTop }
-  }
-  return { el: window, top: winTop }
+function active(): ScrollTarget {
+  return activeScrollTarget(scroller)
 }
 
 function measure(): void {

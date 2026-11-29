@@ -1,12 +1,52 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
+function findScroller(start) {
+  let el = start;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const overflowY = window.getComputedStyle(el).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+function activeScrollTarget(scroller) {
+  const winTop = window.scrollY || document.documentElement.scrollTop || 0;
+  const inner = scroller;
+  if (inner && inner.scrollHeight - inner.clientHeight > 1) {
+    if (inner.scrollTop > 0 || winTop <= 0) return { el: inner, top: inner.scrollTop };
+  }
+  return { el: window, top: winTop };
+}
+const saved = /* @__PURE__ */ new Map();
+function saveSectionScroll(key, start) {
+  const name = String(key || "");
+  if (!name) return;
+  const { top } = activeScrollTarget(findScroller(start));
+  if (top > 0) saved.set(name, top);
+  else saved.delete(name);
+}
+function restoreSectionScroll(key, start, frames = 4) {
+  const name = String(key || "");
+  const target = saved.get(name);
+  if (!target || target <= 0) return;
+  const apply = (left) => {
+    const { el } = activeScrollTarget(findScroller(start));
+    if (el === window) window.scrollTo(0, target);
+    else el.scrollTop = target;
+    const now = el === window ? window.scrollY : el.scrollTop;
+    if (Math.abs(now - target) > 2 && left > 1) {
+      window.requestAnimationFrame(() => apply(left - 1));
+    }
+  };
+  window.requestAnimationFrame(() => apply(frames));
+}
+
 const {defineComponent:_defineComponent} = await importShared('vue');
 
 const {createElementVNode:_createElementVNode,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle,openBlock:_openBlock,createElementBlock:_createElementBlock} = await importShared('vue');
 
 const {nextTick,onBeforeUnmount,onMounted,ref} = await importShared('vue');
-
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "BackToTop",
   props: {
@@ -19,22 +59,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const show = ref(false);
     let scroller = null;
     let frame = 0;
-    function findScroller(start) {
-      let el = start;
-      while (el && el !== document.body && el !== document.documentElement) {
-        const overflowY = window.getComputedStyle(el).overflowY;
-        if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return el;
-        el = el.parentElement;
-      }
-      return null;
-    }
     function active() {
-      const winTop = window.scrollY || document.documentElement.scrollTop || 0;
-      const inner = scroller;
-      if (inner && inner.scrollHeight - inner.clientHeight > 1) {
-        if (inner.scrollTop > 0 || winTop <= 0) return { el: inner, top: inner.scrollTop };
-      }
-      return { el: window, top: winTop };
+      return activeScrollTarget(scroller);
     }
     function measure() {
       show.value = active().top > props.threshold;
@@ -113,6 +139,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const BackToTop = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-95b525fa"]]);
+const BackToTop = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0d951b9c"]]);
 
-export { BackToTop as B };
+export { BackToTop as B, restoreSectionScroll as r, saveSectionScroll as s };

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { definePluginAsync } from '../composables/asyncComponent'
 // 设计令牌与统一细滚动条（P2-1）：全局样式，随本组件的 CSS 一起加载。
 import '../styles/tokens.css'
@@ -14,6 +14,7 @@ import {
 import { useRuntimeInfo } from '../composables/useRuntimeInfo'
 import { useSettingsDraft, type RuleState } from '../composables/useSettingsDraft'
 import { useHostConfirm } from '../composables/useHostDialogs'
+import { restoreSectionScroll, saveSectionScroll } from '../composables/sectionScroll'
 import { SETTINGS_SECTIONS, type SectionItem } from './settings/panels'
 import GeneralPanel from './settings/GeneralPanel.vue'
 import DiscoverView from './views/DiscoverView.vue'
@@ -125,6 +126,20 @@ const framePluginId = computed(() => props.pluginId || props.sourcePluginId || '
  */
 const section = ref<string>(DATA_SECTIONS[0]!.key)
 const settingsSection = ref<string>(SETTINGS_SECTIONS[0]!.key)
+
+/**
+ * 内容区根节点：切换栏目时按它找真正在滚的那一层，记下/还原滚动位置。
+ *
+ * 视图切走会卸载（`<component :is>` 换实例），滚动位置跟着丢；用户从「PT 广场」翻到中段、
+ * 点进详情或切去别的栏目再回来时，期望停在原处而不是回到顶部。
+ */
+const contentEl = ref<HTMLElement | null>(null)
+
+watch(section, (next, prev) => {
+  if (!prev || prev === next) return
+  saveSectionScroll(prev, contentEl.value)
+  void nextTick(() => restoreSectionScroll(next, contentEl.value))
+})
 /**
  * 设置窗口开合。
  *
@@ -945,7 +960,7 @@ onBeforeUnmount(() => {
       <v-divider vertical />
 
       <!-- 内容区 -->
-      <section class="avh-content">
+      <section ref="contentEl" class="avh-content">
         <!-- 已原生化的栏目走 Vue 组件（见 NATIVE_VIEWS）。旧内嵌应用（`ui/` iframe）2026-11-01
              删除：这张表里没有的栏目不再有兜底页面，直接给一句可照做的提示。 -->
         <component
