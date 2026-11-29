@@ -272,7 +272,7 @@ class AVHelper(_PluginBase):
     # ---------- 宿主扩展点 ----------
 
     def get_service(self) -> List[Dict[str, Any]]:
-        """注册定时服务：订阅检查与缓存清理。"""
+        """注册定时服务：订阅检查、队列同步与缓存清理。"""
         return [
             {
                 "id": "subcheck",
@@ -280,6 +280,14 @@ class AVHelper(_PluginBase):
                 "trigger": "cron",
                 "kwargs": host_kwargs(pick_cron(self.notify_conf().get("notifyCron"))),
                 "func": self.job_subcheck,
+            },
+            {
+                # 影片记忆 §3.2：没开下载页也要把下完的条目落账（cron 字段必须是**字符串**）
+                "id": "queue_sync",
+                "name": "AV 下载队列同步",
+                "trigger": "cron",
+                "kwargs": {"minute": "*/10"},
+                "func": self.job_queue_sync,
             },
             {
                 "id": "cacheclean",
@@ -714,6 +722,15 @@ class AVHelper(_PluginBase):
                 "summary": "下载台账(下载历史)",
             },
             {
+                "path": "/memory",
+                "endpoint": self.api_memory,
+                "methods": ["GET", "POST", "DELETE"],
+                "auth": "bear",
+                "summary": "影片记忆(看过/曾拥有/不收藏)",
+                "description": "GET 列表；POST {number,status?,note?,title?,actor?,thumb?,version?} 标记；"
+                               "DELETE ?key=&clear_download=0|1 忘掉记录",
+            },
+            {
                 "path": "/library/refresh",
                 "endpoint": self.api_library_refresh,
                 "methods": ["POST"],
@@ -849,13 +866,23 @@ class AVHelper(_PluginBase):
         return {"http": self._proxy, "https": self._proxy}
 
     def emby(self) -> emby.EmbyLibrary:
-        """Emby 库只读查询入口。"""
+        """Emby 库只读查询入口（索引重建成功时顺带把「此刻在库的番号」写进影片记忆）。"""
         host, apikey = self._emby_conn()
         sig = (host, apikey)
         if self._emby_lib is None or self._emby_sig != sig:
-            self._emby_lib = emby.EmbyLibrary(host, apikey)
+            self._emby_lib = emby.EmbyLibrary(host, apikey, on_index_built=self._on_emby_index_built)
             self._emby_sig = sig
         return self._emby_lib
+
+    def _on_emby_index_built(self, index: Dict[str, Dict[str, Any]]) -> None:
+        """影片记忆 §3.1：Emby 索引重建成功 → 被动快照（无论是否插件下载，出现过就记住）。
+
+        `emby.py` 那边已经兜住异常；这里只在「有片子从库里消失」时失效读侧缓存
+        （`seen` 徽标要立刻变成「曾入库已删」），单纯的在库刷新不动缓存。
+        """
+        result = self.store.memory_sync_emby(emby.memory_rows(index)) or {}
+        if int(result.get("deleted") or 0):
+            self.film_cache_forget()
 
     def _emby_conn(self) -> Tuple[str, str]:
         """Emby 连接：插件配置优先，否则复用 MP 媒体服务器配置。"""
@@ -1462,6 +1489,92 @@ class AVHelper(_PluginBase):
             return payload
         self.seed_downloads()
         return self._downloads_payload()
+
+    #: 影片记忆允许手动写入的状态（`seen` / `discarded`，见 `store.memory_upsert()`）
+    MEMORY_STATUSES = ("seen", "discarded")
+
+    def _memory_payload(self) -> Dict[str, Any]:
+        return projection.memory_payload(self)
+
+    async def api_memory(self, request: Request) -> Dict[str, Any]:
+        """影片记忆：GET 列表 / POST 标记（已看 / 不收藏 + 备注）/ DELETE 忘掉记录。"""
+        method = str(getattr(request, "method", "GET") or "GET").upper()
+        if method == "POST":
+            payload = await self._json_body(request)
+            number = str(payload.get("number") or payload.get("key") or "").strip()
+            if not number:
+                return {"success": False, "message": "缺少番号", "items": [], "counts": {},
+                        "seen": None, "item": None}
+            status = str(payload.get("status") or "").strip().lower()
+            if status not in self.MEMORY_STATUSES:
+                return {"success": False,
+                        "message": f"状态只认 {' / '.join(self.MEMORY_STATUSES)}",
+                        "items": [], "counts": {}, "seen": None, "item": None}
+            note = payload.get("note")
+            note_text = None if note is None else str(note or "").strip()[:200]
+            written = await asyncio.to_thread(
+                self.store.memory_upsert,
+                number,
+                status=status,
+                source="manual",
+                title=str(payload.get("title") or ""),
+                actor=str(payload.get("actor") or ""),
+                # 前端给的是插件代理地址，表里存图床**原地址**（读侧再包一次代理）
+                thumb=self._raw_image(payload.get("thumb") or "") or "",
+                last_version=str(payload.get("version") or payload.get("lastVersion") or ""),
+                note=note_text,
+                unhide=True,
+            )
+            self.film_cache_forget()
+            fresh = await asyncio.to_thread(self._memory_payload)
+            key = emby.canon_key(number)
+            item = next((row for row in fresh.get("items") or [] if row.get("key") == key), None)
+            seen = (item or {}).get("seen")
+            if not seen:
+                seen = await asyncio.to_thread(projection.seen_info, self, number)
+            return {
+                "success": True,
+                "message": ("已标记为不收藏" if status == "discarded" else "已标记为看过")
+                + ("（写入失败，请查看日志）" if not written else ""),
+                "seen": seen,
+                "item": item,
+                "items": fresh.get("items") or [],
+                "counts": fresh.get("counts") or {},
+            }
+        if method == "DELETE":
+            key = str(request.query_params.get("key") or "").strip()
+            if not key:
+                fresh = await asyncio.to_thread(self._memory_payload)
+                fresh["success"] = False
+                fresh["message"] = "缺少 key"
+                return fresh
+            clear_download = pick_bool(request.query_params.get("clear_download"), False)
+
+            def do_delete() -> Dict[str, Any]:
+                hidden = bool(self.store.memory_hide(key))
+                cleared = False
+                if clear_download:
+                    # 台账主键是带后缀的 `norm_key`（`IPZZ912UC`），与记忆的 `canon_key` 不同口径：
+                    # 按 canon 把同号的所有台账行一起移除，别只删归一后字面相等的那一条。
+                    try:
+                        canon = emby.canon_key(key)
+                        ledger_keys = [str(k) for k in (self.store.download_map() or {})
+                                       if projection.canon_of(k) == canon]
+                        results = [bool(self.store.download_delete(k)) for k in ledger_keys]
+                        cleared = bool(ledger_keys) and all(results)
+                    except Exception as error:
+                        logger.error(f"AVHelper 移除台账记录失败 {key}：{error}")
+                self.film_cache_forget()
+                return {"hidden": hidden, "cleared": cleared}
+
+            done = await asyncio.to_thread(do_delete)
+            fresh = await asyncio.to_thread(self._memory_payload)
+            fresh["success"] = bool(done["hidden"])
+            fresh["message"] = ("已忘掉记录" if done["hidden"] else f"记忆里没有 {key} 这条记录") + (
+                "，并已从下载历史移除" if done["cleared"] else "")
+            fresh["clear_download"] = done["cleared"]
+            return fresh
+        return await asyncio.to_thread(self._memory_payload)
 
     def _refresh_library_item(self, item_id: str, replace: bool = False) -> Dict[str, Any]:
         """同步执行 Emby 重刷并清理对应缓存。"""
@@ -2086,6 +2199,17 @@ class AVHelper(_PluginBase):
     def job_cacheclean(self) -> int:
         """缓存清理：过期文件 → 元数据孤儿文件 → 容量上限淘汰。"""
         return cache.job_cacheclean(self)
+
+    def job_queue_sync(self) -> bool:
+        """下载队列同步（影片记忆 §3.2）：有活动条目才问一次下载器并把下完的落账。"""
+        try:
+            refreshed = bool(self.engine.sync_queue())
+        except Exception as error:
+            logger.error(f"AVHelper 下载队列同步失败（下轮再试）：{error}")
+            return False
+        if refreshed:
+            self.film_cache_forget()
+        return refreshed
 
     def schedule_merge_versions(self, number: str, old_ids: Any = None) -> bool:
         """洗版「合并保留多版本」的延迟收尾：`MERGE_DELAY_SECONDS` 后重查条目并合并。

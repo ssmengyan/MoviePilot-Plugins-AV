@@ -104,6 +104,7 @@ import {
 } from '../../composables/discoverCache'
 import type { RankEntry, RankMovie } from '../../composables/discoverCache'
 import type { PluginStore } from '../../composables/usePluginStore'
+import { isSeenOrOwned } from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
@@ -179,6 +180,18 @@ const movies = computed<RankMovie[]>(() => (entry.value && entry.value.data) || 
 
 /** 榜单错误文案：老 `entry.error`（有错时优先于列表与空态）。 */
 const rankError = computed(() => String((entry.value && entry.value.error) || ''))
+
+/**
+ * 「隐藏已看/在库」开关（影片记忆 §5.2）：**本地过滤**，不动后端缓存 ——
+ * 榜单缓存是按「周期:分类」整份存的，把过滤结果写回去会让关掉开关时少一批卡片。
+ * 开着时只画没经历过的片子（`isSeenOrOwned` 为假：不在库、没下过、没记忆）。
+ */
+const hideSeen = ref(false)
+
+/** 实际渲染的片单：开关关着就是全量，开着按 `isSeenOrOwned` 过滤。 */
+const visibleMovies = computed<RankMovie[]>(() =>
+  hideSeen.value ? movies.value.filter(mv => !isSeenOrOwned(mv)) : movies.value,
+)
 
 /** 在途的榜单请求 key：同一个 key 不重复发（差异 3）。 */
 const inflight = new Set<string>()
@@ -357,6 +370,12 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 
         <div class="avh-discover__spacer" />
 
+        <!-- 「隐藏已看/在库」（影片记忆 §5.2）：轻量切换胶囊，本地过滤，不改后端缓存 -->
+        <label class="avh-discover__hide" title="隐藏已在库、曾下载或有影片记忆（看过 / 不收藏）的卡片">
+          <input v-model="hideSeen" type="checkbox" class="avh-discover__hidebox" />
+          隐藏已看/在库
+        </label>
+
         <!-- 老实现：状态读取失败时不画「↻ 重新抓取」（那种情况下重试按钮在错误框里） -->
         <v-btn v-if="!bootError" variant="outlined" size="small" @click="reloadRank">
           ↻ 重新抓取
@@ -382,9 +401,15 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 
         <EmptyState v-else-if="!movies.length" text="该榜单暂无数据，换个周期 / 分类试试" />
 
+        <EmptyState
+          v-else-if="!visibleMovies.length"
+          text="这一档里的卡片都已看过或在库"
+          hint="关掉「隐藏已看/在库」就能看到它们"
+        />
+
         <div v-else class="avh-discover__grid">
           <NumCard
-            v-for="(movie, index) in movies"
+            v-for="(movie, index) in visibleMovies"
             :key="cardKey(movie, index)"
             :movie="movie"
             :plugin-id="pluginId"
@@ -413,6 +438,34 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 
 .avh-discover__spacer {
   flex: 1;
+}
+
+/* 「隐藏已看/在库」：与 `.avh-tabs` 同一套胶囊语汇，小一号、弱化色 */
+.avh-discover__hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+  transition: color 0.18s var(--avh-ease), background 0.18s var(--avh-ease);
+}
+
+.avh-discover__hide:hover {
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-discover__hidebox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: rgb(var(--v-theme-primary));
+  cursor: pointer;
 }
 
 /* 对齐 `.hint` */

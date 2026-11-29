@@ -1,4 +1,4 @@
-"""插件自管 SQLite 存储：收藏演员 / 订阅 / 已知番号 / 搜索任务 / 通知 / 缓存索引 / 下载台账，
+"""插件自管 SQLite 存储：收藏演员 / 订阅 / 已知番号 / 搜索任务 / 通知 / 缓存索引 / 下载台账 / 影片记忆，
 以及 v4 刮削层的五张表（作品元数据 · 媒体实例 · 三语映射 · 翻译缓存 · 数据源自检日志），
 以及 0.9.0 演员线的两张表（`actor` 演员主体 · `actor_queue` 待刮队列）。
 
@@ -95,6 +95,45 @@ def _norm_key(text: Any) -> str:
     from . import emby
 
     return emby.norm_key(text)
+
+
+def _memory_key(text: Any) -> str:
+    """影片记忆的主键：`emby.canon_key()` 优先（版本后缀归一），解析不出退回 `norm_key()`。
+
+    与 `_norm_key()` 同样延迟导入；`canon_key()` 自己保证非空（解析不出时退回 `norm_key`），
+    这里再兜一层是为了「空串输入」也能得到空键，调用方据此拒绝登记。
+    """
+    from . import emby
+
+    fn = getattr(emby, "canon_key", None)
+    if callable(fn):
+        key = str(fn(text) or "")
+        if key:
+            return key
+    return emby.norm_key(text)
+
+
+def _memory_number(new: str, old: Any) -> str:
+    """展示番号的合并：空串不覆盖；带后缀的写法（`IPZZ-912-C`）**不顶掉**干净号（`IPZZ-912`）。
+
+    同一条记忆会被三种写法登记（插件下载给干净号、Emby 索引可能给带后缀的文件名写法），
+    列表上永远该显示最干净的那一个 —— 与 `emby.key_rank()` 「短而规范的优先」同一思路。
+    """
+    text = str(new or "").strip()
+    previous = str(old or "").strip()
+    if not text:
+        return previous
+    if not previous:
+        return text
+    return text if len(_plain_number(text)) < len(_plain_number(previous)) else previous
+
+
+def _plain_number(text: str) -> str:
+    """番号去掉版本后缀后的长度尺子：`norm_key` 与 `canon_key` 相等即无后缀（干净），否则按 canon 长度 + 1 计。"""
+    from . import emby
+
+    norm, canon = emby.norm_key(text), emby.canon_key(text)
+    return canon if norm == canon else canon + "?"
 
 
 # 台账里「**本插件下载的**」那几种来源：`plugin` = 插件提交下载 / 磁力下载，
@@ -303,6 +342,30 @@ CREATE TABLE IF NOT EXISTS actor_queue(
 -- 索引见 `_ensure_indexes()`：建表脚本里不建索引（老库半截迁移时缺列，建索引会打挂启动）
 """
 
+# 影片记忆（`docs/AVHelper-影片记忆与防重下设计.md` §2）：「看过 / 曾拥有 / 不收藏」的**永久**记忆。
+# 与 `downloads` 分表：台账只记本插件下过的，这里还要装「不是插件下的、但曾在 Emby 出现过」
+# 以及用户手动标的「不收藏」。主键是 `emby.canon_key()`（同番号不同版本后缀归一成同一条）。
+# 老库升级靠 `IF NOT EXISTS`（在 `_bootstrap()` 里无条件执行一遍，幂等），不动旧表与迁移链。
+_SCHEMA_FILM_MEMORY = """
+CREATE TABLE IF NOT EXISTS film_memory(
+  key           TEXT PRIMARY KEY,   -- emby.canon_key(number)：IPZZ-912 / IPZZ-912-C / IPZZ-912-LTX 同一条
+  number        TEXT DEFAULT '',   -- 展示用番号（如 IPZZ-961）
+  title         TEXT DEFAULT '',
+  actor         TEXT DEFAULT '',
+  thumb         TEXT DEFAULT '',   -- 图床原地址（读侧再经 plugin.image_url 代理）
+  status        TEXT DEFAULT 'seen', -- seen=曾下过/曾入库 | discarded=用户明确标记不收藏/跳过
+  sources_json  TEXT DEFAULT '[]', -- 来源集合 JSON：["plugin", "emby", "manual"]，并集去重
+  last_version  TEXT DEFAULT '',   -- 上次版本画像摘要（如 "1080P · 中字"）
+  note          TEXT DEFAULT '',   -- 用户可选简短备注
+  first_seen_at TEXT DEFAULT '',   -- 首次记录时间（本地 'YYYY-MM-DD HH:MM:SS'）
+  last_seen_at  TEXT DEFAULT '',   -- 最近一次在库/下载/标记时间
+  deleted_at    TEXT DEFAULT '',   -- Emby 中消失后首次检测时间（此刻在库时清空）
+  hidden        INTEGER DEFAULT 0, -- 1 = 用户主动「忘掉记录」墓碑，防 Emby 快照写回
+  updated_at    TEXT DEFAULT ''
+);
+-- 索引见 `_ensure_indexes()`（`idx_film_memory_updated`）
+"""
+
 # 老库动态补列（SQLite 的 ALTER TABLE ADD COLUMN 没有 IF NOT EXISTS，先看 PRAGMA table_info 再补）。
 # `hidden` 是 0.3.4 加的墓碑列，后三条是 v4 刮削线加的，声明与 `_SCHEMA` 里的逐字一致。
 _DL_ADD_COLUMNS = (
@@ -492,6 +555,8 @@ _INDEXES: "Tuple[Tuple[str, str], ...]" = (
     ("idx_actor_next_retry", "actor(next_retry, last_scraped_at)"),
     ("idx_actor_last_scraped", "actor(last_scraped_at)"),
     ("idx_actor_queue_state", "actor_queue(state, created_at)"),
+    # 影片记忆：`memory_list()` 的 ORDER BY（last_seen_at DESC, updated_at DESC）逐字对齐。
+    ("idx_film_memory_updated", "film_memory(updated_at DESC, last_seen_at DESC)"),
 )
 
 
@@ -619,6 +684,23 @@ def _json_text(value: Any, default: str = "{}") -> str:
         return default
 
 
+def _json_list(value: Any) -> List[str]:
+    """读 JSON 列里的**字符串数组**：认不出来 / 非数组 / 非字符串项一律丢掉，只回干净的列表。"""
+    if isinstance(value, (list, tuple)):
+        items: Any = value
+    else:
+        text = str(value or "").strip()
+        if not text:
+            return []
+        try:
+            items = json.loads(text)
+        except ValueError:
+            return []
+    if not isinstance(items, (list, tuple)):
+        return []
+    return [str(item) for item in items if isinstance(item, str) and item]
+
+
 class Store:
     """插件自有数据的唯一入口（线程安全；每线程一条长连接 + 写锁）。"""
 
@@ -737,6 +819,8 @@ class Store:
         # 演员表在迁移 v2 里也建一次（幂等，且版本账本靠它推进）；这里先建是为了让
         # "版本已是 2、表却被手工 DROP" 的老库自愈 —— 与 `_repair_columns` 的两处调用同一思路。
         conn.executescript(_SCHEMA_ACTOR)
+        # 影片记忆：`IF NOT EXISTS` 幂等建表，老库升级与「表被手工 DROP」的自愈都收敛到这一句。
+        conn.executescript(_SCHEMA_FILM_MEMORY)
         for version, name, apply in _MIGRATIONS:
             if version <= current:
                 continue
@@ -1401,5 +1485,186 @@ class Store:
             "version_tags": row[15] or "{}",
             "emby_id": row[16] or "",
             "failed_reason": row[17] or "",
+        }
+
+    # ---------- 影片记忆（看过 / 曾拥有 / 不收藏） ----------
+    #
+    # 设计见 `docs/AVHelper-影片记忆与防重下设计.md` §2。与台账的分工：台账只回答「本插件下过
+    # 没有」，这里回答「这部片我有没有经历过」—— 不管是插件下的、在 Emby 里出现过的、还是
+    # 用户手动标的。四条纪律：
+    # ① 空串不覆盖已有非空展示字段（与 `_DL_SEED` 同一思路：后到的弱信息不许顶掉权威值）；
+    # ② `sources_json` 只做并集；
+    # ③ `status` 只许 `seen → discarded` 升级，降级必须显式 `unhide=True`（手动标记 / 重新下载）；
+    # ④ `hidden=1` 是「忘掉记录」墓碑：被动写入（`unhide=False`）一律跳过，绝不种回来。
+
+    #: `film_memory` 的列顺序（`memory_list` 的 SELECT 与 `_memory_row` 的下标按它来）。
+    _FM_COLUMNS = (
+        "key", "number", "title", "actor", "thumb", "status", "sources_json", "last_version",
+        "note", "first_seen_at", "last_seen_at", "deleted_at", "hidden", "updated_at",
+    )
+
+    def memory_upsert(self, number: str, *, status: str = "", source: str = "", title: str = "",
+                      actor: str = "", thumb: str = "", last_version: str = "", note: Any = None,
+                      seen_at: str = "", unhide: bool = False, in_library: bool = False) -> bool:
+        """写入或合并一条影片记忆，返回是否真的写了（墓碑行被被动写入跳过时返回 False）。
+
+        - 主键 `emby.canon_key(number)`（解析不出回退 `norm_key`）；归一不出键返回 False；
+        - `status`：`seen` / `discarded`；空串 = 不改。已有 `discarded` 只在 `unhide=True` 时才允许改回；
+        - `source` 并进 `sources_json`；`note=None` 保留原值、传串（含空串）即显式更新；
+        - `first_seen_at` 只在首次写入时落；`seen_at` 更新 `last_seen_at`（空则用当前时间）；
+        - `in_library=True` 表示「此刻在 Emby 库里」→ 清空 `deleted_at`（Emby 被动快照用）；
+        - `unhide=True` 才解除 `hidden=1`；被动写入遇到墓碑行直接跳过。
+        """
+        key = _memory_key(number)
+        if not key:
+            return False
+        now = _now()
+        number_text = str(number or "").strip()
+        note_text = None if note is None else str(note or "").strip()
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT number, title, actor, thumb, status, sources_json, last_version, note, "
+                    "first_seen_at, hidden, deleted_at FROM film_memory WHERE key=?", (key,)
+                ).fetchone()
+                exists = row is not None
+                if exists and _to_int(row[9]) and not unhide:
+                    return False        # 墓碑：被动写入不碰（Emby 快照种不回来）
+                if exists:
+                    old_sources = _json_list(row[5])
+                    new_status = str(row[4] or "seen")
+                    if status:
+                        # 升级随时允许；降级（discarded → seen）只在 unhide=True 时放行
+                        if not (new_status == "discarded" and status != "discarded" and not unhide):
+                            new_status = str(status)
+                    fields = [
+                        _memory_number(number_text, row[0]), str(title or "") or row[1],
+                        str(actor or "") or row[2], str(thumb or "") or row[3],
+                    ]
+                    last_version_text = str(last_version or "") or row[6]
+                    note_final = row[7] if note_text is None else note_text
+                    first_seen = row[8] or now
+                    hidden = 0 if unhide else _to_int(row[9])
+                    deleted_at = "" if in_library else str(row[10] or "")
+                    sources = list(old_sources)
+                else:
+                    new_status = str(status or "seen")
+                    fields = [number_text, str(title or ""), str(actor or ""), str(thumb or "")]
+                    last_version_text = str(last_version or "")
+                    note_final = "" if note_text is None else note_text
+                    first_seen = now
+                    hidden = 0
+                    deleted_at = ""
+                    sources = []
+                src = str(source or "").strip()
+                if src and src not in sources:
+                    sources.append(src)
+                conn.execute(
+                    "INSERT OR REPLACE INTO film_memory(key, number, title, actor, thumb, status, "
+                    "sources_json, last_version, note, first_seen_at, last_seen_at, deleted_at, "
+                    "hidden, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (key, *fields, new_status, json.dumps(sources, ensure_ascii=False),
+                     last_version_text, note_final or "", first_seen, str(seen_at or "") or now,
+                     deleted_at or "", 1 if hidden else 0, now),
+                )
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except sqlite3.Error:
+                    pass
+                raise
+        return True
+
+    def memory_sync_emby(self, rows: List[dict]) -> Dict[str, int]:
+        """Emby 曾入库被动快照：合入本次索引里出现过的番号，并给「消失的」补 `deleted_at`。
+
+        **安全护栏**：`rows` 为空直接返回 —— Emby 断连 / 空索引时不得把全库误标成「已删除」。
+        对每条非空番号以 `source='emby'` 合入（更新 `last_seen_at` / `last_version`、清
+        `deleted_at`，**不解除 `hidden=1`**）；再对库里 `hidden=0`、含 `emby` 来源、尚未标记
+        且不在本次集合里的记录补写 `deleted_at=now`。返回 `{"synced": n, "deleted": m}`。
+        """
+        items = [row for row in (rows or []) if isinstance(row, dict)]
+        if not items:
+            return {"synced": 0, "deleted": 0}
+        now = _now()
+        present: set = set()
+        synced = 0
+        for row in items:
+            number = str(row.get("number") or "").strip()
+            if not number:
+                continue
+            if self.memory_upsert(
+                number, source="emby", title=str(row.get("title") or ""),
+                last_version=str(row.get("versionSummary") or ""), seen_at=now, in_library=True,
+            ):
+                synced += 1
+            key = _memory_key(number)
+            if key:
+                present.add(key)
+        deleted = 0
+        with self._lock:
+            conn = self._connect()
+            try:
+                stale = conn.execute(
+                    "SELECT key FROM film_memory WHERE hidden=0 AND deleted_at='' "
+                    "AND sources_json LIKE '%\"emby\"%'").fetchall()
+                for (key,) in stale:
+                    if str(key) in present:
+                        continue
+                    conn.execute("UPDATE film_memory SET deleted_at=?, updated_at=? WHERE key=?",
+                                 (now, now, key))
+                    deleted += 1
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except sqlite3.Error:
+                    pass
+                raise
+        return {"synced": synced, "deleted": deleted}
+
+    def memory_list(self, include_hidden: bool = False) -> List[Dict[str, Any]]:
+        """全部记忆（默认不含墓碑行），`last_seen_at DESC, updated_at DESC`；`sources` 已反序列化。"""
+        sql = f"SELECT {', '.join(self._FM_COLUMNS)} FROM film_memory"
+        if not include_hidden:
+            sql += " WHERE hidden = 0"
+        sql += " ORDER BY last_seen_at DESC, updated_at DESC"
+        rows = self._exec(sql, (), fetch=True) or []
+        return [self._memory_row(row) for row in rows]
+
+    def memory_map(self) -> Dict[str, Dict[str, Any]]:
+        """`key → row`（仅 `hidden=0`），供读侧 30 秒缓存一次读齐；**禁止**逐番号查 SQL。"""
+        return {str(row["key"]): row for row in self.memory_list()}
+
+    def memory_hide(self, key_or_number: str) -> bool:
+        """「忘掉记录」：置 `hidden=1` 墓碑；主键不存在时插占位墓碑行（幂等），防后续快照种回。
+
+        返回 True 表示「这条现在不会再出现在列表里」。
+        """
+        key = _memory_key(key_or_number)
+        if not key:
+            return False
+        now = _now()
+        self._exec(
+            "INSERT INTO film_memory(key, number, hidden, first_seen_at, last_seen_at, updated_at) "
+            "VALUES(?,?,1,?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET hidden=1, updated_at=excluded.updated_at",
+            (key, str(key_or_number or "").strip(), now, now, now),
+        )
+        return True
+
+    @staticmethod
+    def _memory_row(row: Any) -> Dict[str, Any]:
+        """一行 → dict（键名就是表列名，`sources` 反序列化成列表）。"""
+        return {
+            "key": str(row[0] or ""), "number": row[1] or "", "title": row[2] or "",
+            "actor": row[3] or "", "thumb": row[4] or "", "status": row[5] or "seen",
+            "sources": _json_list(row[6]), "sources_json": row[6] or "[]",
+            "last_version": row[7] or "", "note": row[8] or "",
+            "first_seen_at": row[9] or "", "last_seen_at": row[10] or "",
+            "deleted_at": row[11] or "", "hidden": _to_int(row[12]), "updated_at": row[13] or "",
         }
 

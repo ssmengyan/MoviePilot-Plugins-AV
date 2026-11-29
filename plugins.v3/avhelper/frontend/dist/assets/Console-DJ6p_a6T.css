@@ -93,25 +93,51 @@
 }
 
 /* 对齐 `.toolbar`：一行放两组 tabs + 计数 + 右侧按钮 */
-.avh-discover__toolbar[data-v-cc3efd94] {
+.avh-discover__toolbar[data-v-36317885] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.avh-discover__spacer[data-v-cc3efd94] {
+.avh-discover__spacer[data-v-36317885] {
   flex: 1;
 }
 
+/* 「隐藏已看/在库」：与 `.avh-tabs` 同一套胶囊语汇，小一号、弱化色 */
+.avh-discover__hide[data-v-36317885] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+  transition: color 0.18s var(--avh-ease), background 0.18s var(--avh-ease);
+}
+.avh-discover__hide[data-v-36317885]:hover {
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-discover__hidebox[data-v-36317885] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: rgb(var(--v-theme-primary));
+  cursor: pointer;
+}
+
 /* 对齐 `.hint` */
-.avh-discover__hint[data-v-cc3efd94] {
+.avh-discover__hint[data-v-36317885] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 /* 对齐 `.tabs`：胶囊容器 + 选中那颗走主色（写法照演员页的 `.avh-filmyears`） */
-.avh-tabs[data-v-cc3efd94] {
+.avh-tabs[data-v-36317885] {
   display: flex;
   gap: 4px;
   padding: 3px;
@@ -119,7 +145,7 @@
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
-.avh-tabs button[data-v-cc3efd94] {
+.avh-tabs button[data-v-36317885] {
   padding: 4px 12px;
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
@@ -128,13 +154,13 @@
   border-radius: 6px;
   cursor: pointer;
 }
-.avh-tabs__on[data-v-cc3efd94] {
+.avh-tabs__on[data-v-36317885] {
   color: rgb(var(--v-theme-on-primary)) !important;
   background: rgb(var(--v-theme-primary)) !important;
 }
 
 /* 对齐 `.grid`：`repeat(auto-fill,minmax(172px,1fr))`，卡片本体是 `NumCard` */
-.avh-discover__grid[data-v-cc3efd94] {
+.avh-discover__grid[data-v-36317885] {
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));

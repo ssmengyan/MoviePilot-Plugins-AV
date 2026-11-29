@@ -194,7 +194,11 @@ class TestServiceCron:
     def test_actorsync_service_removed(self, plugin):
         services = {item["id"]: item for item in plugin.get_service()}
         assert "actorsync" not in services
-        assert set(services) == {"subcheck", "cacheclean"}
+        # `queue_sync` 是影片记忆 §3.2 加的（十分钟一轮把下完的条目落账），cron 字段是字符串
+        assert set(services) == {"subcheck", "queue_sync", "cacheclean"}
+        assert services["queue_sync"]["kwargs"] == {"minute": "*/10"}
+        for value in services["queue_sync"]["kwargs"].values():
+            assert isinstance(value, str), value
 
 
 # ---------- 3. /notify 与 /notify/test ----------

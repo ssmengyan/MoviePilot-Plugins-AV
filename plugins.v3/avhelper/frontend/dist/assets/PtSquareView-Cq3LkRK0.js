@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-ClMngghS.js","./__federation_fn_import-JrT3xvdd.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-Bv2_3Nkd.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-CeBnMJVW.js","./__federation_fn_import-JrT3xvdd.js","./filmMemory-Db1Snafn.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-B9lOEBAz.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { B as BackToTop } from './BackToTop-CiUKlGnl.js';
@@ -9,7 +9,9 @@ import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { q as queueMissingThumbs, f as filledThumbs } from './common-Dt36kS2U.js';
 import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BjaE5nzs.js';
-import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, l as loadWashMode, c as saveWashMode, d as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-bbn6aNG3.js';
+import { s as seenBadge, d as duplicateConfirmMessage } from './filmMemory-Db1Snafn.js';
+import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
+import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, l as loadWashMode, c as saveWashMode, d as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-CUXDLobz.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -59,26 +61,19 @@ const _hoisted_22 = {
   key: 0,
   class: "avh-pt__badge avh-pt__badge--up"
 };
-const _hoisted_23 = {
-  key: 0,
-  class: "avh-pt__badge avh-pt__badge--dlg"
-};
+const _hoisted_23 = ["title"];
 const _hoisted_24 = {
-  key: 1,
-  class: "avh-pt__badge avh-pt__badge--dl"
-};
-const _hoisted_25 = {
   key: 2,
   class: "avh-pt__badge avh-pt__badge--count"
 };
-const _hoisted_26 = { class: "avh-pt__meta" };
-const _hoisted_27 = { class: "avh-pt__row avh-pt__row--num" };
-const _hoisted_28 = { class: "avh-pt__num" };
-const _hoisted_29 = ["title"];
-const _hoisted_30 = { class: "avh-pt__row" };
-const _hoisted_31 = { class: "avh-pt__spec" };
-const _hoisted_32 = { class: "avh-pt__more" };
-const _hoisted_33 = {
+const _hoisted_25 = { class: "avh-pt__meta" };
+const _hoisted_26 = { class: "avh-pt__row avh-pt__row--num" };
+const _hoisted_27 = { class: "avh-pt__num" };
+const _hoisted_28 = ["title"];
+const _hoisted_29 = { class: "avh-pt__row" };
+const _hoisted_30 = { class: "avh-pt__spec" };
+const _hoisted_31 = { class: "avh-pt__more" };
+const _hoisted_32 = {
   key: 1,
   class: "avh-pt__hint"
 };
@@ -93,7 +88,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: ["openMovie", "refreshSide"],
   setup(__props, { emit: __emit }) {
-    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-ClMngghS.js'),true?__vite__mapDeps([0,1,2,3]):void 0,import.meta.url));
+    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-CeBnMJVW.js'),true?__vite__mapDeps([0,1,2,3,4]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
@@ -104,9 +99,21 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     ];
     const LIB_TABS = [
       { key: "all", name: "全部" },
+      { key: "fresh", name: "未看过" },
       { key: "unowned", name: "未入库" },
       { key: "owned", name: "已入库" }
     ];
+    const confirm = useHostConfirm();
+    function stateBadgeOf(card) {
+      return seenBadge(card);
+    }
+    function stateBadgeClass(tone) {
+      if (tone === "downloading") return "avh-pt__badge--dlg";
+      if (tone === "downloaded") return "avh-pt__badge--dl";
+      if (tone === "discarded") return "avh-pt__badge--disc";
+      if (tone === "emby_deleted") return "avh-pt__badge--del";
+      return "avh-pt__badge--seen";
+    }
     const TAG_PILLS = [
       { key: "ai", label: "AI破解" },
       { key: "cnsub", label: "中字" },
@@ -295,6 +302,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const number = numberOf(card);
       const torrent = leadTorrent(card);
       if (!number || !torrent || submitting.value[number] || submitted.value.has(number)) return;
+      if (!card.lib && (card.downloaded || card.seen?.status)) {
+        const message = duplicateConfirmMessage(number, card.seen, card.downloaded);
+        const ok = await confirm({
+          type: "warn",
+          title: "可能重复下载",
+          content: message || `「${number}」曾下载过。要再下一次吗？`,
+          confirmText: "仍要下载",
+          cancelText: "先不下"
+        });
+        if (!ok) return;
+      }
       submitting.value = { ...submitting.value, [number]: true };
       const res = await submitPtDownload(props.api, String(torrent.token || ""), "");
       const next = { ...submitting.value };
@@ -486,15 +504,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         _cache[4] || (_cache[4] = _createElementVNode("span", { class: "avh-pt__badge avh-pt__badge--lib" }, "✔已入库", -1)),
                         upgradeOf(card) ? (_openBlock(), _createElementBlock("span", _hoisted_22, _toDisplayString(upgradeOf(card)), 1)) : _createCommentVNode("", true)
                       ], 64)) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                        card.downloading ? (_openBlock(), _createElementBlock("span", _hoisted_23, "⏬下载中")) : card.downloaded ? (_openBlock(), _createElementBlock("span", _hoisted_24, "✔已下载")) : _createCommentVNode("", true)
+                        stateBadgeOf(card) ? (_openBlock(), _createElementBlock("span", {
+                          key: 0,
+                          class: _normalizeClass(["avh-pt__badge", stateBadgeClass(stateBadgeOf(card)?.tone || "")]),
+                          title: stateBadgeOf(card)?.tooltip || ""
+                        }, _toDisplayString(stateBadgeOf(card)?.text || ""), 11, _hoisted_23)) : _createCommentVNode("", true)
                       ], 64)),
-                      (card.torrents || []).length > 1 ? (_openBlock(), _createElementBlock("span", _hoisted_25, _toDisplayString((card.torrents || []).length) + " 个资源 ", 1)) : _createCommentVNode("", true)
+                      (card.torrents || []).length > 1 ? (_openBlock(), _createElementBlock("span", _hoisted_24, _toDisplayString((card.torrents || []).length) + " 个资源 ", 1)) : _createCommentVNode("", true)
                     ])
                   ])
                 ]),
-                _createElementVNode("div", _hoisted_26, [
-                  _createElementVNode("div", _hoisted_27, [
-                    _createElementVNode("b", _hoisted_28, _toDisplayString(numberOf(card)), 1),
+                _createElementVNode("div", _hoisted_25, [
+                  _createElementVNode("div", _hoisted_26, [
+                    _createElementVNode("b", _hoisted_27, _toDisplayString(numberOf(card)), 1),
                     discountOf(card) ? (_openBlock(), _createElementBlock("span", {
                       key: 0,
                       class: _normalizeClass(["avh-pt__discount", discountClassOf(card)])
@@ -503,9 +525,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _createElementVNode("div", {
                     class: "avh-pt__sub",
                     title: subOf(card)
-                  }, _toDisplayString(subOf(card)), 9, _hoisted_29),
-                  _createElementVNode("div", _hoisted_30, [
-                    _createElementVNode("span", _hoisted_31, _toDisplayString(sizeOf(card)) + " · ⬆" + _toDisplayString(seedersOf(card)), 1),
+                  }, _toDisplayString(subOf(card)), 9, _hoisted_28),
+                  _createElementVNode("div", _hoisted_29, [
+                    _createElementVNode("span", _hoisted_30, _toDisplayString(sizeOf(card)) + " · ⬆" + _toDisplayString(seedersOf(card)), 1),
                     _createVNode(_component_v_btn, {
                       class: "avh-pt__dl",
                       variant: "flat",
@@ -525,7 +547,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ], 8, _hoisted_13);
             }), 128))
           ]),
-          _createElementVNode("div", _hoisted_32, [
+          _createElementVNode("div", _hoisted_31, [
             hasMore.value ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 0,
               variant: "outlined",
@@ -538,7 +560,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 _createTextVNode("加载下一页")
               ])),
               _: 1
-            }, 8, ["loading", "disabled"])) : (_openBlock(), _createElementBlock("span", _hoisted_33, "已全部加载（" + _toDisplayString(cards.value.length) + " 部）", 1))
+            }, 8, ["loading", "disabled"])) : (_openBlock(), _createElementBlock("span", _hoisted_32, "已全部加载（" + _toDisplayString(cards.value.length) + " 部）", 1))
           ])
         ], 64)),
         pickOpen.value ? (_openBlock(), _createBlock(_unref(PtPickDialog), {
@@ -557,6 +579,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-cf27d1b7"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2e10bb26"]]);
 
 export { PtSquareView as default };

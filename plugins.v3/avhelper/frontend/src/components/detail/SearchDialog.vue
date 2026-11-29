@@ -27,6 +27,7 @@ import Thumb from '../common/Thumb.vue'
 import { errorText, type PluginApi } from '../../composables/usePluginApi'
 import type { FavActor } from '../../composables/storeTypes'
 import type { PluginStore } from '../../composables/usePluginStore'
+import { seenBadge, type SeenInfo } from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
@@ -70,6 +71,25 @@ interface SearchMovie {
   uncensored?: boolean
   /** 已入库（Emby 命中）。 */
   lib?: unknown
+  /** 台账里已完成下载（文件可能已删）；老载荷只有这两个布尔。 */
+  downloaded?: boolean
+  downloading?: boolean
+  /** 影片记忆投影（影片记忆 §5.2）：标签文案与悬停提示由 `filmMemory.seenBadge()` 给。 */
+  seen?: SeenInfo | null
+}
+
+/** 结果行的状态标签（`!lib` 才有）：`{text, tone, tooltip}`，兼容老载荷。 */
+function stateTag(movie: SearchMovie) {
+  return seenBadge(movie)
+}
+
+/** 标签语义色 → `.avh-tag--*` 样式类。 */
+function tagClass(tone: string): string {
+  if (tone === 'downloading') return 'avh-tag--dlg'
+  if (tone === 'downloaded') return 'avh-tag--dl'
+  if (tone === 'discarded') return 'avh-tag--disc'
+  if (tone === 'emby_deleted') return 'avh-tag--del'
+  return 'avh-tag--seen'
 }
 
 /** 搜索关键词（老实现每次进函数时 `kw.trim()`）。 */
@@ -264,6 +284,13 @@ defineExpose({ search })
                 <span v-if="movie.cnsub" class="avh-tag avh-tag--on">中字</span>
                 <span v-if="movie.uncensored" class="avh-tag avh-tag--uc">破解</span>
                 <span v-if="movie.lib" class="avh-tag avh-tag--lib">已入库</span>
+                <!-- 状态标签（影片记忆 §5.2）：⏬下载中 / ⊘不收藏 / ✔曾下载 / ↺曾入库 / ✔已看过，悬停给日期·版本·备注 -->
+                <span
+                  v-if="stateTag(movie)"
+                  class="avh-tag"
+                  :class="tagClass(stateTag(movie)?.tone || '')"
+                  :title="stateTag(movie)?.tooltip || ''"
+                >{{ stateTag(movie)?.text || '' }}</span>
               </div>
               <div class="avh-searchrow__ttl avh-hint">{{ titleText(movie) }}</div>
             </div>
@@ -394,6 +421,37 @@ defineExpose({ search })
 .avh-tag--lib {
   border-color: rgba(var(--v-theme-primary), 0.5);
   background: rgba(var(--v-theme-primary), 0.22);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* 影片记忆的五个状态标签（影片记忆 §5.2）：语义色与 `NumCard` 的徽标同一套 */
+.avh-tag--dlg {
+  border-color: rgba(var(--v-theme-warning), 0.5);
+  background: rgba(var(--v-theme-warning), 0.22);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--dl {
+  border-color: rgba(var(--v-theme-info), 0.5);
+  background: rgba(var(--v-theme-info), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--seen {
+  border-color: rgba(var(--v-theme-on-surface), 0.28);
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--del {
+  border-color: rgba(var(--v-theme-secondary), 0.5);
+  background: rgba(var(--v-theme-secondary), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--disc {
+  border-color: rgba(var(--v-theme-error), 0.5);
+  background: rgba(var(--v-theme-error), 0.16);
   color: rgb(var(--v-theme-on-surface));
 }
 </style>

@@ -42,9 +42,16 @@
  * 右端只放状态与多版本（✔已入库 / ⏬下载中 / ✔已下载 / 库页版本角标）。
  * 分组不改变各颗徽标的投放条件与组内先后顺序。右下角另有 `overlay` 插槽，
  * 由「已入库的番号」栏注入重刷元数据按钮。
+ *
+ * 差异 5（影片记忆 §5.2）：`!lib` 时的状态徽标改由 `filmMemory.seenBadge(movie)` 统一给出 ——
+ * `⊘不收藏` / `✔曾下载` / `↺曾入库` / `✔已看过`（老载荷只有 `downloaded: true` 时仍画 `✔曾下载`），
+ * 徽标带 `title` 悬停详情（日期 · 版本 · 备注）。曾下载 / 有记忆的卡片整张微降透明度（悬停恢复），
+ * 让"没经历过"的片子在榜单上更跳得出来；在库的卡片不降。
  */
+import { computed } from 'vue'
 import Thumb from './Thumb.vue'
 import { safeUrl } from '../../composables/safeUrl'
+import { seenBadge, type SeenInfo } from '../../composables/filmMemory'
 
 /** 卡片数据：`/rankings` 的 `movies[]` 与 `/detail` 的 `movie` 同shape（后端 `_movie()`）。 */
 export interface CardMovie {
@@ -79,6 +86,11 @@ export interface CardMovie {
    * 所以徽标可以按 `downloading → downloaded` 的顺序各画一颗、不会同时出现。
    */
   downloading?: boolean
+  /**
+   * 影片记忆投影（后端 `_movie().seen`，影片记忆 §4.1）：没经历过就没有这个字段。
+   * 右上角状态徽标与悬停详情由 `filmMemory.seenBadge()` 据它生成。
+   */
+  seen?: SeenInfo | null
   /**
    * 读侧统一投影的演员数组（2026-10-15 加）：`{name, jp, zh, avatar}`，`name` 已是中文名。
    * 优先于上面那个单串 `actor`（见 `actorLine()`）。
@@ -189,11 +201,31 @@ const libBodyText = () => String(props.movie.title || '') || fileName()
 
 /** Emby 观看地址（`lib.url`，只认 http(s)，见 `safeUrl`）；没有就整颗「观看」不画。 */
 const watchUrl = () => safeUrl(props.movie.lib?.url)
+
+/** 状态徽标（影片记忆 §5.2）：`!lib` 才有；文案、语义色、悬停详情都由 `filmMemory` 给。 */
+const stateBadge = computed(() => seenBadge(props.movie))
+
+/** 徽标语义色 → 本组件的样式类（`downloaded` 复用既有 `--dl`，`downloading` 复用 `--dlg`）。 */
+function badgeClass(tone: string): string {
+  if (tone === 'downloading') return 'avh-badge--dlg'
+  if (tone === 'downloaded') return 'avh-badge--dl'
+  if (tone === 'discarded') return 'avh-badge--disc'
+  if (tone === 'emby_deleted') return 'avh-badge--del'
+  return 'avh-badge--seen'
+}
+
+/** 降噪：不在库、但曾下载 / 有记忆的卡片整张微降透明度（悬停恢复 1）。 */
+const dimmed = computed(() => {
+  if (props.movie.lib) return false
+  const badge = stateBadge.value
+  return !!badge && badge.tone !== 'downloading'
+})
 </script>
 
 <template>
   <div
     class="avh-card"
+    :class="{ 'avh-card--dim': dimmed }"
     :title="movie.title || number()"
     @click="emit('select', { number: number(), id: id() })"
     @mouseenter="emit('hover', { number: number(), id: id() })"
@@ -213,18 +245,16 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
         <div class="avh-card__badges-group avh-card__badges-group--state">
           <span v-if="movie.lib" class="avh-badge avh-badge--lib">✔已入库</span>
           <!--
-            「下载中」（2026-10-15 加，后端 `_movie().downloading`）：队列里有这个番号的活跃条目。
-            为什么必须有：以前只有"下载完成之后"才有徽标，**正在下**的片子在榜单/详情上毫无标记，
-            用户很容易对同一个番号再点一次下载（重复下单）。
-            顺序：排在「已下载」之前（"还在下"比"下过"更该被看见）。
+            状态徽标（影片记忆 §5.2）：`!lib` 才画，由 `filmMemory.seenBadge()` 统一给文案 / 语义色 / 悬停详情：
+            ⏬下载中（优先）→ ⊘不收藏 / ✔曾下载 / ↺曾入库 / ✔已看过；老载荷只有 `downloaded:true` 也认。
+            曾实现是两颗各写各的条件，现在收在一处，改口径只动 `composables/filmMemory.ts`。
           -->
-          <span v-if="movie.downloading && !movie.lib && !movie.downloaded"
-                class="avh-badge avh-badge--dlg">⏬下载中</span>
-          <!--
-            「已下载」（契约 §5.2）：`downloaded && !lib` 才画 —— 在库的片子上面那颗已经说明白了，
-            重复标记只会让用户以为自己漏看了什么。徽标顺序：前四颗保持老实现原样，这颗排最末。
-          -->
-          <span v-if="movie.downloaded && !movie.lib" class="avh-badge avh-badge--dl">✔已下载</span>
+          <span
+            v-if="stateBadge"
+            class="avh-badge"
+            :class="badgeClass(stateBadge.tone)"
+            :title="stateBadge.tooltip"
+          >{{ stateBadge.text }}</span>
           <!-- 库页版本角标（v4.1 §9.2-6）：成品串由 `LibraryView.vue` 算出后传入，空串不渲染 -->
           <span v-if="versionBadge" class="avh-badge avh-badge--ver">{{ versionBadge }}</span>
         </div>
@@ -466,6 +496,32 @@ const watchUrl = () => safeUrl(props.movie.lib?.url)
  */
 .avh-badge--dlg {
   background: rgba(var(--v-theme-warning), 0.82);
+}
+
+/*
+ * 影片记忆的三颗（影片记忆 §5.2）：`--seen`（✔已看过）取 `on-surface` 的中性灰 —— 它是"经历过"
+ * 里最轻的一档；`--del`（↺曾入库）取 `secondary` 的淡一档，与 `--dl`(info) 冷色同族但更沉；
+ * `--disc`（⊘不收藏）取 `error` 的柔化版 —— 用户自己标的，一眼要认得出但不必刺眼。
+ */
+.avh-badge--seen {
+  background: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.avh-badge--del {
+  background: rgba(var(--v-theme-secondary), 0.72);
+}
+
+.avh-badge--disc {
+  background: rgba(var(--v-theme-error), 0.68);
+}
+
+/* 降噪：曾下载 / 有记忆的卡片微降透明度，悬停恢复 1（与 `.avh-card:hover` 的上浮叠加，不另写过渡） */
+.avh-card--dim {
+  opacity: 0.72;
+}
+
+.avh-card--dim:hover {
+  opacity: 1;
 }
 
 /* 库页版本角标（v4.1 §9.2-6）：与 `--uc` 同族但更淡，避免与「中字」徽标混淆 */

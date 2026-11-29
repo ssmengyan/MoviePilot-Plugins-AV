@@ -48,6 +48,10 @@ export interface RankMovie {
    * 与 `lib` 区分：台账记录不因文件被删而消失，所以会出现"下载过、库里却没有"的片子。
    */
   downloaded?: boolean
+  /** 此刻正在下载（后端 `_movie()` 的 `downloading`）。 */
+  downloading?: boolean
+  /** 影片记忆投影（后端 `_movie()` 的 `seen`，没经历过就没有）。 */
+  seen?: import('./filmMemory').SeenInfo | null
 }
 
 /**

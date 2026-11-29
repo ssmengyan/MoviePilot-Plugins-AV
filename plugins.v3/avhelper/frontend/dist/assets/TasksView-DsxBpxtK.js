@@ -1,10 +1,12 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { C as CandTable } from './CandTable-CXDzeSUh.js';
+import { C as CandTable } from './CandTable-CEXEsadT.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { q as queueMissingThumbs } from './common-Dt36kS2U.js';
 import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
 import { h as hostToast } from './usePluginApi-BjaE5nzs.js';
 import { n as normKey } from './downloadHistory-Devq5_oO.js';
+import { a as shouldConfirmDuplicate, d as duplicateConfirmMessage } from './filmMemory-Db1Snafn.js';
+import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { P as PENDING_TASK_STATE } from './storeTypes-Cm6XWz3Q.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
@@ -29,6 +31,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   setup(__props, { emit: __emit }) {
     const props = __props;
     const t = hostToast(props.toast);
+    const confirm = useHostConfirm();
     const emit = __emit;
     const tables = ref([]);
     const pending = computed(() => {
@@ -70,6 +73,20 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
     }
     async function onDownload(payload) {
+      const target = pending.value.find((item) => String(item.id ?? "") === payload.taskId);
+      if (target && shouldConfirmDuplicate(target)) {
+        const ok = await confirm({
+          type: "warn",
+          title: "可能重复下载",
+          content: duplicateConfirmMessage(String(target.number || ""), target.seen, target.downloaded) || `「${target.number || ""}」曾下载过。要再下一次吗？`,
+          confirmText: "仍要下载",
+          cancelText: "先不下"
+        });
+        if (!ok) {
+          clearRow(payload.taskId, payload.site);
+          return;
+        }
+      }
       const res = await props.store.startDownload(payload.taskId, payload.site, payload.force);
       if (res.kind === "busy") return;
       if (!res.ok) {
@@ -210,6 +227,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const TasksView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-38e0001b"]]);
+const TasksView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-47eac4a9"]]);
 
 export { TasksView as default };

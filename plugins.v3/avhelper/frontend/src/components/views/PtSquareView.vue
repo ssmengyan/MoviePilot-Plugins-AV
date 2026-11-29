@@ -32,6 +32,8 @@ import { filledThumbs, queueMissingThumbs } from '../common/common'
 import { definePluginAsync } from '../../composables/asyncComponent'
 import { pushBottomToast } from '../../composables/bottomToast'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
+import { duplicateConfirmMessage, seenBadge } from '../../composables/filmMemory'
+import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
   filterKey,
   loadWashMode,
@@ -85,12 +87,31 @@ const KIND_TABS: Array<{ key: PtKind; name: string }> = [
   { key: 'uncensored', name: '无码' },
 ]
 
-/** 库状态页签。 */
+/** 库状态页签（`fresh` = 未看过，影片记忆 §4.2：在库 / 已下载 / 有记忆一律滤掉）。 */
 const LIB_TABS: Array<{ key: PtLibFilter; name: string }> = [
   { key: 'all', name: '全部' },
+  { key: 'fresh', name: '未看过' },
   { key: 'unowned', name: '未入库' },
   { key: 'owned', name: '已入库' },
 ]
+
+const confirm = useHostConfirm()
+
+/**
+ * 卡片右上角状态徽标（影片记忆 §5.2）：`!lib` 时由 `filmMemory.seenBadge()` 统一给
+ * （⏬下载中 / ⊘不收藏 / ✔曾下载 / ↺曾入库 / ✔已看过），文案、语义色类、悬停详情一处收口。
+ */
+function stateBadgeOf(card: PtSquareCard) {
+  return seenBadge(card)
+}
+
+function stateBadgeClass(tone: string): string {
+  if (tone === 'downloading') return 'avh-pt__badge--dlg'
+  if (tone === 'downloaded') return 'avh-pt__badge--dl'
+  if (tone === 'discarded') return 'avh-pt__badge--disc'
+  if (tone === 'emby_deleted') return 'avh-pt__badge--del'
+  return 'avh-pt__badge--seen'
+}
 
 /** 标签多选胶囊（可叠加点亮）。 */
 type TagKey = 'ai' | 'cnsub' | 'res4k' | 'free'
@@ -363,11 +384,25 @@ function buttonDisabled(card: PtSquareCard): boolean {
  *
  * 按钮按番号独立转圈，成功后停在「✅ 已提交」；提示走插件底部提示条，
  * 因此连续点多个番号不会互相阻塞，也不会互相挤掉提示。
+ *
+ * 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆的番号，先弹宿主确认框
+ * （主按钮「仍要下载」、取消「先不下」）；用户取消就什么都不做。洗版（在库）走弹层，不在这里。
  */
 async function downloadDirect(card: PtSquareCard): Promise<void> {
   const number = numberOf(card)
   const torrent = leadTorrent(card)
   if (!number || !torrent || submitting.value[number] || submitted.value.has(number)) return
+  if (!card.lib && (card.downloaded || card.seen?.status)) {
+    const message = duplicateConfirmMessage(number, card.seen, card.downloaded)
+    const ok = await confirm({
+      type: 'warn',
+      title: '可能重复下载',
+      content: message || `「${number}」曾下载过。要再下一次吗？`,
+      confirmText: '仍要下载',
+      cancelText: '先不下',
+    })
+    if (!ok) return
+  }
   submitting.value = { ...submitting.value, [number]: true }
   const res = await submitPtDownload(props.api, String(torrent.token || ''), '')
   const next = { ...submitting.value }
@@ -580,8 +615,13 @@ watch(cards, list => {
                   <span v-if="upgradeOf(card)" class="avh-pt__badge avh-pt__badge--up">{{ upgradeOf(card) }}</span>
                 </template>
                 <template v-else>
-                  <span v-if="card.downloading" class="avh-pt__badge avh-pt__badge--dlg">⏬下载中</span>
-                  <span v-else-if="card.downloaded" class="avh-pt__badge avh-pt__badge--dl">✔已下载</span>
+                  <!-- 状态徽标（影片记忆 §5.2）：⏬下载中 / ⊘不收藏 / ✔曾下载 / ↺曾入库 / ✔已看过，悬停给详情 -->
+                  <span
+                    v-if="stateBadgeOf(card)"
+                    class="avh-pt__badge"
+                    :class="stateBadgeClass(stateBadgeOf(card)?.tone || '')"
+                    :title="stateBadgeOf(card)?.tooltip || ''"
+                  >{{ stateBadgeOf(card)?.text || '' }}</span>
                 </template>
                 <span v-if="(card.torrents || []).length > 1" class="avh-pt__badge avh-pt__badge--count">
                   {{ (card.torrents || []).length }} 个资源
@@ -832,6 +872,22 @@ watch(cards, list => {
 .avh-pt__badge--dl {
   color: rgb(var(--v-theme-on-info));
   background: rgba(var(--v-theme-info), 0.88);
+}
+
+/* 影片记忆的三颗（影片记忆 §5.2）：与 `NumCard` 徽标同一套语义色 */
+.avh-pt__badge--seen {
+  color: rgb(var(--v-theme-on-surface));
+  background: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.avh-pt__badge--del {
+  color: rgb(var(--v-theme-on-secondary));
+  background: rgba(var(--v-theme-secondary), 0.72);
+}
+
+.avh-pt__badge--disc {
+  color: rgb(var(--v-theme-on-error));
+  background: rgba(var(--v-theme-error), 0.68);
 }
 
 .avh-pt__badge--count {

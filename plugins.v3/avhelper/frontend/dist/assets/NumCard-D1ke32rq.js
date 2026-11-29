@@ -1,11 +1,12 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
+import { s as seenBadge } from './filmMemory-Db1Snafn.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,renderSlot:_renderSlot,normalizeClass:_normalizeClass,withModifiers:_withModifiers,Fragment:_Fragment} = await importShared('vue');
+const {createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,normalizeClass:_normalizeClass,renderSlot:_renderSlot,withModifiers:_withModifiers,Fragment:_Fragment} = await importShared('vue');
 
 const _hoisted_1 = ["title"];
 const _hoisted_2 = { class: "avh-card__badges" };
@@ -27,30 +28,24 @@ const _hoisted_8 = {
   key: 0,
   class: "avh-badge avh-badge--lib"
 };
-const _hoisted_9 = {
-  key: 1,
-  class: "avh-badge avh-badge--dlg"
-};
+const _hoisted_9 = ["title"];
 const _hoisted_10 = {
   key: 2,
-  class: "avh-badge avh-badge--dl"
-};
-const _hoisted_11 = {
-  key: 3,
   class: "avh-badge avh-badge--ver"
 };
-const _hoisted_12 = {
+const _hoisted_11 = {
   key: 0,
   class: "avh-card__overlay"
 };
-const _hoisted_13 = { class: "avh-card__meta" };
-const _hoisted_14 = { class: "avh-card__num" };
-const _hoisted_15 = { class: "avh-card__sub" };
-const _hoisted_16 = { key: 0 };
-const _hoisted_17 = { key: 1 };
-const _hoisted_18 = { class: "avh-card__sub" };
-const _hoisted_19 = ["title"];
-const _hoisted_20 = ["href"];
+const _hoisted_12 = { class: "avh-card__meta" };
+const _hoisted_13 = { class: "avh-card__num" };
+const _hoisted_14 = { class: "avh-card__sub" };
+const _hoisted_15 = { key: 0 };
+const _hoisted_16 = { key: 1 };
+const _hoisted_17 = { class: "avh-card__sub" };
+const _hoisted_18 = ["title"];
+const _hoisted_19 = ["href"];
+const {computed} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "NumCard",
   props: {
@@ -87,9 +82,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     };
     const libBodyText = () => String(props.movie.title || "") || fileName();
     const watchUrl = () => safeUrl(props.movie.lib?.url);
+    const stateBadge = computed(() => seenBadge(props.movie));
+    function badgeClass(tone) {
+      if (tone === "downloading") return "avh-badge--dlg";
+      if (tone === "downloaded") return "avh-badge--dl";
+      if (tone === "discarded") return "avh-badge--disc";
+      if (tone === "emby_deleted") return "avh-badge--del";
+      return "avh-badge--seen";
+    }
+    const dimmed = computed(() => {
+      if (props.movie.lib) return false;
+      const badge = stateBadge.value;
+      return !!badge && badge.tone !== "downloading";
+    });
     return (_ctx, _cache) => {
       return _openBlock(), _createElementBlock("div", {
-        class: "avh-card",
+        class: _normalizeClass(["avh-card", { "avh-card--dim": dimmed.value }]),
         title: _ctx.movie.title || number(),
         onClick: _cache[1] || (_cache[1] = ($event) => emit("select", { number: number(), id: id() })),
         onMouseenter: _cache[2] || (_cache[2] = ($event) => emit("hover", { number: number(), id: id() }))
@@ -111,26 +119,29 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             ]),
             _createElementVNode("div", _hoisted_7, [
               _ctx.movie.lib ? (_openBlock(), _createElementBlock("span", _hoisted_8, "✔已入库")) : _createCommentVNode("", true),
-              _ctx.movie.downloading && !_ctx.movie.lib && !_ctx.movie.downloaded ? (_openBlock(), _createElementBlock("span", _hoisted_9, "⏬下载中")) : _createCommentVNode("", true),
-              _ctx.movie.downloaded && !_ctx.movie.lib ? (_openBlock(), _createElementBlock("span", _hoisted_10, "✔已下载")) : _createCommentVNode("", true),
-              _ctx.versionBadge ? (_openBlock(), _createElementBlock("span", _hoisted_11, _toDisplayString(_ctx.versionBadge), 1)) : _createCommentVNode("", true)
+              stateBadge.value ? (_openBlock(), _createElementBlock("span", {
+                key: 1,
+                class: _normalizeClass(["avh-badge", badgeClass(stateBadge.value.tone)]),
+                title: stateBadge.value.tooltip
+              }, _toDisplayString(stateBadge.value.text), 11, _hoisted_9)) : _createCommentVNode("", true),
+              _ctx.versionBadge ? (_openBlock(), _createElementBlock("span", _hoisted_10, _toDisplayString(_ctx.versionBadge), 1)) : _createCommentVNode("", true)
             ])
           ]),
-          _ctx.$slots.overlay ? (_openBlock(), _createElementBlock("div", _hoisted_12, [
+          _ctx.$slots.overlay ? (_openBlock(), _createElementBlock("div", _hoisted_11, [
             _renderSlot(_ctx.$slots, "overlay", {}, void 0, true)
           ])) : _createCommentVNode("", true)
         ], 2),
-        _createElementVNode("div", _hoisted_13, [
-          _createElementVNode("div", _hoisted_14, _toDisplayString(number()), 1),
-          _createElementVNode("div", _hoisted_15, [
+        _createElementVNode("div", _hoisted_12, [
+          _createElementVNode("div", _hoisted_13, _toDisplayString(number()), 1),
+          _createElementVNode("div", _hoisted_14, [
             _createElementVNode("span", null, _toDisplayString(actorLine()), 1),
-            library() ? (_openBlock(), _createElementBlock("span", _hoisted_16, _toDisplayString(addedText()), 1)) : (_openBlock(), _createElementBlock("span", _hoisted_17, "🧲 " + _toDisplayString(_ctx.movie.magnets || 0), 1))
+            library() ? (_openBlock(), _createElementBlock("span", _hoisted_15, _toDisplayString(addedText()), 1)) : (_openBlock(), _createElementBlock("span", _hoisted_16, "🧲 " + _toDisplayString(_ctx.movie.magnets || 0), 1))
           ]),
-          _createElementVNode("div", _hoisted_18, [
+          _createElementVNode("div", _hoisted_17, [
             library() ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
               _createElementVNode("span", {
                 title: String(_ctx.movie.lib?.path || "")
-              }, _toDisplayString(libBodyText()), 9, _hoisted_19),
+              }, _toDisplayString(libBodyText()), 9, _hoisted_18),
               watchUrl() ? (_openBlock(), _createElementBlock("a", {
                 key: 0,
                 class: "avh-card__watch",
@@ -140,18 +151,18 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 title: "在 Emby（MB）里观看",
                 onClick: _cache[0] || (_cache[0] = _withModifiers(() => {
                 }, ["stop"]))
-              }, "▶ 观看", 8, _hoisted_20)) : _createCommentVNode("", true)
+              }, "▶ 观看", 8, _hoisted_19)) : _createCommentVNode("", true)
             ], 64)) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
               _createElementVNode("span", null, _toDisplayString(_ctx.movie.date || ""), 1),
               _createElementVNode("span", null, _toDisplayString(durationText()), 1)
             ], 64))
           ])
         ])
-      ], 40, _hoisted_1);
+      ], 42, _hoisted_1);
     };
   }
 });
 
-const NumCard = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-b6ec8d66"]]);
+const NumCard = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d1b15843"]]);
 
 export { NumCard as N };

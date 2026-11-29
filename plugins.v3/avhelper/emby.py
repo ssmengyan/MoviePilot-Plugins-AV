@@ -17,7 +17,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
@@ -555,7 +555,20 @@ def extract_av_from_title(title: Any, subtitle: Any = "") -> ParsedNumber:
         return ParsedNumber(raw=raw_title)
 
     tags = dict(parsed.version_tags or {})
-    scan = f"{raw_title} {str(subtitle or '').strip()}"
+    tags.update(title_version_tags(raw_title, subtitle))
+    parsed.version_tags = _normalize_tags(tags) if _has_tags(tags) else {}
+    return parsed
+
+
+def title_version_tags(title: Any, subtitle: Any = "") -> Dict[str, Any]:
+    """种名（标题 + 副标题）里的版本特征 → `{resolution, is_ai_uncensored, is_zh_sub}`，与番号是否解析成功无关。
+
+    `extract_av_from_title()` 只在番号认出来时才把角标挂上去；而下载队列 / 台账那边要在
+    **没有番号对象**的种名上单独读版本（`tasks.version_summary_of()`），所以把扫描本身抽成
+    这一个公开函数，两处共用同一套正则，别各写一份。
+    """
+    scan = f"{str(title or '').strip()} {str(subtitle or '').strip()}"
+    tags: Dict[str, Any] = {}
     if _TITLE_AI.search(scan):
         tags["is_ai_uncensored"] = True
     if _TITLE_ZH.search(scan):
@@ -564,8 +577,7 @@ def extract_av_from_title(title: Any, subtitle: Any = "") -> ParsedNumber:
         tags["resolution"] = "4K"
     elif _TITLE_1080.search(scan):
         tags["resolution"] = "1080P"
-    parsed.version_tags = _normalize_tags(tags) if _has_tags(tags) else {}
-    return parsed
+    return tags
 
 
 def norm_key(text: Any) -> str:
@@ -886,6 +898,25 @@ def library_rows(index: Dict[str, Dict[str, Any]],
     return rows
 
 
+def memory_rows(index: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Emby 库索引 → 影片记忆快照行（`store.memory_sync_emby()` 的入参）。
+
+    纯函数。一部片一行（按条目 id 归并，`best_keys()`），每行给 `number`（展示番号）、`title`
+    （Emby 条目名）、`versionSummary`（库内版本画像）。索引里没有演员 / 封面，这两项由记忆表
+    自己已有的值或后续插件下载来补 —— 空串不覆盖，所以不会把权威值顶掉。
+    """
+    rows: List[Dict[str, Any]] = []
+    for _item_id, key in best_keys(index or {}).items():
+        entry = index.get(key) or {}
+        rows.append({
+            "number": shown_number(key, entry.get("name")),
+            "title": str(entry.get("name") or ""),
+            "versionSummary": str(entry.get("versionSummary") or ""),
+            "created": str(entry.get("created") or ""),
+        })
+    return rows
+
+
 def emby_time_text(value: Any) -> str:
     """Emby 的 `DateCreated`（UTC ISO，如 `2026-10-05T04:34:56.0000000Z`）→ 本地 `YYYY-MM-DD HH:MM:SS`。
 
@@ -1005,9 +1036,15 @@ def _item_keys(item: Dict[str, Any]) -> List[str]:
 
 
 class EmbyLibrary:
-    """按番号查 Emby 媒体库；索引按需构建并缓存，线程安全。"""
+    """按番号查 Emby 媒体库；索引按需构建并缓存，线程安全。
 
-    def __init__(self, host: str = "", apikey: str = "") -> None:
+    `on_index_built`（影片记忆 §3.1）：索引**成功重建且非空**时同步回调一次，入参是整份索引。
+    插件用它把「此刻在库的番号」被动写进 `film_memory`，于是非插件下载 / 早期入库的片子
+    被删掉后仍留有记忆。回调里任何异常都在本模块捕获记日志，**绝不阻塞或破坏索引主流程**。
+    """
+
+    def __init__(self, host: str = "", apikey: str = "",
+                 on_index_built: Optional[Callable[[Dict[str, Dict[str, Any]]], None]] = None) -> None:
         self._host = str(host or "").strip().rstrip("/")
         self._apikey = str(apikey or "").strip()
         self._lock = threading.Lock()
@@ -1016,6 +1053,7 @@ class EmbyLibrary:
         self._failed_at = 0.0
         self._server_id = ""
         self._items_base = ""
+        self._on_index_built = on_index_built if callable(on_index_built) else None
 
     def ready(self) -> bool:
         """连接信息是否齐备。"""
@@ -1088,7 +1126,18 @@ class EmbyLibrary:
             self._index = index
             self._built_at = time.time()
             self._failed_at = 0.0
+            self._notify_index_built(index)
             return index
+
+    def _notify_index_built(self, index: Dict[str, Dict[str, Any]]) -> None:
+        """索引重建成功后通知插件（影片记忆被动快照）；异常只记日志，索引照常可用。"""
+        callback = self._on_index_built
+        if callback is None or not index:
+            return
+        try:
+            callback(index)
+        except Exception as error:                         # noqa: BLE001 - 旁路，不许拖垮索引
+            logger.error(f"AVHelper Emby 索引回调失败（影片记忆快照跳过本轮）：{error}")
 
     def _build(self) -> Optional[Dict[str, Dict[str, Any]]]:
         """抓媒体库列表 → 索引目标库的全部条目。失败返回 None（记负缓存）。"""

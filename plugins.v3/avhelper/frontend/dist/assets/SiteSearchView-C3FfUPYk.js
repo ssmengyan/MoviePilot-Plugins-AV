@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { C as CandTable } from './CandTable-CXDzeSUh.js';
+import { C as CandTable } from './CandTable-CEXEsadT.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { a as queueThumb } from './common-Dt36kS2U.js';
@@ -7,6 +7,8 @@ import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
 import { h as hostToast } from './usePluginApi-BjaE5nzs.js';
 import { r as requestSettingsSection } from './settingsJump-CctRPjh8.js';
 import { n as nowStr } from './storeTypes-Cm6XWz3Q.js';
+import { a as shouldConfirmDuplicate, d as duplicateConfirmMessage } from './filmMemory-Db1Snafn.js';
+import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -36,6 +38,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const emit = __emit;
     const t = hostToast(props.toast);
     const candTableRef = ref(null);
+    const confirm = useHostConfirm();
     const keyword = ref("");
     const searching = ref(false);
     const searchedAt = ref("");
@@ -121,6 +124,20 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
     }
     async function onDownload(payload) {
+      const target = task.value;
+      if (target && shouldConfirmDuplicate(target)) {
+        const ok = await confirm({
+          type: "warn",
+          title: "可能重复下载",
+          content: duplicateConfirmMessage(String(target.number || ""), target.seen, target.downloaded) || `「${target.number || ""}」曾下载过。要再下一次吗？`,
+          confirmText: "仍要下载",
+          cancelText: "先不下"
+        });
+        if (!ok) {
+          clearRow(payload.taskId, payload.site);
+          return;
+        }
+      }
       const res = await props.store.startDownload(payload.taskId, payload.site, payload.force);
       if (res.kind === "busy") return;
       const site = String(payload.site || "").trim();
@@ -219,6 +236,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9c41351e"]]);
+const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-e436e427"]]);
 
 export { SiteSearchView as default };

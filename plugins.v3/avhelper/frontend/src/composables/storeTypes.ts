@@ -46,6 +46,10 @@ export interface ActionResult<T = unknown> {
  */
 export const PENDING_TASK_STATE = 'await'
 
+/** 影片记忆投影对象（真身在 `composables/filmMemory.ts`，这里只转出类型给组件用）。 */
+export type { SeenInfo, SeenStatus } from './filmMemory'
+import type { SeenInfo } from './filmMemory'
+
 /** 搜索范围站点（`GET /sites` → `SiteSearcher.describe()`）。 */
 export interface SiteOption {
   id?: string | number | null
@@ -159,6 +163,14 @@ export interface SearchTask {
    * `none` = 「所有源均未找到」（PT 与 BT 都没有可用资源）。老任务没有这个字段。
    */
   pending?: string
+  /**
+   * 影片记忆（`fill_posters` 追加，照抄后端 `projection.seen_info()`）：`{status, date, version, note, sources}`，
+   * `status` ∈ `discarded | downloaded | emby_deleted | seen`；没经历过就没有这个字段。候选表卡片头据此画状态胶囊。
+   */
+  seen?: SeenInfo | null
+  /** 台账里已完成（含在库）：与 `states.download === 'completed'` 同义，候选表卡片头用。 */
+  downloaded?: boolean
+  downloading?: boolean
 }
 
 /** 下载队列项（`store.kv_get(QUEUE_KEY)` + 下载器进度回填 + 读侧投影追加的字段）。 */

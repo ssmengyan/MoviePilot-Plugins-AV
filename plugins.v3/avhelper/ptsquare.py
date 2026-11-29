@@ -238,7 +238,7 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
     if kind not in ("all", "censored", "uncensored"):
         kind = "all"
     lib_filter = str(lib_filter or "all").strip().lower()
-    if lib_filter not in ("all", "unowned", "owned"):
+    if lib_filter not in ("all", "fresh", "unowned", "owned"):
         lib_filter = "all"
     page = max(1, int(page or 1))
     keyword = str(keyword or "").strip()
@@ -388,6 +388,11 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
         cover = _cover_of(plugin, group, view)
         states = view.get("states") if isinstance(view.get("states"), dict) else {}
         dl_state = str(states.get("download") or "")
+        seen = view.get("seen") if isinstance(view.get("seen"), dict) else None
+        # 「未看过」（影片记忆 §4.2）：在库 / 已下载 / 有影片记忆（曾入库已删、不收藏…）一律滤掉，
+        # 只留真正没经历过的番号；洗版的人请切回「已入库」或「全部」。
+        if lib_filter == "fresh" and (lib_entry or dl_state == "completed" or seen):
+            continue
         # 卡片徽标取组内**并集**：代表种只是分数最高那条，同番号另一条带 4K/AI 破解时
         # 封面右上角仍要提示「这张卡有更好的版本可选」。
         flags = [_option_flags(item) for item in options]
@@ -403,6 +408,8 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
             "actorFavorited": bool((actor and actor in favs) or (actor_jp and actor_jp in favs)),
             "downloaded": dl_state == "completed" or bool(states.get("library") == "in_library"),
             "downloading": dl_state == "downloading",
+            # 影片记忆 §4.1：与 `movie().seen` 同一个投影，卡片徽标与选种弹层的提醒横幅都读它
+            "seen": seen,
             "cnsub": any(item["cnsub"] for item in flags),
             "aiUncensored": any(item["ai"] for item in flags),
             "res4k": any(item["res4k"] for item in flags),

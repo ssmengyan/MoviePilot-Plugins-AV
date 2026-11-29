@@ -22,7 +22,7 @@ function normalizeKind(value) {
 }
 function normalizeLibFilter(value) {
   const raw = String(value ?? "");
-  if (raw === "unowned" || raw === "owned") return raw;
+  if (raw === "unowned" || raw === "owned" || raw === "fresh") return raw;
   return "all";
 }
 function flagOf(value) {

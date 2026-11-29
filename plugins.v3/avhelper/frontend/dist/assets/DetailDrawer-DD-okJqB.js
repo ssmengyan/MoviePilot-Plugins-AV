@@ -11,7 +11,9 @@ import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { a as cachedDetail, l as longState, p as putDetailError, b as putDetail, f as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-DgM0Hk7e.js';
 import { r as rankCache } from './discoverCache-CGxtdC3A.js';
-import { e as squareOf, l as loadWashMode, c as saveWashMode, d as submitPtDownload } from './ptSquareCache-bbn6aNG3.js';
+import { s as seenBadge, e as seenTooltip, d as duplicateConfirmMessage } from './filmMemory-Db1Snafn.js';
+import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
+import { e as squareOf, l as loadWashMode, c as saveWashMode, d as submitPtDownload } from './ptSquareCache-CUXDLobz.js';
 
 const LIGHTBOX_SCALE_MIN = 1;
 const LIGHTBOX_SCALE_MAX = 8;
@@ -85,7 +87,7 @@ function fitWidthScale(natural, viewport) {
 
 const {defineComponent:_defineComponent$1} = await importShared('vue');
 
-const {withModifiers:_withModifiers,normalizeStyle:_normalizeStyle$1,createElementVNode:_createElementVNode$1,toDisplayString:_toDisplayString$1,unref:_unref$1,Fragment:_Fragment$1,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,resolveComponent:_resolveComponent$1,withKeys:_withKeys,withCtx:_withCtx$1,createBlock:_createBlock$1} = await importShared('vue');
+const {withModifiers:_withModifiers,normalizeStyle:_normalizeStyle$1,createElementVNode:_createElementVNode$1,toDisplayString:_toDisplayString$1,unref:_unref$1,Fragment:_Fragment$1,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,resolveComponent:_resolveComponent$1,withKeys:_withKeys$1,withCtx:_withCtx$1,createBlock:_createBlock$1} = await importShared('vue');
 
 const _hoisted_1$1 = ["src"];
 const _hoisted_2$1 = { class: "avh-lb__bar" };
@@ -273,7 +275,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         "onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => open.value = $event),
         "z-index": 3e3,
         class: "avh-lb-overlay",
-        onKeydown: _withKeys(close, ["esc"])
+        onKeydown: _withKeys$1(close, ["esc"])
       }, {
         default: _withCtx$1(() => [
           open.value ? (_openBlock$1(), _createElementBlock$1("div", {
@@ -360,7 +362,7 @@ const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,resolveComponent:_resolveComponent,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createVNode:_createVNode,createElementBlock:_createElementBlock,unref:_unref,createTextVNode:_createTextVNode,Fragment:_Fragment,withCtx:_withCtx,renderList:_renderList,normalizeStyle:_normalizeStyle,normalizeClass:_normalizeClass} = await importShared('vue');
+const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,resolveComponent:_resolveComponent,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createVNode:_createVNode,createElementBlock:_createElementBlock,unref:_unref,createTextVNode:_createTextVNode,Fragment:_Fragment,withCtx:_withCtx,normalizeClass:_normalizeClass,renderList:_renderList,normalizeStyle:_normalizeStyle,withKeys:_withKeys} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-detail__head" };
 const _hoisted_2 = { class: "avh-detail__title" };
@@ -378,154 +380,156 @@ const _hoisted_8 = {
 };
 const _hoisted_9 = ["title"];
 const _hoisted_10 = ["href"];
-const _hoisted_11 = {
-  key: 1,
-  class: "avh-dlrow"
-};
+const _hoisted_11 = { class: "avh-dlrow__tag" };
 const _hoisted_12 = {
+  key: 0,
+  class: "avh-dlrow__text"
+};
+const _hoisted_13 = {
   key: 2,
   class: "avh-hero__ttl"
 };
-const _hoisted_13 = { class: "avh-actorchips" };
-const _hoisted_14 = ["title", "onClick"];
-const _hoisted_15 = { class: "avh-actorchip__body" };
-const _hoisted_16 = { class: "avh-actorchip__nm" };
-const _hoisted_17 = {
+const _hoisted_14 = { class: "avh-actorchips" };
+const _hoisted_15 = ["title", "onClick"];
+const _hoisted_16 = { class: "avh-actorchip__body" };
+const _hoisted_17 = { class: "avh-actorchip__nm" };
+const _hoisted_18 = {
   key: 0,
   class: "avh-actorchip__zh"
 };
-const _hoisted_18 = {
+const _hoisted_19 = {
   key: 1,
   class: "avh-actorchip__alias"
 };
-const _hoisted_19 = {
+const _hoisted_20 = {
   key: 1,
   class: "avh-hint"
 };
-const _hoisted_20 = { class: "avh-kv" };
-const _hoisted_21 = {
+const _hoisted_21 = { class: "avh-kv" };
+const _hoisted_22 = {
   key: 0,
   style: { "color": "rgb(var(--v-theme-success))" }
 };
-const _hoisted_22 = {
+const _hoisted_23 = {
   key: 1,
   class: "avh-hint"
 };
-const _hoisted_23 = { key: 0 };
-const _hoisted_24 = { key: 1 };
-const _hoisted_25 = { class: "avh-acts" };
-const _hoisted_26 = { class: "avh-secttl" };
-const _hoisted_27 = { class: "avh-shots" };
-const _hoisted_28 = ["onClick"];
-const _hoisted_29 = {
+const _hoisted_24 = { key: 0 };
+const _hoisted_25 = { key: 1 };
+const _hoisted_26 = { class: "avh-acts" };
+const _hoisted_27 = { class: "avh-secttl" };
+const _hoisted_28 = { class: "avh-shots" };
+const _hoisted_29 = ["onClick"];
+const _hoisted_30 = {
   key: 0,
   class: "avh-shot__noimg"
 };
-const _hoisted_30 = {
+const _hoisted_31 = {
   key: 1,
   class: "avh-hint"
 };
-const _hoisted_31 = { class: "avh-secttl avh-secttl--row" };
-const _hoisted_32 = {
+const _hoisted_32 = { class: "avh-secttl avh-secttl--row" };
+const _hoisted_33 = {
   key: 0,
   class: "avh-pills"
 };
-const _hoisted_33 = { class: "avh-spot" };
-const _hoisted_34 = { class: "avh-spot__main" };
-const _hoisted_35 = { class: "avh-spot__sub" };
-const _hoisted_36 = { class: "avh-spot__meta" };
-const _hoisted_37 = {
+const _hoisted_34 = { class: "avh-spot" };
+const _hoisted_35 = { class: "avh-spot__main" };
+const _hoisted_36 = { class: "avh-spot__sub" };
+const _hoisted_37 = { class: "avh-spot__meta" };
+const _hoisted_38 = {
   key: 0,
   class: "avh-tag avh-tag--pref"
 };
-const _hoisted_38 = {
+const _hoisted_39 = {
   key: 1,
   class: "avh-tag"
 };
-const _hoisted_39 = {
+const _hoisted_40 = {
   key: 2,
   class: "avh-tag avh-tag--ai"
 };
-const _hoisted_40 = {
+const _hoisted_41 = {
   key: 3,
   class: "avh-tag avh-tag--on"
 };
-const _hoisted_41 = {
+const _hoisted_42 = {
   key: 4,
   class: "avh-tag avh-tag--4k"
 };
-const _hoisted_42 = {
+const _hoisted_43 = {
   key: 5,
   class: "avh-tag avh-tag--free"
 };
-const _hoisted_43 = { class: "avh-hint" };
-const _hoisted_44 = { class: "avh-secttl avh-secttl--row" };
-const _hoisted_45 = { class: "avh-pills" };
-const _hoisted_46 = ["onClick"];
-const _hoisted_47 = { class: "avh-pills" };
-const _hoisted_48 = ["onClick"];
-const _hoisted_49 = { key: 1 };
-const _hoisted_50 = { class: "avh-mag__mg" };
-const _hoisted_51 = { class: "avh-mag__mn" };
-const _hoisted_52 = { class: "avh-mag__mh" };
-const _hoisted_53 = {
+const _hoisted_44 = { class: "avh-hint" };
+const _hoisted_45 = { class: "avh-secttl avh-secttl--row" };
+const _hoisted_46 = { class: "avh-pills" };
+const _hoisted_47 = ["onClick"];
+const _hoisted_48 = { class: "avh-pills" };
+const _hoisted_49 = ["onClick"];
+const _hoisted_50 = { key: 1 };
+const _hoisted_51 = { class: "avh-mag__mg" };
+const _hoisted_52 = { class: "avh-mag__mn" };
+const _hoisted_53 = { class: "avh-mag__mh" };
+const _hoisted_54 = {
   key: 0,
   class: "avh-tag avh-tag--pref"
 };
-const _hoisted_54 = {
+const _hoisted_55 = {
   key: 1,
   class: "avh-tag"
 };
-const _hoisted_55 = {
+const _hoisted_56 = {
   key: 0,
   class: "avh-mag__mh avh-mag__mh--link"
 };
-const _hoisted_56 = ["href"];
-const _hoisted_57 = { class: "avh-mag__acts" };
-const _hoisted_58 = {
+const _hoisted_57 = ["href"];
+const _hoisted_58 = { class: "avh-mag__acts" };
+const _hoisted_59 = {
   key: 0,
   class: "avh-hint"
 };
-const _hoisted_59 = {
+const _hoisted_60 = {
   key: 2,
   class: "avh-hint"
 };
-const _hoisted_60 = { class: "avh-longwrap" };
-const _hoisted_61 = {
+const _hoisted_61 = { class: "avh-longwrap" };
+const _hoisted_62 = {
   key: 0,
   class: "avh-longerr"
 };
-const _hoisted_62 = {
+const _hoisted_63 = {
   key: 0,
   class: "avh-longerr__url"
 };
-const _hoisted_63 = { class: "avh-longerr__act" };
-const _hoisted_64 = ["src", "width", "height"];
-const _hoisted_65 = {
-  key: 2,
-  class: "avh-hint"
-};
+const _hoisted_64 = { class: "avh-longerr__act" };
+const _hoisted_65 = ["src", "width", "height"];
 const _hoisted_66 = {
-  key: 3,
+  key: 2,
   class: "avh-hint"
 };
 const _hoisted_67 = {
+  key: 3,
+  class: "avh-hint"
+};
+const _hoisted_68 = {
   key: 2,
   class: "avh-hero"
 };
-const _hoisted_68 = { class: "avh-hero__big" };
-const _hoisted_69 = {
+const _hoisted_69 = { class: "avh-hero__big" };
+const _hoisted_70 = {
   key: 1,
   class: "avh-hint"
 };
-const _hoisted_70 = { class: "avh-hero__info" };
-const _hoisted_71 = { class: "avh-hero__num" };
-const _hoisted_72 = { class: "avh-kv" };
-const _hoisted_73 = { key: 0 };
-const _hoisted_74 = { key: 1 };
+const _hoisted_71 = { class: "avh-hero__info" };
+const _hoisted_72 = { class: "avh-hero__num" };
+const _hoisted_73 = { class: "avh-kv" };
+const _hoisted_74 = { key: 0 };
+const _hoisted_75 = { key: 1 };
 const {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
 const COPY_HINT_MS = 1600;
 const MAGNET_FILTER_MIN = 3;
+const MEMORY_ENDPOINT = "plugin/memory";
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "DetailDrawer",
   props: {
@@ -549,6 +553,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     onMounted(() => document.addEventListener("keydown", onKeydown, true));
     onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown, true));
     const t = hostToast(props.toast);
+    const confirm = useHostConfirm();
     const { isRefreshing: isLibraryRefreshing, refreshItem: refreshLibraryItem } = createLibraryRefresher(
       () => props.api,
       t
@@ -868,6 +873,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const key = dlKey(hash);
       const current = dlState.value[key] || "idle";
       if (current !== "idle") return;
+      if (!await guardDuplicateDownload()) return;
       const name = String(magnet?.name || "");
       dlState.value = { ...dlState.value, [key]: "busy" };
       const res = await props.store.downloadMagnet(hash, name, activeNumber.value);
@@ -935,10 +941,113 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       pushBottomToast("success", res.message || "已提交下载");
       emit("refreshSide");
     }
+    const seenOverride = ref({});
+    const currentSeen = computed(() => {
+      const key = activeNumber.value;
+      if (key && key in seenOverride.value) return seenOverride.value[key];
+      return movie.value.seen;
+    });
+    const memoryForgotten = computed(() => activeNumber.value in seenOverride.value && seenOverride.value[activeNumber.value] === null);
+    const memoryBadge = computed(() => seenBadge({
+      lib: movie.value.lib,
+      downloaded: memoryForgotten.value ? false : !!movie.value.downloaded,
+      downloading: !!movie.value.downloading,
+      seen: memoryForgotten.value ? null : currentSeen.value
+    }));
+    const memoryText = computed(() => seenTooltip(memoryForgotten.value ? null : currentSeen.value) || (memoryBadge.value?.tooltip ?? ""));
+    const markedDiscarded = computed(() => !memoryForgotten.value && currentSeen.value?.status === "discarded");
+    const memoryBusy = ref(false);
+    const memoryDialog = ref(false);
+    const memoryNote = ref("");
+    function openMemoryDialog() {
+      if (!num.value) return;
+      memoryNote.value = String(!memoryForgotten.value && currentSeen.value?.note || "");
+      memoryDialog.value = true;
+    }
+    async function submitMemory(status) {
+      const number = num.value;
+      const api = props.api;
+      if (!number || memoryBusy.value || !api || typeof api.post !== "function") return;
+      memoryBusy.value = true;
+      try {
+        const res = await api.post(MEMORY_ENDPOINT, {
+          number,
+          status,
+          note: memoryNote.value,
+          title: String(movie.value.title || ""),
+          actor: String(movie.value.actor || ""),
+          thumb: String(movie.value.thumb || "")
+        });
+        if (res && res.success === false) {
+          pushBottomToast("warning", "标记失败");
+          pushBottomToast("info", String(res.message || "请稍后重试"));
+          return;
+        }
+        const seen = res && res.seen || null;
+        seenOverride.value = { ...seenOverride.value, [number]: seen };
+        memoryDialog.value = false;
+        pushBottomToast("success", String(res && res.message || (status === "discarded" ? "已标记为不收藏" : "已标记为看过")));
+        emit("refreshSide");
+      } catch (err) {
+        pushBottomToast("warning", "标记失败");
+        pushBottomToast("info", String(err?.message || "请稍后重试"));
+      } finally {
+        memoryBusy.value = false;
+      }
+    }
+    async function forgetMemory() {
+      const number = num.value;
+      const api = props.api;
+      if (!number || memoryBusy.value || !api || typeof api.delete !== "function") return;
+      const ok = await confirm({
+        type: "warn",
+        title: "忘掉记录",
+        content: `将忘掉「${number}」的影片记忆（看过 / 曾入库 / 不收藏的记录），并同步从下载历史里移除它的记录；不动已下载的文件与 Emby 里的条目。之后这个番号再出现时会重新显得"没经历过"。确认继续？`,
+        confirmText: "忘掉记录",
+        cancelText: "先留着"
+      });
+      if (!ok) return;
+      memoryBusy.value = true;
+      try {
+        const res = await api.delete(MEMORY_ENDPOINT, {
+          params: { key: number, clear_download: 1 }
+        });
+        if (res && res.success === false) {
+          pushBottomToast("warning", "操作失败");
+          pushBottomToast("info", String(res.message || "请稍后重试"));
+          return;
+        }
+        seenOverride.value = { ...seenOverride.value, [number]: null };
+        memoryDialog.value = false;
+        pushBottomToast("success", String(res && res.message || "已忘掉记录"));
+        emit("refreshSide");
+      } catch (err) {
+        pushBottomToast("warning", "操作失败");
+        pushBottomToast("info", String(err?.message || "请稍后重试"));
+      } finally {
+        memoryBusy.value = false;
+      }
+    }
+    async function guardDuplicateDownload() {
+      if (!memoryBadge.value || movie.value.lib) return true;
+      const message = duplicateConfirmMessage(
+        num.value,
+        memoryForgotten.value ? null : currentSeen.value,
+        memoryForgotten.value ? false : !!movie.value.downloaded
+      );
+      return await confirm({
+        type: "warn",
+        title: "可能重复下载",
+        content: message || `「${num.value}」曾下载过（文件可能已删除）。要再下一次吗？`,
+        confirmText: "仍要下载",
+        cancelText: "先不下"
+      });
+    }
     const ptSearching = ref(false);
     async function ptSearch() {
       const number = num.value;
       if (!number || ptSearching.value) return;
+      if (!await guardDuplicateDownload()) return;
       ptSearching.value = true;
       try {
         const res = await props.store.acquireMovie(number, {
@@ -1233,6 +1342,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     __expose({ syncCursor, focusFresh, reloadDetail, retryDetail });
     return (_ctx, _cache) => {
       const _component_v_btn = _resolveComponent("v-btn");
+      const _component_v_icon = _resolveComponent("v-icon");
+      const _component_v_card_title = _resolveComponent("v-card-title");
+      const _component_v_text_field = _resolveComponent("v-text-field");
+      const _component_v_card_text = _resolveComponent("v-card-text");
+      const _component_v_spacer = _resolveComponent("v-spacer");
+      const _component_v_card_actions = _resolveComponent("v-card-actions");
+      const _component_v_card = _resolveComponent("v-card");
+      const _component_v_dialog = _resolveComponent("v-dialog");
       const _component_v_navigation_drawer = _resolveComponent("v-navigation-drawer");
       return _openBlock(), _createBlock(_component_v_navigation_drawer, {
         "model-value": _ctx.open,
@@ -1241,13 +1358,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         "disable-resize-watcher": "",
         width: 1080,
         class: "avh-detail",
-        "onUpdate:modelValue": _cache[5] || (_cache[5] = (value) => {
+        "onUpdate:modelValue": _cache[11] || (_cache[11] = (value) => {
           if (!value) emit("close");
         })
       }, {
         default: _withCtx(() => [
           _createElementVNode("div", _hoisted_1, [
-            _cache[6] || (_cache[6] = _createElementVNode("span", { class: "avh-detail__kicker" }, "影片详情", -1)),
+            _cache[12] || (_cache[12] = _createElementVNode("span", { class: "avh-detail__kicker" }, "影片详情", -1)),
             _createElementVNode("b", _hoisted_2, _toDisplayString(num.value || activeNumber.value), 1),
             num.value || activeNumber.value ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 0,
@@ -1261,7 +1378,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               "aria-label": "复制番号",
               onClick: copyNumber
             }, null, 8, ["icon", "color"])) : _createCommentVNode("", true),
-            _cache[7] || (_cache[7] = _createElementVNode("div", { class: "avh-detail__spacer" }, null, -1)),
+            _cache[13] || (_cache[13] = _createElementVNode("div", { class: "avh-detail__spacer" }, null, -1)),
             activeNumber.value ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 1,
               icon: "mdi-refresh",
@@ -1304,14 +1421,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 _createElementVNode("div", _hoisted_6, [
                   _createElementVNode("h2", _hoisted_7, _toDisplayString(num.value), 1),
                   movie.value.lib ? (_openBlock(), _createElementBlock("div", _hoisted_8, [
-                    _cache[10] || (_cache[10] = _createTextVNode(" ✅ 已在 Emby 库中 ")),
+                    _cache[16] || (_cache[16] = _createTextVNode(" ✅ 已在 Emby 库中 ")),
                     libVersion.value ? (_openBlock(), _createElementBlock("span", {
                       key: 0,
                       class: "avh-librow__ver",
                       title: `库内版本：${libVersion.value}`
                     }, "已存：" + _toDisplayString(libVersion.value), 9, _hoisted_9)) : _createCommentVNode("", true),
                     _unref(safeUrl)(movie.value.lib.url) ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                      _cache[8] || (_cache[8] = _createTextVNode(" · ")),
+                      _cache[14] || (_cache[14] = _createTextVNode(" · ")),
                       _createElementVNode("a", {
                         href: _unref(safeUrl)(movie.value.lib.url),
                         target: "_blank",
@@ -1327,15 +1444,35 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       disabled: _unref(isLibraryRefreshing)(movie.value.lib.id),
                       onClick: _cache[1] || (_cache[1] = ($event) => _unref(refreshLibraryItem)(movie.value.lib.id))
                     }, {
-                      default: _withCtx(() => _cache[9] || (_cache[9] = [
+                      default: _withCtx(() => _cache[15] || (_cache[15] = [
                         _createTextVNode("↻ 重刷元数据")
                       ])),
                       _: 1
                     }, 8, ["loading", "disabled"])) : _createCommentVNode("", true)
                   ])) : _createCommentVNode("", true),
-                  movie.value.downloaded && !movie.value.lib ? (_openBlock(), _createElementBlock("div", _hoisted_11, " ✔ 曾下载（未入库） ")) : _createCommentVNode("", true),
-                  movie.value.title ? (_openBlock(), _createElementBlock("div", _hoisted_12, _toDisplayString(movie.value.title), 1)) : _createCommentVNode("", true),
-                  _createElementVNode("div", _hoisted_13, [
+                  memoryBadge.value ? (_openBlock(), _createElementBlock("div", {
+                    key: 1,
+                    class: _normalizeClass(["avh-dlrow", `avh-dlrow--${memoryBadge.value.tone}`])
+                  }, [
+                    _createElementVNode("span", _hoisted_11, _toDisplayString(memoryBadge.value.text), 1),
+                    memoryText.value ? (_openBlock(), _createElementBlock("span", _hoisted_12, _toDisplayString(memoryText.value), 1)) : _createCommentVNode("", true),
+                    _createVNode(_component_v_btn, {
+                      variant: "text",
+                      size: "x-small",
+                      class: "ms-auto avh-dlrow__forget",
+                      loading: memoryBusy.value,
+                      disabled: memoryBusy.value,
+                      title: "忘掉这部片的记录（并从下载历史移除）",
+                      onClick: forgetMemory
+                    }, {
+                      default: _withCtx(() => _cache[17] || (_cache[17] = [
+                        _createTextVNode("忘掉记录")
+                      ])),
+                      _: 1
+                    }, 8, ["loading", "disabled"])
+                  ], 2)) : _createCommentVNode("", true),
+                  movie.value.title ? (_openBlock(), _createElementBlock("div", _hoisted_13, _toDisplayString(movie.value.title), 1)) : _createCommentVNode("", true),
+                  _createElementVNode("div", _hoisted_14, [
                     actorChips.value.length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 0 }, _renderList(actorChips.value, (actor, index) => {
                       return _openBlock(), _createElementBlock("div", {
                         key: `${actor.name}#${index}`,
@@ -1350,47 +1487,47 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           alt: actor.name,
                           "plugin-id": _ctx.pluginId
                         }, null, 8, ["src", "alt", "plugin-id"]),
-                        _createElementVNode("span", _hoisted_15, [
-                          _createElementVNode("span", _hoisted_16, _toDisplayString(actor.primaryName), 1),
-                          actor.secondaryName ? (_openBlock(), _createElementBlock("span", _hoisted_17, _toDisplayString(actor.name), 1)) : _createCommentVNode("", true),
-                          actor.alias ? (_openBlock(), _createElementBlock("span", _hoisted_18, _toDisplayString(actor.alias), 1)) : _createCommentVNode("", true)
+                        _createElementVNode("span", _hoisted_16, [
+                          _createElementVNode("span", _hoisted_17, _toDisplayString(actor.primaryName), 1),
+                          actor.secondaryName ? (_openBlock(), _createElementBlock("span", _hoisted_18, _toDisplayString(actor.name), 1)) : _createCommentVNode("", true),
+                          actor.alias ? (_openBlock(), _createElementBlock("span", _hoisted_19, _toDisplayString(actor.alias), 1)) : _createCommentVNode("", true)
                         ]),
-                        _cache[11] || (_cache[11] = _createElementVNode("span", {
+                        _cache[18] || (_cache[18] = _createElementVNode("span", {
                           class: "avh-actorchip__more",
                           role: "img",
                           "aria-label": "查看该演员的全部作品",
                           title: "查看该演员的全部作品"
                         }, "›", -1))
-                      ], 8, _hoisted_14);
-                    }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_19, "未识别到演员"))
+                      ], 8, _hoisted_15);
+                    }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_20, "未识别到演员"))
                   ]),
-                  _createElementVNode("div", _hoisted_20, [
+                  _createElementVNode("div", _hoisted_21, [
                     _createElementVNode("span", null, [
-                      _cache[12] || (_cache[12] = _createElementVNode("b", null, "发行", -1)),
+                      _cache[19] || (_cache[19] = _createElementVNode("b", null, "发行", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.date || "—"), 1)
                     ]),
                     _createElementVNode("span", null, [
-                      _cache[13] || (_cache[13] = _createElementVNode("b", null, "时长", -1)),
+                      _cache[20] || (_cache[20] = _createElementVNode("b", null, "时长", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.duration || "—") + " 分钟", 1)
                     ]),
                     _createElementVNode("span", null, [
-                      _cache[14] || (_cache[14] = _createElementVNode("b", null, "中文字幕", -1)),
-                      movie.value.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_21, "有")) : (_openBlock(), _createElementBlock("span", _hoisted_22, "无"))
+                      _cache[21] || (_cache[21] = _createElementVNode("b", null, "中文字幕", -1)),
+                      movie.value.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_22, "有")) : (_openBlock(), _createElementBlock("span", _hoisted_23, "无"))
                     ]),
                     _createElementVNode("span", null, [
-                      _cache[15] || (_cache[15] = _createElementVNode("b", null, "磁力", -1)),
+                      _cache[22] || (_cache[22] = _createElementVNode("b", null, "磁力", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.magnets || magnets.value.length || 0) + " 个", 1)
                     ]),
-                    movie.value.maker ? (_openBlock(), _createElementBlock("span", _hoisted_23, [
-                      _cache[16] || (_cache[16] = _createElementVNode("b", null, "片商", -1)),
+                    movie.value.maker ? (_openBlock(), _createElementBlock("span", _hoisted_24, [
+                      _cache[23] || (_cache[23] = _createElementVNode("b", null, "片商", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.maker), 1)
                     ])) : _createCommentVNode("", true),
-                    movie.value.score ? (_openBlock(), _createElementBlock("span", _hoisted_24, [
-                      _cache[17] || (_cache[17] = _createElementVNode("b", null, "评分", -1)),
+                    movie.value.score ? (_openBlock(), _createElementBlock("span", _hoisted_25, [
+                      _cache[24] || (_cache[24] = _createElementVNode("b", null, "评分", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.score), 1)
                     ])) : _createCommentVNode("", true)
                   ]),
-                  _createElementVNode("div", _hoisted_25, [
+                  _createElementVNode("div", _hoisted_26, [
                     _createVNode(_component_v_btn, {
                       color: "primary",
                       variant: "flat",
@@ -1409,11 +1546,25 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loading: subscribing.value,
                       onClick: subscribeNumber
                     }, {
-                      default: _withCtx(() => _cache[18] || (_cache[18] = [
+                      default: _withCtx(() => _cache[25] || (_cache[25] = [
                         _createTextVNode(" 📌 订阅这个番号 ")
                       ])),
                       _: 1
                     }, 8, ["loading"]),
+                    _createVNode(_component_v_btn, {
+                      variant: "outlined",
+                      size: "small",
+                      color: markedDiscarded.value ? "error" : void 0,
+                      loading: memoryBusy.value,
+                      disabled: memoryBusy.value || !num.value,
+                      title: markedDiscarded.value ? "已标记为不收藏：点开可改回已看过或忘掉记录" : "标记为已看过 / 不收藏，可附一句备注",
+                      onClick: openMemoryDialog
+                    }, {
+                      default: _withCtx(() => [
+                        _createTextVNode(_toDisplayString(markedDiscarded.value ? "✓ 已标不收藏" : "标记已看/不收藏"), 1)
+                      ]),
+                      _: 1
+                    }, 8, ["color", "loading", "disabled", "title"]),
                     movie.value.actor ? (_openBlock(), _createBlock(_component_v_btn, {
                       key: 0,
                       variant: "outlined",
@@ -1429,8 +1580,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ])
                 ])
               ], 4),
-              _createElementVNode("div", _hoisted_26, "预览图（" + _toDisplayString(previews.value.length) + " 张）", 1),
-              _createElementVNode("div", _hoisted_27, [
+              _createElementVNode("div", _hoisted_27, "预览图（" + _toDisplayString(previews.value.length) + " 张）", 1),
+              _createElementVNode("div", _hoisted_28, [
                 previews.value.length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 0 }, _renderList(previews.value, (shot, index) => {
                   return _openBlock(), _createElementBlock("div", {
                     key: `${index}#${String(shot).slice(-24)}`,
@@ -1444,14 +1595,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       alt: "预览图",
                       "plugin-id": _ctx.pluginId
                     }, null, 8, ["src", "plugin-id"]),
-                    !shot ? (_openBlock(), _createElementBlock("div", _hoisted_29, "预览图加载失败")) : _createCommentVNode("", true)
-                  ], 14, _hoisted_28);
-                }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_30, "该片没有预览图"))
+                    !shot ? (_openBlock(), _createElementBlock("div", _hoisted_30, "预览图加载失败")) : _createCommentVNode("", true)
+                  ], 14, _hoisted_29);
+                }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_31, "该片没有预览图"))
               ]),
               spotTorrents.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                _createElementVNode("div", _hoisted_31, [
+                _createElementVNode("div", _hoisted_32, [
                   _createElementVNode("span", null, "PT 站点现货（" + _toDisplayString(spotTorrents.value.length) + " 条）", 1),
-                  spotLib.value ? (_openBlock(), _createElementBlock("div", _hoisted_32, [
+                  spotLib.value ? (_openBlock(), _createElementBlock("div", _hoisted_33, [
                     _createElementVNode("button", {
                       type: "button",
                       class: _normalizeClass({ "avh-pills__on": spotWashMode.value === "merge" }),
@@ -1464,22 +1615,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     }, "下完删旧文件", 2)
                   ])) : _createCommentVNode("", true)
                 ]),
-                _createElementVNode("div", _hoisted_33, [
+                _createElementVNode("div", _hoisted_34, [
                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(spotTorrents.value, (torrent) => {
                     return _openBlock(), _createElementBlock("div", {
                       key: torrent.token,
                       class: "avh-spot__row"
                     }, [
-                      _createElementVNode("div", _hoisted_34, [
-                        _createElementVNode("div", _hoisted_35, _toDisplayString(torrent.sub || torrent.title || "未命名资源"), 1),
-                        _createElementVNode("div", _hoisted_36, [
-                          torrent.site ? (_openBlock(), _createElementBlock("span", _hoisted_37, _toDisplayString(torrent.site), 1)) : _createCommentVNode("", true),
-                          torrent.spec ? (_openBlock(), _createElementBlock("span", _hoisted_38, _toDisplayString(torrent.spec), 1)) : _createCommentVNode("", true),
-                          torrent.aiUncensored ? (_openBlock(), _createElementBlock("span", _hoisted_39, "AI破解")) : _createCommentVNode("", true),
-                          torrent.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_40, "中字")) : _createCommentVNode("", true),
-                          spot4k(torrent) ? (_openBlock(), _createElementBlock("span", _hoisted_41, "4K")) : _createCommentVNode("", true),
-                          torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_42, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
-                          _createElementVNode("span", _hoisted_43, _toDisplayString(torrent.size || "—") + " · ⬆" + _toDisplayString(spotSeeders(torrent)), 1)
+                      _createElementVNode("div", _hoisted_35, [
+                        _createElementVNode("div", _hoisted_36, _toDisplayString(torrent.sub || torrent.title || "未命名资源"), 1),
+                        _createElementVNode("div", _hoisted_37, [
+                          torrent.site ? (_openBlock(), _createElementBlock("span", _hoisted_38, _toDisplayString(torrent.site), 1)) : _createCommentVNode("", true),
+                          torrent.spec ? (_openBlock(), _createElementBlock("span", _hoisted_39, _toDisplayString(torrent.spec), 1)) : _createCommentVNode("", true),
+                          torrent.aiUncensored ? (_openBlock(), _createElementBlock("span", _hoisted_40, "AI破解")) : _createCommentVNode("", true),
+                          torrent.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_41, "中字")) : _createCommentVNode("", true),
+                          spot4k(torrent) ? (_openBlock(), _createElementBlock("span", _hoisted_42, "4K")) : _createCommentVNode("", true),
+                          torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_43, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
+                          _createElementVNode("span", _hoisted_44, _toDisplayString(torrent.size || "—") + " · ⬆" + _toDisplayString(spotSeeders(torrent)), 1)
                         ])
                       ]),
                       _createVNode(_component_v_btn, {
@@ -1498,53 +1649,53 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }), 128))
                 ])
               ], 64)) : _createCommentVNode("", true),
-              _createElementVNode("div", _hoisted_44, [
+              _createElementVNode("div", _hoisted_45, [
                 _createElementVNode("span", null, "磁力链接（" + _toDisplayString(magnets.value.length) + " 条）", 1),
                 magnetFilterable.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                  _createElementVNode("div", _hoisted_45, [
+                  _createElementVNode("div", _hoisted_46, [
                     (_openBlock(), _createElementBlock(_Fragment, null, _renderList(MAGNET_FILTERS, (item) => {
                       return _createElementVNode("button", {
                         key: item.key,
                         class: _normalizeClass({ "avh-pills__on": magnetFilter.value === item.key }),
                         onClick: ($event) => magnetFilter.value = item.key
-                      }, _toDisplayString(item.label), 11, _hoisted_46);
+                      }, _toDisplayString(item.label), 11, _hoisted_47);
                     }), 64))
                   ]),
-                  _createElementVNode("div", _hoisted_47, [
+                  _createElementVNode("div", _hoisted_48, [
                     (_openBlock(), _createElementBlock(_Fragment, null, _renderList(MAGNET_SORTS, (item) => {
                       return _createElementVNode("button", {
                         key: item.key,
                         class: _normalizeClass({ "avh-pills__on": magnetSort.value === item.key }),
                         onClick: ($event) => magnetSort.value = item.key
-                      }, _toDisplayString(item.label), 11, _hoisted_48);
+                      }, _toDisplayString(item.label), 11, _hoisted_49);
                     }), 64))
                   ])
                 ], 64)) : _createCommentVNode("", true)
               ]),
-              magnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_49, [
+              magnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_50, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(visibleMagnets.value, (magnet, index) => {
                   return _openBlock(), _createElementBlock("div", {
                     key: `${magnet.hash}#${index}`,
                     class: _normalizeClass(["avh-mag", { "avh-mag--best": magnetBest(magnet) }])
                   }, [
-                    _createElementVNode("div", _hoisted_50, [
-                      _createElementVNode("div", _hoisted_51, _toDisplayString(magnet.name || magnet.hash || "未命名"), 1),
-                      _createElementVNode("div", _hoisted_52, [
+                    _createElementVNode("div", _hoisted_51, [
+                      _createElementVNode("div", _hoisted_52, _toDisplayString(magnet.name || magnet.hash || "未命名"), 1),
+                      _createElementVNode("div", _hoisted_53, [
                         _createElementVNode("span", {
                           class: _normalizeClass(["avh-tag", { "avh-tag--on": !!magnet.cnsub }])
                         }, _toDisplayString(magnet.cnsub ? "中字" : "无中字"), 3),
-                        magnet.hd ? (_openBlock(), _createElementBlock("span", _hoisted_53, "高清")) : _createCommentVNode("", true),
-                        magnet.size ? (_openBlock(), _createElementBlock("span", _hoisted_54, _toDisplayString(magnet.size), 1)) : _createCommentVNode("", true)
+                        magnet.hd ? (_openBlock(), _createElementBlock("span", _hoisted_54, "高清")) : _createCommentVNode("", true),
+                        magnet.size ? (_openBlock(), _createElementBlock("span", _hoisted_55, _toDisplayString(magnet.size), 1)) : _createCommentVNode("", true)
                       ]),
-                      magnetUri(String(magnet.hash || "")) ? (_openBlock(), _createElementBlock("div", _hoisted_55, [
+                      magnetUri(String(magnet.hash || "")) ? (_openBlock(), _createElementBlock("div", _hoisted_56, [
                         _createElementVNode("a", {
                           href: magnetUri(String(magnet.hash || "")),
                           title: "用系统下载器打开",
                           class: "avh-mag__hash"
-                        }, _toDisplayString(magnet.hash), 9, _hoisted_56)
+                        }, _toDisplayString(magnet.hash), 9, _hoisted_57)
                       ])) : _createCommentVNode("", true)
                     ]),
-                    _createElementVNode("div", _hoisted_57, [
+                    _createElementVNode("div", _hoisted_58, [
                       _createVNode(_component_v_btn, {
                         variant: "outlined",
                         size: "small",
@@ -1571,19 +1722,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ])
                   ], 2);
                 }), 128)),
-                !visibleMagnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_58, "当前筛选条件没有匹配的磁力")) : _createCommentVNode("", true)
-              ])) : (_openBlock(), _createElementBlock("div", _hoisted_59, "没有磁力链接")),
-              _createElementVNode("div", _hoisted_60, [
-                longError.value ? (_openBlock(), _createElementBlock("div", _hoisted_61, [
+                !visibleMagnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_59, "当前筛选条件没有匹配的磁力")) : _createCommentVNode("", true)
+              ])) : (_openBlock(), _createElementBlock("div", _hoisted_60, "没有磁力链接")),
+              _createElementVNode("div", _hoisted_61, [
+                longError.value ? (_openBlock(), _createElementBlock("div", _hoisted_62, [
                   _createTextVNode(_toDisplayString(longError.value) + " ", 1),
-                  longSrc.value ? (_openBlock(), _createElementBlock("div", _hoisted_62, _toDisplayString(longSrcAttr.value || longSrc.value), 1)) : _createCommentVNode("", true),
-                  _createElementVNode("div", _hoisted_63, [
+                  longSrc.value ? (_openBlock(), _createElementBlock("div", _hoisted_63, _toDisplayString(longSrcAttr.value || longSrc.value), 1)) : _createCommentVNode("", true),
+                  _createElementVNode("div", _hoisted_64, [
                     _createVNode(_component_v_btn, {
                       variant: "outlined",
                       size: "small",
                       onClick: retryLong
                     }, {
-                      default: _withCtx(() => _cache[19] || (_cache[19] = [
+                      default: _withCtx(() => _cache[26] || (_cache[26] = [
                         _createTextVNode("重试")
                       ])),
                       _: 1
@@ -1601,15 +1752,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   onLoad: onLongLoad,
                   onError: _cache[4] || (_cache[4] = ($event) => onLongError(currentLongToken())),
                   onClick: openLong
-                }, null, 40, _hoisted_64)) : longHint.value ? (_openBlock(), _createElementBlock("div", _hoisted_65, _toDisplayString(longHint.value), 1)) : longFetching.value ? (_openBlock(), _createElementBlock("div", _hoisted_66, "⏳ 正在获取长缩略图…")) : _createCommentVNode("", true)
+                }, null, 40, _hoisted_65)) : longHint.value ? (_openBlock(), _createElementBlock("div", _hoisted_66, _toDisplayString(longHint.value), 1)) : longFetching.value ? (_openBlock(), _createElementBlock("div", _hoisted_67, "⏳ 正在获取长缩略图…")) : _createCommentVNode("", true)
               ])
             ], 64)) : detailError.value ? (_openBlock(), _createBlock(ErrorState, {
               key: 1,
               message: detailError.value,
               retrying: retrying.value,
               onRetry: retryDetail
-            }, null, 8, ["message", "retrying"])) : (_openBlock(), _createElementBlock("div", _hoisted_67, [
-              _createElementVNode("div", _hoisted_68, [
+            }, null, 8, ["message", "retrying"])) : (_openBlock(), _createElementBlock("div", _hoisted_68, [
+              _createElementVNode("div", _hoisted_69, [
                 skeletonMovie.value.cover ? (_openBlock(), _createBlock(Thumb, {
                   key: 0,
                   variant: "plain",
@@ -1617,21 +1768,21 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   alt: activeNumber.value,
                   "plugin-id": _ctx.pluginId,
                   lazy: false
-                }, null, 8, ["src", "alt", "plugin-id"])) : (_openBlock(), _createElementBlock("div", _hoisted_69, "正在获取封面…"))
+                }, null, 8, ["src", "alt", "plugin-id"])) : (_openBlock(), _createElementBlock("div", _hoisted_70, "正在获取封面…"))
               ]),
-              _createElementVNode("div", _hoisted_70, [
-                _createElementVNode("h2", _hoisted_71, _toDisplayString(activeNumber.value), 1),
-                _createElementVNode("div", _hoisted_72, [
-                  skeletonMovie.value.date ? (_openBlock(), _createElementBlock("span", _hoisted_73, [
-                    _cache[20] || (_cache[20] = _createElementVNode("b", null, "发行", -1)),
+              _createElementVNode("div", _hoisted_71, [
+                _createElementVNode("h2", _hoisted_72, _toDisplayString(activeNumber.value), 1),
+                _createElementVNode("div", _hoisted_73, [
+                  skeletonMovie.value.date ? (_openBlock(), _createElementBlock("span", _hoisted_74, [
+                    _cache[27] || (_cache[27] = _createElementVNode("b", null, "发行", -1)),
                     _createTextVNode(" " + _toDisplayString(skeletonMovie.value.date), 1)
                   ])) : _createCommentVNode("", true),
-                  skeletonMovie.value.actor ? (_openBlock(), _createElementBlock("span", _hoisted_74, [
-                    _cache[21] || (_cache[21] = _createElementVNode("b", null, "演员", -1)),
+                  skeletonMovie.value.actor ? (_openBlock(), _createElementBlock("span", _hoisted_75, [
+                    _cache[28] || (_cache[28] = _createElementVNode("b", null, "演员", -1)),
                     _createTextVNode(" " + _toDisplayString(skeletonMovie.value.actor), 1)
                   ])) : _createCommentVNode("", true)
                 ]),
-                _cache[22] || (_cache[22] = _createElementVNode("div", { class: "avh-hint avh-skeleton__tip" }, "⏳ 正在抓取影片详情（预览图与磁力随后填充）…", -1))
+                _cache[29] || (_cache[29] = _createElementVNode("div", { class: "avh-hint avh-skeleton__tip" }, "⏳ 正在抓取影片详情（预览图与磁力随后填充）…", -1))
               ])
             ])),
             !activeNumber.value ? (_openBlock(), _createBlock(EmptyState, {
@@ -1642,7 +1793,108 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           _createVNode(Lightbox, {
             ref_key: "lightbox",
             ref: lightbox
-          }, null, 512)
+          }, null, 512),
+          _createVNode(_component_v_dialog, {
+            modelValue: memoryDialog.value,
+            "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => memoryDialog.value = $event),
+            "max-width": "440",
+            attach: "body"
+          }, {
+            default: _withCtx(() => [
+              _createVNode(_component_v_card, { class: "avh-mem" }, {
+                default: _withCtx(() => [
+                  _createVNode(_component_v_card_title, { class: "avh-mem__title" }, {
+                    default: _withCtx(() => [
+                      _createVNode(_component_v_icon, {
+                        icon: "mdi-bookmark-minus-outline",
+                        size: "20",
+                        class: "me-2"
+                      }),
+                      _createTextVNode(" " + _toDisplayString(num.value) + " · 影片记忆 ", 1)
+                    ]),
+                    _: 1
+                  }),
+                  _createVNode(_component_v_card_text, { class: "avh-mem__body" }, {
+                    default: _withCtx(() => [
+                      _cache[30] || (_cache[30] = _createElementVNode("div", { class: "avh-mem__hint" }, " 标记后，这个番号再出现在榜单 / 搜索 / PT 广场时会带「⊘不收藏」徽标，订阅自动下载也不会再下单； 「隐藏已看/在库」开关会把它藏起来。备注可留空。 ", -1)),
+                      _createVNode(_component_v_text_field, {
+                        modelValue: memoryNote.value,
+                        "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => memoryNote.value = $event),
+                        label: "备注（可选，如：剧情一般 / 画质糊）",
+                        variant: "outlined",
+                        density: "compact",
+                        "hide-details": "",
+                        maxlength: "200",
+                        counter: "",
+                        "single-line": "",
+                        class: "avh-mem__note",
+                        onKeydown: _cache[6] || (_cache[6] = _withKeys(($event) => submitMemory(markedDiscarded.value ? "seen" : "discarded"), ["enter"]))
+                      }, null, 8, ["modelValue"])
+                    ]),
+                    _: 1
+                  }),
+                  _createVNode(_component_v_card_actions, { class: "avh-mem__acts" }, {
+                    default: _withCtx(() => [
+                      memoryBadge.value ? (_openBlock(), _createBlock(_component_v_btn, {
+                        key: 0,
+                        variant: "text",
+                        size: "small",
+                        color: "error",
+                        loading: memoryBusy.value,
+                        disabled: memoryBusy.value,
+                        onClick: forgetMemory
+                      }, {
+                        default: _withCtx(() => _cache[31] || (_cache[31] = [
+                          _createTextVNode("忘掉记录")
+                        ])),
+                        _: 1
+                      }, 8, ["loading", "disabled"])) : _createCommentVNode("", true),
+                      _createVNode(_component_v_spacer),
+                      _createVNode(_component_v_btn, {
+                        variant: "text",
+                        size: "small",
+                        onClick: _cache[7] || (_cache[7] = ($event) => memoryDialog.value = false)
+                      }, {
+                        default: _withCtx(() => _cache[32] || (_cache[32] = [
+                          _createTextVNode("取消")
+                        ])),
+                        _: 1
+                      }),
+                      markedDiscarded.value ? (_openBlock(), _createBlock(_component_v_btn, {
+                        key: 1,
+                        variant: "outlined",
+                        size: "small",
+                        loading: memoryBusy.value,
+                        disabled: memoryBusy.value,
+                        onClick: _cache[8] || (_cache[8] = ($event) => submitMemory("seen"))
+                      }, {
+                        default: _withCtx(() => _cache[33] || (_cache[33] = [
+                          _createTextVNode("✔ 改回已看过")
+                        ])),
+                        _: 1
+                      }, 8, ["loading", "disabled"])) : (_openBlock(), _createBlock(_component_v_btn, {
+                        key: 2,
+                        color: "primary",
+                        variant: "flat",
+                        size: "small",
+                        loading: memoryBusy.value,
+                        disabled: memoryBusy.value,
+                        onClick: _cache[9] || (_cache[9] = ($event) => submitMemory("discarded"))
+                      }, {
+                        default: _withCtx(() => _cache[34] || (_cache[34] = [
+                          _createTextVNode("⊘ 标记不收藏")
+                        ])),
+                        _: 1
+                      }, 8, ["loading", "disabled"]))
+                    ]),
+                    _: 1
+                  })
+                ]),
+                _: 1
+              })
+            ]),
+            _: 1
+          }, 8, ["modelValue"])
         ]),
         _: 1
       }, 8, ["model-value"]);
@@ -1650,6 +1902,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8a31b186"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-41d0bb3e"]]);
 
 export { DetailDrawer as default };

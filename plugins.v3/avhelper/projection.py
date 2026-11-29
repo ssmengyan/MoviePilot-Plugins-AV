@@ -238,7 +238,11 @@ def downloading_keys(plugin: Any) -> Set[str]:
 
 
 def downloaded_keys(plugin: Any) -> Set[str]:
-    """台账里 `state=='downloaded'` 且是本插件下载的番号键集合（30 秒内存缓存）。"""
+    """台账里 `state=='downloaded'` 且是本插件下载的番号键集合（30 秒内存缓存）。
+
+    集合里同时放 `norm_key`（台账主键原样）与 `canon_key`（干净号）两种键：榜单番号是
+    `IPZZ-912`，而台账里存的可能带着后缀 `IPZZ912UC`，只按单键查会漏配（影片记忆 §1.3）。
+    """
     now = time.time()
     stamp, keys = plugin._download_keys
     if stamp and now - stamp < DOWNLOAD_KEYS_TTL:
@@ -248,6 +252,9 @@ def downloaded_keys(plugin: Any) -> Set[str]:
         for key, row in (plugin.store.download_map(PLUGIN_SOURCES) or {}).items():
             if isinstance(row, dict) and str(row.get("state") or "") == "downloaded":
                 found.add(str(key))
+                canon = canon_of(key)
+                if canon:
+                    found.add(canon)
     except Exception as error:
         logger.error(f"AVHelper 读取已下载台账失败：{error}")
         return keys
@@ -320,9 +327,103 @@ def _batch_index(plugin: Any) -> Dict[str, Any]:
         ledger = dict(plugin.store.download_map(PLUGIN_SOURCES) or {})
     except Exception as error:
         logger.error(f"AVHelper 读取下载台账失败：{error}")
-    data = {"thumbs": thumbs, "actors": actors, "ledger": ledger}
+    memory: Dict[str, Dict[str, Any]] = {}
+    try:
+        memory = dict(plugin.store.memory_map() or {})
+    except Exception as error:
+        logger.error(f"AVHelper 读取影片记忆失败：{error}")
+    # 台账主键是保留后缀的 `norm_key`（`IPZZ912UC`），而榜单番号是干净号（`IPZZ-912`）：
+    # 这里预先按 `canon_key` 再建一张桥接表，读侧双键查不到时用它兜底（零 N+1）。
+    ledger_canon: Dict[str, Dict[str, Any]] = {}
+    for key, row in ledger.items():
+        canon = canon_of(key)
+        if canon and canon not in ledger_canon:
+            ledger_canon[canon] = row
+    data = {"thumbs": thumbs, "actors": actors, "ledger": ledger, "memory": memory,
+            "ledger_canon": ledger_canon}
     plugin._batch_index_cache = (now, data)
     return data
+
+
+def _lookup_two(map_src: Dict[str, Any], number: Any) -> Dict[str, Any]:
+    """按 `(canon_key, norm_key)` 双键在一张 map 里取行（影片记忆 §4.1）；都没有返回空 dict。"""
+    for key in (canon_of(number), emby.norm_key(number)):
+        if key and isinstance(map_src.get(key), dict):
+            return map_src[key]
+    return {}
+
+
+def seen_info(plugin: Any, number: Any, *, ledger_map: Optional[Dict[str, Any]] = None,
+              memory_map: Optional[Dict[str, Any]] = None,
+              lib_entry: Optional[Dict[str, Any]] = None,
+              ledger_canon: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """统一 `seen` 投影（影片记忆 §4.1）：这个番号「经历过没有、以哪种方式」；没经历过返回 `None`。
+
+    两种来源都按 `(canon_of(number), norm_key(number))` 双键查（修后缀漏配）：
+    - `memory_map`：`film_memory` 表（`store.memory_map()`），主键本就是 `canon_key`；
+    - `ledger_map`：下载台账，**只认 `state == "downloaded"`**；主键带后缀时再查一次
+      `ledger_canon`（`_batch_index()` 预建的 `canon_key → 台账行` 桥接表）。
+
+    状态优先级：`discarded`（用户标了不收藏）→ `downloaded`（台账已完成）→ `emby_deleted`
+    （记忆含 `emby` 来源且已从库里消失：`deleted_at` 非空或此刻索引里没有它）→ `seen`。
+    `date` 依次取 `deleted_at`（仅 `emby_deleted`）/ 台账 `completed_at` / `last_seen_at` /
+    `first_seen_at` 的前 10 位。两张 map 没传就从 `_batch_index()` 拿（30 秒缓存，零 N+1）。
+    """
+    text = str(number or "").strip()
+    if not text:
+        return None
+    if ledger_map is None or memory_map is None or ledger_canon is None:
+        batch = _batch_index(plugin)
+        if ledger_map is None:
+            ledger_map = batch.get("ledger") or {}
+        if memory_map is None:
+            memory_map = batch.get("memory") or {}
+        if ledger_canon is None:
+            ledger_canon = batch.get("ledger_canon") or {}
+    memory = _lookup_two(memory_map or {}, text)
+    ledger = _lookup_two(ledger_map or {}, text)
+    if not ledger:
+        canon = canon_of(text)
+        hit = (ledger_canon or {}).get(canon)
+        if isinstance(hit, dict):
+            ledger = hit
+    ledger_done = bool(isinstance(ledger, dict) and str(ledger.get("state") or "") == "downloaded")
+    if not memory and not ledger:
+        return None
+    memory = memory if isinstance(memory, dict) and memory else {}
+    ledger = ledger if isinstance(ledger, dict) and ledger else {}
+    note = str(memory.get("note") or "")
+    version = str(memory.get("last_version") or "")
+    sources = [str(item) for item in (memory.get("sources") or []) if str(item)]
+    deleted_at = str(memory.get("deleted_at") or "")
+    if str(memory.get("status") or "") == "discarded":
+        status = "discarded"
+    elif ledger_done:
+        status = "downloaded"
+    elif "emby" in sources and (deleted_at or not lib_entry):
+        status = "emby_deleted"
+    elif memory:
+        status = "seen"
+    else:
+        return None        # 台账里有这个番号但没下完（下载中 / 失败）：不算「经历过」
+    date = ""
+    if status == "emby_deleted":
+        date = deleted_at[:10]
+    if not date and ledger_done:
+        date = str(ledger.get("completed_at") or ledger.get("created_at") or "")[:10]
+    if not date:
+        date = str(memory.get("last_seen_at") or memory.get("first_seen_at") or "")[:10]
+    if not version and ledger_done:
+        version = " · ".join(version_labels(json_tags(ledger.get("version_tags"))))
+    if ledger_done and "plugin" not in sources:
+        sources = sources + ["plugin"]
+    return {
+        "status": status,
+        "date": date,
+        "version": version,
+        "note": note,
+        "sources": sources,
+    }
 
 
 def _read_detail_summary(plugin: Any, text: str, candidates: List[str]) -> Dict[str, Any]:
@@ -399,6 +500,8 @@ def project_films(plugin: Any, numbers: Iterable[Any]) -> Dict[str, Dict[str, An
     thumbs_map = batch.get("thumbs") or {}
     actors_map = batch.get("actors") or {}
     ledger_map = batch.get("ledger") or {}
+    memory_map = batch.get("memory") or {}
+    ledger_canon = batch.get("ledger_canon") or {}
     dl_active = downloading_keys(plugin)
 
     out: Dict[str, Dict[str, Any]] = {}
@@ -424,6 +527,9 @@ def project_films(plugin: Any, numbers: Iterable[Any]) -> Dict[str, Dict[str, An
                 ledger_entry = ledger_map[k]
                 break
 
+        seen = seen_info(plugin, text, ledger_map=ledger_map, memory_map=memory_map,
+                         ledger_canon=ledger_canon, lib_entry=lib_entry)
+
         thumb_raw = ""
         for k in detail_cands + ([norm] if norm else []):
             if k and thumbs_map.get(k):
@@ -440,7 +546,8 @@ def project_films(plugin: Any, numbers: Iterable[Any]) -> Dict[str, Dict[str, An
                     break
 
         is_downloading = bool((norm and norm in dl_active) or (upper and upper in dl_active))
-        if not lib_entry and not summary and not ledger_entry and not thumb_raw and not known_actor and not is_downloading:
+        if (not lib_entry and not summary and not ledger_entry and not thumb_raw
+                and not known_actor and not is_downloading and not seen):
             continue
 
         parse_src = str(lib_entry.get("path") or lib_entry.get("name") or text)
@@ -492,6 +599,8 @@ def project_films(plugin: Any, numbers: Iterable[Any]) -> Dict[str, Dict[str, An
                 "library": "in_library" if emby_id else "not_in_library",
             },
             "emby_id": emby_id,
+            # 影片记忆 §4.1：统一 `seen` 投影（没经历过就没有这个键）
+            "seen": seen,
         }
     return out
 
@@ -560,10 +669,17 @@ def movie(plugin: Any, raw: Dict[str, Any], kind: str = "", actor: str = "") -> 
     lib = plugin.emby().lookup(number)
     if lib:
         item["lib"] = lib
-    if emby.norm_key(number) in downloaded_keys(plugin):
+    norm = emby.norm_key(number)
+    canon = canon_of(number)
+    downloaded = downloaded_keys(plugin)
+    if (norm and norm in downloaded) or (canon and canon in downloaded):
         item["downloaded"] = True
-    if emby.norm_key(number) in downloading_keys(plugin):
+    downloading = downloading_keys(plugin)
+    if (norm and norm in downloading) or (canon and canon in downloading):
         item["downloading"] = True
+    seen = seen_info(plugin, number, lib_entry=lib if lib else None)
+    if seen:
+        item["seen"] = seen
     return item
 
 
@@ -753,4 +869,84 @@ def fill_posters(plugin: Any, *groups: Any) -> bool:
         if isinstance(states, dict) and states and not item.get("states"):
             item["states"] = states
             changed = True
+        # 影片记忆 §4.1：任务 / 站点搜索行补 `seen` 与 `downloaded`（候选表卡片头要画状态胶囊）
+        seen = view.get("seen")
+        if isinstance(seen, dict) and seen and item.get("seen") != seen:
+            item["seen"] = seen
+            changed = True
+        if not item.get("downloaded") and isinstance(states, dict) and states:
+            if str(states.get("download") or "") == "completed" or str(states.get("library") or "") == "in_library":
+                item["downloaded"] = True
+                changed = True
     return changed
+
+
+def memory_payload(plugin: Any) -> Dict[str, Any]:
+    """组装 `/memory` 的 `{success, items, counts}`（影片记忆 §4.3）。
+
+    每条含 `key, number, title, actor, actors, thumb, status, sources, lastVersion, note,
+    firstSeenAt, lastSeenAt, deletedAt, lib, seen`；`counts` 给 `total / inLibrary / deleted / discarded`。
+    `lib` 是此刻 Emby 索引里的条目（不在库为 `null`），`seen` 与 `movie().seen` 同一个投影。
+    """
+    empty_counts = {"total": 0, "inLibrary": 0, "deleted": 0, "discarded": 0}
+    try:
+        rows = plugin.store.memory_list() or []
+    except Exception as error:
+        logger.error(f"AVHelper 读取影片记忆失败：{error}")
+        return {"success": False, "message": "影片记忆读取失败", "items": [], "counts": empty_counts}
+    try:
+        library = plugin.emby().index() or {}
+    except Exception as error:
+        logger.error(f"AVHelper 读取 Emby 索引失败（记忆库状态一律算不在库）：{error}")
+        library = {}
+    try:
+        views = plugin.film_views(
+            [str(row.get("number") or row.get("key") or "") for row in rows if isinstance(row, dict)]
+        )
+    except Exception as error:
+        logger.error(f"AVHelper 组装 film_view 失败（记忆只给原有字段）：{error}")
+        views = {}
+    batch = _batch_index(plugin)
+    ledger_map = batch.get("ledger") or {}
+    memory_map = batch.get("memory") or {}
+    ledger_canon = batch.get("ledger_canon") or {}
+
+    items: List[Dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("key") or "")
+        number = str(row.get("number") or key)
+        lib_entry: Dict[str, Any] = {}
+        for k in (emby.norm_key(number), emby.canon_key(number), key):
+            if k and isinstance(library.get(k), dict):
+                lib_entry = library[k]
+                break
+        view = views.get(number) or views.get(key) or {}
+        seen = seen_info(plugin, number, ledger_map=ledger_map, memory_map=memory_map,
+                         ledger_canon=ledger_canon, lib_entry=lib_entry or None)
+        item: Dict[str, Any] = {
+            "key": key,
+            "number": number,
+            "title": str((view or {}).get("title") or row.get("title") or ""),
+            "actor": str(row.get("actor") or ""),
+            "actors": list((view or {}).get("actors") or []),
+            "thumb": plugin.image_url(row.get("thumb")) or str((view or {}).get("cover") or ""),
+            "status": str(row.get("status") or "seen"),
+            "sources": list(row.get("sources") or []),
+            "lastVersion": str(row.get("last_version") or ""),
+            "note": str(row.get("note") or ""),
+            "firstSeenAt": str(row.get("first_seen_at") or ""),
+            "lastSeenAt": str(row.get("last_seen_at") or ""),
+            "deletedAt": str(row.get("deleted_at") or ""),
+            "lib": lib_entry or None,
+            "seen": seen,
+        }
+        items.append(item)
+    counts = {
+        "total": len(items),
+        "inLibrary": sum(1 for item in items if item.get("lib")),
+        "deleted": sum(1 for item in items if item.get("deletedAt")),
+        "discarded": sum(1 for item in items if item.get("status") == "discarded"),
+    }
+    return {"success": True, "items": items, "counts": counts}

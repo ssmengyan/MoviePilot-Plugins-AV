@@ -23,6 +23,12 @@
  * 先不上虚拟滚动 / 服务端分页的理由见 `usePagedList.ts` 的文件头。**筛选（搜索 / 只看不在库）、
  * 计数、行 key、移除记录等语义不受影响**：这一层只做"前缀切片"，源头数组仍是下面那份
  * **全量过滤结果** `rows`。
+ *
+ * 「全部记忆足迹」（影片记忆 §5.4，2026-11 加）：**不新建第三个页签**，工具条最左多一组两档
+ * 范围切换胶囊 —— `本插件下载`（默认，上面那套一字不改）/ `全部记忆足迹`（懒加载
+ * `GET plugin/memory`：曾入 Emby 后被删的、本插件下过的、手动标「不收藏」的全在这）。
+ * 记忆档的工具条有自己的搜索（番号/标题/演员/备注）+ 状态筛选胶囊 + 计数概况；表格列与
+ * 下载历史同一视觉风格；操作支持「标不收藏 ↔ 改回已看过 / 改备注 / 忘掉记录（可选同时从下载历史移除）」。
  */
 import { computed, onMounted, ref } from 'vue'
 // 台账这张表只在**本页**用，所以类型与纯函数收在自己的 composable 里
@@ -39,12 +45,22 @@ import {
   displayNumber,
   filterRecords,
   inLibrary,
+  normKey,
   parseDownloadList,
   recordKey,
   sizeLabel,
   type DownloadCounts,
   type DownloadRecord,
 } from '../../composables/downloadHistory'
+import {
+  memoryMatches,
+  memoryQueryHit,
+  memoryStatusText,
+  parseMemoryList,
+  type MemoryCounts,
+  type MemoryFilter,
+  type MemoryRecord,
+} from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
@@ -284,9 +300,9 @@ async function load(notify = false): Promise<void> {
  * 静默刷新入口（供外层 `DownloadsView.vue` 的页签切换调用）。
  *
  * `notify = false`：不弹提示、不清空搜索词与筛选开关，也不重置滚动位置；
- * 页签切回来时只需把新完成的记录补进表格。
+ * 页签切回来时只需把新完成的记录补进表格。停在哪个范围档就刷哪一份。
  */
-defineExpose({ reload: () => load(false) })
+defineExpose({ reload: () => (scope.value === 'memory' ? loadMemory(false) : load(false)) })
 
 /**
  * 「移除记录」：只删台账里这一行，**不动文件、也不动 Emby**。
@@ -347,6 +363,13 @@ function openMovie(item: DownloadRecord): void {
   emit('openMovie', { number, id: '' })
 }
 
+/** 记忆行点小封面或番号：同样打开详情抽屉（番号优先，空才用 key）。 */
+function openMemoryMovie(row: MemoryRecord): void {
+  const number = String(row.number || row.key || '').trim()
+  if (!number) return
+  emit('openMovie', { number, id: '' })
+}
+
 /**
  * 这一行是不是正在删。
  *
@@ -360,6 +383,251 @@ function isDeleting(item: DownloadRecord, index: number): boolean {
 /** 骨架行：只用来占位，`v-for` 需要个数字数组（别用 `Array(n)`，Vue 会警告）。 */
 const skeletonRows = Array.from({ length: SKELETON_ROWS }, (_, index) => index)
 
+// ---------- 「全部记忆足迹」（影片记忆 §5.4） ----------
+
+/** 范围：`downloads` = 本插件下载（默认，契约原样）；`memory` = 全部记忆足迹。 */
+type HistoryScope = 'downloads' | 'memory'
+
+const SCOPES: Array<{ key: HistoryScope; name: string; hint: string }> = [
+  { key: 'downloads', name: '本插件下载', hint: '只看本插件下载过的番号（下载台账）' },
+  { key: 'memory', name: '全部记忆足迹', hint: '看过 / 曾入库 / 不收藏的全在这里，包括不是插件下载、后来从 Emby 删掉的' },
+]
+
+const scope = ref<HistoryScope>('downloads')
+
+/** 端点：设计 §4.3 的 `GET /memory` / `POST /memory` / `DELETE /memory?key=`。 */
+const MEMORY_ENDPOINT = 'plugin/memory'
+
+/** 记忆全量（后端已按 `last_seen_at DESC, updated_at DESC` 排，前端不再排序）。 */
+const memoryItems = ref<MemoryRecord[]>([])
+const memoryServerCounts = ref<MemoryCounts | null>(null)
+const memoryLoaded = ref(false)
+const memoryLoading = ref(false)
+const memoryError = ref('')
+/** 搜索词：番号（归一后）/ 标题 / 演员 / 备注任一命中（本地过滤）。 */
+const memoryQuery = ref('')
+/** 状态筛选胶囊。 */
+const memoryFilter = ref<MemoryFilter>('all')
+
+const MEMORY_FILTERS: Array<{ key: MemoryFilter; name: string }> = [
+  { key: 'all', name: '全部' },
+  { key: 'discarded', name: '已标不收藏' },
+  { key: 'deleted', name: '曾入库已删' },
+  { key: 'downloaded', name: '曾下载' },
+  { key: 'inLibrary', name: '仍在库' },
+]
+
+/** 记忆过滤后的行（状态胶囊 + 搜索）。 */
+const memoryRows = computed<MemoryRecord[]>(() =>
+  memoryItems.value.filter(
+    row => memoryMatches(row, memoryFilter.value) && memoryQueryHit(row, memoryQuery.value, normKey),
+  ),
+)
+
+/** 记忆档是否带了过滤条件（决定空态文案）。 */
+const memoryFiltered = computed(() => !!String(memoryQuery.value || '').trim() || memoryFilter.value !== 'all')
+
+/** 记忆档的分段渲染（与下载历史同一套 `usePagedList`，各用各的哨兵）。 */
+const {
+  rows: memoryPagedRows,
+  shown: memoryShown,
+  total: memoryTotal,
+  hasMore: memoryHasMore,
+  sentinel: memorySentinel,
+} = usePagedList(memoryRows, { pageSize: HISTORY_PAGE_SIZE })
+
+const memoryPagedHint = computed(() => (
+  memoryHasMore.value
+    ? `已显示 ${memoryShown.value} / ${memoryTotal.value} 条 · 继续下滑自动加载`
+    : `已全部加载（${memoryTotal.value} 条）`
+))
+
+/** 记忆档计数：后端给了用后端的，缺项本地数。 */
+const memoryCounts = computed<MemoryCounts>(() => {
+  const given = memoryServerCounts.value
+  const items = memoryItems.value
+  const local: MemoryCounts = {
+    total: items.length,
+    inLibrary: items.filter(row => !!row.lib).length,
+    deleted: items.filter(row => !!row.deletedAt).length,
+    discarded: items.filter(row => row.status === 'discarded').length,
+  }
+  if (!given) return local
+  return {
+    total: typeof given.total === 'number' ? given.total : local.total,
+    inLibrary: typeof given.inLibrary === 'number' ? given.inLibrary : local.inLibrary,
+    deleted: typeof given.deleted === 'number' ? given.deleted : local.deleted,
+    discarded: typeof given.discarded === 'number' ? given.discarded : local.discarded,
+  }
+})
+
+/** 记忆档概况：`共 n 条 · 不收藏 x · 曾入库已删 y · 仍在库 z`。 */
+const memorySummary = computed(
+  () => `共 ${memoryCounts.value.total} 条 · 不收藏 ${memoryCounts.value.discarded}`
+    + ` · 曾入库已删 ${memoryCounts.value.deleted} · 仍在库 ${memoryCounts.value.inLibrary}`,
+)
+
+/** 正在改 / 删的那一行（同一时刻只允许一条）。 */
+const memoryBusyKey = ref('')
+
+/** 备注小弹窗：目标行与草稿。 */
+const noteDialog = ref(false)
+const noteTarget = ref<MemoryRecord | null>(null)
+const noteDraft = ref('')
+
+/** 把一份 `/memory` 回执写回本地状态（GET / POST / DELETE 三条路都回整份列表）。 */
+function applyMemoryList(response: unknown): void {
+  const parsed = parseMemoryList(unwrap<any>(response))
+  memoryItems.value = parsed.items
+  memoryServerCounts.value = parsed.counts
+  memoryLoaded.value = true
+}
+
+/** 读记忆（首进记忆档懒加载；`notify=true` 是手动刷新）。 */
+async function loadMemory(notify = false): Promise<void> {
+  if (memoryLoading.value) return
+  memoryLoading.value = true
+  memoryError.value = ''
+  if (notify) t.info('正在刷新记忆足迹…')
+  try {
+    const client = props.api
+    if (!client || typeof client.get !== 'function') throw new Error('宿主 api 不可用')
+    applyMemoryList(await client.get(MEMORY_ENDPOINT))
+  } catch (err) {
+    memoryError.value = errorText(err)
+    if (notify) t.warning(`记忆足迹读取失败：${memoryError.value}`)
+  } finally {
+    memoryLoading.value = false
+  }
+}
+
+/** 切范围：切到记忆档时还没读过就懒加载一次。 */
+function pickScope(next: HistoryScope): void {
+  if (scope.value === next) return
+  scope.value = next
+  if (next === 'memory' && !memoryLoaded.value) void loadMemory(false)
+}
+
+/** 记忆行的演员：投影 `actors[]` 优先，没有才退回单串。 */
+function memoryActorText(row: MemoryRecord): string {
+  const names = (row.actors || [])
+    .map(a => String((a || {}).name || (a || {}).zh || '').trim())
+    .filter(Boolean)
+  return names.length ? names.join(' / ') : String(row.actor || '')
+}
+
+/** 记忆时间：`lastSeenAt` 优先，空则 `firstSeenAt`，再空显示 `—`。 */
+function memoryTimeText(row: MemoryRecord): string {
+  return String(row.lastSeenAt || row.firstSeenAt || '').trim() || '—'
+}
+
+/** 状态标签颜色（`v-chip`）：不收藏 error / 曾入库已删 secondary / 曾下载 info / 仍在库 success / 已看过默认。 */
+function memoryChipColor(row: MemoryRecord): string | undefined {
+  const status = row.seen?.status || ''
+  if (status === 'discarded' || row.status === 'discarded') return 'error'
+  if (status === 'emby_deleted' || (!status && row.deletedAt)) return 'secondary'
+  if (status === 'downloaded') return 'info'
+  if (row.lib) return 'success'
+  return undefined
+}
+
+/** 状态标签悬停：完整的「日期 · 状态 · 版本 · 备注」。 */
+function memoryChipHint(row: MemoryRecord): string {
+  const parts: string[] = []
+  if (row.lastSeenAt) parts.push(`最近记录 ${row.lastSeenAt}`)
+  if (row.firstSeenAt) parts.push(`首次记录 ${row.firstSeenAt}`)
+  if (row.deletedAt) parts.push(`从 Emby 消失 ${row.deletedAt}`)
+  if (row.sources?.length) parts.push(`来源 ${row.sources.join(' / ')}`)
+  const tip = row.seen ? `${row.seen.date || ''} ${row.seen.status || ''}`.trim() : ''
+  if (tip) parts.push(tip)
+  return parts.join(' · ')
+}
+
+/** 打开备注弹窗：草稿预填现有备注。 */
+function openNote(row: MemoryRecord): void {
+  noteTarget.value = row
+  noteDraft.value = String(row.note || '')
+  noteDialog.value = true
+}
+
+/**
+ * 标记（`POST plugin/memory`）：`discarded` = 不收藏、`seen` = 改回已看过；`withNote=true` 时带上备注草稿。
+ * 回执里有整份列表，就地写回（不整表重拉）。
+ */
+async function saveMemory(row: MemoryRecord, status: 'discarded' | 'seen', withNote = false): Promise<void> {
+  const key = String(row.key || row.number || '')
+  const client = props.api
+  if (!key || memoryBusyKey.value) return
+  if (!client || typeof client.post !== 'function') {
+    t.warning('标记失败')
+    t.info('宿主请求器不支持 POST，无法执行该操作')
+    return
+  }
+  memoryBusyKey.value = key
+  try {
+    const res: any = await client.post(MEMORY_ENDPOINT, {
+      number: row.number || key,
+      status,
+      note: withNote ? noteDraft.value : row.note,
+      title: row.title,
+      actor: row.actor,
+      thumb: row.thumb,
+    })
+    if (res && res.success === false) {
+      t.warning(`标记失败：${String(res.message || '请稍后重试')}`)
+      return
+    }
+    applyMemoryList(res)
+    noteDialog.value = false
+    t.success(String((res && res.message) || (status === 'discarded' ? '已标记为不收藏' : '已改回已看过')))
+    if (withNote) t.info(displayNumber(row as unknown as DownloadRecord) || key)
+  } catch (err) {
+    t.warning(`标记失败：${errorText(err)}`)
+  } finally {
+    memoryBusyKey.value = ''
+  }
+}
+
+/**
+ * 「忘掉记录」：先过宿主确认框（可勾选同时从下载历史移除，默认勾上），再
+ * `DELETE plugin/memory?key=&clear_download=0|1`，回执整份列表就地写回。
+ */
+async function forgetMemory(row: MemoryRecord): Promise<void> {
+  const key = String(row.key || row.number || '')
+  const client = props.api
+  if (!key || memoryBusyKey.value) return
+  const label = displayNumber(row as unknown as DownloadRecord) || key
+  const ok = await confirm({
+    type: 'warn',
+    title: '忘掉记录',
+    content: `将忘掉「${label}」的影片记忆，并同步从下载历史里移除它的记录（不动已下载的文件与 Emby 里的条目）。之后这个番号再出现时会重新显得"没经历过"。确认继续？`,
+    confirmText: '忘掉记录',
+    cancelText: '先留着',
+  })
+  if (!ok) return
+  if (!client || typeof client.delete !== 'function') {
+    t.warning('操作失败')
+    t.info('宿主请求器不支持 DELETE，无法执行该操作')
+    return
+  }
+  memoryBusyKey.value = key
+  try {
+    applyMemoryList(await client.delete(MEMORY_ENDPOINT, { params: { key, clear_download: 1 } }))
+    noteDialog.value = false
+    t.success('已忘掉记录')
+    t.info(label)
+  } catch (err) {
+    t.warning(`操作失败：${errorText(err)}`)
+  } finally {
+    memoryBusyKey.value = ''
+  }
+}
+
+/** 这一行是不是正在改 / 删。 */
+function memoryBusy(row: MemoryRecord): boolean {
+  return !!memoryBusyKey.value && memoryBusyKey.value === String(row.key || row.number || '')
+}
+
 // 首次挂载就读：这一栏没有轮询（台账只在自己删/插件写入时变化，没有秒级需求），
 // 每次切到本栏壳都会重挂组件（`:key="section"`），所以"进来就是最新的"。
 onMounted(() => {
@@ -369,40 +637,86 @@ onMounted(() => {
 
 <template>
   <div class="avh-history">
-    <!-- 工具条：**不画说明句**（用户 2026-10-15 要求），只留搜索 + 只看不在库 + 刷新 -->
+    <!-- 工具条：**不画说明句**（用户 2026-10-15 要求），只留范围胶囊 + 搜索 + 只看不在库 + 刷新 -->
     <div class="avh-history__toolbar">
-      <div class="avh-history__spacer" />
+      <!-- 范围切换（影片记忆 §5.4）：本插件下载（默认，原样）/ 全部记忆足迹（懒加载 GET /memory） -->
+      <div class="avh-history__scopes">
+        <button
+          v-for="item in SCOPES"
+          :key="item.key"
+          type="button"
+          :class="{ 'avh-history__scope--on': scope === item.key }"
+          :title="item.hint"
+          @click="pickScope(item.key)"
+        >{{ item.name }}</button>
+      </div>
 
-      <v-text-field
-        v-model="query"
-        class="avh-history__q"
-        density="compact"
-        variant="outlined"
-        hide-details
-        clearable
-        single-line
-        prepend-inner-icon="mdi-magnify"
-        placeholder="番号 / 标题 / 演员"
-        aria-label="按番号、标题或演员过滤下载历史"
-      />
+      <template v-if="scope === 'downloads'">
+        <div class="avh-history__spacer" />
 
-      <!--
-        开关只显示**未入库**的行（`lib == null`，含「待入库」那一档）：
-        批量清点"记录在、库里还没有"的那批。标签从「只看不在库」改成「只看未入库」是
-        2026-10-15 加三档时顺手对齐的 —— 它本来就含待入库，旧标签会让人以为待入库也被滤掉。
-      -->
-      <v-switch
-        v-model="onlyMissing"
-        class="avh-history__switch"
-        color="primary"
-        density="compact"
-        hide-details
-        label="只看未入库"
-      />
+        <v-text-field
+          v-model="query"
+          class="avh-history__q"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          single-line
+          prepend-inner-icon="mdi-magnify"
+          placeholder="番号 / 标题 / 演员"
+          aria-label="按番号、标题或演员过滤下载历史"
+        />
 
-      <v-btn variant="outlined" size="small" :loading="loading" @click="load(true)">↻ 刷新</v-btn>
+        <!--
+          开关只显示**未入库**的行（`lib == null`，含「待入库」那一档）：
+          批量清点"记录在、库里还没有"的那批。标签从「只看不在库」改成「只看未入库」是
+          2026-10-15 加三档时顺手对齐的 —— 它本来就含待入库，旧标签会让人以为待入库也被滤掉。
+        -->
+        <v-switch
+          v-model="onlyMissing"
+          class="avh-history__switch"
+          color="primary"
+          density="compact"
+          hide-details
+          label="只看未入库"
+        />
+
+        <v-btn variant="outlined" size="small" :loading="loading" @click="load(true)">↻ 刷新</v-btn>
+      </template>
+
+      <template v-else>
+        <div class="avh-history__spacer" />
+
+        <v-text-field
+          v-model="memoryQuery"
+          class="avh-history__q avh-history__q--wide"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          single-line
+          prepend-inner-icon="mdi-magnify"
+          placeholder="番号 / 标题 / 演员 / 备注"
+          aria-label="按番号、标题、演员或备注过滤记忆足迹"
+        />
+
+        <v-btn variant="outlined" size="small" :loading="memoryLoading" @click="loadMemory(true)">↻ 刷新</v-btn>
+      </template>
     </div>
 
+    <!-- 记忆档的状态筛选胶囊（全部 / 已标不收藏 / 曾入库已删 / 曾下载 / 仍在库），本地过滤 -->
+    <div v-if="scope === 'memory'" class="avh-history__filters">
+      <button
+        v-for="item in MEMORY_FILTERS"
+        :key="item.key"
+        type="button"
+        class="avh-history__filter"
+        :class="{ 'avh-history__filter--on': memoryFilter === item.key }"
+        @click="memoryFilter = item.key"
+      >{{ item.name }}</button>
+    </div>
+
+    <template v-if="scope === 'downloads'">
     <!-- 库状态与规模：在库绿、待入库黄、不在库灰；过滤只改下面表格里的**行数**，计数仍按全量 -->
     <div v-if="!error && (loaded || items.length)" class="avh-history__stats">
       <v-chip
@@ -583,6 +897,189 @@ onMounted(() => {
       v-else
       text="还没有下载记录<br>插件下载过的番号会自动登记在这里，删掉文件也不会消失"
     />
+    </template>
+
+    <!-- ====== 全部记忆足迹（影片记忆 §5.4）：曾入 Emby 后被删 / 本插件下载 / 手动标不收藏 ====== -->
+    <template v-else>
+      <!-- 计数概况：不收藏红、曾入库已删灰、仍在库绿；过滤只改下面表格里的行数，计数仍按全量 -->
+      <div v-if="!memoryError && (memoryLoaded || memoryItems.length)" class="avh-history__stats">
+        <v-chip v-if="memoryCounts.discarded" size="x-small" variant="flat" color="error" label>不收藏 {{ memoryCounts.discarded }}</v-chip>
+        <v-chip v-if="memoryCounts.deleted" size="x-small" variant="flat" color="secondary" label>曾入库已删 {{ memoryCounts.deleted }}</v-chip>
+        <v-chip v-if="memoryCounts.inLibrary" size="x-small" variant="flat" color="success" label>仍在库 {{ memoryCounts.inLibrary }}</v-chip>
+        <span class="avh-history__hint">{{ memorySummary }}</span>
+      </div>
+
+      <div v-if="memoryLoading && !memoryItems.length" class="avh-history__tablewrap" aria-busy="true">
+        <div class="avh-history__loading">正在读取记忆足迹…</div>
+        <table class="avh-history__table">
+          <colgroup>
+            <col class="avh-history__col-pic" />
+            <col class="avh-history__col-no" />
+            <col />
+            <col class="avh-history__col-actor" />
+            <col class="avh-history__col-ver" />
+            <col class="avh-history__col-time" />
+            <col class="avh-history__col-lib" />
+            <col class="avh-history__col-memact" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>封面</th><th>番号</th><th>标题与备注</th><th>演员</th><th>上次版本</th><th>记录时间</th><th>状态</th><th class="avh-history__act">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in skeletonRows" :key="`msk-${row}`">
+              <td><div class="avh-history__sk avh-history__sk--pic" /></td>
+              <td><div class="avh-history__sk" /></td>
+              <td><div class="avh-history__sk" /></td>
+              <td><div class="avh-history__sk" /></td>
+              <td><div class="avh-history__sk" /></td>
+              <td><div class="avh-history__sk" /></td>
+              <td><div class="avh-history__sk" /></td>
+              <td><div class="avh-history__sk" /></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ErrorState
+        v-else-if="memoryError"
+        :message="`记忆足迹读取失败：${memoryError}`"
+        :retrying="memoryLoading"
+        @retry="loadMemory(false)"
+      />
+
+      <div v-else-if="memoryPagedRows.length" class="avh-history__tablewrap">
+        <table class="avh-history__table">
+          <colgroup>
+            <col class="avh-history__col-pic" />
+            <col class="avh-history__col-no" />
+            <col />
+            <col class="avh-history__col-actor" />
+            <col class="avh-history__col-ver" />
+            <col class="avh-history__col-time" />
+            <col class="avh-history__col-lib" />
+            <col class="avh-history__col-memact" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>封面</th><th>番号</th><th>标题与备注</th><th>演员</th><th>上次版本</th><th>记录时间</th><th>状态</th><th class="avh-history__act">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in memoryPagedRows" :key="String(row.key || row.number)">
+              <!-- 封面 / 番号：打开详情抽屉（与下载历史同一入口） -->
+              <td class="avh-history__pic">
+                <Thumb
+                  class="avh-history__thumb avh-history__open"
+                  variant="tposter"
+                  :src="String(row.thumb || '')"
+                  alt="无图"
+                  :plugin-id="pluginId"
+                  title="打开影片详情"
+                  @click="openMemoryMovie(row)"
+                />
+              </td>
+              <td class="avh-history__no avh-history__open" title="打开影片详情" @click="openMemoryMovie(row)">
+                {{ row.number || row.key }}
+                <!-- 仍在库的行给一个直达 Emby 的入口（与下载历史同一口径） -->
+                <a
+                  v-if="safeUrl(row.lib?.url)"
+                  class="avh-history__embylink"
+                  :href="safeUrl(row.lib?.url)"
+                  target="_blank"
+                  rel="noopener"
+                  @click.stop
+                >Emby ↗</a>
+              </td>
+              <td class="avh-history__title" :title="String(row.title || '')">
+                {{ String(row.title || '') || '—' }}
+                <!-- 备注另起一行（小一号、弱化色）；没有就不画这一行 -->
+                <div v-if="row.note" class="avh-history__note" :title="`备注：${row.note}`">备注：{{ row.note }}</div>
+              </td>
+              <td :title="memoryActorText(row)">{{ memoryActorText(row) || '—' }}</td>
+              <td :title="String(row.lastVersion || '')">{{ row.lastVersion || '—' }}</td>
+              <td :title="String(row.lastSeenAt || row.firstSeenAt || '')">{{ memoryTimeText(row) }}</td>
+              <!-- 状态标签：⊘不收藏 / ↺曾入库 / ✔曾下载 / 仍在库；`title` 给完整的时间与来源 -->
+              <td :title="memoryChipHint(row)">
+                <v-chip
+                  size="x-small"
+                  label
+                  :variant="row.seen?.status || row.deletedAt || row.status === 'discarded' ? 'flat' : 'outlined'"
+                  :color="memoryChipColor(row)"
+                  class="avh-history__lib"
+                >{{ memoryStatusText(row) }}</v-chip>
+              </td>
+              <td class="avh-history__act avh-history__act--mem">
+                <!-- 一键切换：已标不收藏 → 「改回已看过」；否则「⊘ 不收藏」 -->
+                <v-btn
+                  variant="outlined"
+                  size="small"
+                  :color="row.status === 'discarded' ? undefined : 'error'"
+                  :loading="memoryBusy(row)"
+                  :disabled="memoryBusy(row)"
+                  @click.stop="saveMemory(row, row.status === 'discarded' ? 'seen' : 'discarded')"
+                >{{ row.status === 'discarded' ? '✓ 改回已看' : '⊘ 不收藏' }}</v-btn>
+                <v-btn variant="text" size="small" title="改备注" @click.stop="openNote(row)">✎ 备注</v-btn>
+                <v-btn
+                  variant="text"
+                  size="small"
+                  class="avh-history__forget"
+                  :loading="memoryBusy(row)"
+                  :disabled="memoryBusy(row)"
+                  @click.stop="forgetMemory(row)"
+                >忘掉记录</v-btn>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div ref="memorySentinel" class="avh-history__more">
+          <span class="avh-history__hint">{{ memoryPagedHint }}</span>
+        </div>
+      </div>
+
+      <EmptyState
+        v-else-if="memoryFiltered && memoryLoaded"
+        text="没有匹配的记忆记录"
+        hint="试试清空搜索词，或把状态筛选切回「全部」"
+      />
+
+      <EmptyState
+        v-else
+        text="还没有任何记忆足迹<br>在 Emby 里出现过的、本插件下载过的、手动标记过的番号，都会自动留在这里"
+      />
+    </template>
+
+    <!-- 备注小弹窗（影片记忆 §5.4）：可选一句简短备注，一键直标也行 -->
+    <v-dialog v-model="noteDialog" max-width="440" attach="body">
+      <v-card class="avh-memnote">
+        <v-card-title class="avh-memnote__title">
+          <v-icon icon="mdi-bookmark-minus-outline" size="20" class="me-2" />
+          {{ noteTarget ? (noteTarget.number || noteTarget.key) : '' }} · 备注
+        </v-card-title>
+        <v-card-text class="avh-memnote__body">
+          <div class="avh-memnote__hint">备注可留空；下面两颗按钮都会把备注一起存下。</div>
+          <v-text-field
+            v-model="noteDraft"
+            label="备注（如：剧情一般 / 画质糊）"
+            variant="outlined"
+            density="compact"
+            hide-details
+            maxlength="200"
+            counter
+            single-line
+            @keydown.enter="noteTarget && saveMemory(noteTarget, 'seen', true)"
+          />
+        </v-card-text>
+        <v-card-actions class="avh-memnote__acts">
+          <v-spacer />
+          <v-btn variant="text" size="small" @click="noteDialog = false">取消</v-btn>
+          <v-btn variant="outlined" size="small" @click="noteTarget && saveMemory(noteTarget, 'seen', true)">✔ 已看过 + 存备注</v-btn>
+          <v-btn color="error" variant="flat" size="small" @click="noteTarget && saveMemory(noteTarget, 'discarded', true)">⊘ 不收藏 + 存备注</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
@@ -594,6 +1091,60 @@ onMounted(() => {
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 8px;
+}
+
+/* 范围切换胶囊（影片记忆 §5.4）：与发现页 `.avh-tabs` 同一套语汇 */
+.avh-history__scopes {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  padding: 3px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.avh-history__scopes button,
+.avh-history__filter {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.18s var(--avh-ease), background 0.18s var(--avh-ease);
+}
+
+.avh-history__scopes button:hover,
+.avh-history__filter:hover {
+  color: rgba(var(--v-theme-on-surface), 0.87);
+}
+
+.avh-history__scope--on,
+.avh-history__filter--on {
+  color: rgb(var(--v-theme-on-primary)) !important;
+  background: rgb(var(--v-theme-primary)) !important;
+}
+
+/* 记忆档的状态筛选胶囊：单独一行，圆角更大一号（999px），与年份胶囊同款 */
+.avh-history__filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.avh-history__filter {
+  padding: 3px 11px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.avh-history__filter--on {
+  border-color: rgb(var(--v-theme-primary)) !important;
 }
 
 .avh-history__hint {
@@ -609,6 +1160,11 @@ onMounted(() => {
 .avh-history__q {
   width: 220px;
   flex: none;
+}
+
+/* 记忆档的搜索框宽一点：占位符多了「备注」两个字 */
+.avh-history__q--wide {
+  width: 240px;
 }
 
 /* 开关自带上下留白，压掉一部分，让它和按钮在同一条基线上 */
@@ -686,6 +1242,15 @@ onMounted(() => {
   width: 100px;
 }
 
+/* 记忆档的「上次版本」列（`4K · AI破解 · 中字`）与三颗按钮的操作列 */
+.avh-history__col-ver {
+  width: 150px;
+}
+
+.avh-history__col-memact {
+  width: 252px;
+}
+
 .avh-history__table th,
 .avh-history__table td {
   overflow: hidden;
@@ -753,6 +1318,42 @@ onMounted(() => {
 .avh-history__act {
   text-align: right;
   white-space: nowrap;
+}
+
+/* 记忆档操作列：三颗按钮之间不挤 */
+.avh-history__act--mem .v-btn {
+  margin-left: 4px;
+}
+
+.avh-history__forget {
+  color: rgba(var(--v-theme-error), 0.85);
+}
+
+/* 备注另起一行：小一号、弱化色；这一格允许两行高，所以取消表格的单行省略号 */
+.avh-history__note {
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+/* 备注小弹窗 */
+.avh-memnote__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.avh-memnote__body {
+  padding-top: 4px;
+}
+
+.avh-memnote__hint {
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.avh-memnote__acts {
+  padding: 0 16px 12px;
 }
 
 /* 库状态标签：跟表格同一号字（`v-chip` 默认字比表格大一点，会显得突兀） */

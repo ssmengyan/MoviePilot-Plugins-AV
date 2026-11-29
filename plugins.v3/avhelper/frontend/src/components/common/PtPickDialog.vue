@@ -16,6 +16,7 @@
  */
 import { computed } from 'vue'
 import type { PtSquareCard, PtTorrent, WashMode } from '../../composables/ptSquareCache'
+import { seenBadge } from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
@@ -46,6 +47,12 @@ const torrents = computed<PtTorrent[]>(() => props.item?.torrents || [])
 const lib = computed(() => props.item?.lib || null)
 /** 弹层标题里的番号。 */
 const number = computed(() => String(props.item?.number || props.item?.key || ''))
+
+/**
+ * 影片记忆提醒（影片记忆 §5.2）：不在库、但曾下载 / 有记忆时，顶部画一条柔和警告横幅，
+ * 写明上次日期、版本与备注 —— 多种卡片不弹二次确认，这条横幅就是它的事前拦截。
+ */
+const memoryBadge = computed(() => seenBadge(props.item || null))
 
 /** 关闭弹层（遮罩、Esc 与右上角按钮同一条出口）。 */
 function close(): void {
@@ -124,6 +131,13 @@ function submit(torrent: PtTorrent): void {
       <v-divider />
 
       <v-card-text class="avh-pick__body">
+        <!-- 影片记忆提醒（影片记忆 §5.2）：不在库但曾下载 / 有记忆 → 柔和警告横幅，不弹二次确认 -->
+        <div v-if="memoryBadge" class="avh-pick__memory">
+          <span class="avh-pick__memory-tag">{{ memoryBadge.text }}</span>
+          <span class="avh-pick__memory-text">{{ memoryBadge.tooltip }}</span>
+          <span class="avh-pick__memory-hint">要重温 / 洗版直接选种即可，这里只是提醒</span>
+        </div>
+
         <!-- 已在库：先看清库内版本，再选洗版方式 -->
         <div v-if="lib" class="avh-pick__lib">
           <div class="avh-pick__lib-row">
@@ -200,6 +214,39 @@ function submit(torrent: PtTorrent): void {
 .avh-pick__body {
   overflow-y: auto;
   padding: 14px 16px 18px;
+}
+
+/* 影片记忆提醒横幅（影片记忆 §5.2）：柔和警告（warning 低饱和），不抢选种行的注意力 */
+.avh-pick__memory {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  border: 1px solid rgba(var(--v-theme-warning), 0.4);
+  border-radius: 8px;
+  background: rgba(var(--v-theme-warning), 0.12);
+}
+
+.avh-pick__memory-tag {
+  padding: 1px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-warning));
+  border-radius: 999px;
+  background: rgba(var(--v-theme-warning), 0.85);
+}
+
+.avh-pick__memory-text {
+  color: rgba(var(--v-theme-on-surface), 0.87);
+}
+
+.avh-pick__memory-hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 /* 库内版本横幅：与详情抽屉 `.avh-librow` 同一套语义色 */

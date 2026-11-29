@@ -57,6 +57,8 @@ import { pushBottomToast } from '../../composables/bottomToast'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { normKey } from '../../composables/downloadHistory'
 import type { PluginStore } from '../../composables/usePluginStore'
+import { duplicateConfirmMessage, shouldConfirmDuplicate } from '../../composables/filmMemory'
+import { useHostConfirm } from '../../composables/useHostDialogs'
 import { PENDING_TASK_STATE, type SearchTask } from '../../composables/storeTypes'
 
 const props = withDefaults(
@@ -77,6 +79,8 @@ const props = withDefaults(
 )
 
 const t = hostToast(props.toast as any)
+/** 宿主确认框（影片记忆 §5.3 的下单前软确认）。 */
+const confirm = useHostConfirm()
 
 /**
  * 本视图发出的事件（`defineEmits` **必须传字符串数组**，见 AGENTS.md §5：
@@ -181,6 +185,22 @@ async function refreshTasks(): Promise<void> {
  * 结果提示走插件自带底部提示条，一次结果一条，两条同时回来也都在。
  */
 async function onDownload(payload: { taskId: string; site: string; force: boolean }): Promise<void> {
+  // 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆的番号先弹确认框；取消就解掉这一行的转圈
+  const target = pending.value.find(item => String(item.id ?? '') === payload.taskId)
+  if (target && shouldConfirmDuplicate(target)) {
+    const ok = await confirm({
+      type: 'warn',
+      title: '可能重复下载',
+      content: duplicateConfirmMessage(String(target.number || ''), target.seen, target.downloaded)
+        || `「${target.number || ''}」曾下载过。要再下一次吗？`,
+      confirmText: '仍要下载',
+      cancelText: '先不下',
+    })
+    if (!ok) {
+      clearRow(payload.taskId, payload.site)
+      return
+    }
+  }
   const res = await props.store.startDownload(payload.taskId, payload.site, payload.force)
   // 同一行重复触发被 store 合并掉（正常点不出来）：静默，绝不能动那一行的转圈 ——
   // 它属于还在飞的那一次请求。

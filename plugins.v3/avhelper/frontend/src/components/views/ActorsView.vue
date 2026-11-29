@@ -80,6 +80,7 @@ import { PREFETCH_N, createDetailPrefetcher, warmImage } from '../../composables
 import { usePagedList } from '../../composables/usePagedList'
 import type { PluginStore } from '../../composables/usePluginStore'
 import type { FavActor } from '../../composables/storeTypes'
+import { isSeenOrOwned, seenBadge, type SeenInfo } from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
@@ -149,6 +150,25 @@ interface ActorMovie {
   lib?: unknown
   /** javdb 内部 id（打开详情时回传）。 */
   id?: string
+  /** 台账里已完成 / 正在下载（老载荷只有这两个布尔）。 */
+  downloaded?: boolean
+  downloading?: boolean
+  /** 影片记忆投影（影片记忆 §5.2）：作品史行的状态标签由 `filmMemory.seenBadge()` 给。 */
+  seen?: SeenInfo | null
+}
+
+/** 作品史行的状态标签（`!lib` 才有）：⏬下载中 / ⊘不收藏 / ✔曾下载 / ↺曾入库 / ✔已看过。 */
+function filmTag(mv: ActorMovie) {
+  return seenBadge(mv)
+}
+
+/** 标签语义色 → `.avh-tag--*` 样式类。 */
+function filmTagClass(tone: string): string {
+  if (tone === 'downloading') return 'avh-tag--dlg'
+  if (tone === 'downloaded') return 'avh-tag--dl'
+  if (tone === 'discarded') return 'avh-tag--disc'
+  if (tone === 'emby_deleted') return 'avh-tag--del'
+  return 'avh-tag--seen'
 }
 
 /** `GET plugin/actor` 返回的档案（后端 `api_actor` 的 `entity`）。 */
@@ -486,12 +506,20 @@ const yearInfo = computed(() => {
   return { years, yearCount }
 })
 
+/**
+ * 「隐藏已看/在库」开关（影片记忆 §5.2）：与发现榜单同一套。开着时只画没经历过的作品 ——
+ * 作品史动辄几百部，用户翻它多半就是在找"还没看过的"，这个开关比逐行看标签省事。
+ */
+const hideSeen = ref(false)
+
 /** 年份筛选后的作品（老 `movies.filter(mv => String(mv.date||'').slice(0,4) === year)`）。 */
-const list = computed<ActorMovie[]>(() =>
-  year.value
+const list = computed<ActorMovie[]>(() => {
+  const byYear = year.value
     ? movies.value.filter(mv => String(mv.date || '').slice(0, 4) === year.value)
-    : movies.value,
-)
+    : movies.value
+  // 「隐藏已看/在库」：本地过滤，年份计数与「加载更多」口径不动
+  return hideSeen.value ? byYear.filter(mv => !isSeenOrOwned(mv)) : byYear
+})
 
 /** 站点还有下一页（后端 `hasMore`）。 */
 const hasMore = computed(() => !!pageData.value.hasMore)
@@ -1198,6 +1226,14 @@ watch(
             @click="pickYear(y)"
           >{{ y }}<span class="avh-filmyears__n">{{ ' ' + yearInfo.yearCount[y] }}</span></button>
         </div>
+        <!-- 「隐藏已看/在库」（影片记忆 §5.2）：年份条旁的轻量开关，本地过滤 -->
+        <label
+          class="avh-filmyears__hide"
+          title="隐藏已在库、曾下载或有影片记忆（看过 / 不收藏）的作品"
+        >
+          <input v-model="hideSeen" type="checkbox" class="avh-filmyears__hidebox" />
+          隐藏已看/在库
+        </label>
 
         <template v-if="list.length">
           <div class="avh-films">
@@ -1227,6 +1263,13 @@ watch(
                   </span>
                   <span>🧲 {{ mv.magnets || 0 }}</span>
                   <span v-if="mv.lib" class="avh-tag avh-tag--lib">已入库</span>
+                  <!-- 状态标签（影片记忆 §5.2）：⏬下载中 / ⊘不收藏 / ✔曾下载 / ↺曾入库 / ✔已看过，悬停给详情 -->
+                  <span
+                    v-if="filmTag(mv)"
+                    class="avh-tag"
+                    :class="filmTagClass(filmTag(mv)?.tone || '')"
+                    :title="filmTag(mv)?.tooltip || ''"
+                  >{{ filmTag(mv)?.text || '' }}</span>
                 </div>
               </div>
             </div>
@@ -1753,6 +1796,57 @@ watch(
   border-color: rgba(var(--v-theme-primary), 0.5);
   background: rgba(var(--v-theme-primary), 0.22);
   color: rgb(var(--v-theme-on-surface));
+}
+
+/* 影片记忆的状态标签（影片记忆 §5.2）：语义色与 `NumCard` 徽标同一套 */
+.avh-tag--dlg {
+  border-color: rgba(var(--v-theme-warning), 0.5);
+  background: rgba(var(--v-theme-warning), 0.22);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--dl {
+  border-color: rgba(var(--v-theme-info), 0.5);
+  background: rgba(var(--v-theme-info), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--seen {
+  border-color: rgba(var(--v-theme-on-surface), 0.28);
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--del {
+  border-color: rgba(var(--v-theme-secondary), 0.5);
+  background: rgba(var(--v-theme-secondary), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-tag--disc {
+  border-color: rgba(var(--v-theme-error), 0.5);
+  background: rgba(var(--v-theme-error), 0.16);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* 「隐藏已看/在库」：与年份胶囊同一排、同一套胶囊语汇，弱化色 */
+.avh-filmyears__hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  cursor: pointer;
+  user-select: none;
+}
+
+.avh-filmyears__hidebox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: rgb(var(--v-theme-primary));
+  cursor: pointer;
 }
 
 /* 对齐 `.morebar`（现在是两颗按钮：加载更多 / 加载全部） */

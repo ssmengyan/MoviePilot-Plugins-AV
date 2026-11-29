@@ -1,36 +1,36 @@
 
-.avh-sitesearch__toolbar[data-v-9c41351e] {
+.avh-sitesearch__toolbar[data-v-e436e427] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.avh-sitesearch__input[data-v-9c41351e] {
+.avh-sitesearch__input[data-v-e436e427] {
   min-width: 280px;
   flex: 0 1 360px;
 }
-.avh-sitesearch__spacer[data-v-9c41351e] {
+.avh-sitesearch__spacer[data-v-e436e427] {
   flex: 1;
 }
-.avh-sitesearch__hint[data-v-9c41351e] {
+.avh-sitesearch__hint[data-v-e436e427] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 /* 老实现是 `.fld > label + .chips`；这里只回显一行文本（站点不平铺成可点 chips）。 */
-.avh-sitesearch__range[data-v-9c41351e] {
+.avh-sitesearch__range[data-v-e436e427] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.avh-sitesearch__label[data-v-9c41351e] {
+.avh-sitesearch__label[data-v-e436e427] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-sitesearch__scope[data-v-9c41351e] {
+.avh-sitesearch__scope[data-v-e436e427] {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;

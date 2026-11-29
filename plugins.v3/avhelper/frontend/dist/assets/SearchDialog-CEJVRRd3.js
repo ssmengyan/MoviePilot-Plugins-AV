@@ -4,11 +4,12 @@ import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { e as errorText } from './usePluginApi-BjaE5nzs.js';
+import { s as seenBadge } from './filmMemory-Db1Snafn.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {toDisplayString:_toDisplayString,createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,withCtx:_withCtx,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,createTextVNode:_createTextVNode} = await importShared('vue');
+const {toDisplayString:_toDisplayString,createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,withCtx:_withCtx,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass,createTextVNode:_createTextVNode} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-search__title" };
 const _hoisted_2 = {
@@ -37,8 +38,9 @@ const _hoisted_12 = {
   key: 2,
   class: "avh-tag avh-tag--lib"
 };
-const _hoisted_13 = { class: "avh-searchrow__ttl avh-hint" };
-const _hoisted_14 = {
+const _hoisted_13 = ["title"];
+const _hoisted_14 = { class: "avh-searchrow__ttl avh-hint" };
+const _hoisted_15 = {
   key: 2,
   class: "avh-hint"
 };
@@ -57,6 +59,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   setup(__props, { expose: __expose, emit: __emit }) {
     const props = __props;
     const emit = __emit;
+    function stateTag(movie) {
+      return seenBadge(movie);
+    }
+    function tagClass(tone) {
+      if (tone === "downloading") return "avh-tag--dlg";
+      if (tone === "downloaded") return "avh-tag--dl";
+      if (tone === "discarded") return "avh-tag--disc";
+      if (tone === "emby_deleted") return "avh-tag--del";
+      return "avh-tag--seen";
+    }
     const activeKeyword = ref("");
     const loading = ref(false);
     const error = ref("");
@@ -230,14 +242,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             _createElementVNode("span", null, _toDisplayString(movie.actor || "—") + " · " + _toDisplayString(movie.date || "") + " · 🧲 " + _toDisplayString(movie.magnets || 0), 1),
                             movie.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_10, "中字")) : _createCommentVNode("", true),
                             movie.uncensored ? (_openBlock(), _createElementBlock("span", _hoisted_11, "破解")) : _createCommentVNode("", true),
-                            movie.lib ? (_openBlock(), _createElementBlock("span", _hoisted_12, "已入库")) : _createCommentVNode("", true)
+                            movie.lib ? (_openBlock(), _createElementBlock("span", _hoisted_12, "已入库")) : _createCommentVNode("", true),
+                            stateTag(movie) ? (_openBlock(), _createElementBlock("span", {
+                              key: 3,
+                              class: _normalizeClass(["avh-tag", tagClass(stateTag(movie)?.tone || "")]),
+                              title: stateTag(movie)?.tooltip || ""
+                            }, _toDisplayString(stateTag(movie)?.text || ""), 11, _hoisted_13)) : _createCommentVNode("", true)
                           ]),
-                          _createElementVNode("div", _hoisted_13, _toDisplayString(titleText(movie)), 1)
+                          _createElementVNode("div", _hoisted_14, _toDisplayString(titleText(movie)), 1)
                         ]),
                         _cache[3] || (_cache[3] = _createElementVNode("span", { class: "avh-hint" }, "查看 ›", -1))
                       ], 8, _hoisted_5);
                     }), 128)),
-                    searched.value && !movies.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_14, "没有匹配的影片")) : _createCommentVNode("", true),
+                    searched.value && !movies.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_15, "没有匹配的影片")) : _createCommentVNode("", true),
                     !searched.value ? (_openBlock(), _createBlock(EmptyState, {
                       key: 3,
                       text: "输入番号或演员名后点「搜索」"
@@ -272,6 +289,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6fd1de33"]]);
+const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-ab4e8149"]]);
 
 export { SearchDialog as default };

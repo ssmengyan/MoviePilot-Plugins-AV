@@ -20,7 +20,8 @@ import { errorText, unwrap, type PluginApi } from './usePluginApi'
 /** 站点分类：全部 / 有码 / 无码。 */
 export type PtKind = 'all' | 'censored' | 'uncensored'
 /** 库状态：全部 / 未入库 / 已入库。 */
-export type PtLibFilter = 'all' | 'unowned' | 'owned'
+/** 库状态筛选：`fresh` = 未看过（在库 / 已下载 / 有影片记忆一律滤掉，影片记忆 §4.2）。 */
+export type PtLibFilter = 'all' | 'fresh' | 'unowned' | 'owned'
 /** 洗版方式：合并保留多版本 / 下完后删除旧版文件。 */
 export type WashMode = 'merge' | 'replace'
 
@@ -103,6 +104,8 @@ export interface PtSquareCard {
   actorFavorited?: boolean
   downloaded?: boolean
   downloading?: boolean
+  /** 影片记忆投影（与 `movie().seen` 同一个对象），卡片徽标与选种弹层横幅读它。 */
+  seen?: import('./filmMemory').SeenInfo | null
   cnsub?: boolean
   aiUncensored?: boolean
   res4k?: boolean
@@ -163,7 +166,7 @@ export function normalizeKind(value: unknown): PtKind {
 /** 库状态归一：认不出的一律按「全部」处理。 */
 export function normalizeLibFilter(value: unknown): PtLibFilter {
   const raw = String(value ?? '')
-  if (raw === 'unowned' || raw === 'owned') return raw
+  if (raw === 'unowned' || raw === 'owned' || raw === 'fresh') return raw
   return 'all'
 }
 

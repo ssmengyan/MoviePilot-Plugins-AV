@@ -73,6 +73,7 @@ import Thumb from './Thumb.vue'
 import { filledThumbs, scoreLevel } from './common'
 import type { Candidate, SearchTask } from '../../composables/storeTypes'
 import { safeUrl } from '../../composables/safeUrl'
+import { seenBadge } from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
@@ -327,6 +328,35 @@ const pendingMark = computed<{ text: string; color: string; hint: string } | nul
   return null
 })
 
+/**
+ * 卡片头的影片状态胶囊（影片记忆 §5.2）：站点搜索与任务页在点下载**之前**就要看清
+ * 「在库 / 下载中 / ⊘不收藏 / ✔曾下载 · 日期 · 版本 / ↺曾入库已删 / ✔已看过」。
+ * 数据是 `fill_posters` 追加到任务行上的 `states` / `seen` / `downloaded`；没有就整颗不画。
+ */
+const stateMark = computed<{ text: string; color: string; hint: string } | null>(() => {
+  const task: any = props.task || {}
+  const states = task.states && typeof task.states === 'object' ? task.states : {}
+  const inLib = String(states.library || '') === 'in_library'
+  if (inLib) {
+    return { text: '在库', color: 'primary', hint: '这个番号此刻在 Emby 库里（洗版请照常选种）' }
+  }
+  const badge = seenBadge({
+    lib: null,
+    downloaded: !!task.downloaded,
+    downloading: !!task.downloading || String(states.download || '') === 'downloading',
+    seen: task.seen,
+  })
+  if (!badge) return null
+  const color = badge.tone === 'discarded'
+    ? 'error'
+    : badge.tone === 'downloading'
+      ? 'warning'
+      : badge.tone === 'seen'
+        ? 'default'
+        : 'info'
+  return { text: badge.text, color, hint: badge.tooltip }
+})
+
 /** 「📌 订阅该影片」在飞：与取消任务同一套"自己置灰、动作结束后由父组件解锁"。 */
 const subscribing = ref(false)
 
@@ -405,6 +435,18 @@ const poster = computed(() => {
         </div>
       </div>
       <div class="avh-cand__spacer" />
+      <!-- 影片状态胶囊（影片记忆 §5.2）：在库 / 下载中 / 不收藏 / 曾下载 / 曾入库已删 / 已看过，点下载前一眼看清 -->
+      <template v-if="stateMark">
+        <v-chip
+          class="avh-cand__mark"
+          :color="stateMark.color"
+          variant="tonal"
+          size="small"
+          label
+          :title="stateMark.hint"
+        >{{ stateMark.text }}</v-chip>
+        <span v-if="stateMark.hint" class="avh-cand__hint">{{ stateMark.hint }}</span>
+      </template>
       <span v-if="task.auto && task.source === 'sub'" class="avh-cand__hint">
         订阅为自动下载，但无候选合格
       </span>

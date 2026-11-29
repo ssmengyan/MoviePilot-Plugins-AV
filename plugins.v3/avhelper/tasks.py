@@ -103,6 +103,11 @@ QUEUE_FAIL_CONFIRM = 25.0       # 且首轮怀疑到认账至少隔这么多秒�
 # 权限、tracker 全挂）在 0% 也会一直停着，晚 35 秒认账远比再冤枉一次划算。
 QUEUE_FAIL_CONFIRM_ZERO = 60.0
 
+# 「种子没了但多半是下完了」（影片记忆 §3.2）：`_flush_gone()` 对连续消失的条目，除「Emby 库里
+# 已有」之外，最后一次读到的进度 ≥ 这个百分比同样按已完成补记 —— 用户下完立刻删种删文件，
+# 十分钟一轮的 `queue_sync` 赶不上 `_flush_done`，没有这条就会彻底失忆。
+GONE_DONE_PROGRESS = 95.0
+
 # 「用户主动取消，条目留在原位」的队列状态（2026-10-15 加的取消三出口，用户明确要求
 # 「取消后条目不要立即消失，应保留在原位置，再让用户选『换资源』还是『不要了』」）。
 #
@@ -400,6 +405,38 @@ def _size_bytes(text: Any) -> int:
         return 0
     scale = {"B": 1, "KB": 1024, "MB": 1024 ** 2, "GB": 1024 ** 3, "TB": 1024 ** 4}
     return int(value * scale[hit.group(2).upper()])
+
+
+def version_summary_of(*texts: Any) -> Dict[str, Any]:
+    """种名 / 队列 `spec` 里的版本特征 → `version_tags` 字典（`{resolution, is_ai_uncensored, is_zh_sub}`）。
+
+    影片记忆 §3.2：队列完成入账时要把「上次下的是哪一版」同时补进 `downloads.version_tags`
+    与 `film_memory.last_version`。扫描口径与 PT 广场同源（`emby.title_version_tags()`），
+    多段文本（`spec` + 标题）依次扫、后者命中即覆盖；什么都认不出返回 `{}`。
+    """
+    tags: Dict[str, Any] = {}
+    scanner = getattr(emby, "title_version_tags", None)
+    if not callable(scanner):
+        return tags
+    for text in texts:
+        if not str(text or "").strip():
+            continue
+        try:
+            tags.update(scanner(text) or {})
+        except Exception:                              # noqa: BLE001 - 版本画像是旁路，不许拖垮入账
+            continue
+    return tags
+
+
+def version_text(tags: Any) -> str:
+    """`version_tags` 字典 → 一句摘要（`4K · AI破解 · 中字`，与 `emby.version_summary()` 同一写法）；空字典给空串。"""
+    from .projection import version_labels
+
+    try:
+        labels = version_labels(tags if isinstance(tags, dict) else {})
+    except Exception:                                  # noqa: BLE001 - 同上
+        return ""
+    return " · ".join(label for label in labels if label)
 
 
 def _queue_fingerprint(entry: Dict[str, Any]) -> Tuple[str, str, str, str]:
@@ -2018,6 +2055,8 @@ class TaskEngine:
             finished = finished_by_fp.get(_queue_fingerprint(entry), "") or stamp
             # 「首次确认完成」= 传进来的旧快照里还没有 `finished_at`：洗版收尾只在这时候跑一次
             first_time = not str(entry.get("finished_at") or "").strip()
+            # 版本画像（影片记忆 §3.2）：从种名解析 `4K / 1080P / AI破解 / 中字`，台账与记忆各记一份
+            tags = version_summary_of(entry.get("spec"), entry.get("title"))
             if self._ledger_upsert(
                 number,
                 title=str(entry.get("title") or ""),
@@ -2032,8 +2071,10 @@ class TaskEngine:
                 # 打戳失败才退回 `added`（旧口径，好歹是个时间）。不传这个字段的话
                 # `download_upsert` 会拿 `now` 兜底，重试时会把旧时刻又刷成新时刻 —— 所以必须显式给。
                 completed_at=finished,
+                version_tags=tags,
             ):
                 moved.add(_queue_fingerprint(entry))
+                self._memory_mark(entry, number, seen_at=finished, tags=tags)
                 if first_time:
                     # 洗版收尾放在入账之后：入账失败的那条会留在队列里下轮重试，
                     # 这里也就不会提前删旧文件 / 提前合并。
@@ -2067,6 +2108,8 @@ class TaskEngine:
 
         - Emby 库里已经有这个番号 → 那是「下完了才把种子清理掉」，按已完成补记
           （`_flush_done` 的口径），「已下载」徽标与该有的提示照旧；
+        - 不在库里，但消失前最后一次读到的进度 ≥ `GONE_DONE_PROGRESS` → 同样按已完成补记
+          （影片记忆 §3.2：下完立刻删种删文件赶不上十分钟一轮的轮询，没有这条就漏记）；
         - 不在库里 → 这次没下成，台账里那条（提交下载时写的 `state='downloading'`）
           **原样留着**：它不算「已下载」、也不触发重复下载提示，只是历史页里多一行
           「不在库（可能已删除）」的记录。反过来把记录撤掉（墓碑）看着更干净，但 Emby
@@ -2100,7 +2143,13 @@ class TaskEngine:
             # 判过失败的条目**不许**走「Emby 库里已经有这个番号 → 按已完成补记」那条路：
             # 库里那个番号可能是上一次下的另一份，而失败是这一颗种子自己报出来的硬证据。
             # 证据强弱：种子状态 > 「下载器里查不到它了」+「库里有同号」。
-            if not key or key not in library or failed:
+            in_library = bool(key) and key in library and not failed
+            # 影片记忆 §3.2 兜底：最后一次读到的进度已到 95% 以上（同样排除判过失败的）。
+            try:
+                nearly_done = (not failed) and float(entry.get("progress") or 0) >= GONE_DONE_PROGRESS
+            except (TypeError, ValueError):
+                nearly_done = False
+            if not in_library and not nearly_done:
                 logger.info(f"AVHelper 下载已不在下载器，从队列摘掉：{number or digest}"
                             f"{'（该条目判过下载失败）' if failed else ''}")
                 self.notifier.info(
@@ -2109,6 +2158,8 @@ class TaskEngine:
                     + ("（这一条判过下载失败，台账里那条保持失败，不会被记成已下载）" if failed else ""),
                 )
                 continue
+            finished = time.strftime("%Y-%m-%d %H:%M:%S")
+            tags = version_summary_of(entry.get("spec"), entry.get("title"))
             if self._ledger_upsert(
                 number,
                 title=str(entry.get("title") or ""),
@@ -2122,12 +2173,21 @@ class TaskEngine:
                 # 这条路径是「种子没了但库里已经有」：**入账的这一刻才是它的完成时刻**。
                 # 拿 `added`（提交下载的时间）会让一部昨天提交、今天才下完的片，在下载历史里
                 # 被记成昨天 —— 与 `_flush_done` 同一个口径（见那里的注释）。
-                completed_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+                completed_at=finished,
+                version_tags=tags,
             ):
-                logger.info(f"AVHelper 种子已不在下载器但 Emby 已有：{number} 按已完成登记")
-                self.notifier.info("下载已完成",
-                                   f"{number} 的种子已不在下载器里，Emby 库里已有，"
-                                   "按已完成记入「下载历史」")
+                self._memory_mark(entry, number, seen_at=finished, tags=tags)
+                if in_library:
+                    logger.info(f"AVHelper 种子已不在下载器但 Emby 已有：{number} 按已完成登记")
+                    self.notifier.info("下载已完成",
+                                       f"{number} 的种子已不在下载器里，Emby 库里已有，"
+                                       "按已完成记入「下载历史」")
+                else:
+                    logger.info(f"AVHelper 种子已不在下载器但消失前进度已到 "
+                                f"{float(entry.get('progress') or 0):.0f}%：{number} 按已完成登记")
+                    self.notifier.info("下载已完成",
+                                       f"{number} 的种子已不在下载器里，消失前进度已超过 "
+                                       f"{GONE_DONE_PROGRESS:.0f}%，按已完成记入「下载历史」")
 
         removed = {_queue_fingerprint(entry) for entry in gone}
 
@@ -2217,6 +2277,49 @@ class TaskEngine:
         except Exception as error:
             logger.error(f"AVHelper 写下载台账失败（{number}）：{error}")
             return False
+
+    def _memory_mark(self, entry: Dict[str, Any], number: str, *, seen_at: str = "",
+                     tags: Optional[Dict[str, Any]] = None) -> bool:
+        """把一条队列条目标进影片记忆（`source='plugin'`，`status='seen'`，`unhide=True`）。
+
+        影片记忆 §3.2：下载完成 = 「这部片我下过了」这件事的唯一写入点，与台账同一条路径、
+        同一时刻；重新下载要能解除用户之前「忘掉记录」的墓碑，所以 `unhide=True`。
+        与 `_ledger_upsert` 同一纪律：旁路记录，写失败只记日志，绝不影响入账与摘行。
+        """
+        if not str(number or "").strip():
+            return False
+        try:
+            return bool(self.store.memory_upsert(
+                number, source="plugin", status="seen",
+                title=str(entry.get("title") or entry.get("spec") or ""),
+                actor=str(entry.get("actor") or ""),
+                thumb=self._ledger_thumb(entry.get("thumb")),
+                last_version=version_text(tags or {}),
+                seen_at=str(seen_at or ""), unhide=True,
+            ))
+        except Exception as error:
+            logger.error(f"AVHelper 写影片记忆失败（{number}）：{error}")
+            return False
+
+    def sync_queue(self) -> bool:
+        """`queue_sync` 定时服务的入口：**有活动条目才**去问下载器，返回是否刷新了。
+
+        影片记忆 §3.2 的根因：`queue()` 以前只由界面触发，用户没开下载页时队列永不刷新，
+        下完看完就删种删文件的条目会永远停在 `down`。空队列直接返回（零下载器开销），
+        只有 `canceled` / `failed` / `done` 的"全灰"队列同样不动。
+        """
+        try:
+            rows = self.store.kv_get(QUEUE_KEY, []) or []
+        except Exception as error:
+            logger.error(f"AVHelper 读下载队列失败（queue_sync 跳过）：{error}")
+            return False
+        active = [row for row in rows if isinstance(row, dict)
+                  and not _is_frozen(row)
+                  and str(row.get("state") or "") not in ("done", "failed", "canceled")]
+        if not active:
+            return False
+        self.queue(fresh=True)
+        return True
 
     def _list_torrents(self, hashes: List[str]) -> List[Any]:
         """按 hash 点名问宿主下载器（`include_all_tags=True`，老宿主不认这个参数就退回）。
@@ -2397,7 +2500,9 @@ class TaskEngine:
         1. **Emby 库**：已经入库的片子不必再下（`EmbyLibrary.index()`，内存索引，不发请求）；
         2. **下载台账**：`downloading`（正在下）或 `downloaded`（下过）都算占住 ——
            后者正是用户报的「订阅重复下单」；`failed` **不算**（失败了本来就该允许重下）；
-        3. **待确认任务**：任务页还挂着 `state='await'` 的同号任务，再下一单就是两条一样的卡。
+        3. **待确认任务**：任务页还挂着 `state='await'` 的同号任务，再下一单就是两条一样的卡；
+        4. **影片记忆**（影片记忆 §3.3）：`film_memory` 里有这个番号 —— 曾入库已删 / 曾下载 / 用户标了
+           「不收藏」，都说明用户已经历过它（删掉多半是不想再看），订阅自动下单不再自作主张。
 
         `source` 是这台机器上**「用户手动洗版」的唯一标识**：任务的 `source` 列由调用方传入
         （`__init__.py` 的两条手动入口 —— `api_task_search` 与 `api_task_acquire`/`acquire()` ——
@@ -2439,7 +2544,26 @@ class TaskEngine:
                 continue
             if _same_number(task.get("number"), keys, canon):
                 return "任务页已有这个番号的待确认任务"
+        reason = self._memory_reason(keys, canon)
+        if reason:
+            return reason
         return ""
+
+    def _memory_reason(self, keys: List[str], canon: str) -> str:
+        """影片记忆查重：命中（`canon_key` 与 `norm_key` 双键）→ 中文原因；没有 / 读失败 → 空串放行。"""
+        try:
+            memory = self.store.memory_map() or {}
+        except Exception as error:
+            logger.error(f"AVHelper 查重读影片记忆失败：{error}")
+            return ""
+        for key, row in (memory or {}).items():
+            if not isinstance(row, dict) or not _same_number(key, keys, canon):
+                continue
+            if str(row.get("status") or "") == "discarded":
+                return "影片记忆中已有该番号（已标不收藏）"
+            if str(row.get("deleted_at") or "").strip():
+                return "影片记忆中已有该番号（曾入库已删）"
+            return "影片记忆中已有该番号（曾下载）"
 
     def _cli_auth_expired(self, cli: Any, err_key: str = "") -> Tuple[bool, str]:
         """检查 javdb-cli 最近一次失败是否属于登录失效。"""

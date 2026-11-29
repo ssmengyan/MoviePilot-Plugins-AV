@@ -63,6 +63,8 @@ import {
   setLongUrl,
 } from '../../composables/detailCache'
 import { rankCache } from '../../composables/discoverCache'
+import { duplicateConfirmMessage, seenBadge, seenTooltip, type SeenInfo } from '../../composables/filmMemory'
+import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
   loadWashMode,
   saveWashMode,
@@ -120,6 +122,7 @@ onMounted(() => document.addEventListener('keydown', onKeydown, true))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
 
 const t = hostToast(props.toast as any)
+const confirm = useHostConfirm()
 const { isRefreshing: isLibraryRefreshing, refreshItem: refreshLibraryItem } = createLibraryRefresher(
   () => props.api,
   t,
@@ -690,6 +693,8 @@ function magnetBest(magnet: any): boolean {
 /**
  * 老 `dlMagnet(number, hash, name, btn)`：直接把磁力推给下载器，
  * 不用先复制再粘到下载器里（保存路径/分类/下载器取全局规则）。
+ *
+ * 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆时先过宿主确认框，取消则什么都不做。
  */
 async function downloadMagnet(magnet: any): Promise<void> {
   const hash = String(magnet?.hash || '')
@@ -697,6 +702,7 @@ async function downloadMagnet(magnet: any): Promise<void> {
   const key = dlKey(hash)
   const current = dlState.value[key] || 'idle'
   if (current !== 'idle') return
+  if (!(await guardDuplicateDownload())) return
   const name = String(magnet?.name || '')
   dlState.value = { ...dlState.value, [key]: 'busy' }
   const res = await props.store.downloadMagnet(hash, name, activeNumber.value)
@@ -792,6 +798,149 @@ async function downloadSpot(torrent: PtTorrent): Promise<void> {
   emit('refreshSide')
 }
 
+// ---------- 影片记忆（看过 / 曾拥有 / 不收藏，设计 §5.2 / §5.3） ----------
+
+/**
+ * 就地覆盖：`POST` / `DELETE /memory` 之后不重拉详情，直接把返回的 `seen` 记在这里。
+ * 值为 `null` 表示「已忘掉记录」—— 此时详情载荷里老的 `downloaded: true` 也要一并按没有处理，
+ * 否则徽标会立刻弹回「✔曾下载」。换一部片 key 不同，互不影响。
+ */
+const seenOverride = ref<Record<string, SeenInfo | null>>({})
+
+/** 当前片的 `seen`：就地覆盖优先，其次详情载荷。 */
+const currentSeen = computed<SeenInfo | null | undefined>(() => {
+  const key = activeNumber.value
+  if (key && key in seenOverride.value) return seenOverride.value[key]
+  return movie.value.seen as SeenInfo | undefined
+})
+
+/** 「已忘掉」：覆盖键存在且值为 `null`。 */
+const memoryForgotten = computed(() => activeNumber.value in seenOverride.value && seenOverride.value[activeNumber.value] === null)
+
+/** 顶部信息条与徽标：在库不画；文案 / 语义色 / 悬停详情由 `filmMemory.seenBadge()` 给。 */
+const memoryBadge = computed(() => seenBadge({
+  lib: movie.value.lib,
+  downloaded: memoryForgotten.value ? false : !!movie.value.downloaded,
+  downloading: !!movie.value.downloading,
+  seen: memoryForgotten.value ? null : currentSeen.value,
+}))
+
+/** 信息条正文：`2026-10-11 曾下载 · 1080P · 中字 · 备注：剧情一般`（有覆盖时用覆盖的，否则用载荷）。 */
+const memoryText = computed(() => seenTooltip(memoryForgotten.value ? null : currentSeen.value)
+  || (memoryBadge.value?.tooltip ?? ''))
+
+/** 是否已标不收藏（按钮文案据此切换）。 */
+const markedDiscarded = computed(() => !memoryForgotten.value && currentSeen.value?.status === 'discarded')
+
+/** 标记 / 忘掉 在飞。 */
+const memoryBusy = ref(false)
+/** 备注小弹窗的开合。 */
+const memoryDialog = ref(false)
+/** 备注草稿。 */
+const memoryNote = ref('')
+
+/** 端点：`plugin/memory`（`api` 已由壳补好实例 id）。 */
+const MEMORY_ENDPOINT = 'plugin/memory'
+
+/** 打开备注弹窗：草稿预填现有备注。 */
+function openMemoryDialog(): void {
+  if (!num.value) return
+  memoryNote.value = String((!memoryForgotten.value && currentSeen.value?.note) || '')
+  memoryDialog.value = true
+}
+
+/**
+ * 标记（`POST plugin/memory`）：`status` 为 `discarded`（不收藏）或 `seen`（改回已看过）。
+ * 成功后把回执里的 `seen` 写进就地覆盖并弹 toast；失败只弹一句。
+ */
+async function submitMemory(status: 'discarded' | 'seen'): Promise<void> {
+  const number = num.value
+  const api = props.api
+  if (!number || memoryBusy.value || !api || typeof api.post !== 'function') return
+  memoryBusy.value = true
+  try {
+    const res: any = await api.post(MEMORY_ENDPOINT, {
+      number,
+      status,
+      note: memoryNote.value,
+      title: String(movie.value.title || ''),
+      actor: String(movie.value.actor || ''),
+      thumb: String(movie.value.thumb || ''),
+    })
+    if (res && res.success === false) {
+      pushBottomToast('warning', '标记失败')
+      pushBottomToast('info', String(res.message || '请稍后重试'))
+      return
+    }
+    const seen = (res && res.seen) || null
+    seenOverride.value = { ...seenOverride.value, [number]: seen }
+    memoryDialog.value = false
+    pushBottomToast('success', String((res && res.message) || (status === 'discarded' ? '已标记为不收藏' : '已标记为看过')))
+    emit('refreshSide')
+  } catch (err) {
+    pushBottomToast('warning', '标记失败')
+    pushBottomToast('info', String((err as any)?.message || '请稍后重试'))
+  } finally {
+    memoryBusy.value = false
+  }
+}
+
+/**
+ * 「忘掉记录」：先过宿主确认框，再 `DELETE plugin/memory?key=<番号>&clear_download=1`
+ * （顺手把台账那一行也移除）。成功后就地覆盖写 `null`，徽标与信息条当场消失。
+ */
+async function forgetMemory(): Promise<void> {
+  const number = num.value
+  const api = props.api
+  if (!number || memoryBusy.value || !api || typeof api.delete !== 'function') return
+  const ok = await confirm({
+    type: 'warn',
+    title: '忘掉记录',
+    content: `将忘掉「${number}」的影片记忆（看过 / 曾入库 / 不收藏的记录），并同步从下载历史里移除它的记录；不动已下载的文件与 Emby 里的条目。之后这个番号再出现时会重新显得"没经历过"。确认继续？`,
+    confirmText: '忘掉记录',
+    cancelText: '先留着',
+  })
+  if (!ok) return
+  memoryBusy.value = true
+  try {
+    const res: any = await api.delete(MEMORY_ENDPOINT, {
+      params: { key: number, clear_download: 1 },
+    })
+    if (res && res.success === false) {
+      pushBottomToast('warning', '操作失败')
+      pushBottomToast('info', String(res.message || '请稍后重试'))
+      return
+    }
+    seenOverride.value = { ...seenOverride.value, [number]: null }
+    memoryDialog.value = false
+    pushBottomToast('success', String((res && res.message) || '已忘掉记录'))
+    emit('refreshSide')
+  } catch (err) {
+    pushBottomToast('warning', '操作失败')
+    pushBottomToast('info', String((err as any)?.message || '请稍后重试'))
+  } finally {
+    memoryBusy.value = false
+  }
+}
+
+/**
+ * 下单前软确认（影片记忆 §5.3）：`!lib && (downloaded || seen)` 时先弹宿主确认框
+ * （文案由 `filmMemory.duplicateConfirmMessage()` 生成），用户点「仍要下载」才放行。
+ * 洗版（在库）与没有任何经历的番号不弹 —— 这条只拦"可能重复"，不拦正常操作。
+ */
+async function guardDuplicateDownload(): Promise<boolean> {
+  if (!memoryBadge.value || movie.value.lib) return true
+  const message = duplicateConfirmMessage(num.value, memoryForgotten.value ? null : currentSeen.value,
+    memoryForgotten.value ? false : !!movie.value.downloaded)
+  return await confirm({
+    type: 'warn',
+    title: '可能重复下载',
+    content: message || `「${num.value}」曾下载过（文件可能已删除）。要再下一次吗？`,
+    confirmText: '仍要下载',
+    cancelText: '先不下',
+  })
+}
+
 // ---------- 详情里的三个动作（老 `bindDetail`） ----------
 
 /**
@@ -814,6 +963,7 @@ const ptSearching = ref(false)
 async function ptSearch(): Promise<void> {
   const number = num.value
   if (!number || ptSearching.value) return
+  if (!(await guardDuplicateDownload())) return
   ptSearching.value = true
   try {
     const res = await props.store.acquireMovie(number, {
@@ -1382,12 +1532,21 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
             </div>
 
             <!--
-              「已下载」（下载历史契约 §5.2）：与徽标同一个投放条件 `downloaded && !lib`。
-              台账记录不因文件被删除而消失，因此这条标记只说明「下载过」，
-              与「已入库」区分，不解释台账机制。
+              影片记忆信息条（影片记忆 §5.2，取代原来单行的「✔ 曾下载（未入库）」）：
+              状态徽标 + 上次日期 · 上次版本 · 备注，右侧「忘掉记录」。投放条件仍是 `!lib`。
             -->
-            <div v-if="movie.downloaded && !movie.lib" class="avh-dlrow">
-              ✔ 曾下载（未入库）
+            <div v-if="memoryBadge" class="avh-dlrow" :class="`avh-dlrow--${memoryBadge.tone}`">
+              <span class="avh-dlrow__tag">{{ memoryBadge.text }}</span>
+              <span v-if="memoryText" class="avh-dlrow__text">{{ memoryText }}</span>
+              <v-btn
+                variant="text"
+                size="x-small"
+                class="ms-auto avh-dlrow__forget"
+                :loading="memoryBusy"
+                :disabled="memoryBusy"
+                title="忘掉这部片的记录（并从下载历史移除）"
+                @click="forgetMemory"
+              >忘掉记录</v-btn>
             </div>
 
             <div v-if="movie.title" class="avh-hero__ttl">{{ movie.title }}</div>
@@ -1443,6 +1602,16 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
               <v-btn variant="outlined" size="small" :loading="subscribing" @click="subscribeNumber">
                 📌 订阅这个番号
               </v-btn>
+              <!-- 影片记忆一键切换（影片记忆 §5.2）：标记已看/不收藏 ↔ ✓ 已标不收藏，点开备注小弹窗 -->
+              <v-btn
+                variant="outlined"
+                size="small"
+                :color="markedDiscarded ? 'error' : undefined"
+                :loading="memoryBusy"
+                :disabled="memoryBusy || !num"
+                :title="markedDiscarded ? '已标记为不收藏：点开可改回已看过或忘掉记录' : '标记为已看过 / 不收藏，可附一句备注'"
+                @click="openMemoryDialog"
+              >{{ markedDiscarded ? '✓ 已标不收藏' : '标记已看/不收藏' }}</v-btn>
               <v-btn
                 v-if="movie.actor"
                 variant="outlined"
@@ -1660,6 +1829,67 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
     <!-- 图片灯箱（老 `window.AVH.openLb`） -->
     <Lightbox ref="lightbox" />
+
+    <!--
+      影片记忆备注小弹窗（影片记忆 §5.2）：可选一句简短备注，一键直标也行。
+      不走宿主 `moviepilot:confirm`（它只回布尔、没法输入）；`attach="body"` 不受抽屉裁切。
+    -->
+    <v-dialog v-model="memoryDialog" max-width="440" attach="body">
+      <v-card class="avh-mem">
+        <v-card-title class="avh-mem__title">
+          <v-icon icon="mdi-bookmark-minus-outline" size="20" class="me-2" />
+          {{ num }} · 影片记忆
+        </v-card-title>
+        <v-card-text class="avh-mem__body">
+          <div class="avh-mem__hint">
+            标记后，这个番号再出现在榜单 / 搜索 / PT 广场时会带「⊘不收藏」徽标，订阅自动下载也不会再下单；
+            「隐藏已看/在库」开关会把它藏起来。备注可留空。
+          </div>
+          <v-text-field
+            v-model="memoryNote"
+            label="备注（可选，如：剧情一般 / 画质糊）"
+            variant="outlined"
+            density="compact"
+            hide-details
+            maxlength="200"
+            counter
+            single-line
+            class="avh-mem__note"
+            @keydown.enter="submitMemory(markedDiscarded ? 'seen' : 'discarded')"
+          />
+        </v-card-text>
+        <v-card-actions class="avh-mem__acts">
+          <v-btn
+            v-if="memoryBadge"
+            variant="text"
+            size="small"
+            color="error"
+            :loading="memoryBusy"
+            :disabled="memoryBusy"
+            @click="forgetMemory"
+          >忘掉记录</v-btn>
+          <v-spacer />
+          <v-btn variant="text" size="small" @click="memoryDialog = false">取消</v-btn>
+          <v-btn
+            v-if="markedDiscarded"
+            variant="outlined"
+            size="small"
+            :loading="memoryBusy"
+            :disabled="memoryBusy"
+            @click="submitMemory('seen')"
+          >✔ 改回已看过</v-btn>
+          <v-btn
+            v-else
+            color="primary"
+            variant="flat"
+            size="small"
+            :loading="memoryBusy"
+            :disabled="memoryBusy"
+            @click="submitMemory('discarded')"
+          >⊘ 标记不收藏</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-navigation-drawer>
 </template>
 
@@ -1851,9 +2081,10 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 }
 
 /*
- * 「已下载」行（契约 §5.2）：与 `.avh-librow` 同构（同一个位置、同一套留白与圆角），
- * 只把语义色从 `primary` 换成 `info` —— 理由与 `NumCard` 的 `.avh-badge--dl` 一样：
- * 「此刻在库里」与「下载台账里记过（文件可能已删）」是两件事，同色会分不清看到的是哪一条。
+ * 影片记忆信息条（影片记忆 §5.2，取代原「✔ 曾下载（未入库）」单行）：与 `.avh-librow` 同构
+ * （同一个位置、同一套留白与圆角），语义色按状态分档 —— 默认 `info`（曾下载）；
+ * `--seen`（已看过）中性、`--del`（曾入库已删）secondary、`--disc`（不收藏）error、`--downloading` warning。
+ * 理由与 `NumCard` 的 `.avh-badge--dl` 一样：「此刻在库里」与「经历过」是两件事，同色会分不清。
  */
 .avh-dlrow {
   display: flex;
@@ -1866,6 +2097,68 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   border-radius: 8px;
   border: 1px solid rgba(var(--v-theme-info), 0.45);
   background: rgba(var(--v-theme-info), 0.16);
+}
+
+.avh-dlrow--seen {
+  border-color: rgba(var(--v-theme-on-surface), 0.22);
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.avh-dlrow--del {
+  border-color: rgba(var(--v-theme-secondary), 0.45);
+  background: rgba(var(--v-theme-secondary), 0.14);
+}
+
+.avh-dlrow--disc {
+  border-color: rgba(var(--v-theme-error), 0.45);
+  background: rgba(var(--v-theme-error), 0.12);
+}
+
+.avh-dlrow--downloading {
+  border-color: rgba(var(--v-theme-warning), 0.45);
+  background: rgba(var(--v-theme-warning), 0.14);
+}
+
+/* 状态短标签：比正文略重；`--disc` 时走 error 色 */
+.avh-dlrow__tag {
+  font-weight: 600;
+}
+
+.avh-dlrow--disc .avh-dlrow__tag {
+  color: rgb(var(--v-theme-error));
+}
+
+.avh-dlrow__text {
+  color: rgba(var(--v-theme-on-surface), 0.72);
+}
+
+.avh-dlrow__forget {
+  flex: none;
+}
+
+/* 影片记忆备注小弹窗 */
+.avh-mem__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.avh-mem__body {
+  padding-top: 4px;
+}
+
+.avh-mem__hint {
+  margin-bottom: 10px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.avh-mem__note {
+  margin-top: 2px;
+}
+
+.avh-mem__acts {
+  padding: 0 16px 12px;
 }
 
 /* 老 `.actorchips` / `.actorchip`：胶囊演员卡 */
