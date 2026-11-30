@@ -5,7 +5,7 @@
 番号发现、PT 广场、订阅、选种洗版与入库联动的一体化插件
 
 [![MoviePilot](https://img.shields.io/badge/MoviePilot-v3.x-4c6ef5?style=flat-square)](https://github.com/jxxghp/MoviePilot)
-[![Plugin Version](https://img.shields.io/badge/plugin-1.0.0-7048e8?style=flat-square)](package.v3.json)
+[![Plugin Version](https://img.shields.io/badge/plugin-1.0.1-7048e8?style=flat-square)](package.v3.json)
 [![Release](https://img.shields.io/github/v/release/ssmengyan/MoviePilot-Plugins-AV?style=flat-square&label=release)](https://github.com/ssmengyan/MoviePilot-Plugins-AV/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3da639?style=flat-square)](LICENSE)
 
@@ -41,6 +41,7 @@
 - **订阅与自动追新**：按番号或按演员订阅，自定义命中规则（含「AI 破解优先」开关），内置限流防风控。
 - **选种、下载与洗版**：PT / BT 候选种子打分表（站点、规格、做种数、体积），多行并发下单；库内版本画像读取 Emby 真实分辨率与 LTX / 中字特征并提示升级；已入库番号洗版可选「合并保留多版本」或「下完删旧文件」（四重路径安全校验，只删旧视频与同名 `.nfo`，不碰下载器种子）。
 - **下载进度与历史台账**：实时队列、取消后换资源或彻底放弃；下载历史持久化，文件删了仍认账。
+- **影片记忆与防重下**：下载过、在 Emby 出现过的番号永久记住（含已删、已标不收藏）；榜单 / 搜索 / 演员作品史 / PT 广场 / 候选表在未入库时标出「⊘ 不收藏 / ✔ 曾下载 / ↺ 曾入库 / ✔ 已看过」，手动下单前二次确认，订阅自动下单前查重拦截；「下载历史」新增「全部记忆足迹」视图，可搜索、按状态筛选与一键标记。
 - **我的演员 & 已入库卡片墙**：演员简体中文名全链路回显、自定义备注、Emby 入库状态标记、一键重刷元数据、切换栏目自动记住滚动位置。
 - **通知系统**：站内通知抽屉 + 推送到 MoviePilot 已配置的通知渠道（可按分类与 CRON 定制）。
 
