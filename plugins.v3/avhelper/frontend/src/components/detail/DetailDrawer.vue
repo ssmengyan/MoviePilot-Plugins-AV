@@ -63,7 +63,7 @@ import {
   setLongUrl,
 } from '../../composables/detailCache'
 import { rankCache } from '../../composables/discoverCache'
-import { duplicateConfirmMessage, seenBadge, seenTooltip, type SeenInfo } from '../../composables/filmMemory'
+import { duplicateConfirmMessage, memoryResponse, seenBadge, seenTooltip, type SeenInfo } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
   loadWashMode,
@@ -782,6 +782,8 @@ function spot4k(torrent: PtTorrent): boolean {
 async function downloadSpot(torrent: PtTorrent): Promise<void> {
   const token = String(torrent?.token || '')
   if (!token || spotDlState.value[token]) return
+  // 软确认（影片记忆 §5.3）：不在库但曾下载 / 有记忆时先弹确认框；在库洗版由 guard 自动放行
+  if (!(await guardDuplicateDownload())) return
   spotDlState.value = { ...spotDlState.value, [token]: 'busy' }
   const mode: WashMode | '' = spotLib.value ? spotWashMode.value : ''
   const res = await submitPtDownload(props.api, token, mode)
@@ -859,29 +861,61 @@ async function submitMemory(status: 'discarded' | 'seen'): Promise<void> {
   if (!number || memoryBusy.value || !api || typeof api.post !== 'function') return
   memoryBusy.value = true
   try {
-    const res: any = await api.post(MEMORY_ENDPOINT, {
+    const res: Record<string, any> = memoryResponse(await api.post(MEMORY_ENDPOINT, {
       number,
       status,
       note: memoryNote.value,
       title: String(movie.value.title || ''),
       actor: String(movie.value.actor || ''),
       thumb: String(movie.value.thumb || ''),
-    })
-    if (res && res.success === false) {
+    }))
+    if (res.success === false) {
       pushBottomToast('warning', '标记失败')
       pushBottomToast('info', String(res.message || '请稍后重试'))
       return
     }
-    const seen = (res && res.seen) || null
+    const seen = (res.seen || null) as SeenInfo | null
     seenOverride.value = { ...seenOverride.value, [number]: seen }
+    syncDetailMemory(number, seen)
     memoryDialog.value = false
-    pushBottomToast('success', String((res && res.message) || (status === 'discarded' ? '已标记为不收藏' : '已标记为看过')))
+    pushBottomToast('success', String(res.message || (status === 'discarded' ? '已标记为不收藏' : '已标记为看过')))
     emit('refreshSide')
   } catch (err) {
     pushBottomToast('warning', '标记失败')
     pushBottomToast('info', String((err as any)?.message || '请稍后重试'))
   } finally {
     memoryBusy.value = false
+  }
+}
+
+/**
+ * 标记 / 忘掉成功后，把结果**同步进详情缓存**（`detailCache` 里该片 `movie.seen` / `downloaded`）与
+ * 榜单缓存（`rankCache` 里的同号卡片）：抽屉关闭重开、或回榜单时看到的才是新状态，不是旧载荷。
+ * `seen=null` 表示「已忘掉」：删掉 `seen` 并把老的 `downloaded` 一并清掉，否则徽标会弹回「✔曾下载」。
+ */
+function syncDetailMemory(number: string, seen: SeenInfo | null): void {
+  const entry = cachedDetail(number)
+  const mv = entry && entry.data ? entry.data.movie : null
+  if (mv && typeof mv === 'object') {
+    if (seen) mv.seen = seen
+    else {
+      delete mv.seen
+      mv.downloaded = false
+    }
+  }
+  try {
+    rankCache.forEach(item => {
+      (item.data || []).forEach(card => {
+        if (String((card as any).number || '') !== number) return
+        if (seen) (card as any).seen = seen
+        else {
+          delete (card as any).seen
+          ;(card as any).downloaded = false
+        }
+      })
+    })
+  } catch {
+    /* 榜单缓存是旁路，改不动也不影响抽屉 */
   }
 }
 
@@ -903,17 +937,18 @@ async function forgetMemory(): Promise<void> {
   if (!ok) return
   memoryBusy.value = true
   try {
-    const res: any = await api.delete(MEMORY_ENDPOINT, {
+    const res: Record<string, any> = memoryResponse(await api.delete(MEMORY_ENDPOINT, {
       params: { key: number, clear_download: 1 },
-    })
-    if (res && res.success === false) {
+    }))
+    if (res.success === false) {
       pushBottomToast('warning', '操作失败')
       pushBottomToast('info', String(res.message || '请稍后重试'))
       return
     }
     seenOverride.value = { ...seenOverride.value, [number]: null }
+    syncDetailMemory(number, null)
     memoryDialog.value = false
-    pushBottomToast('success', String((res && res.message) || '已忘掉记录'))
+    pushBottomToast('success', String(res.message || '已忘掉记录'))
     emit('refreshSide')
   } catch (err) {
     pushBottomToast('warning', '操作失败')

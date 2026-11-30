@@ -136,7 +136,7 @@
  * 窗口宽度小于该值时抽屉左边缘会超出屏幕，标题与关闭按钮不可见 ——
  * 用 `max-width` 把抽屉收进视口，正文区域自行滚动。
  */
-.avh-detail[data-v-41d0bb3e] {
+.avh-detail[data-v-515a3cb4] {
   max-width: 96vw !important;
 }
 
@@ -154,7 +154,7 @@
  * （`scrollTopIfFresh()` 仍两个容器都归零：换片那一帧 body 可能还没溢出，
  *  偏移会短暂留在 `__content` 上。）
  */
-.avh-detail[data-v-41d0bb3e] .v-navigation-drawer__content {
+.avh-detail[data-v-515a3cb4] .v-navigation-drawer__content {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -166,7 +166,7 @@
  * 标题栏本身位于滚动容器之外（见上方 `__content` 的 flex 列），因此它始终常驻；
  * 背景取半透明表面色，滚动内容从其下方经过时保持通透，颜色仍由主题派生。
  */
-.avh-detail__head[data-v-41d0bb3e] {
+.avh-detail__head[data-v-515a3cb4] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -179,7 +179,7 @@
 }
 
 /* 标题前的用途标签（小字，弱化） */
-.avh-detail__kicker[data-v-41d0bb3e] {
+.avh-detail__kicker[data-v-515a3cb4] {
   flex: none;
   font-size: 11px;
   letter-spacing: 0.4px;
@@ -187,26 +187,26 @@
 }
 
 /* 番号作为标题栏主标题 */
-.avh-detail__title[data-v-41d0bb3e] {
+.avh-detail__title[data-v-515a3cb4] {
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.3px;
 }
-.avh-detail__copy[data-v-41d0bb3e] {
+.avh-detail__copy[data-v-515a3cb4] {
   flex: none;
 }
-.avh-detail__spacer[data-v-41d0bb3e] {
+.avh-detail__spacer[data-v-515a3cb4] {
   flex: 1;
 }
 
 /* 老 `.drawer .db{overflow:auto;padding:18px}` */
-.avh-detail__body[data-v-41d0bb3e] {
+.avh-detail__body[data-v-515a3cb4] {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 18px;
 }
-.avh-hint[data-v-41d0bb3e] {
+.avh-hint[data-v-515a3cb4] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
@@ -219,7 +219,7 @@
  * `::after` 是向表面色过渡的线性渐变。两层叠加后正文仍落在接近纯表面色的底色上，
  * 深浅主题下的对比度都不受影响。
  */
-.avh-hero[data-v-41d0bb3e] {
+.avh-hero[data-v-515a3cb4] {
   position: relative;
   isolation: isolate;
   display: flex;
@@ -232,7 +232,7 @@
   border-radius: var(--avh-radius-lg);
   background: var(--avh-surface-subtle);
 }
-.avh-hero[data-v-41d0bb3e]::before {
+.avh-hero[data-v-515a3cb4]::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -243,7 +243,7 @@
   filter: blur(36px) saturate(130%);
   opacity: 0.14;
 }
-.avh-hero[data-v-41d0bb3e]::after {
+.avh-hero[data-v-515a3cb4]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -254,33 +254,33 @@
     rgb(var(--v-theme-surface)) 82%
   );
 }
-.avh-hero__big[data-v-41d0bb3e] {
+.avh-hero__big[data-v-515a3cb4] {
   width: min(420px, 46vw);
   flex: none;
 }
-.avh-hero__big img[data-v-41d0bb3e] {
+.avh-hero__big img[data-v-515a3cb4] {
   display: block;
   width: 100%;
   border-radius: 10px;
   cursor: zoom-in;
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
-.avh-hero__info[data-v-41d0bb3e] {
+.avh-hero__info[data-v-515a3cb4] {
   flex: 1;
   min-width: 260px;
 }
-.avh-hero__num[data-v-41d0bb3e] {
+.avh-hero__num[data-v-515a3cb4] {
   margin: 0 0 8px;
   font-size: 24px;
 }
-.avh-hero__ttl[data-v-41d0bb3e] {
+.avh-hero__ttl[data-v-515a3cb4] {
   font-size: 13px;
   line-height: 1.7;
   color: rgba(var(--v-theme-on-surface), 0.68);
 }
 
 /* 老 `.librow`：已入库横幅 */
-.avh-librow[data-v-41d0bb3e] {
+.avh-librow[data-v-515a3cb4] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -292,12 +292,12 @@
   border: 1px solid rgba(var(--v-theme-primary), 0.45);
   background: rgba(var(--v-theme-primary), 0.16);
 }
-.avh-librow a[data-v-41d0bb3e] {
+.avh-librow a[data-v-515a3cb4] {
   color: rgb(var(--v-theme-primary));
 }
 
 /* 库内版本胶囊：与「✔ 已在 Emby 库中」同一行，比正文弱一档 */
-.avh-librow__ver[data-v-41d0bb3e] {
+.avh-librow__ver[data-v-515a3cb4] {
   padding: 1px 8px;
   font-size: 11.5px;
   border-radius: 999px;
@@ -312,7 +312,7 @@
  * `--seen`（已看过）中性、`--del`（曾入库已删）secondary、`--disc`（不收藏）error、`--downloading` warning。
  * 理由与 `NumCard` 的 `.avh-badge--dl` 一样：「此刻在库里」与「经历过」是两件事，同色会分不清。
  */
-.avh-dlrow[data-v-41d0bb3e] {
+.avh-dlrow[data-v-515a3cb4] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -324,66 +324,66 @@
   border: 1px solid rgba(var(--v-theme-info), 0.45);
   background: rgba(var(--v-theme-info), 0.16);
 }
-.avh-dlrow--seen[data-v-41d0bb3e] {
+.avh-dlrow--seen[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-on-surface), 0.22);
   background: rgba(var(--v-theme-on-surface), 0.06);
 }
-.avh-dlrow--del[data-v-41d0bb3e] {
+.avh-dlrow--del[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-secondary), 0.45);
   background: rgba(var(--v-theme-secondary), 0.14);
 }
-.avh-dlrow--disc[data-v-41d0bb3e] {
+.avh-dlrow--disc[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-error), 0.45);
   background: rgba(var(--v-theme-error), 0.12);
 }
-.avh-dlrow--downloading[data-v-41d0bb3e] {
+.avh-dlrow--downloading[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-warning), 0.45);
   background: rgba(var(--v-theme-warning), 0.14);
 }
 
 /* 状态短标签：比正文略重；`--disc` 时走 error 色 */
-.avh-dlrow__tag[data-v-41d0bb3e] {
+.avh-dlrow__tag[data-v-515a3cb4] {
   font-weight: 600;
 }
-.avh-dlrow--disc .avh-dlrow__tag[data-v-41d0bb3e] {
+.avh-dlrow--disc .avh-dlrow__tag[data-v-515a3cb4] {
   color: rgb(var(--v-theme-error));
 }
-.avh-dlrow__text[data-v-41d0bb3e] {
+.avh-dlrow__text[data-v-515a3cb4] {
   color: rgba(var(--v-theme-on-surface), 0.72);
 }
-.avh-dlrow__forget[data-v-41d0bb3e] {
+.avh-dlrow__forget[data-v-515a3cb4] {
   flex: none;
 }
 
 /* 影片记忆备注小弹窗 */
-.avh-mem__title[data-v-41d0bb3e] {
+.avh-mem__title[data-v-515a3cb4] {
   font-size: 15px;
   font-weight: 600;
 }
-.avh-mem__body[data-v-41d0bb3e] {
+.avh-mem__body[data-v-515a3cb4] {
   padding-top: 4px;
 }
-.avh-mem__hint[data-v-41d0bb3e] {
+.avh-mem__hint[data-v-515a3cb4] {
   margin-bottom: 10px;
   font-size: 12px;
   line-height: 1.7;
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
-.avh-mem__note[data-v-41d0bb3e] {
+.avh-mem__note[data-v-515a3cb4] {
   margin-top: 2px;
 }
-.avh-mem__acts[data-v-41d0bb3e] {
+.avh-mem__acts[data-v-515a3cb4] {
   padding: 0 16px 12px;
 }
 
 /* 老 `.actorchips` / `.actorchip`：胶囊演员卡 */
-.avh-actorchips[data-v-41d0bb3e] {
+.avh-actorchips[data-v-515a3cb4] {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   margin: 10px 0;
 }
-.avh-actorchip[data-v-41d0bb3e] {
+.avh-actorchip[data-v-515a3cb4] {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -394,7 +394,7 @@
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
-.avh-actorchip[data-v-41d0bb3e]:hover {
+.avh-actorchip[data-v-515a3cb4]:hover {
   border-color: rgb(var(--v-theme-secondary));
 }
 
@@ -405,24 +405,24 @@
  * 基线周围再撑出空档（没有备注时胶囊会突然变高）。归零后由子元素自己定行高，
  * 有备注两行、没备注一行，都不会多出空白。
  */
-.avh-actorchip__body[data-v-41d0bb3e] {
+.avh-actorchip__body[data-v-515a3cb4] {
   display: flex;
   flex-direction: column;
   line-height: 0;
 }
-.avh-actorchip__nm[data-v-41d0bb3e] {
+.avh-actorchip__nm[data-v-515a3cb4] {
   line-height: 1.35;
 }
 
 /* 辅位（原名）：仅当主位是中文名时才画，浅色 + 小一号，与 `ActorRow` 的 `.avh-actor__zh` 同一口径 */
-.avh-actorchip__zh[data-v-41d0bb3e],
+.avh-actorchip__zh[data-v-515a3cb4],
 
-.avh-actorchip__alias[data-v-41d0bb3e] {
+.avh-actorchip__alias[data-v-515a3cb4] {
   font-size: 11px;
   line-height: 1.3;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-actorchip__av[data-v-41d0bb3e] {
+.avh-actorchip__av[data-v-515a3cb4] {
   width: 26px;
   height: 26px;
   flex: none;
@@ -431,19 +431,19 @@
 }
 
 /* 演员胶囊右端的紧凑箭头：整颗胶囊可点，箭头只做指向，不占文字宽度 */
-.avh-actorchip__more[data-v-41d0bb3e] {
+.avh-actorchip__more[data-v-515a3cb4] {
   flex: none;
   margin-inline-start: 2px;
   font-size: 15px;
   line-height: 1;
   color: rgba(var(--v-theme-on-surface), 0.45);
 }
-.avh-actorchip:hover .avh-actorchip__more[data-v-41d0bb3e] {
+.avh-actorchip:hover .avh-actorchip__more[data-v-515a3cb4] {
   color: rgb(var(--v-theme-secondary));
 }
 
 /* 老 `.kv`：键值对一行，键比正文更淡；P2-4 起每一项是一颗带柔和底色的小胶囊 */
-.avh-kv[data-v-41d0bb3e] {
+.avh-kv[data-v-515a3cb4] {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -456,7 +456,7 @@
  * 胶囊（Info Pill）：柔和底色 + 极浅描边 + 全圆角。
  * 键与值之间的间距由 `gap` 承担，因此模板里 `<b>` 与值之间不必保留空格文本节点。
  */
-.avh-kv > span[data-v-41d0bb3e] {
+.avh-kv > span[data-v-515a3cb4] {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
@@ -465,11 +465,11 @@
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.05);
 }
-.avh-kv b[data-v-41d0bb3e] {
+.avh-kv b[data-v-515a3cb4] {
   font-weight: 400;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-acts[data-v-41d0bb3e] {
+.avh-acts[data-v-515a3cb4] {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -477,7 +477,7 @@
 }
 
 /* 老 `.secttl` */
-.avh-secttl[data-v-41d0bb3e] {
+.avh-secttl[data-v-515a3cb4] {
   margin: 20px 0 8px;
   font-size: 12px;
   letter-spacing: 0.4px;
@@ -485,7 +485,7 @@
 }
 
 /* 磁力区标题行：标题在左，筛选与排序胶囊在右 */
-.avh-secttl--row[data-v-41d0bb3e] {
+.avh-secttl--row[data-v-515a3cb4] {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -493,7 +493,7 @@
 }
 
 /* 胶囊切换组（口径与 `DiscoverView.vue` 的 `.avh-tabs` 相同，尺寸更小一号） */
-.avh-pills[data-v-41d0bb3e] {
+.avh-pills[data-v-515a3cb4] {
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -501,7 +501,7 @@
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
-.avh-pills button[data-v-41d0bb3e] {
+.avh-pills button[data-v-515a3cb4] {
   padding: 2px 10px;
   font-size: 11px;
   color: rgba(var(--v-theme-on-surface), 0.55);
@@ -510,16 +510,16 @@
   border-radius: 999px;
   cursor: pointer;
 }
-.avh-pills button[data-v-41d0bb3e]:hover {
+.avh-pills button[data-v-515a3cb4]:hover {
   color: rgb(var(--v-theme-on-surface));
 }
-.avh-pills__on[data-v-41d0bb3e] {
+.avh-pills__on[data-v-515a3cb4] {
   color: rgb(var(--v-theme-on-primary)) !important;
   background: rgb(var(--v-theme-primary)) !important;
 }
 
 /* 老 `.shots`：`repeat(auto-fill,minmax(250px,1fr))` */
-.avh-shots[data-v-41d0bb3e] {
+.avh-shots[data-v-515a3cb4] {
   display: grid;
   gap: 10px;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -527,7 +527,7 @@
 }
 
 /* 老 `.shot`：固定 16:9 格子 + `::before` 同图模糊底 */
-.avh-shot[data-v-41d0bb3e] {
+.avh-shot[data-v-515a3cb4] {
   position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -535,7 +535,7 @@
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-shot--blur[data-v-41d0bb3e]::before {
+.avh-shot--blur[data-v-515a3cb4]::before {
   content: '';
   position: absolute;
   inset: -10px;
@@ -547,16 +547,16 @@
 }
 
 /* 图压在模糊底之上；`Thumb` 里的 img 默认 `object-fit:cover`，这里改成 contain（不裁切） */
-.avh-shot[data-v-41d0bb3e] .avh-thumb {
+.avh-shot[data-v-515a3cb4] .avh-thumb {
   position: absolute;
   inset: 0;
   z-index: 1;
   background: transparent;
 }
-.avh-shot[data-v-41d0bb3e] .avh-thumb img {
+.avh-shot[data-v-515a3cb4] .avh-thumb img {
   object-fit: contain;
 }
-.avh-shot__noimg[data-v-41d0bb3e] {
+.avh-shot__noimg[data-v-515a3cb4] {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -568,23 +568,23 @@
 }
 
 /* 老 `.mag` 那一行：左内容 + 右「⬇ 下载」 */
-.avh-mag[data-v-41d0bb3e] {
+.avh-mag[data-v-515a3cb4] {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-mag[data-v-41d0bb3e]:last-child {
+.avh-mag[data-v-515a3cb4]:last-child {
   border-bottom: none;
 }
-.avh-mag__mg[data-v-41d0bb3e] {
+.avh-mag__mg[data-v-515a3cb4] {
   flex: 1;
   min-width: 0;
 }
 
 /* 右侧操作列：下载与复制两颗按钮竖排，宽度固定，不挤压左侧种子名 */
-.avh-mag__acts[data-v-41d0bb3e] {
+.avh-mag__acts[data-v-515a3cb4] {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -595,30 +595,30 @@
  * 含中字且高清的优质条目：左侧柔和绿色竖线高亮。
  * 只在 `visibleMagnets` 里逐条判定，不改变其它条目的排版。
  */
-.avh-mag--best[data-v-41d0bb3e] {
+.avh-mag--best[data-v-515a3cb4] {
   padding-left: 10px;
   border-left: 2px solid rgba(var(--v-theme-success), 0.55);
 }
-.avh-mag__mn[data-v-41d0bb3e] {
+.avh-mag__mn[data-v-515a3cb4] {
   margin: 2px 0 4px;
   font-size: 12.5px;
   line-height: 1.5;
   word-break: break-all;
 }
-.avh-mag__mh[data-v-41d0bb3e] {
+.avh-mag__mh[data-v-515a3cb4] {
   font-size: 11px;
   color: rgba(var(--v-theme-on-surface), 0.5);
   word-break: break-all;
 }
-.avh-mag__mh--link[data-v-41d0bb3e] {
+.avh-mag__mh--link[data-v-515a3cb4] {
   margin-top: 4px;
 }
-.avh-mag__hash[data-v-41d0bb3e] {
+.avh-mag__hash[data-v-515a3cb4] {
   color: rgb(var(--v-theme-primary));
 }
 
 /* `.tag` / `.tag.on` / `.tag.pref` 的等价样式（老 `app.css` 同名规则） */
-.avh-tag[data-v-41d0bb3e] {
+.avh-tag[data-v-515a3cb4] {
   display: inline-block;
   margin-right: 4px;
   padding: 1px 6px;
@@ -627,56 +627,56 @@
   border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-tag--on[data-v-41d0bb3e] {
+.avh-tag--on[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-success), 0.45);
   background: rgba(var(--v-theme-success), 0.18);
   color: rgb(var(--v-theme-on-surface));
 }
-.avh-tag--pref[data-v-41d0bb3e] {
+.avh-tag--pref[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-primary), 0.5);
   background: rgba(var(--v-theme-primary), 0.22);
   color: rgb(var(--v-theme-on-surface));
 }
 
 /* AI 破解：主色，与普通「破解」（次要色）区分 */
-.avh-tag--ai[data-v-41d0bb3e] {
+.avh-tag--ai[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-primary), 0.55);
   background: rgba(var(--v-theme-primary), 0.26);
   color: rgb(var(--v-theme-on-surface));
 }
-.avh-tag--4k[data-v-41d0bb3e] {
+.avh-tag--4k[data-v-515a3cb4] {
   border-color: rgba(var(--v-theme-info), 0.5);
   background: rgba(var(--v-theme-info), 0.2);
   color: rgb(var(--v-theme-on-surface));
 }
 
 /* PT 站点现货：与磁力行同一套排布（左内容 + 右按钮） */
-.avh-spot[data-v-41d0bb3e] {
+.avh-spot[data-v-515a3cb4] {
   margin-top: 6px;
 }
-.avh-spot__row[data-v-41d0bb3e] {
+.avh-spot__row[data-v-515a3cb4] {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 9px 0;
   border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-spot__row[data-v-41d0bb3e]:last-child {
+.avh-spot__row[data-v-515a3cb4]:last-child {
   border-bottom: none;
 }
-.avh-spot__main[data-v-41d0bb3e] {
+.avh-spot__main[data-v-515a3cb4] {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* 完整副标题：折行显示，不省略 */
-.avh-spot__sub[data-v-41d0bb3e] {
+.avh-spot__sub[data-v-515a3cb4] {
   margin-bottom: 4px;
   font-size: 12.5px;
   line-height: 1.55;
   word-break: break-all;
 }
-.avh-spot__meta[data-v-41d0bb3e] {
+.avh-spot__meta[data-v-515a3cb4] {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -685,29 +685,29 @@
 }
 
 /* 老 `.longwrap` / `.longwrap img` / `.longerr` */
-.avh-longwrap[data-v-41d0bb3e] {
+.avh-longwrap[data-v-515a3cb4] {
   margin-top: 8px;
 }
-.avh-longimg[data-v-41d0bb3e] {
+.avh-longimg[data-v-515a3cb4] {
   display: block;
   max-width: 100%;
   cursor: zoom-in;
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
-.avh-longerr[data-v-41d0bb3e] {
+.avh-longerr[data-v-515a3cb4] {
   font-size: 12px;
   line-height: 1.8;
   color: rgb(var(--v-theme-warning));
 }
-.avh-longerr__url[data-v-41d0bb3e] {
+.avh-longerr__url[data-v-515a3cb4] {
   margin-top: 4px;
   word-break: break-all;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-longerr__act[data-v-41d0bb3e] {
+.avh-longerr__act[data-v-515a3cb4] {
   margin-top: 6px;
 }
-.avh-skeleton__tip[data-v-41d0bb3e] {
+.avh-skeleton__tip[data-v-515a3cb4] {
   margin-top: 10px;
 }

@@ -7,7 +7,7 @@ import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, r as recordKey, p as parseDownloadList, n as normKey } from './downloadHistory-Devq5_oO.js';
-import { m as memoryMatches, b as memoryQueryHit, c as memoryStatusText, p as parseMemoryList } from './filmMemory-Db1Snafn.js';
+import { m as memoryMatches, b as memoryQueryHit, c as memoryStatusText, p as parseMemoryList, e as memoryStatusTone, f as memoryResponse } from './filmMemory-DMOsIkm8.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { q as queueMissingThumbs, f as filledThumbs } from './common-Dt36kS2U.js';
 import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
@@ -306,7 +306,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     const noteTarget = ref$1(null);
     const noteDraft = ref$1("");
     function applyMemoryList(response) {
-      const parsed = parseMemoryList(unwrap(response));
+      const parsed = parseMemoryList(response);
       memoryItems.value = parsed.items;
       memoryServerCounts.value = parsed.counts;
       memoryLoaded.value = true;
@@ -340,12 +340,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       return String(row.lastSeenAt || row.firstSeenAt || "").trim() || "—";
     }
     function memoryChipColor(row) {
-      const status = row.seen?.status || "";
-      if (status === "discarded" || row.status === "discarded") return "error";
-      if (status === "emby_deleted" || !status && row.deletedAt) return "secondary";
-      if (status === "downloaded") return "info";
-      if (row.lib) return "success";
-      return void 0;
+      return memoryStatusTone(row);
     }
     function memoryChipHint(row) {
       const parts = [];
@@ -373,21 +368,21 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       }
       memoryBusyKey.value = key;
       try {
-        const res = await client.post(MEMORY_ENDPOINT, {
+        const res = memoryResponse(await client.post(MEMORY_ENDPOINT, {
           number: row.number || key,
           status,
           note: withNote ? noteDraft.value : row.note,
           title: row.title,
           actor: row.actor,
           thumb: row.thumb
-        });
-        if (res && res.success === false) {
+        }));
+        if (res.success === false) {
           t.warning(`标记失败：${String(res.message || "请稍后重试")}`);
           return;
         }
         applyMemoryList(res);
         noteDialog.value = false;
-        t.success(String(res && res.message || (status === "discarded" ? "已标记为不收藏" : "已改回已看过")));
+        t.success(String(res.message || (status === "discarded" ? "已标记为不收藏" : "已改回已看过")));
         if (withNote) t.info(displayNumber(row) || key);
       } catch (err) {
         t.warning(`标记失败：${errorText(err)}`);
@@ -1082,7 +1077,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-a3233b6e"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-7b871819"]]);
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 

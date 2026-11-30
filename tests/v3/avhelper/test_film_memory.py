@@ -198,6 +198,106 @@ class TestStoreMemory:
         assert store.memory_upsert("") is False
         assert store.memory_hide("") is False
 
+    def test_seed_downloads_backfills_old_ledger_idempotently(self, store_mod, tmp_path):
+        """升级前就在台账里的老片 → 回填进记忆；只认 hidden=0 / downloaded / PLUGIN_SOURCES。"""
+        store = store_mod.Store(db_path=tmp_path / "j.db")
+        store.init()
+        store.download_upsert("OLD-001", state="downloaded", source="plugin", title="老片一",
+                              actor="某演员", completed_at="2026-09-01 08:00:00",
+                              version_tags='{"resolution": "4K", "is_zh_sub": true}')
+        store.download_upsert("OLD-002", state="downloaded", source="queue", title="老片二",
+                              completed_at="2026-09-02 08:00:00")
+        # 这些不该回填：没下完 / 非 PLUGIN_SOURCES / 墓碑行
+        store.download_upsert("OLD-003", state="downloading", source="plugin")
+        store.download_upsert("OLD-004", state="downloaded", source="library")
+        store.download_upsert("OLD-005", state="downloaded", source="plugin")
+        store.download_delete("OLD-005")
+        assert store.memory_seed_downloads() == 2
+        memory = store.memory_map()
+        assert set(memory) == {"OLD1", "OLD2"}
+        row = memory["OLD1"]
+        assert row["sources"] == ["plugin"] and row["status"] == "seen"
+        assert row["title"] == "老片一" and row["actor"] == "某演员"
+        assert "4K" in row["last_version"] and "中字" in row["last_version"]
+        assert row["last_seen_at"] == "2026-09-01 08:00:00"
+        # 幂等：再跑一条都不插
+        assert store.memory_seed_downloads() == 0
+        assert len(store.memory_list()) == 2
+
+    def test_seed_downloads_never_overwrites_existing_or_tombstone(self, store_mod, tmp_path):
+        store = store_mod.Store(db_path=tmp_path / "k.db")
+        store.init()
+        # 已有 discarded + 备注：回填不许改成 seen、不许抹备注
+        store.memory_upsert("OLD-001", status="discarded", source="manual", note="剧情一般")
+        # 已有墓碑：回填不许解除
+        store.memory_upsert("OLD-002", source="manual")
+        store.memory_hide("OLD-002")
+        store.download_upsert("OLD-001", state="downloaded", source="plugin", title="老片一")
+        store.download_upsert("OLD-002", state="downloaded", source="plugin", title="老片二")
+        store.download_upsert("OLD-003", state="downloaded", source="plugin", title="老片三")
+        assert store.memory_seed_downloads() == 1          # 只有 OLD-003 是新插入
+        row = store.memory_map()["OLD1"]
+        assert row["status"] == "discarded" and row["note"] == "剧情一般"
+        assert row["sources"] == ["manual"]                 # only_insert：连来源都不动
+        assert "OLD2" not in store.memory_map()
+        hidden = [r for r in store.memory_list(include_hidden=True) if r["key"] == "OLD2"][0]
+        assert hidden["hidden"] == 1 and hidden["sources"] == ["manual"]
+        assert store.memory_map()["OLD3"]["title"] == "老片三"
+
+    def test_seed_downloads_respects_sources_filter(self, store_mod, tmp_path):
+        store = store_mod.Store(db_path=tmp_path / "l.db")
+        store.init()
+        store.download_upsert("OLD-001", state="downloaded", source="plugin")
+        store.download_upsert("OLD-002", state="downloaded", source="queue")
+        assert store.memory_seed_downloads(sources=["queue"]) == 1
+        assert set(store.memory_map()) == {"OLD2"}
+        assert store.memory_seed_downloads(sources=[]) == 0
+
+    def test_sync_emby_single_lock_single_transaction(self, store_mod, tmp_path, monkeypatch):
+        """整批合入只进一次锁；中途抛异常整批回滚（合入与消失标记都不会留一半）。"""
+        store = store_mod.Store(db_path=tmp_path / "m.db")
+        store.init()
+        store.memory_sync_emby([{"number": "IPZZ-822"}, {"number": "AAA-001"}])
+
+        class CountingLock:
+            def __init__(self, inner):
+                self.inner = inner
+                self.entered = 0
+
+            def __enter__(self):
+                self.entered += 1
+                return self.inner.__enter__()
+
+            def __exit__(self, *args):
+                return self.inner.__exit__(*args)
+
+        lock = CountingLock(store._lock)
+        monkeypatch.setattr(store, "_lock", lock)
+        result = store.memory_sync_emby([{"number": "IPZZ-822", "versionSummary": "4K"},
+                                         {"number": "BBB-002"}, {"number": "CCC-003"}])
+        assert result == {"synced": 3, "deleted": 1}       # IPZZ-822 更新 + 两条新插入；AAA-001 消失
+        assert lock.entered == 1
+
+        # 第二条合入时炸 → 抛出且一条都没写进去（BBB-002 没落、CCC-003 没落，AAA-001 的 deleted_at 还在）
+        real = store._memory_upsert_conn
+        calls = {"n": 0}
+
+        def flaky(conn, key, number, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise RuntimeError("磁盘炸了")
+            return real(conn, key, number, **kwargs)
+
+        monkeypatch.setattr(store, "_memory_upsert_conn", flaky)
+        lock.entered = 0
+        with pytest.raises(RuntimeError):
+            store.memory_sync_emby([{"number": "DDD-004"}, {"number": "EEE-005"}])
+        assert lock.entered == 1
+        memory = store.memory_map()
+        assert "DDD4" not in memory and "EEE5" not in memory
+        assert memory["AAA1"]["deleted_at"] != ""         # 之前那一轮写下的状态原样留着
+        assert memory["IPZZ822"]["last_version"] == "4K"
+
 
 # ---------------------------------------------------------------------------
 # 二、EmbyLibrary 回调与 memory_rows
@@ -575,3 +675,21 @@ class TestMemoryApi:
         plugin._on_emby_index_built({"AAA1": {"id": "6", "name": "AAA-001"}})
         assert plugin.store.memory_map()["IPZZ822"]["deleted_at"]
         assert plugin._batch_index_cache == (0.0, {})
+
+    def test_old_ledger_is_seeded_into_memory(self, plugin, store):
+        """升级前的老台账：`seed_downloads()` 与首次 `GET /memory` 都会幂等回填进记忆。"""
+        store.download_upsert("OLD-001", state="downloaded", source="plugin", title="老片一",
+                              completed_at="2026-09-01 08:00:00")
+        assert plugin.seed_memory() == 1
+        assert plugin.seed_memory() == 0                    # 进程内只跑一次
+        assert plugin.seed_memory(force=True) == 0          # 重跑也是幂等的（已有行只插不覆盖）
+        row = store.memory_map()["OLD1"]
+        assert row["title"] == "老片一" and row["sources"] == ["plugin"]
+        assert row["last_seen_at"] == "2026-09-01 08:00:00"
+        # 直接把台账再塞一条、重置标志 → 首次 GET 路径也能把它带出来
+        store.download_upsert("OLD-002", state="downloaded", source="plugin", title="老片二")
+        plugin._memory_seeded = False
+        res = call(plugin.api_memory(FakeRequest(method="GET")))
+        assert {item["key"] for item in res["items"]} == {"OLD1", "OLD2"}
+        assert res["counts"]["total"] == 2
+        assert plugin._memory_seeded is True

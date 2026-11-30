@@ -166,6 +166,8 @@ class AVHelper(_PluginBase):
     _javdb_auth_cache: Tuple[float, Dict[str, Any]] = (0.0, {})
     _warm_thread: Optional[threading.Thread] = None
     _warm_stop: Optional[threading.Event] = None
+    #: 老台账 → 影片记忆的回填是否已在本进程跑过（`seed_memory()`，每个进程只做一次）
+    _memory_seeded = False
 
     # ---------- 生命周期 ----------
 
@@ -1157,6 +1159,27 @@ class AVHelper(_PluginBase):
                 self.film_cache_forget()
         except Exception as error:
             logger.error(f"AVHelper 迁移老下载队列失败：{error}")
+        self.seed_memory()
+
+    def seed_memory(self, force: bool = False) -> int:
+        """老台账 → 影片记忆的幂等回填（每个进程只做一次，`force=True` 可重跑）；返回新插入条数。
+
+        影片记忆表比台账晚：升级前用插件下过、后来删掉的老片在 `film_memory` 里没有行，
+        不回填就进不了「全部记忆足迹」。`seed_downloads()` 与 `GET /memory` 都会调它。
+        """
+        if not force and getattr(self, "_memory_seeded", False):
+            return 0
+        self._memory_seeded = True
+        try:
+            seeded = int(self.store.memory_seed_downloads() or 0)
+        except Exception as error:
+            self._memory_seeded = False
+            logger.error(f"AVHelper 回填老台账到影片记忆失败：{error}")
+            return 0
+        if seeded:
+            logger.info(f"AVHelper 老台账回填影片记忆：{seeded} 条")
+            self.film_cache_forget()
+        return seeded
 
     def _duplicate_note(self, number: Any) -> str:
         return projection.duplicate_note(self, number)
@@ -1574,6 +1597,8 @@ class AVHelper(_PluginBase):
                 "，并已从下载历史移除" if done["cleared"] else "")
             fresh["clear_download"] = done["cleared"]
             return fresh
+        # 首次读取：先把升级前的老台账幂等回填进记忆（之后进程内不再重复）
+        await asyncio.to_thread(self.seed_memory)
         return await asyncio.to_thread(self._memory_payload)
 
     def _refresh_library_item(self, item_id: str, replace: bool = False) -> Dict[str, Any]:

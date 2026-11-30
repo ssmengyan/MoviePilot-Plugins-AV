@@ -11,7 +11,7 @@ import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { a as cachedDetail, l as longState, p as putDetailError, b as putDetail, f as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-DgM0Hk7e.js';
 import { r as rankCache } from './discoverCache-CGxtdC3A.js';
-import { s as seenBadge, e as seenTooltip, d as duplicateConfirmMessage } from './filmMemory-Db1Snafn.js';
+import { s as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-DMOsIkm8.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { e as squareOf, l as loadWashMode, c as saveWashMode, d as submitPtDownload } from './ptSquareCache-CUXDLobz.js';
 
@@ -926,6 +926,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     async function downloadSpot(torrent) {
       const token = String(torrent?.token || "");
       if (!token || spotDlState.value[token]) return;
+      if (!await guardDuplicateDownload()) return;
       spotDlState.value = { ...spotDlState.value, [token]: "busy" };
       const mode = spotLib.value ? spotWashMode.value : "";
       const res = await submitPtDownload(props.api, token, mode);
@@ -970,29 +971,54 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (!number || memoryBusy.value || !api || typeof api.post !== "function") return;
       memoryBusy.value = true;
       try {
-        const res = await api.post(MEMORY_ENDPOINT, {
+        const res = memoryResponse(await api.post(MEMORY_ENDPOINT, {
           number,
           status,
           note: memoryNote.value,
           title: String(movie.value.title || ""),
           actor: String(movie.value.actor || ""),
           thumb: String(movie.value.thumb || "")
-        });
-        if (res && res.success === false) {
+        }));
+        if (res.success === false) {
           pushBottomToast("warning", "标记失败");
           pushBottomToast("info", String(res.message || "请稍后重试"));
           return;
         }
-        const seen = res && res.seen || null;
+        const seen = res.seen || null;
         seenOverride.value = { ...seenOverride.value, [number]: seen };
+        syncDetailMemory(number, seen);
         memoryDialog.value = false;
-        pushBottomToast("success", String(res && res.message || (status === "discarded" ? "已标记为不收藏" : "已标记为看过")));
+        pushBottomToast("success", String(res.message || (status === "discarded" ? "已标记为不收藏" : "已标记为看过")));
         emit("refreshSide");
       } catch (err) {
         pushBottomToast("warning", "标记失败");
         pushBottomToast("info", String(err?.message || "请稍后重试"));
       } finally {
         memoryBusy.value = false;
+      }
+    }
+    function syncDetailMemory(number, seen) {
+      const entry2 = cachedDetail(number);
+      const mv = entry2 && entry2.data ? entry2.data.movie : null;
+      if (mv && typeof mv === "object") {
+        if (seen) mv.seen = seen;
+        else {
+          delete mv.seen;
+          mv.downloaded = false;
+        }
+      }
+      try {
+        rankCache.forEach((item) => {
+          (item.data || []).forEach((card) => {
+            if (String(card.number || "") !== number) return;
+            if (seen) card.seen = seen;
+            else {
+              delete card.seen;
+              card.downloaded = false;
+            }
+          });
+        });
+      } catch {
       }
     }
     async function forgetMemory() {
@@ -1009,17 +1035,18 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (!ok) return;
       memoryBusy.value = true;
       try {
-        const res = await api.delete(MEMORY_ENDPOINT, {
+        const res = memoryResponse(await api.delete(MEMORY_ENDPOINT, {
           params: { key: number, clear_download: 1 }
-        });
-        if (res && res.success === false) {
+        }));
+        if (res.success === false) {
           pushBottomToast("warning", "操作失败");
           pushBottomToast("info", String(res.message || "请稍后重试"));
           return;
         }
         seenOverride.value = { ...seenOverride.value, [number]: null };
+        syncDetailMemory(number, null);
         memoryDialog.value = false;
-        pushBottomToast("success", String(res && res.message || "已忘掉记录"));
+        pushBottomToast("success", String(res.message || "已忘掉记录"));
         emit("refreshSide");
       } catch (err) {
         pushBottomToast("warning", "操作失败");
@@ -1902,6 +1929,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-41d0bb3e"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-515a3cb4"]]);
 
 export { DetailDrawer as default };

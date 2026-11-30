@@ -4,7 +4,7 @@ import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { e as errorText } from './usePluginApi-BjaE5nzs.js';
-import { s as seenBadge } from './filmMemory-Db1Snafn.js';
+import { s as seenBadge } from './filmMemory-DMOsIkm8.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');

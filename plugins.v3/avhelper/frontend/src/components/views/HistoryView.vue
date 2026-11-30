@@ -55,7 +55,9 @@ import {
 import {
   memoryMatches,
   memoryQueryHit,
+  memoryResponse,
   memoryStatusText,
+  memoryStatusTone,
   parseMemoryList,
   type MemoryCounts,
   type MemoryFilter,
@@ -477,7 +479,7 @@ const noteDraft = ref('')
 
 /** 把一份 `/memory` 回执写回本地状态（GET / POST / DELETE 三条路都回整份列表）。 */
 function applyMemoryList(response: unknown): void {
-  const parsed = parseMemoryList(unwrap<any>(response))
+  const parsed = parseMemoryList(response)
   memoryItems.value = parsed.items
   memoryServerCounts.value = parsed.counts
   memoryLoaded.value = true
@@ -521,14 +523,9 @@ function memoryTimeText(row: MemoryRecord): string {
   return String(row.lastSeenAt || row.firstSeenAt || '').trim() || '—'
 }
 
-/** 状态标签颜色（`v-chip`）：不收藏 error / 曾入库已删 secondary / 曾下载 info / 仍在库 success / 已看过默认。 */
+/** 状态标签颜色（`v-chip`）：与 `memoryStatusText` 同一套优先级（不收藏 > 在库 > 投影分档），收口在 `filmMemory`。 */
 function memoryChipColor(row: MemoryRecord): string | undefined {
-  const status = row.seen?.status || ''
-  if (status === 'discarded' || row.status === 'discarded') return 'error'
-  if (status === 'emby_deleted' || (!status && row.deletedAt)) return 'secondary'
-  if (status === 'downloaded') return 'info'
-  if (row.lib) return 'success'
-  return undefined
+  return memoryStatusTone(row)
 }
 
 /** 状态标签悬停：完整的「日期 · 状态 · 版本 · 备注」。 */
@@ -565,21 +562,21 @@ async function saveMemory(row: MemoryRecord, status: 'discarded' | 'seen', withN
   }
   memoryBusyKey.value = key
   try {
-    const res: any = await client.post(MEMORY_ENDPOINT, {
+    const res: Record<string, any> = memoryResponse(await client.post(MEMORY_ENDPOINT, {
       number: row.number || key,
       status,
       note: withNote ? noteDraft.value : row.note,
       title: row.title,
       actor: row.actor,
       thumb: row.thumb,
-    })
-    if (res && res.success === false) {
+    }))
+    if (res.success === false) {
       t.warning(`标记失败：${String(res.message || '请稍后重试')}`)
       return
     }
     applyMemoryList(res)
     noteDialog.value = false
-    t.success(String((res && res.message) || (status === 'discarded' ? '已标记为不收藏' : '已改回已看过')))
+    t.success(String(res.message || (status === 'discarded' ? '已标记为不收藏' : '已改回已看过')))
     if (withNote) t.info(displayNumber(row as unknown as DownloadRecord) || key)
   } catch (err) {
     t.warning(`标记失败：${errorText(err)}`)

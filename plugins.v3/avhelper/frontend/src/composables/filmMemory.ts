@@ -139,13 +139,46 @@ export function seenTooltip(seen: SeenInfo | null | undefined): string {
   return parts.join(' · ')
 }
 
-/** 记忆表「状态」列的文案（与徽标同一套词，但 `discarded` 在表里说全称）。 */
+/** 记忆表「状态」列的文案：先看用户标记，再看是否在库，最后才按投影的 `seen.status` 分档。 */
 export function memoryStatusText(row: MemoryRecord): string {
-  if (row.seen && row.seen.status) return SEEN_LABEL[row.seen.status] || row.seen.status
-  if (row.status === 'discarded') return SEEN_LABEL.discarded
+  if (!row) return ''
+  // ① 用户标了「不收藏」最优先（表字段或投影任一命中）—— 哪怕此刻还在库里也要说出来
+  if (row.status === 'discarded' || row.seen?.status === 'discarded') return SEEN_LABEL.discarded
+  // ② 此刻在 Emby 库里
+  if (row.lib) return '✔在库'
+  // ③ 不在库：按投影分档；没有投影时按表字段兜底
+  const status = row.seen?.status
+  if (status && status in SEEN_LABEL) return SEEN_LABEL[status]
   if (row.deletedAt) return SEEN_LABEL.emby_deleted
-  if (row.lib) return '仍在库'
   return SEEN_LABEL.seen
+}
+
+/** 记忆表「状态」标签的语义色（与 `memoryStatusText` 同一套优先级）：error / success / secondary / info / 默认。 */
+export function memoryStatusTone(row: MemoryRecord): 'error' | 'success' | 'secondary' | 'info' | undefined {
+  if (!row) return undefined
+  if (row.status === 'discarded' || row.seen?.status === 'discarded') return 'error'
+  if (row.lib) return 'success'
+  const status = row.seen?.status
+  if (status === 'emby_deleted' || (!status && row.deletedAt)) return 'secondary'
+  if (status === 'downloaded') return 'info'
+  return undefined
+}
+
+/**
+ * `/memory` 三条接口的回执拆包（POST / DELETE 读 `success` / `seen` / `message`，GET 读 `items` / `counts`）。
+ *
+ * 宿主 axios 可能把整份回执再套一层 `{ data: {...} }`：契约回执本身带 `seen` / `items`，所以按
+ * 「有 `data` 且自身没有 `seen`/`items`」判壳再拆；不满足就原样返回。非对象一律给 `{}`。
+ * 不拆的后果是把 `seen` 读成 `undefined` 并写成 `null` 墓碑 —— 详情抽屉当场显示成"已忘掉"。
+ */
+export function memoryResponse(raw: unknown): Record<string, any> {
+  const obj = raw as Record<string, any> | null | undefined
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {}
+  if ('data' in obj && !('seen' in obj) && !('items' in obj)) {
+    const inner = obj.data
+    return inner && typeof inner === 'object' && !Array.isArray(inner) ? inner : {}
+  }
+  return obj
 }
 
 /**
@@ -196,7 +229,8 @@ export function duplicateConfirmMessage(number: string, seen: SeenInfo | null | 
 
 /** 从任意响应里取出 `/memory` 的 `items` / `counts`（三种形态都认，与 `parseDownloadList` 同一条容错链）。 */
 export function parseMemoryList(response: unknown): MemoryListPayload {
-  const raw = response as Record<string, any> | null | undefined
+  if (Array.isArray(response)) return { items: response as MemoryRecord[], counts: null }
+  const raw = memoryResponse(response) as Record<string, any> | null | undefined
   let items = Array.isArray(raw) ? (raw as MemoryRecord[]) : null
   let counts: MemoryCounts | null = null
   const countOf = (value: unknown): MemoryCounts | null => {

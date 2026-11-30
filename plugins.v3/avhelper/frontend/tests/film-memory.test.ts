@@ -12,7 +12,9 @@ import {
   isSeenOrOwned,
   memoryMatches,
   memoryQueryHit,
+  memoryResponse,
   memoryStatusText,
+  memoryStatusTone,
   parseMemoryList,
   seenBadge,
   seenTooltip,
@@ -169,13 +171,43 @@ describe('/memory 回执解析与筛选', () => {
     expect(memoryMatches(row({}), 'all')).toBe(true)
   })
 
-  it('memoryStatusText：与徽标同一套词，没有投影时按表字段给「仍在库 / ↺曾入库 / ⊘不收藏」', () => {
+  it('memoryStatusText：不收藏 > 在库 > 投影分档，没有投影时按表字段兜底', () => {
     expect(memoryStatusText(row({ seen: SEEN.downloaded }))).toBe('✔曾下载')
     expect(memoryStatusText(row({ seen: SEEN.seen }))).toBe('✔已看过')
-    expect(memoryStatusText(row({ lib: { id: '1' } }))).toBe('仍在库')
+    expect(memoryStatusText(row({ lib: { id: '1' } }))).toBe('✔在库')
     expect(memoryStatusText(row({ deletedAt: '2026-10-12 00:00:00' }))).toBe('↺曾入库')
     expect(memoryStatusText(row({ status: 'discarded' }))).toBe('⊘不收藏')
     expect(memoryStatusText(row({}))).toBe('✔已看过')
+    // 在库但用户标了不收藏：标记优先于在库（表字段与投影任一命中即可）
+    expect(memoryStatusText(row({ lib: { id: '1' }, status: 'discarded' }))).toBe('⊘不收藏')
+    expect(memoryStatusText(row({ lib: { id: '1' }, seen: SEEN.discarded }))).toBe('⊘不收藏')
+    // 在库且只是"看过"：说在库，不说已看过
+    expect(memoryStatusText(row({ lib: { id: '1' }, seen: SEEN.seen }))).toBe('✔在库')
+  })
+
+  it('memoryStatusTone 与文案同一套优先级', () => {
+    expect(memoryStatusTone(row({ lib: { id: '1' }, status: 'discarded' }))).toBe('error')
+    expect(memoryStatusTone(row({ lib: { id: '1' } }))).toBe('success')
+    expect(memoryStatusTone(row({ seen: SEEN.emby_deleted }))).toBe('secondary')
+    expect(memoryStatusTone(row({ deletedAt: '2026-10-12 00:00:00' }))).toBe('secondary')
+    expect(memoryStatusTone(row({ seen: SEEN.downloaded }))).toBe('info')
+    expect(memoryStatusTone(row({ seen: SEEN.seen }))).toBeUndefined()
+  })
+
+  it('memoryResponse：Axios {data} 壳要拆，契约回执（自带 seen/items）不拆，非对象给 {}', () => {
+    const receipt = { success: true, seen: SEEN.downloaded, item: { key: 'IPZZ961' }, items: [], counts: {} }
+    expect(memoryResponse({ data: receipt })).toEqual(receipt)
+    expect(memoryResponse(receipt)).toBe(receipt)
+    expect(memoryResponse({ data: { success: false, message: 'x' } })).toEqual({ success: false, message: 'x' })
+    expect(memoryResponse({ data: null })).toEqual({})
+    expect(memoryResponse(null)).toEqual({})
+    expect(memoryResponse('nope')).toEqual({})
+    expect(memoryResponse([1, 2])).toEqual({})
+  })
+
+  it('parseMemoryList 也认 {data:{items}} 壳', () => {
+    const items = [row({})]
+    expect(parseMemoryList({ data: { items, counts: { total: 1 } } }).items).toEqual(items)
   })
 
   it('本地搜索：番号归一后 / 标题 / 演员 / 备注任一命中', () => {

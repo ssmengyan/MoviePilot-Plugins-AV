@@ -2,7 +2,7 @@ import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { f as filledThumbs, s as scoreLevel } from './common-Dt36kS2U.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
-import { s as seenBadge } from './filmMemory-Db1Snafn.js';
+import { s as seenBadge } from './filmMemory-DMOsIkm8.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');

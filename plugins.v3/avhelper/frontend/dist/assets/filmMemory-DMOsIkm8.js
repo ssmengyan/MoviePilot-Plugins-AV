@@ -43,11 +43,31 @@ function seenTooltip(seen) {
   return parts.join(" · ");
 }
 function memoryStatusText(row) {
-  if (row.seen && row.seen.status) return SEEN_LABEL[row.seen.status] || row.seen.status;
-  if (row.status === "discarded") return SEEN_LABEL.discarded;
+  if (!row) return "";
+  if (row.status === "discarded" || row.seen?.status === "discarded") return SEEN_LABEL.discarded;
+  if (row.lib) return "✔在库";
+  const status = row.seen?.status;
+  if (status && status in SEEN_LABEL) return SEEN_LABEL[status];
   if (row.deletedAt) return SEEN_LABEL.emby_deleted;
-  if (row.lib) return "仍在库";
   return SEEN_LABEL.seen;
+}
+function memoryStatusTone(row) {
+  if (!row) return void 0;
+  if (row.status === "discarded" || row.seen?.status === "discarded") return "error";
+  if (row.lib) return "success";
+  const status = row.seen?.status;
+  if (status === "emby_deleted" || !status && row.deletedAt) return "secondary";
+  if (status === "downloaded") return "info";
+  return void 0;
+}
+function memoryResponse(raw) {
+  const obj = raw;
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+  if ("data" in obj && !("seen" in obj) && !("items" in obj)) {
+    const inner = obj.data;
+    return inner && typeof inner === "object" && !Array.isArray(inner) ? inner : {};
+  }
+  return obj;
 }
 function isSeenOrOwned(movie) {
   if (!movie) return false;
@@ -76,7 +96,8 @@ function duplicateConfirmMessage(number, seen, downloaded) {
   return lines.join("\n");
 }
 function parseMemoryList(response) {
-  const raw = response;
+  if (Array.isArray(response)) return { items: response, counts: null };
+  const raw = memoryResponse(response);
   let items = Array.isArray(raw) ? raw : null;
   let counts = null;
   const countOf = (value) => {
@@ -126,4 +147,4 @@ function memoryQueryHit(row, text, normKey) {
   return !!key && number.includes(key) || hay.includes(needle);
 }
 
-export { shouldConfirmDuplicate as a, memoryQueryHit as b, memoryStatusText as c, duplicateConfirmMessage as d, seenTooltip as e, isSeenOrOwned as i, memoryMatches as m, parseMemoryList as p, seenBadge as s };
+export { shouldConfirmDuplicate as a, memoryQueryHit as b, memoryStatusText as c, duplicateConfirmMessage as d, memoryStatusTone as e, memoryResponse as f, seenTooltip as g, isSeenOrOwned as i, memoryMatches as m, parseMemoryList as p, seenBadge as s };

@@ -1518,56 +1518,14 @@ class Store:
         key = _memory_key(number)
         if not key:
             return False
-        now = _now()
-        number_text = str(number or "").strip()
-        note_text = None if note is None else str(note or "").strip()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._lock:
             conn = self._connect()
             try:
-                row = conn.execute(
-                    "SELECT number, title, actor, thumb, status, sources_json, last_version, note, "
-                    "first_seen_at, hidden, deleted_at FROM film_memory WHERE key=?", (key,)
-                ).fetchone()
-                exists = row is not None
-                if exists and _to_int(row[9]) and not unhide:
-                    return False        # 墓碑：被动写入不碰（Emby 快照种不回来）
-                if exists:
-                    old_sources = _json_list(row[5])
-                    new_status = str(row[4] or "seen")
-                    if status:
-                        # 升级随时允许；降级（discarded → seen）只在 unhide=True 时放行
-                        if not (new_status == "discarded" and status != "discarded" and not unhide):
-                            new_status = str(status)
-                    fields = [
-                        _memory_number(number_text, row[0]), str(title or "") or row[1],
-                        str(actor or "") or row[2], str(thumb or "") or row[3],
-                    ]
-                    last_version_text = str(last_version or "") or row[6]
-                    note_final = row[7] if note_text is None else note_text
-                    first_seen = row[8] or now
-                    hidden = 0 if unhide else _to_int(row[9])
-                    deleted_at = "" if in_library else str(row[10] or "")
-                    sources = list(old_sources)
-                else:
-                    new_status = str(status or "seen")
-                    fields = [number_text, str(title or ""), str(actor or ""), str(thumb or "")]
-                    last_version_text = str(last_version or "")
-                    note_final = "" if note_text is None else note_text
-                    first_seen = now
-                    hidden = 0
-                    deleted_at = ""
-                    sources = []
-                src = str(source or "").strip()
-                if src and src not in sources:
-                    sources.append(src)
-                conn.execute(
-                    "INSERT OR REPLACE INTO film_memory(key, number, title, actor, thumb, status, "
-                    "sources_json, last_version, note, first_seen_at, last_seen_at, deleted_at, "
-                    "hidden, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (key, *fields, new_status, json.dumps(sources, ensure_ascii=False),
-                     last_version_text, note_final or "", first_seen, str(seen_at or "") or now,
-                     deleted_at or "", 1 if hidden else 0, now),
+                written = self._memory_upsert_conn(
+                    conn, key, number, status=status, source=source, title=title, actor=actor,
+                    thumb=thumb, last_version=last_version, note=note, seen_at=seen_at,
+                    unhide=unhide, in_library=in_library,
                 )
                 conn.commit()
             except Exception:
@@ -1576,6 +1534,67 @@ class Store:
                 except sqlite3.Error:
                     pass
                 raise
+        return written
+
+    def _memory_upsert_conn(self, conn: sqlite3.Connection, key: str, number: Any, *, status: str = "",
+                            source: str = "", title: str = "", actor: str = "", thumb: str = "",
+                            last_version: str = "", note: Any = None, seen_at: str = "",
+                            unhide: bool = False, in_library: bool = False,
+                            only_insert: bool = False) -> bool:
+        """`memory_upsert` 的无锁内核：在**调用方给的连接**上合并一行，不 commit、不持锁。
+
+        拆出来是为了批量路径（`memory_sync_emby` / `memory_seed_downloads`）能把几十条合入放进
+        **一次** `with self._lock:` + **一次** `conn.commit()` —— NAS 慢盘上逐条加锁提交会卡顿、
+        也更容易与 Emby 扫描撞锁。合并口径与 `memory_upsert` 的 docstring 一字不差，另加一条：
+        `only_insert=True` 时**已有行一律跳过**（老台账回填用：不覆盖既有状态 / 备注 / 来源）。
+        """
+        now = _now()
+        number_text = str(number or "").strip()
+        note_text = None if note is None else str(note or "").strip()
+        row = conn.execute(
+            "SELECT number, title, actor, thumb, status, sources_json, last_version, note, "
+            "first_seen_at, hidden, deleted_at FROM film_memory WHERE key=?", (key,)
+        ).fetchone()
+        exists = row is not None
+        if exists and (only_insert or (_to_int(row[9]) and not unhide)):
+            return False        # 只要新插入 / 墓碑：被动写入不碰（Emby 快照种不回来）
+        if exists:
+            old_sources = _json_list(row[5])
+            new_status = str(row[4] or "seen")
+            if status:
+                # 升级随时允许；降级（discarded → seen）只在 unhide=True 时放行
+                if not (new_status == "discarded" and status != "discarded" and not unhide):
+                    new_status = str(status)
+            fields = [
+                _memory_number(number_text, row[0]), str(title or "") or row[1],
+                str(actor or "") or row[2], str(thumb or "") or row[3],
+            ]
+            last_version_text = str(last_version or "") or row[6]
+            note_final = row[7] if note_text is None else note_text
+            first_seen = row[8] or now
+            hidden = 0 if unhide else _to_int(row[9])
+            deleted_at = "" if in_library else str(row[10] or "")
+            sources = list(old_sources)
+        else:
+            new_status = str(status or "seen")
+            fields = [number_text, str(title or ""), str(actor or ""), str(thumb or "")]
+            last_version_text = str(last_version or "")
+            note_final = "" if note_text is None else note_text
+            first_seen = now
+            hidden = 0
+            deleted_at = ""
+            sources = []
+        src = str(source or "").strip()
+        if src and src not in sources:
+            sources.append(src)
+        conn.execute(
+            "INSERT OR REPLACE INTO film_memory(key, number, title, actor, thumb, status, "
+            "sources_json, last_version, note, first_seen_at, last_seen_at, deleted_at, "
+            "hidden, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (key, *fields, new_status, json.dumps(sources, ensure_ascii=False),
+             last_version_text, note_final or "", first_seen, str(seen_at or "") or now,
+             deleted_at or "", 1 if hidden else 0, now),
+        )
         return True
 
     def memory_sync_emby(self, rows: List[dict]) -> Dict[str, int]:
@@ -1585,29 +1604,35 @@ class Store:
         对每条非空番号以 `source='emby'` 合入（更新 `last_seen_at` / `last_version`、清
         `deleted_at`，**不解除 `hidden=1`**）；再对库里 `hidden=0`、含 `emby` 来源、尚未标记
         且不在本次集合里的记录补写 `deleted_at=now`。返回 `{"synced": n, "deleted": m}`。
+
+        **单事务**：整批合入与消失标记放在同一次持锁、同一次 `commit()` 里（任一步抛异常整批
+        回滚，不会出现"合入了一半、消失没标"的中间态），也不在循环里逐条加锁提交。
         """
         items = [row for row in (rows or []) if isinstance(row, dict)]
         if not items:
             return {"synced": 0, "deleted": 0}
         now = _now()
-        present: set = set()
         synced = 0
-        for row in items:
-            number = str(row.get("number") or "").strip()
-            if not number:
-                continue
-            if self.memory_upsert(
-                number, source="emby", title=str(row.get("title") or ""),
-                last_version=str(row.get("versionSummary") or ""), seen_at=now, in_library=True,
-            ):
-                synced += 1
-            key = _memory_key(number)
-            if key:
-                present.add(key)
         deleted = 0
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._lock:
             conn = self._connect()
             try:
+                present: set = set()
+                for row in items:
+                    number = str(row.get("number") or "").strip()
+                    if not number:
+                        continue
+                    key = _memory_key(number)
+                    if not key:
+                        continue
+                    if self._memory_upsert_conn(
+                        conn, key, number, source="emby", title=str(row.get("title") or ""),
+                        last_version=str(row.get("versionSummary") or ""), seen_at=now,
+                        in_library=True,
+                    ):
+                        synced += 1
+                    present.add(key)
                 stale = conn.execute(
                     "SELECT key FROM film_memory WHERE hidden=0 AND deleted_at='' "
                     "AND sources_json LIKE '%\"emby\"%'").fetchall()
@@ -1625,6 +1650,55 @@ class Store:
                     pass
                 raise
         return {"synced": synced, "deleted": deleted}
+
+    def memory_seed_downloads(self, sources: Optional[List[str]] = None) -> int:
+        """把升级前就在台账里的「已完成下载」幂等回填进影片记忆，返回**新插入**条数。
+
+        影片记忆是 2026-11 加的表，在这之前用插件下过、后来把文件删掉的老片在 `film_memory`
+        里没有行 —— 不回填的话它们永远进不了「全部记忆足迹」。只认 `hidden=0 AND
+        state='downloaded' AND source IN (sources)`（默认 `PLUGIN_SOURCES`），以 `source='plugin'`、
+        `status='seen'` 写入，带 `title/actor/thumb`、`last_version`（台账 `version_tags` 转摘要）、
+        `seen_at=completed_at`（空则 `created_at`）。**只插不覆盖**（`only_insert`）：已有行
+        的 `discarded` / 备注 / 来源一字不动，`hidden=1` 墓碑也不解除；反复调用幂等。
+        """
+        from .projection import version_labels       # 延迟导入：projection 反过来 import 本模块
+
+        picked = [str(s) for s in (sources if sources is not None else PLUGIN_SOURCES) if str(s)]
+        if not picked:
+            return 0
+        rows = self._exec(
+            "SELECT key, number, title, actor, thumb, created_at, completed_at, version_tags "
+            f"FROM downloads WHERE hidden=0 AND state='downloaded' AND source IN "
+            f"({','.join('?' * len(picked))})", tuple(picked), fetch=True,
+        ) or []
+        inserted = 0
+        with self._lock:
+            conn = self._connect()
+            try:
+                for row in rows:
+                    number = str(row[1] or "").strip() or str(row[0] or "").strip()
+                    key = _memory_key(number)
+                    if not key:
+                        continue
+                    try:
+                        tags: Any = json.loads(row[7] or "{}")
+                    except ValueError:
+                        tags = {}
+                    version = " · ".join(label for label in version_labels(tags) if label)
+                    if self._memory_upsert_conn(
+                        conn, key, number, source="plugin", status="seen",
+                        title=str(row[2] or ""), actor=str(row[3] or ""), thumb=str(row[4] or ""),
+                        last_version=version, seen_at=str(row[6] or row[5] or ""), only_insert=True,
+                    ):
+                        inserted += 1
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except sqlite3.Error:
+                    pass
+                raise
+        return inserted
 
     def memory_list(self, include_hidden: bool = False) -> List[Dict[str, Any]]:
         """全部记忆（默认不含墓碑行），`last_seen_at DESC, updated_at DESC`；`sources` 已反序列化。"""
