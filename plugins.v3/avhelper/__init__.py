@@ -936,6 +936,14 @@ class AVHelper(_PluginBase):
                 "summary": "检测 JavDB 登录态",
                 "description": "GET(?fresh=0|1) 或 POST 强制实测 javdb auth check",
             },
+            {
+                "path": "/javdb/login",
+                "endpoint": self.api_javdb_login,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "登录 JavDB 账号",
+                "description": "POST {username, password, autoRelogin?}：通过 javdb-cli 完成登录并刷新登录态",
+            },
         ]
 
     # ---------- 基础设施 ----------
@@ -1933,6 +1941,75 @@ class AVHelper(_PluginBase):
             to_int(fresh) or to_int(request.query_params.get("fresh"))
         )
         return await asyncio.to_thread(self._check_javdb_auth, force)
+
+    def _login_javdb(self, username: str, password: str,
+                     auto_relogin: Optional[bool] = None, proxy: str = "") -> Dict[str, Any]:
+        """同步执行一次账号登录并刷新进程内登录态缓存（供 async 端点在工作线程调用）。
+
+        请求体可选带 `proxy` 草稿：用户在设置台改了代理还没保存时，也能用这一份实际生效的
+        代理立刻登录，省掉先保存再登录的两步。
+        """
+        proxy_value = str(proxy or self._proxy or "").strip()
+        cli = self.cli()
+        if proxy_value and str(getattr(cli, "proxy", "") or "") != proxy_value:
+            # 用草稿代理新建一个客户端，**不写回** `self._client`：代理还没保存，不能因一次登录就改掉运行期配置
+            cli = JavdbClient(bin_path=getattr(cli, "bin_path", None), proxy=proxy_value)
+        result = cli.auth_login(username, password, auto_relogin=auto_relogin)
+        if result.get("ok") and result.get("logged_in"):
+            # 登录成功即清掉既有 `fail:` 负缓存，并写入最新登录态快照（界面不必再手动点检测）
+            self.drop_fail_cache()
+            self._javdb_auth_cache = (
+                time.time(),
+                {
+                    "success": True,
+                    "logged_in": True,
+                    "javdb_ready": True,
+                    "checked_at": int(time.time()),
+                    "message": "JavDB 登录成功",
+                    "detail": str(result.get("detail") or ""),
+                },
+            )
+        return result
+
+    async def api_javdb_login(self, request: Request) -> Dict[str, Any]:
+        """`POST /javdb/login`：用账号密码登录 JavDB（密码绝不落日志/配置/响应）。"""
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        username = str(body.get("username") or "").strip()
+        password = str(body.get("password") or "")
+        auto_relogin: Optional[bool] = None
+        if isinstance(body.get("autoRelogin"), bool):
+            auto_relogin = body.get("autoRelogin")
+        elif body.get("autoRelogin") is not None:
+            auto_relogin = str(body.get("autoRelogin")).strip().lower() in ("1", "true", "yes", "on")
+        proxy = str(body.get("proxy") or "").strip()
+        if not username or not password:
+            # 空入参在端点就拦住：不白跑一次工作线程，也不让子进程带着空口令启动
+            return {"success": False, "ok": False, "logged_in": False,
+                    "message": "请填写账号和密码", "detail": "请填写账号和密码"}
+        result = await asyncio.to_thread(self._login_javdb, username, password, auto_relogin, proxy)
+        if result.get("ok") and result.get("logged_in"):
+            return {
+                "success": True,
+                "ok": True,
+                "logged_in": True,
+                "javdb_ready": True,
+                "checked_at": int(time.time()),
+                "message": "JavDB 登录成功",
+                "detail": str(result.get("detail") or ""),
+            }
+        detail = str(result.get("detail") or "").strip()
+        return {
+            "success": False,
+            "ok": False,
+            "logged_in": False,
+            "message": detail or "账号或密码错误，或代理不可达",
+            "detail": detail,
+        }
 
     def api_library(self, fresh: int = 0) -> Dict[str, Any]:
         """`/library`：已入库的番号（Emby 库实时列表）。"""

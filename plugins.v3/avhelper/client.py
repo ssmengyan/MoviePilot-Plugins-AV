@@ -67,6 +67,19 @@ def mask(text: Any) -> str:
     return re.sub(r"://[^/@\s]+@", "://***@", str(text or ""))
 
 
+def _redact_secret(text: Any, secret: str) -> str:
+    """把文本里出现的密码原文全部替换成 `***`，同时保留 `mask()` 的代理口令脱敏。
+
+    账号密码是用户在设置台里填的敏感值：子进程的报错、命令回显与异常文本里都可能
+    原样带出密码，落日志或返回前端之前一律先过这里，避免密码泄漏。
+    """
+    out = mask(text)
+    secret = str(secret or "")
+    if secret:
+        out = out.replace(secret, "***")
+    return out
+
+
 # javdb 的报错里每个候选主机都挂着一条上百字符的查询串，真正的原因排在它后面
 _URL_QUERY = re.compile(r"\?[^\"\s;]*")
 
@@ -291,6 +304,81 @@ class JavdbClient:
         detail = _tail(err_raw if err_raw.strip() else out_raw) if combined.strip() else ""
         return {"ok": False, "logged_in": False, "reason": f"exit_{proc.returncode}",
                 "detail": detail or f"javdb 退出码 {proc.returncode}"}
+
+    def auth_login(self, username: str, password: str, *, auto_relogin: Optional[bool] = None,
+                  timeout: int = 30) -> Dict[str, Any]:
+        """执行一次 `javdb auth login`（免命令行登录）。
+
+        **不进 1 小时冷却**：登录失败与网络异常都只回一句脱敏后的失败原因，让用户在设置台
+        立刻重试，而不是被上一个错误代理留下的冷却挡住。密码原文绝不落日志、绝不回传。
+        """
+        user = str(username or "").strip()
+        pwd = str(password or "")
+        if not user or not pwd:
+            return {"ok": False, "logged_in": False, "reason": "invalid_input",
+                    "detail": "请填写账号和密码"}
+        wait = int(timeout or 30)
+        cmd = [self.bin_path]
+        if self.proxy:
+            cmd += ["--proxy", self.proxy]
+        cmd += ["auth", "login", "-u", user, "-p", pwd, "--use"]
+        shown = _redact_secret(" ".join(cmd), pwd)
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=wait,
+                stdin=subprocess.DEVNULL,
+            )
+        except FileNotFoundError:
+            detail = _redact_secret(f"javdb 二进制不存在或不可执行：{self.bin_path}", pwd)
+            logger.warning(f"AVHelper javdb 账号登录失败（{detail}）；命令：{shown}")
+            return {"ok": False, "logged_in": False, "reason": "bin_missing", "detail": detail}
+        except PermissionError:
+            detail = _redact_secret(f"javdb 二进制没有执行权限：{self.bin_path}", pwd)
+            logger.warning(f"AVHelper javdb 账号登录失败（{detail}）；命令：{shown}")
+            return {"ok": False, "logged_in": False, "reason": "permission_denied", "detail": detail}
+        except subprocess.TimeoutExpired:
+            detail = _redact_secret(f"登录超时（{wait}s）：账号登录未完成，请检查代理或稍后重试", pwd)
+            logger.warning(f"AVHelper javdb 账号登录超时（{wait}s）；命令：{shown}")
+            return {"ok": False, "logged_in": False, "reason": "timeout", "detail": detail}
+        except Exception as error:
+            detail = _redact_secret(f"{type(error).__name__}: {error}", pwd)
+            logger.warning(f"AVHelper javdb 账号登录异常（{detail}）；命令：{shown}")
+            return {"ok": False, "logged_in": False, "reason": "error", "detail": detail}
+
+        out_raw = proc.stdout if isinstance(proc.stdout, str) else (proc.stdout or "")
+        err_raw = proc.stderr if isinstance(proc.stderr, str) else (proc.stderr or "")
+        combined = f"{err_raw}\n{out_raw}"
+        if proc.returncode == 0 and not is_auth_error(combined):
+            clear_auth_expired()
+            if isinstance(auto_relogin, bool):
+                try:
+                    subprocess.run(
+                        [self.bin_path, "config", "set", "auto_relogin",
+                         "true" if auto_relogin else "false"],
+                        capture_output=True,
+                        text=True,
+                        timeout=wait,
+                        stdin=subprocess.DEVNULL,
+                    )
+                except Exception as error:
+                    logger.warning(
+                        f"AVHelper 设置 javdb auto_relogin 失败（不影响本次登录）："
+                        f"{_redact_secret(f'{type(error).__name__}: {error}', pwd)}"
+                    )
+            summary = _tail(out_raw if out_raw.strip() else err_raw)
+            return {"ok": True, "logged_in": True, "reason": "ok",
+                    "detail": _redact_secret(summary, pwd)}
+        err_tail = _tail(err_raw if err_raw.strip() else out_raw)
+        # 子进程什么都没说时 `_tail` 会回「（无输出）」，那种占位话对用户没意义，改给可操作提示
+        if not combined.strip():
+            detail = "账号或密码错误，或代理不可达"
+        else:
+            detail = _redact_secret(err_tail, pwd) or "账号或密码错误，或代理不可达"
+        logger.warning(f"AVHelper javdb 账号登录失败（退出码 {proc.returncode}）：{detail}")
+        return {"ok": False, "logged_in": False, "reason": "login_failed", "detail": detail}
 
     def rankings(self, period: str = "week", kind: str = "censored") -> Optional[Dict]:
         """榜单：period=day/week/month，kind=censored/uncensored/fc2。"""

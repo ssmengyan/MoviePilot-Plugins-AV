@@ -23,18 +23,18 @@ const DEFAULT_MAX_WIDTH = "90rem";
 
 const CONSOLE_EMIT_NAMES = ["save", "layout", "switch", "close", "action"];
 
-const {computed: computed$5,ref: ref$5} = await importShared('vue');
+const {computed: computed$5,ref: ref$6} = await importShared('vue');
 const POLL_ACTIVE_MS = 15e3;
 const POLL_IDLE_MS = 6e4;
 function len(value) {
   return Array.isArray(value) ? value.length : null;
 }
 function useRuntimeInfo(api) {
-  const data = ref$5(null);
-  const error = ref$5("");
-  const loading = ref$5(false);
-  const updatedAt = ref$5("");
-  const rev = ref$5("");
+  const data = ref$6(null);
+  const error = ref$6("");
+  const loading = ref$6(false);
+  const updatedAt = ref$6("");
+  const rev = ref$6("");
   let timer = null;
   let active = false;
   let pendingFresh = false;
@@ -151,7 +151,7 @@ function useRuntimeInfo(api) {
   return { data, error, loading, updatedAt, rev, overview, recovery, refresh, start, stop };
 }
 
-const {computed: computed$4,reactive,ref: ref$4,shallowRef: shallowRef$1} = await importShared('vue');
+const {computed: computed$4,reactive,ref: ref$5,shallowRef: shallowRef$1} = await importShared('vue');
 function sameNotify(a, b) {
   return a.notifyPush === b.notifyPush && a.notifyCron === b.notifyCron && a.notifyChannels.length === b.notifyChannels.length && a.notifyChannels.every((item, index) => item === b.notifyChannels[index]) && a.notifyKinds.length === b.notifyKinds.length && a.notifyKinds.every((item, index) => item === b.notifyKinds[index]);
 }
@@ -166,7 +166,7 @@ function cronTextOf(cron) {
 }
 function useSettingsDraft(options) {
   const t = hostToast(options.toast);
-  const rulePlain = ref$4(null);
+  const rulePlain = ref$5(null);
   const rule = rulePlain;
   const hostConfig = reactive({
     enabled: options.initialConfig?.enabled === true,
@@ -179,28 +179,28 @@ function useSettingsDraft(options) {
     media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
     cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb)
   });
-  const sites = ref$4([]);
-  const sitesLoaded = ref$4(false);
-  const downloaders = ref$4([]);
-  const notices = ref$4([]);
-  const cacheText = ref$4("");
-  const cacheBytes = ref$4(null);
-  const checkInfo = ref$4(null);
-  const bootstrapEnabled = ref$4(null);
-  const hostLoaded = ref$4(
+  const sites = ref$5([]);
+  const sitesLoaded = ref$5(false);
+  const downloaders = ref$5([]);
+  const notices = ref$5([]);
+  const cacheText = ref$5("");
+  const cacheBytes = ref$5(null);
+  const checkInfo = ref$5(null);
+  const bootstrapEnabled = ref$5(null);
+  const hostLoaded = ref$5(
     Boolean(options.initialConfig && Object.keys(options.initialConfig).length > 0)
   );
-  const loading = ref$4(false);
-  const saving = ref$4(false);
-  const noticeLoading = ref$4(false);
-  const cacheCleaning = ref$4(false);
-  const error = ref$4("");
-  const notifySettings = ref$4({ ...NOTIFY_DEFAULTS });
-  const notifyPatches = ref$4({});
+  const loading = ref$5(false);
+  const saving = ref$5(false);
+  const noticeLoading = ref$5(false);
+  const cacheCleaning = ref$5(false);
+  const error = ref$5("");
+  const notifySettings = ref$5({ ...NOTIFY_DEFAULTS });
+  const notifyPatches = ref$5({});
   const notifyView = computed$4(() => ({ ...notifySettings.value, ...notifyPatches.value }));
-  const notifyMeta = ref$4(null);
-  const notifyLoaded = ref$4(false);
-  const notifyLoadError = ref$4("");
+  const notifyMeta = ref$5(null);
+  const notifyLoaded = ref$5(false);
+  const notifyLoadError = ref$5("");
   const ruleBase = shallowRef$1(null);
   const hostBase = shallowRef$1(null);
   let hostHydrated = false;
@@ -516,7 +516,7 @@ function useSettingsDraft(options) {
   };
 }
 
-const {ref: ref$3} = await importShared('vue');
+const {ref: ref$4} = await importShared('vue');
 function parseJavdbAuthPayload(raw) {
   if (!raw || typeof raw !== "object") {
     return {
@@ -572,8 +572,10 @@ function parseJavdbAuthPayload(raw) {
   };
 }
 function createJavdbAuthChecker(getApi, toast) {
-  const checking = ref$3(false);
-  const state = ref$3({
+  const checking = ref$4(false);
+  const loggingIn = ref$4(false);
+  const loginError = ref$4("");
+  const state = ref$4({
     status: "unknown",
     loggedIn: false,
     javdbReady: true,
@@ -617,12 +619,72 @@ function createJavdbAuthChecker(getApi, toast) {
       checking.value = false;
     }
   }
-  return { checking, state, check };
+  async function login(username, password, options = {}) {
+    const user = String(username ?? "").trim();
+    const pwd = String(password ?? "");
+    if (!user || !pwd) {
+      loginError.value = "请填写账号和密码";
+      return { ok: false, message: loginError.value };
+    }
+    if (loggingIn.value) {
+      return { ok: false, message: "登录请求进行中，请稍候" };
+    }
+    const client = getApi();
+    if (!client || typeof client.post !== "function") {
+      loginError.value = "宿主 api 不可用，无法登录";
+      return { ok: false, message: loginError.value };
+    }
+    loggingIn.value = true;
+    loginError.value = "";
+    try {
+      const body = { username: user, password: pwd };
+      if (typeof options.autoRelogin === "boolean") body.autoRelogin = options.autoRelogin;
+      const proxy = String(options.proxy ?? "").trim();
+      if (proxy) body.proxy = proxy;
+      const res = await client.post("plugin/javdb/login", body);
+      const payload = unwrap(res);
+      const src = payload && typeof payload === "object" ? payload : {};
+      const ok = src.success === true || src.ok === true;
+      const detail = String(src.detail ?? "").trim();
+      const message = String(src.message ?? "").trim();
+      if (ok) {
+        const checkedNum = Number(src.checked_at);
+        state.value = {
+          status: "valid",
+          loggedIn: true,
+          javdbReady: true,
+          checkedAt: Number.isFinite(checkedNum) && checkedNum > 0 ? checkedNum : void 0,
+          message: message || "JavDB 登录成功",
+          detail
+        };
+        loginError.value = "";
+        return { ok: true, message: state.value.message };
+      }
+      const text = detail || message || "登录失败：账号或密码错误，或代理不可达";
+      loginError.value = text;
+      state.value = {
+        status: state.value.status === "unavailable" ? "unavailable" : "invalid",
+        loggedIn: false,
+        javdbReady: state.value.javdbReady,
+        checkedAt: state.value.checkedAt,
+        message: text,
+        detail
+      };
+      return { ok: false, message: text };
+    } catch (err) {
+      const text = `登录失败：${errorText(err)}`;
+      loginError.value = text;
+      return { ok: false, message: text };
+    } finally {
+      loggingIn.value = false;
+    }
+  }
+  return { checking, loggingIn, loginError, state, check, login };
 }
 
 const {defineComponent:_defineComponent$3} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent$3,createVNode:_createVNode$3,createTextVNode:_createTextVNode$2,withCtx:_withCtx$3,createElementVNode:_createElementVNode$3,toDisplayString:_toDisplayString$3,openBlock:_openBlock$3,createElementBlock:_createElementBlock$3,createCommentVNode:_createCommentVNode$2,unref:_unref$2,createBlock:_createBlock$3} = await importShared('vue');
+const {resolveComponent:_resolveComponent$3,createVNode:_createVNode$3,createTextVNode:_createTextVNode$2,withCtx:_withCtx$3,createElementVNode:_createElementVNode$3,toDisplayString:_toDisplayString$3,openBlock:_openBlock$3,createElementBlock:_createElementBlock$3,createCommentVNode:_createCommentVNode$2,unref:_unref$2,createBlock:_createBlock$3,withKeys:_withKeys$1,Fragment:_Fragment$3} = await importShared('vue');
 
 const _hoisted_1$3 = { class: "avh-auth" };
 const _hoisted_2$3 = { class: "avh-auth__main" };
@@ -636,7 +698,15 @@ const _hoisted_6$2 = {
   key: 0,
   class: "mt-1 text-medium-emphasis"
 };
-const {computed: computed$3,onMounted: onMounted$1} = await importShared('vue');
+const _hoisted_7$2 = { class: "avh-login mt-4" };
+const _hoisted_8$2 = { class: "avh-login__head" };
+const _hoisted_9$2 = { class: "avh-login__actions mt-3" };
+const _hoisted_10$1 = { class: "mt-2" };
+const _hoisted_11$1 = {
+  key: 0,
+  class: "text-caption text-medium-emphasis mt-1"
+};
+const {computed: computed$3,onMounted: onMounted$1,ref: ref$3} = await importShared('vue');
 const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   __name: "GeneralPanel",
   props: {
@@ -650,10 +720,46 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
-    const { checking: authChecking, state: authState, check: checkAuth } = createJavdbAuthChecker(
-      () => props.api,
-      t
+    const {
+      checking: authChecking,
+      loggingIn: authLoggingIn,
+      loginError: authLoginError,
+      state: authState,
+      check: checkAuth,
+      login: loginJavdb
+    } = createJavdbAuthChecker(() => props.api, t);
+    const loginFormOpen = ref$3(true);
+    const loginUser = ref$3("");
+    const loginPassword = ref$3("");
+    const showPassword = ref$3(false);
+    const autoRelogin = ref$3(true);
+    const cliHintOpen = ref$3(false);
+    const canSubmitLogin = computed$3(
+      () => !authLoggingIn.value && !!loginUser.value.trim() && !!loginPassword.value
     );
+    const loginFormVisible = computed$3(
+      () => loginFormOpen.value || authState.value.status !== "valid"
+    );
+    async function submitLogin() {
+      if (!canSubmitLogin.value) {
+        authLoginError.value = "请填写账号和密码";
+        return;
+      }
+      const res = await loginJavdb(loginUser.value, loginPassword.value, {
+        autoRelogin: autoRelogin.value,
+        // 上方代理刚填还没保存时，一并作为草稿代理传给后端，首次配置一次搞定
+        proxy: String(props.config.proxy ?? "").trim()
+      });
+      loginPassword.value = "";
+      showPassword.value = false;
+      if (res.ok) {
+        loginFormOpen.value = false;
+        t.success(res.message || "JavDB 登录成功");
+      } else {
+        loginFormOpen.value = true;
+        t.warning(res.message || "登录失败");
+      }
+    }
     const authChipColor = computed$3(() => {
       if (authState.value.status === "valid") return "success";
       if (authState.value.status === "error") return "error";
@@ -680,7 +786,9 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
     });
     onMounted$1(() => {
       if (props.api && typeof props.api.get === "function") {
-        void checkAuth(false);
+        void checkAuth(false).then((state) => {
+          loginFormOpen.value = state.status !== "valid";
+        });
       }
     });
     function patch(key, value) {
@@ -696,6 +804,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       const _component_v_chip = _resolveComponent$3("v-chip");
       const _component_v_btn = _resolveComponent$3("v-btn");
       const _component_v_alert = _resolveComponent$3("v-alert");
+      const _component_v_checkbox = _resolveComponent$3("v-checkbox");
       const _component_v_card_text = _resolveComponent$3("v-card-text");
       const _component_v_card = _resolveComponent$3("v-card");
       return _openBlock$3(), _createBlock$3(_component_v_card, {
@@ -712,7 +821,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
             ]),
             default: _withCtx$3(() => [
               _createVNode$3(_component_v_card_title, null, {
-                default: _withCtx$3(() => _cache[5] || (_cache[5] = [
+                default: _withCtx$3(() => _cache[12] || (_cache[12] = [
                   _createTextVNode$2("常规")
                 ])),
                 _: 1
@@ -731,7 +840,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                 class: "mb-2",
                 "onUpdate:modelValue": _cache[0] || (_cache[0] = (value) => patch("enabled", value === true))
               }, null, 8, ["model-value"]),
-              _cache[11] || (_cache[11] = _createElementVNode$3("p", { class: "text-caption text-medium-emphasis mb-4" }, " 关闭后定时与手动订阅检查均不执行，界面仍可正常浏览。 ", -1)),
+              _cache[23] || (_cache[23] = _createElementVNode$3("p", { class: "text-caption text-medium-emphasis mb-4" }, " 关闭后定时与手动订阅检查均不执行，界面仍可正常浏览。 ", -1)),
               _createVNode$3(_component_v_text_field, {
                 "model-value": props.config.proxy,
                 label: "javdb 代理地址",
@@ -771,7 +880,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
               _createElementVNode$3("div", _hoisted_1$3, [
                 _createElementVNode$3("div", _hoisted_2$3, [
                   _createElementVNode$3("div", _hoisted_3$2, [
-                    _cache[6] || (_cache[6] = _createElementVNode$3("span", { class: "text-subtitle-2" }, "JavDB 登录态", -1)),
+                    _cache[13] || (_cache[13] = _createElementVNode$3("span", { class: "text-subtitle-2" }, "JavDB 登录态", -1)),
                     _createVNode$3(_component_v_chip, {
                       color: authChipColor.value,
                       variant: "tonal",
@@ -794,7 +903,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                   loading: _unref$2(authChecking),
                   onClick: _cache[4] || (_cache[4] = ($event) => _unref$2(checkAuth)(true))
                 }, {
-                  default: _withCtx$3(() => _cache[7] || (_cache[7] = [
+                  default: _withCtx$3(() => _cache[14] || (_cache[14] = [
                     _createTextVNode$2("检测登录态")
                   ])),
                   _: 1
@@ -808,13 +917,124 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                 class: "text-caption mt-3"
               }, {
                 default: _withCtx$3(() => [
-                  _cache[8] || (_cache[8] = _createTextVNode$2(" JavDB 登录态已失效，榜单、搜索与选种会返回鉴权错误。请在容器内执行 ")),
-                  _cache[9] || (_cache[9] = _createElementVNode$3("code", null, "javdb auth login", -1)),
-                  _cache[10] || (_cache[10] = _createTextVNode$2(" 完成登录后再点击「检测登录态」。 ")),
+                  _cache[15] || (_cache[15] = _createTextVNode$2(" JavDB 登录态已失效，榜单、搜索与选种会返回鉴权错误。在下面填账号密码即可直接登录， 不必再进容器执行命令。 ")),
                   _unref$2(authState).detail ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_6$2, _toDisplayString$3(_unref$2(authState).detail), 1)) : _createCommentVNode$2("", true)
                 ]),
                 _: 1
-              })) : _createCommentVNode$2("", true)
+              })) : _createCommentVNode$2("", true),
+              _createElementVNode$3("div", _hoisted_7$2, [
+                _createElementVNode$3("div", _hoisted_8$2, [
+                  _cache[17] || (_cache[17] = _createElementVNode$3("span", { class: "text-subtitle-2" }, "账号登录（免命令行）", -1)),
+                  _unref$2(authState).status === "valid" && !loginFormOpen.value ? (_openBlock$3(), _createBlock$3(_component_v_btn, {
+                    key: 0,
+                    variant: "text",
+                    size: "x-small",
+                    "prepend-icon": "mdi-account-switch-outline",
+                    onClick: _cache[5] || (_cache[5] = ($event) => loginFormOpen.value = true)
+                  }, {
+                    default: _withCtx$3(() => _cache[16] || (_cache[16] = [
+                      _createTextVNode$2("切换 / 重新登录账号")
+                    ])),
+                    _: 1
+                  })) : _createCommentVNode$2("", true)
+                ]),
+                loginFormVisible.value ? (_openBlock$3(), _createElementBlock$3(_Fragment$3, { key: 0 }, [
+                  _createVNode$3(_component_v_text_field, {
+                    modelValue: loginUser.value,
+                    "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => loginUser.value = $event),
+                    label: "账号 / 邮箱",
+                    placeholder: "JavDB 账号或邮箱",
+                    autocomplete: "username",
+                    variant: "outlined",
+                    density: "comfortable",
+                    clearable: "",
+                    "prepend-inner-icon": "mdi-account-outline",
+                    class: "mt-2",
+                    disabled: _unref$2(authLoggingIn)
+                  }, null, 8, ["modelValue", "disabled"]),
+                  _createVNode$3(_component_v_text_field, {
+                    modelValue: loginPassword.value,
+                    "onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => loginPassword.value = $event),
+                    label: "密码",
+                    placeholder: "JavDB 密码",
+                    autocomplete: "current-password",
+                    variant: "outlined",
+                    density: "comfortable",
+                    "prepend-inner-icon": "mdi-lock-outline",
+                    "append-inner-icon": showPassword.value ? "mdi-eye-off-outline" : "mdi-eye-outline",
+                    type: showPassword.value ? "text" : "password",
+                    disabled: _unref$2(authLoggingIn),
+                    "onClick:appendInner": _cache[8] || (_cache[8] = ($event) => showPassword.value = !showPassword.value),
+                    onKeyup: _withKeys$1(submitLogin, ["enter"])
+                  }, null, 8, ["modelValue", "append-inner-icon", "type", "disabled"]),
+                  _createVNode$3(_component_v_checkbox, {
+                    modelValue: autoRelogin.value,
+                    "onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => autoRelogin.value = $event),
+                    label: "Token 过期时自动重登（开启 javdb-cli auto_relogin）",
+                    density: "compact",
+                    "hide-details": "",
+                    color: "primary",
+                    class: "mt-1"
+                  }, null, 8, ["modelValue"]),
+                  _createElementVNode$3("div", _hoisted_9$2, [
+                    _createVNode$3(_component_v_btn, {
+                      color: "primary",
+                      variant: "flat",
+                      "prepend-icon": "mdi-login-variant",
+                      loading: _unref$2(authLoggingIn),
+                      disabled: !canSubmitLogin.value,
+                      onClick: submitLogin
+                    }, {
+                      default: _withCtx$3(() => _cache[18] || (_cache[18] = [
+                        _createTextVNode$2("登录 JavDB")
+                      ])),
+                      _: 1
+                    }, 8, ["loading", "disabled"]),
+                    _unref$2(authState).status === "valid" ? (_openBlock$3(), _createBlock$3(_component_v_btn, {
+                      key: 0,
+                      variant: "text",
+                      size: "small",
+                      onClick: _cache[10] || (_cache[10] = ($event) => loginFormOpen.value = false)
+                    }, {
+                      default: _withCtx$3(() => _cache[19] || (_cache[19] = [
+                        _createTextVNode$2("收起")
+                      ])),
+                      _: 1
+                    })) : _createCommentVNode$2("", true)
+                  ]),
+                  _cache[20] || (_cache[20] = _createElementVNode$3("div", { class: "text-caption text-medium-emphasis mt-2" }, " 账号密码只交给容器内的 javdb-cli 使用（写入它自己的登录目录），不会存进插件配置， 也不会回传到浏览器。 ", -1)),
+                  _unref$2(authLoginError) ? (_openBlock$3(), _createBlock$3(_component_v_alert, {
+                    key: 0,
+                    type: "error",
+                    variant: "tonal",
+                    density: "compact",
+                    class: "text-caption mt-2"
+                  }, {
+                    default: _withCtx$3(() => [
+                      _createTextVNode$2(_toDisplayString$3(_unref$2(authLoginError)), 1)
+                    ]),
+                    _: 1
+                  })) : _createCommentVNode$2("", true)
+                ], 64)) : _createCommentVNode$2("", true),
+                _createElementVNode$3("div", _hoisted_10$1, [
+                  _createVNode$3(_component_v_btn, {
+                    variant: "text",
+                    size: "x-small",
+                    "prepend-icon": cliHintOpen.value ? "mdi-chevron-up" : "mdi-chevron-down",
+                    onClick: _cache[11] || (_cache[11] = ($event) => cliHintOpen.value = !cliHintOpen.value)
+                  }, {
+                    default: _withCtx$3(() => _cache[21] || (_cache[21] = [
+                      _createTextVNode$2("命令行登录（兜底）")
+                    ])),
+                    _: 1
+                  }, 8, ["prepend-icon"]),
+                  cliHintOpen.value ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_11$1, _cache[22] || (_cache[22] = [
+                    _createTextVNode$2(" 账号登录不可用时，仍可在容器内执行 "),
+                    _createElementVNode$3("code", null, "javdb auth login", -1),
+                    _createTextVNode$2(" 完成登录，完成后点上方「检测登录态」。 ")
+                  ]))) : _createCommentVNode$2("", true)
+                ])
+              ])
             ]),
             _: 1
           })
@@ -825,7 +1045,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   }
 });
 
-const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-ce5a3aea"]]);
+const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-e8320830"]]);
 
 const {defineComponent:_defineComponent$2} = await importShared('vue');
 
