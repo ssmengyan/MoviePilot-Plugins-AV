@@ -1,5 +1,64 @@
 import { P as POLICY_MIN_INTERVAL_MIN, a as POLICY_MAX_PER_DAY } from './settingsPolicy-DBiOCUov.js';
 
+function btSourceUrlOk(value) {
+  const text = str(value).trim();
+  if (!text) return false;
+  try {
+    const parsed = new URL(text);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+function sourceKey(name, url, index) {
+  const base = (name || url).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return base.slice(0, 24) || `src${index + 1}`;
+}
+function toBtSources(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const used = /* @__PURE__ */ new Set();
+  raw.forEach((item, index) => {
+    const row = item && typeof item === "object" ? item : {};
+    const name = str(row.name).trim();
+    const url = str(row.url).trim();
+    if (!name || !btSourceUrlOk(url)) return;
+    const protocol = str(row.protocol).trim().toLowerCase() === "torznab" ? "torznab" : "json";
+    let id = str(row.id).trim() || sourceKey(name, url, index);
+    let suffix = 2;
+    const baseId = id;
+    while (used.has(id)) {
+      id = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    used.add(id);
+    const parsedPriority = Number.parseInt(str(row.priority), 10);
+    out.push({
+      id,
+      name,
+      protocol,
+      url,
+      apikey: str(row.apikey).trim(),
+      enabled: pickBool(row.enabled, true),
+      priority: Number.isFinite(parsedPriority) ? parsedPriority : index + 1,
+      verifySsl: pickBool(row.verifySsl, true),
+      ...typeof row.hasApikey === "boolean" ? { hasApikey: row.hasApikey } : {}
+    });
+  });
+  return out;
+}
+function blankBtSource(priority = 1) {
+  return {
+    id: "",
+    name: "",
+    protocol: "json",
+    url: "",
+    apikey: "",
+    enabled: true,
+    priority,
+    verifySsl: true
+  };
+}
 function toDownloaderOptions(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -55,6 +114,8 @@ const RULE_FALLBACK = {
   sites: [],
   prefSites: ["馒头", "Rousi"],
   btFallback: true,
+  btMode: "fallback",
+  preferPtOverBt: true,
   trigger: "notify",
   maxPerDay: 6,
   minIntervalMin: POLICY_MIN_INTERVAL_MIN,
@@ -118,6 +179,9 @@ function toRuleState(raw) {
     sites: Array.isArray(src.sites) ? strList(src.sites) : RULE_FALLBACK.sites,
     prefSites: Array.isArray(src.prefSites) ? strList(src.prefSites) : RULE_FALLBACK.prefSites,
     btFallback: bool(src.btFallback, RULE_FALLBACK.btFallback),
+    // `btMode` 只认 `always`，其余一律 `fallback`（与后端 `merge_rule()` 同口径）
+    btMode: str(src.btMode) === "always" ? "always" : "fallback",
+    preferPtOverBt: pickBool(src.preferPtOverBt, RULE_FALLBACK.preferPtOverBt),
     trigger: str(src.trigger) === "auto" ? "auto" : "notify",
     // 限流参数不由界面放宽：每日上限封顶政策值 6（后端 `merge_rule()` 还会再夹一道），
     // 间隔拿不到就把政策固定值原样带回去。
@@ -213,4 +277,4 @@ function embyHalfFilled(config) {
   return "";
 }
 
-export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, toCacheGb as a, CACHE_MAX_GB_MIN as b, formatCheckTime as c, toRuleState as d, toCheckInfo as e, formatBytes as f, toCacheGbText as g, toMediaServerType as h, sameRule as i, sameHost as j, embyHalfFilled as k, libraryFilterTerms as l, toDownloaderOptions as m, epochSecondsToMs as n, formatMoment as o, str as s, toggleLibraryFilter as t };
+export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, toggleLibraryFilter as a, blankBtSource as b, toCacheGb as c, CACHE_MAX_GB_MIN as d, formatCheckTime as e, formatBytes as f, toRuleState as g, toCheckInfo as h, toCacheGbText as i, toMediaServerType as j, sameRule as k, libraryFilterTerms as l, sameHost as m, embyHalfFilled as n, toDownloaderOptions as o, epochSecondsToMs as p, formatMoment as q, str as s, toBtSources as t };

@@ -216,6 +216,70 @@ def candidate_from_magnet(magnet: Dict[str, Any], pref_sites: Optional[List[str]
     }
 
 
+def candidate_from_external_bt(item: Dict[str, Any], source_name: str,
+                               source_priority: int = 0) -> Dict[str, Any]:
+    """把外部 BT / 资源库源（`btsources.map_json_item()` / `parse_torznab()`）的记录转成候选。
+
+    与 `candidate_from_magnet()` 的区别：
+
+    * `site` 是**源名称**（如 `Jackett` / `AVDB API`），`sourceType="external_bt"` 与
+      `sourcePriority` 一起交给 `rank_candidates()` 做多源优先级排序；
+    * `_enclosure` 可能是磁力也可能是直链 `.torrent`（`SiteSearcher.resolve()` 两种都能处理）；
+    * `size` 已经是**字节数**（`btsources.size_bytes_of()` 归一好的），不会把 MB 当成字节。
+    """
+    row = item if isinstance(item, dict) else {}
+    title = str(row.get("title") or "")
+    uncensored = bool(row.get("uncensored")) or detect_uncensored(title)
+    ai_uncensored = detect_ai_uncensored(title)
+    res = detect_resolution(title) or "1080p"
+    codec = detect_codec(title) or "H264"
+    if ai_uncensored:
+        spec = f"{res} / {codec} / AI破解"
+    else:
+        spec = f"{res} / {codec}" + (" / 无码" if uncensored else "")
+    digest = str(row.get("hash") or "")
+    enclosure = str(row.get("_enclosure") or "")
+    if not enclosure and digest:
+        enclosure = f"magnet:?xt=urn:btih:{digest}"
+    try:
+        seeders = int(row.get("seeders") or 0)
+    except (TypeError, ValueError):
+        seeders = 0
+    try:
+        size_value = int(row.get("size") or 0)
+    except (TypeError, ValueError):
+        size_value = 0
+    return {
+        "src": "BT",
+        "site": str(source_name or "外部 BT"),
+        "sourceType": "external_bt",
+        "sourcePriority": int(source_priority or 0),
+        "spec": spec,
+        "cnsub": bool(row.get("cnsub")) or detect_cnsub(title),
+        "uncensored": uncensored,
+        "aiUncensored": ai_uncensored,
+        "discountLabel": "",
+        "size": human_size(size_value) if size_value else "—",
+        "seeders": seeders,
+        "free": True,
+        "res": res,
+        "pref": False,
+        "group": detect_group(title),
+        "title": title,
+        "sub": "",
+        "pubdate": str(row.get("pubdate") or "").strip(),
+        "hash": digest,
+        "score": 0,
+        "pass": True,
+        "breakdown": "",
+        "picked": False,
+        # 下载与详情展示用（`_enclosure` 会被 `public_tasks()` 剥掉，只留在服务端）
+        "_enclosure": enclosure,
+        "_page_url": str(row.get("page_url") or ""),
+        "_site_name": "",
+    }
+
+
 def score_candidate(cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any]:
     """按订阅规则给单个候选打 0-100 分并生成明细（数值取演示原型口径）。"""
     score = 0
@@ -313,11 +377,53 @@ def score_candidate(cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any
     return cand
 
 
+def _prefer_pt(rule: Dict[str, Any]) -> bool:
+    """`preferPtOverBt` 归一（缺键/非法值 = 开启，与 `DEFAULT_RULE` 同口径）。"""
+    value = rule.get("preferPtOverBt")
+    if value is None:
+        return True
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in ("false", "0", "off", "no", "none"):
+        return False
+    if text in ("true", "1", "on", "yes"):
+        return True
+    return True
+
+
 def rank_candidates(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """给全部候选打分并排序：通过优先，其次按分数降序；首个通过的标记为推荐。"""
+    """给全部候选打分并排序：通过优先，其次按多源优先级 + 分数，首个通过的标记为推荐。
+
+    排序口径（v1.1.0 阶段三，Issue #5）：
+
+    * 合格（`pass`）永远排在前面；
+    * `rule.preferPtOverBt`（默认开）：同为合格时 **PT 先于 BT**，外部 BT 源之间按
+      `sourcePriority` 升序，同优先级按分数降序；
+    * 关掉它则纯按分数与源优先级混排（用户想“只看哪条更好”时用）。
+
+    `btMode`（`fallback` / `always`）不参与排序 —— 它只决定“要不要去查外部 BT 源”，
+    那是 `TaskEngine.search_candidates()` 的事。
+    """
     for cand in cands:
         score_candidate(cand, rule)
-    cands.sort(key=lambda c: (0 if c.get("pass") else 1, -int(c.get("score") or 0)))
+    prefer_pt = _prefer_pt(rule)
+
+    def sort_key(cand: Dict[str, Any]):
+        passed = 0 if cand.get("pass") else 1
+        score = -int(cand.get("score") or 0)
+        try:
+            priority = int(cand.get("sourcePriority") or 0)
+        except (TypeError, ValueError):
+            priority = 0
+        is_pt = cand.get("src") == "PT"
+        if prefer_pt:
+            if is_pt:
+                return (passed, 0, 0, score, priority)
+            return (passed, 1, priority, score, 0)
+        return (passed, score, priority, 0 if is_pt else 1)
+
+    cands.sort(key=sort_key)
     for cand in cands:
         cand["picked"] = False
     for cand in cands:

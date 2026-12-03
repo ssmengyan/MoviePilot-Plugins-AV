@@ -111,9 +111,13 @@ export interface RuleValue {
 
 /** 候选种（`scoring.candidate_from_torrent` / `candidate_from_magnet`）。 */
 export interface Candidate {
-  /** `PT` = 站点候选，`BT` = javdb 磁力兜底。 */
+  /** `PT` = 站点候选，`BT` = 磁力兜底或外部 BT / 资源库源。 */
   src?: string
   site?: string
+  /** `external_bt` = 来自外部 BT / 资源库标准接口（`btsources`）；PT 与 javdb 磁力没有该字段。 */
+  sourceType?: string
+  /** 外部源优先级（数字越小越靠前）；排序在服务端做，界面只用它做标识。 */
+  sourcePriority?: number
   spec?: string
   cnsub?: boolean
   uncensored?: boolean

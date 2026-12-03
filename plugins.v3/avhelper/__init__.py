@@ -27,7 +27,7 @@ from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
-from . import cache, emby, imgproxy, notify, paths, projection, ptsquare, scoring
+from . import btsources, cache, emby, imgproxy, notify, paths, projection, ptsquare, scoring
 from .client import JavdbClient, mask, reset as reset_javdb_state
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
 from .ratelimit import RateLimiter
@@ -882,6 +882,22 @@ class AVHelper(_PluginBase):
                 "summary": "已配置站点",
             },
             {
+                "path": "/bt-sources",
+                "endpoint": self.api_bt_sources,
+                "methods": ["GET", "POST"],
+                "auth": "bear",
+                "summary": "外部 BT / 资源库源",
+                "description": "GET 读取；POST {sources:[...]} 归一化保存到 kv",
+            },
+            {
+                "path": "/bt-sources/test",
+                "endpoint": self.api_bt_sources_test,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "外部 BT 源连通性测试",
+                "description": "POST {source:{...}} 或 {id}：发一次真实探活，回耗时与命中条数",
+            },
+            {
                 "path": "/cache/clean",
                 "endpoint": self.api_cache_clean,
                 "methods": ["POST"],
@@ -941,6 +957,10 @@ class AVHelper(_PluginBase):
         if not self._proxy:
             return {}
         return {"http": self._proxy, "https": self._proxy}
+
+    def bt_sources(self) -> List[Dict[str, Any]]:
+        """已保存的外部 BT / 资源库源（含 apikey，**只给服务端用**；透出前须 `public_sources()`）。"""
+        return btsources.load_sources(self.store)
 
     def emby(self) -> emby.EmbyLibrary:
         """媒体库只读查询入口（索引重建成功时顺带把「此刻在库的番号」写进影片记忆）。"""
@@ -1358,6 +1378,7 @@ class AVHelper(_PluginBase):
         rule = self.global_rule()
         size = self.cache_size()
         cache_limit = paths.cache_limit_bytes(self._cache_max_gb)
+        saved_bt_sources = self.bt_sources()
         payload = {
             "success": True,
             "enabled": self._enabled,
@@ -1365,6 +1386,9 @@ class AVHelper(_PluginBase):
             # 宿主已启用的下载器清单（v1.1.0 §1）：设置台「下载规则」的下拉框直接用这一份，
             # 没配置 / 读不到时是空表（下拉框仍保留「跟随 MoviePilot 默认下载器」那一项）。
             "downloaders": self.engine.downloader_options(),
+            # 外部 BT / 资源库源摘要（v1.1.0 阶段三）：只给计数与脱敏条目（**不含 apikey**）
+            "btSourcesCount": len(btsources.enabled_sources(saved_bt_sources)),
+            "btSources": btsources.public_sources(saved_bt_sources),
             "favs": self._enriched_favs(),
             "aliases": self.store.alias_map(),
             "subs": self.store.sub_list(),
@@ -1383,6 +1407,7 @@ class AVHelper(_PluginBase):
             "enabled": payload["enabled"],
             "sites": payload["sites"],
             "downloaders": payload["downloaders"],
+            "btSources": payload["btSources"],
             "favs": payload["favs"],
             "aliases": payload["aliases"],
             "subs": payload["subs"],
@@ -1576,6 +1601,57 @@ class AVHelper(_PluginBase):
     def api_sites(self) -> Dict[str, Any]:
         """返回 MoviePilot 已配置的站点清单。"""
         return {"success": True, "sites": self.engine.site_options()}
+
+    async def api_bt_sources(self, request: Request) -> Dict[str, Any]:
+        """`GET/POST /bt-sources`：读取或保存外部 BT / 资源库源配置。"""
+        if str(getattr(request, "method", "GET") or "GET").upper() == "POST":
+            payload = await self._json_body(request)
+            raw = payload.get("sources") if isinstance(payload, dict) else None
+            return await asyncio.to_thread(self._save_bt_sources, raw)
+        return await asyncio.to_thread(self._bt_sources_payload)
+
+    def _bt_sources_payload(self) -> Dict[str, Any]:
+        """读全部外部源（含 `apikey`：设置台要能继续编辑；`/bootstrap` 走的是脱敏那一份）。"""
+        rows = self.bt_sources()
+        return {
+            "success": True,
+            "sources": rows,
+            "count": len(rows),
+            "enabledCount": len(btsources.enabled_sources(rows)),
+            "protocols": list(btsources.PROTOCOLS),
+        }
+
+    def _save_bt_sources(self, raw: Any) -> Dict[str, Any]:
+        """归一化并落盘（`kv:bt_sources`）；失败只回错误消息，不抛给宿主。"""
+        try:
+            rows = btsources.save_sources(self.store, raw)
+        except Exception as error:
+            logger.error(f"AVHelper 保存外部 BT 源失败：{error}")
+            return {"success": False, "sources": [], "message": f"保存失败：{str(error)[:120]}"}
+        return {"success": True, "sources": rows, "count": len(rows),
+                "enabledCount": len(btsources.enabled_sources(rows)),
+                "message": "外部 BT 源已保存"}
+
+    async def api_bt_sources_test(self, request: Request) -> Dict[str, Any]:
+        """`POST /bt-sources/test`：对单个源做一次真实连通性探活（`to_thread` 里跑）。"""
+        payload = await self._json_body(request)
+        return await asyncio.to_thread(self._bt_source_test, payload)
+
+    def _bt_source_test(self, payload: Any) -> Dict[str, Any]:
+        """同步执行探活：优先用请求体里的草稿源，否则按 `id` 取已保存的那一条。"""
+        data = payload if isinstance(payload, dict) else {}
+        source = data.get("source") if isinstance(data.get("source"), dict) else None
+        if not source:
+            ident = str(data.get("id") or "").strip()
+            source = next((item for item in self.bt_sources()
+                           if str(item.get("id") or "") == ident), None)
+        if not isinstance(source, dict) or not source:
+            return {"success": False, "ok": False, "count": 0, "elapsedMs": 0,
+                    "message": "缺少要测试的源配置"}
+        keyword = str(data.get("keyword") or "").strip() or btsources.DEFAULT_TEST_KEYWORD
+        result = btsources.test_source(source, keyword, proxy=self._proxy)
+        result["success"] = bool(result.get("ok"))
+        return result
 
     def api_downloads(self, request: Request) -> Dict[str, Any]:
         """下载台账：GET 列表 / DELETE 移除记录。"""

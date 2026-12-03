@@ -22,6 +22,13 @@ export interface RuleState {
   /** 优先站点：先搜这些站，命中即停（顺序有意义）。 */
   prefSites: string[]
   btFallback: boolean
+  /**
+   * 外部 BT / 资源库源的检索时机：
+   * `fallback` = 仅 PT 没有合格候选时兜底；`always` = 与 PT 同搜并合并展示。
+   */
+  btMode: 'fallback' | 'always'
+  /** 排序时同为合格候选：PT 是否排在 BT 之前（默认开）。 */
+  preferPtOverBt: boolean
   trigger: 'notify' | 'auto'
   maxPerDay: number
   minIntervalMin: number
@@ -55,6 +62,96 @@ export interface DeliveryOverride {
   downloader?: string
   savePath?: string
   category?: string
+}
+
+/** 外部 BT / 资源库源的协议类型（与后端 `btsources.PROTOCOLS` 同值）。 */
+export type BtSourceProtocol = 'json' | 'torznab'
+
+/** 外部 BT / 资源库源（`GET /bt-sources` 的形状；`/bootstrap` 的摘要不含 `apikey`）。 */
+export interface BtSourceItem {
+  id: string
+  name: string
+  protocol: BtSourceProtocol
+  url: string
+  apikey: string
+  enabled: boolean
+  priority: number
+  verifySsl: boolean
+  /** `/bootstrap` 摘要给的「有没有配密钥」；`GET /bt-sources` 会直接带 `apikey` 原文。 */
+  hasApikey?: boolean
+}
+
+/** 地址合法性：与后端 `btsources.valid_url()` 同口径（只认 http/https 且要有主机名）。 */
+export function btSourceUrlOk(value: unknown): boolean {
+  const text = str(value).trim()
+  if (!text) return false
+  try {
+    const parsed = new URL(text)
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
+/** 名称/地址 → 稳定短 ID（前端只用于列表 key；后端会再归一一次）。 */
+function sourceKey(name: string, url: string, index: number): string {
+  const base = (name || url)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return base.slice(0, 24) || `src${index + 1}`
+}
+
+/** `/bt-sources` 的归一：名称必填、地址必须是 http(s)、协议只认两种、priority 缺省按下标。 */
+export function toBtSources(raw: unknown): BtSourceItem[] {
+  if (!Array.isArray(raw)) return []
+  const out: BtSourceItem[] = []
+  const used = new Set<string>()
+  raw.forEach((item, index) => {
+    const row = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const name = str(row.name).trim()
+    const url = str(row.url).trim()
+    if (!name || !btSourceUrlOk(url)) return
+    const protocol: BtSourceProtocol = str(row.protocol).trim().toLowerCase() === 'torznab'
+      ? 'torznab'
+      : 'json'
+    let id = str(row.id).trim() || sourceKey(name, url, index)
+    let suffix = 2
+    const baseId = id
+    while (used.has(id)) {
+      id = `${baseId}-${suffix}`
+      suffix += 1
+    }
+    used.add(id)
+    const parsedPriority = Number.parseInt(str(row.priority), 10)
+    out.push({
+      id,
+      name,
+      protocol,
+      url,
+      apikey: str(row.apikey).trim(),
+      enabled: pickBool(row.enabled, true),
+      priority: Number.isFinite(parsedPriority) ? parsedPriority : index + 1,
+      verifySsl: pickBool(row.verifySsl, true),
+      ...(typeof row.hasApikey === 'boolean' ? { hasApikey: row.hasApikey } : {}),
+    })
+  })
+  return out
+}
+
+/** 新建一条空白源（界面「+ 添加」用；地址留空时不会提交生效）。 */
+export function blankBtSource(priority = 1): BtSourceItem {
+  return {
+    id: '',
+    name: '',
+    protocol: 'json',
+    url: '',
+    apikey: '',
+    enabled: true,
+    priority,
+    verifySsl: true,
+  }
 }
 
 /** `/bootstrap.downloaders` 归一：只留 `name` 非空的项，去重保序，`default` 归一成布尔。 */
@@ -204,6 +301,8 @@ export const RULE_FALLBACK: RuleState = {
   sites: [],
   prefSites: ['馒头', 'Rousi'],
   btFallback: true,
+  btMode: 'fallback',
+  preferPtOverBt: true,
   trigger: 'notify',
   maxPerDay: 6,
   minIntervalMin: POLICY_MIN_INTERVAL_MIN,
@@ -297,6 +396,9 @@ export function toRuleState(raw: unknown): RuleState {
     sites: Array.isArray(src.sites) ? strList(src.sites) : RULE_FALLBACK.sites,
     prefSites: Array.isArray(src.prefSites) ? strList(src.prefSites) : RULE_FALLBACK.prefSites,
     btFallback: bool(src.btFallback, RULE_FALLBACK.btFallback),
+    // `btMode` 只认 `always`，其余一律 `fallback`（与后端 `merge_rule()` 同口径）
+    btMode: str(src.btMode) === 'always' ? 'always' : 'fallback',
+    preferPtOverBt: pickBool(src.preferPtOverBt, RULE_FALLBACK.preferPtOverBt),
     trigger: str(src.trigger) === 'auto' ? 'auto' : 'notify',
     // 限流参数不由界面放宽：每日上限封顶政策值 6（后端 `merge_rule()` 还会再夹一道），
     // 间隔拿不到就把政策固定值原样带回去。

@@ -27,24 +27,29 @@ const _hoisted_9 = {
   key: 0,
   class: "avh-tag"
 };
-const _hoisted_10 = { class: "avh-cand__marks" };
-const _hoisted_11 = {
+const _hoisted_10 = {
+  key: 1,
+  class: "avh-tag avh-tag--ext",
+  title: "来自外部 BT / 资源库接口"
+};
+const _hoisted_11 = { class: "avh-cand__marks" };
+const _hoisted_12 = {
   key: 1,
   class: "avh-cand__hint"
 };
-const _hoisted_12 = ["title"];
 const _hoisted_13 = ["title"];
-const _hoisted_14 = { class: "avh-cand__act" };
-const _hoisted_15 = ["href"];
-const _hoisted_16 = { colspan: "7" };
-const _hoisted_17 = { class: "avh-cand__meta" };
-const _hoisted_18 = ["title"];
-const _hoisted_19 = {
+const _hoisted_14 = ["title"];
+const _hoisted_15 = { class: "avh-cand__act" };
+const _hoisted_16 = ["href"];
+const _hoisted_17 = { colspan: "7" };
+const _hoisted_18 = { class: "avh-cand__meta" };
+const _hoisted_19 = ["title"];
+const _hoisted_20 = {
   key: 0,
   class: "avh-cand__date"
 };
-const _hoisted_20 = { key: 0 };
-const _hoisted_21 = {
+const _hoisted_21 = { key: 0 };
+const _hoisted_22 = {
   colspan: "7",
   class: "avh-cand__hint avh-cand__empty"
 };
@@ -76,11 +81,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const bt = cands.value.filter((item) => item.src === "BT");
       const out = pt.map((cand, index) => ({ kind: "cand", key: `pt-${index}`, cand }));
       if (bt.length) {
-        out.push({ kind: "btnote", key: "bt-note", cand: {} });
+        if (!pt.some((item) => isPass(item))) {
+          out.push({ kind: "btnote", key: "bt-note", cand: {} });
+        }
         bt.forEach((cand, index) => out.push({ kind: "cand", key: `bt-${index}`, cand }));
       }
       return out;
     });
+    function isExternal(cand) {
+      return cand.sourceType === "external_bt";
+    }
     const origin = computed(() => {
       const actor = props.task.actor ? String(props.task.actor) : "";
       if (props.task.source === "sub") return `来自订阅${actor ? `：${actor}` : ""}`;
@@ -360,20 +370,21 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }, [
                     _createElementVNode("td", null, [
                       row.cand.src === "BT" ? (_openBlock(), _createElementBlock("span", _hoisted_9, "BT")) : _createCommentVNode("", true),
+                      isExternal(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_10, "外部源")) : _createCommentVNode("", true),
                       _createTextVNode(" " + _toDisplayString(row.cand.site || ""), 1)
                     ]),
-                    _createElementVNode("td", _hoisted_10, [
+                    _createElementVNode("td", _hoisted_11, [
                       marks(row.cand).length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 0 }, _renderList(marks(row.cand), (mark) => {
                         return _openBlock(), _createElementBlock("span", {
                           key: mark.text,
                           class: _normalizeClass(["avh-tag", mark.cls])
                         }, _toDisplayString(mark.text), 3);
-                      }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_11, "—"))
+                      }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_12, "—"))
                     ]),
                     _createElementVNode("td", {
                       class: "avh-cand__spec",
                       title: row.cand.spec || ""
-                    }, _toDisplayString(row.cand.spec || ""), 9, _hoisted_12),
+                    }, _toDisplayString(row.cand.spec || ""), 9, _hoisted_13),
                     _createElementVNode("td", null, _toDisplayString(row.cand.size || ""), 1),
                     _createElementVNode("td", null, _toDisplayString(seedersText(row.cand)), 1),
                     _createElementVNode("td", {
@@ -382,8 +393,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createElementVNode("span", {
                         class: _normalizeClass(["avh-score", `avh-score--${_unref(scoreLevel)(row.cand.score, isPass(row.cand))}`])
                       }, _toDisplayString(scoreText(row.cand)), 3)
-                    ], 8, _hoisted_13),
-                    _createElementVNode("td", _hoisted_14, [
+                    ], 8, _hoisted_14),
+                    _createElementVNode("td", _hoisted_15, [
                       postUrl(row.cand) ? (_openBlock(), _createElementBlock("a", {
                         key: 0,
                         class: "avh-cand__post",
@@ -391,7 +402,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         target: "_blank",
                         rel: "noopener noreferrer",
                         title: "打开发布页：发布者、简介、截图等"
-                      }, "原帖", 8, _hoisted_15)) : _createCommentVNode("", true),
+                      }, "原帖", 8, _hoisted_16)) : _createCommentVNode("", true),
                       isPass(row.cand) ? (_openBlock(), _createBlock(_component_v_btn, {
                         key: 1,
                         class: "avh-cand__dl",
@@ -424,21 +435,21 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     key: 0,
                     class: _normalizeClass(["avh-cand__sub", ...rowClass(row.cand)])
                   }, [
-                    _createElementVNode("td", _hoisted_16, [
-                      _createElementVNode("div", _hoisted_17, [
+                    _createElementVNode("td", _hoisted_17, [
+                      _createElementVNode("div", _hoisted_18, [
                         _createElementVNode("span", {
                           class: "avh-cand__ttl",
                           title: metaTip(row.cand)
-                        }, _toDisplayString(subText(row.cand)), 9, _hoisted_18),
-                        dateText(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_19, _toDisplayString(dateText(row.cand)), 1)) : _createCommentVNode("", true)
+                        }, _toDisplayString(subText(row.cand)), 9, _hoisted_19),
+                        dateText(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_20, _toDisplayString(dateText(row.cand)), 1)) : _createCommentVNode("", true)
                       ])
                     ])
                   ], 2)) : _createCommentVNode("", true)
                 ], 64))
               ], 64);
             }), 128)),
-            !cands.value.length ? (_openBlock(), _createElementBlock("tr", _hoisted_20, [
-              _createElementVNode("td", _hoisted_21, [
+            !cands.value.length ? (_openBlock(), _createElementBlock("tr", _hoisted_21, [
+              _createElementVNode("td", _hoisted_22, [
                 _cache[5] || (_cache[5] = _createElementVNode("span", null, "没有搜到任何候选", -1)),
                 _ctx.subscribeState !== "hidden" ? (_openBlock(), _createBlock(_component_v_btn, {
                   key: 0,
@@ -465,6 +476,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const CandTable = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9e19da8a"]]);
+const CandTable = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-847e1e8d"]]);
 
 export { CandTable as C };

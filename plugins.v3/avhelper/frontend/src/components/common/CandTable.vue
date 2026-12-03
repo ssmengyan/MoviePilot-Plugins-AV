@@ -147,11 +147,20 @@ const rows = computed<Row[]>(() => {
   const bt = cands.value.filter(item => item.src === 'BT')
   const out: Row[] = pt.map((cand, index) => ({ kind: 'cand', key: `pt-${index}`, cand }))
   if (bt.length) {
-    out.push({ kind: 'btnote', key: 'bt-note', cand: {} })
+    // 说明行只在「PT 没有合格候选」时才有意义：`btMode=always` 下 BT 行与 PT 行并列展示，
+    // 这时再画一句「以下为 BT 兜底」就是假的（v1.1.0 阶段三）。
+    if (!pt.some(item => isPass(item))) {
+      out.push({ kind: 'btnote', key: 'bt-note', cand: {} })
+    }
     bt.forEach((cand, index) => out.push({ kind: 'cand', key: `bt-${index}`, cand }))
   }
   return out
 })
+
+/** 这条 BT 候选是否来自外部 BT / 资源库接口（用于加一个「外部源」标签）。 */
+function isExternal(cand: Candidate): boolean {
+  return cand.sourceType === 'external_bt'
+}
 
 /** `来自订阅：演员` / `手动搜索 · 演员：演员`（老实现 `origin` 的逐字文案）。 */
 const origin = computed(() => {
@@ -525,6 +534,11 @@ const poster = computed(() => {
             <tr :class="rowClass(row.cand)">
               <td>
                 <span v-if="row.cand.src === 'BT'" class="avh-tag">BT</span>
+                <span
+                  v-if="isExternal(row.cand)"
+                  class="avh-tag avh-tag--ext"
+                  title="来自外部 BT / 资源库接口"
+                >外部源</span>
                 {{ row.cand.site || '' }}
               </td>
               <!-- 「标记」：只画存在的标签，顺序 中字 → 破解 → 免费 → 优先站；全无则弱化 — -->
@@ -885,6 +899,12 @@ const poster = computed(() => {
   border-color: rgba(var(--v-theme-warning), 0.5);
   background: rgba(var(--v-theme-warning), 0.18);
   color: rgb(var(--v-theme-on-surface));
+}
+
+/* 外部 BT / 资源库源：次要色描边，与 BT 主标签区分但不抢注意力 */
+.avh-tag--ext {
+  border-color: rgba(var(--v-theme-secondary), 0.5);
+  background: rgba(var(--v-theme-secondary), 0.16);
 }
 
 .avh-tag--pref {

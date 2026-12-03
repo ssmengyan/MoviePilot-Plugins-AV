@@ -26,6 +26,7 @@ from app.sdk.config import settings
 from app.sdk.logging import logger
 from app.sdk.network import SitesHelper
 
+from . import btsources
 from . import emby
 from . import scoring
 from .client import is_auth_error
@@ -49,6 +50,11 @@ DEFAULT_RULE: Dict[str, Any] = {
     "sites": [],
     "prefSites": ["馒头", "Rousi"],
     "btFallback": True,
+    # 外部 BT / 资源库源的检索时机（v1.1.0 阶段三）：`fallback` = 仅 PT 无合格候选时兜底，
+    # `always` = 与 PT 同搜合并展示（PT 未出种 / 无中字时用户可自行决定要不要下 BT）。
+    "btMode": "fallback",
+    # 排序时同为合格候选：PT 先于 BT（关掉则纯按分数与源优先级混排）。
+    "preferPtOverBt": True,
     "trigger": "notify",
     "maxPerDay": 6,
     "minIntervalMin": 240,
@@ -284,6 +290,11 @@ def merge_rule(rule: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     # 用户在设置台里「清空分类」等于没生效（Issue #4）。
     category = merged.get("category")
     merged["category"] = DEFAULT_CATEGORY if category is None else str(category).strip()
+    # 外部 BT 源的两个开关（v1.1.0 阶段三）：`btMode` 只认 `always`，其余一律 `fallback`；
+    # `preferPtOverBt` 缺省开（与 `DEFAULT_RULE` 同值），字符串布尔也要归一。
+    merged["btMode"] = ("always" if str(merged.get("btMode") or "").strip().lower() == "always"
+                        else "fallback")
+    merged["preferPtOverBt"] = pick_bool(merged.get("preferPtOverBt"), True)
     # 布尔字段要归一化：前端与 kv 里存的可能是 `"false"` / `"0"` / `"off"`，
     # 直接 `bool()` 会把它们全判成真（`preferAiUncensored` 缺省为真，写错值就是白开关）。
     merged["preferAiUncensored"] = pick_bool(merged.get("preferAiUncensored"), True)
@@ -805,7 +816,17 @@ class TaskEngine:
         if not cands and not pref and not others:
             notes.append("没有可搜索的站点：请先在 MoviePilot 里配置站点，或在订阅规则里勾选站点")
 
-        if not any(c.get("pass") for c in cands) and rule.get("btFallback"):
+        # ---------- 外部 BT / 资源库源（v1.1.0 阶段三）----------
+        # 两条门槛都写在前面：**没配任何启用的源就一次请求都不发**（与 v1.0.1 行为逐字一致）；
+        # `always` 模式不管 PT 中没中都查，`fallback` 模式沿用旧的「PT 无合格候选才兜底」。
+        bt_mode = str(rule.get("btMode") or "fallback").strip().lower()
+        pt_hit = any(c.get("pass") for c in cands)
+        want_always = bt_mode == "always"
+        want_fallback = (not want_always) and bool(rule.get("btFallback")) and not pt_hit
+        if want_always or want_fallback:
+            notes.extend(self._collect_external_bt(cands, keyword, rule, pref_names))
+
+        if want_fallback and rule.get("btFallback"):
             # 兜底磁力优先读详情页已写好的 7 天文件缓存（详情与兜底用同一个 key），
             # 未命中才起子进程；抓取失败/无磁力都要写明，不能静默吞掉。
             magnets = self.plugin.magnets_cached(number=keyword)
@@ -824,6 +845,55 @@ class TaskEngine:
 
         scoring.rank_candidates(cands, rule)
         return cands, notes
+
+    def _collect_external_bt(self, cands: List[Dict[str, Any]], keyword: str,
+                             rule: Dict[str, Any], pref_names: List[str]) -> List[str]:
+        """把已启用的外部 BT / 资源库源的结果并进候选表，返回过程说明。
+
+        设计要点：
+
+        * **零开销**：`plugin.bt_sources()` 只是读一次 kv（没有源就返回空表），不发任何请求；
+        * 每个源一次请求，经 `limiter` 按域名节流/冷却（`btsources.search_source()` 内部做）；
+        * 单个源失败只写一条说明，不影响其余源与 PT 结果。
+        """
+        getter = getattr(self.plugin, "bt_sources", None)
+        if not callable(getter):
+            return []
+        try:
+            sources = list(getter() or [])
+        except Exception as error:
+            logger.error(f"AVHelper 读取外部 BT 源失败：{error}")
+            return []
+        if not sources:
+            return []
+        notes: List[str] = []
+        for source in sources:
+            name = str(source.get("name") or "外部源")
+            try:
+                result = btsources.search_source(source, keyword, limiter=self.limiter)
+            except Exception as error:      # 外部源出什么错都不该拖垮搜种
+                logger.error(f"AVHelper 外部 BT 源 {name} 检索异常：{error}")
+                notes.append(f"外部源 {name} 异常：{str(error)[:100]}")
+                continue
+            if not result.get("ok"):
+                notes.append(f"外部源 {name} 未取到结果：{result.get('message') or '未知原因'}")
+                continue
+            items = result.get("items") or []
+            added = 0
+            try:
+                priority = int(source.get("priority") or 0)
+            except (TypeError, ValueError):
+                priority = 0
+            for item in items:
+                cand = scoring.candidate_from_external_bt(item, name, priority)
+                if not str(cand.get("_enclosure") or cand.get("hash") or ""):
+                    continue                # 没有下载地址的记录不可用
+                scoring.score_candidate(cand, rule)
+                cands.append(cand)
+                added += 1
+            logger.info(f"AVHelper 外部 BT 源 {name} 命中 {added} 条（{keyword}）")
+            notes.append(f"外部源 {name} 命中 {added} 条")
+        return notes
 
     def build_task(self, number: str, actor: str = "", rule: Optional[Dict[str, Any]] = None,
                    auto: Optional[bool] = None, thumb: str = "",

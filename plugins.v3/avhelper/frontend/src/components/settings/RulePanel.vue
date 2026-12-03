@@ -258,8 +258,34 @@ function pickConfirm(): void {
         hide-details
         inset
         label="PT 搜不到时用 BT 兜底"
-        class="mb-3"
+        class="mb-2"
         @update:model-value="(value: any) => patch('btFallback', value === true)"
+      />
+
+      <div class="text-caption text-medium-emphasis mb-1">外部 BT 检索时机</div>
+      <v-btn-toggle
+        :model-value="props.rule.btMode"
+        mandatory
+        density="comfortable"
+        variant="outlined"
+        color="primary"
+        class="mb-3"
+        @update:model-value="(value: any) => value && patch('btMode', value)"
+      >
+        <v-btn value="fallback">仅 PT 未命中时兜底</v-btn>
+        <v-btn value="always">与 PT 同搜合并展示</v-btn>
+      </v-btn-toggle>
+
+      <v-switch
+        :model-value="props.rule.preferPtOverBt"
+        color="primary"
+        hide-details
+        inset
+        label="合格候选 PT 优先于 BT"
+        hint="关闭后按总分与外部源优先级混排"
+        persistent-hint
+        class="mb-3"
+        @update:model-value="(value: any) => patch('preferPtOverBt', value === true)"
       />
 
       <div class="text-caption text-medium-emphasis mb-1">下载投递</div>

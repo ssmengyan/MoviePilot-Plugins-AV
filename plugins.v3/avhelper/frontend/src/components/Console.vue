@@ -1093,6 +1093,8 @@ onBeforeUnmount(() => {
               :pref-sites="ruleView?.prefSites || []"
               :options="sites"
               :loaded="sitesLoaded"
+              :api="currentApi()"
+              :toast="injectedToast"
               @update:sites="(value: string[]) => patchRule({ sites: value })"
               @update:pref-sites="(value: string[]) => patchRule({ prefSites: value })"
             />
