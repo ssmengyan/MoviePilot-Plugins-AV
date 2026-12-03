@@ -852,7 +852,12 @@ class TaskEngine:
 
         设计要点：
 
-        * **零开销**：`plugin.bt_sources()` 只是读一次 kv（没有源就返回空表），不发任何请求；
+        * **零开销**：`plugin.bt_sources()` 只是读一次 kv（没有源或全停用就返回空表），
+          不发任何请求；
+        * **只查启用的源**：`bt_sources()` 给的是全部配置（含用户在设置台关掉的那些），
+          这里必须过 `btsources.enabled_sources()`（顺带按 `priority` 升序）；
+        * **带上插件代理**：与 `/bt-sources/test` 同一条通路 —— 设置台测试能通、
+          实际搜种却不走代理是典型的「测试通过、实际不可用」；
         * 每个源一次请求，经 `limiter` 按域名节流/冷却（`btsources.search_source()` 内部做）；
         * 单个源失败只写一条说明，不影响其余源与 PT 结果。
         """
@@ -860,17 +865,19 @@ class TaskEngine:
         if not callable(getter):
             return []
         try:
-            sources = list(getter() or [])
+            sources = btsources.enabled_sources(getter() or [])
         except Exception as error:
             logger.error(f"AVHelper 读取外部 BT 源失败：{error}")
             return []
         if not sources:
             return []
+        proxy = str(getattr(self.plugin, "_proxy", "") or "")
         notes: List[str] = []
         for source in sources:
             name = str(source.get("name") or "外部源")
             try:
-                result = btsources.search_source(source, keyword, limiter=self.limiter)
+                result = btsources.search_source(source, keyword, limiter=self.limiter,
+                                                 proxy=proxy)
             except Exception as error:      # 外部源出什么错都不该拖垮搜种
                 logger.error(f"AVHelper 外部 BT 源 {name} 检索异常：{error}")
                 notes.append(f"外部源 {name} 异常：{str(error)[:100]}")

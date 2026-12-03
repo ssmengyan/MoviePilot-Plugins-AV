@@ -365,6 +365,14 @@ class TestSearchSource:
                                 "SSIS-001", limiter=limiter)
         assert limiter.waits == ["bt-api.example.test"]
 
+    def test_disabled_source_is_refused_without_request(self, btsources, monkeypatch):
+        calls = _fake_fetch(monkeypatch, btsources, "[]")
+        result = btsources.search_source({"name": "x", "protocol": "json",
+                                          "url": BT_HOST, "enabled": False}, "SSIS-001")
+        assert result["ok"] is False
+        assert "停用" in result["message"]
+        assert calls == []
+
 
 class TestTestSource:
     def test_json_counts_items(self, btsources, monkeypatch):
@@ -373,6 +381,14 @@ class TestTestSource:
         assert result["ok"] is True
         assert result["count"] == 2
         assert result["elapsedMs"] >= 0
+
+    def test_disabled_draft_can_still_be_tested(self, btsources, monkeypatch):
+        """「测试连通」与启停无关：关掉的源也要能先测一下再决定。"""
+        calls = _fake_fetch(monkeypatch, btsources, "[]")
+        result = btsources.test_source({"name": "x", "protocol": "json",
+                                        "url": BT_HOST, "enabled": False})
+        assert result["ok"] is True
+        assert len(calls) == 1
 
     def test_torznab_caps_probe(self, btsources, monkeypatch):
         calls = _fake_fetch(monkeypatch, btsources, "<caps><server/></caps>")
@@ -674,6 +690,59 @@ class TestEngineExternalBt:
         assert calls == []
         assert plugin.magnet_calls == 0
         assert [c["src"] for c in cands] == ["PT"]
+
+    def test_disabled_source_is_never_requested(self, tasks_mod, store_mod, tmp_path,
+                                                monkeypatch):
+        """回归：设置台关掉的源不允许再被请求（`bt_sources()` 给的是全部配置）。"""
+        btsources_mod = _load("btsources")
+        asked = []
+
+        def fake_search(source, keyword, **kwargs):
+            asked.append(source.get("name"))
+            return {"ok": True, "items": [], "message": ""}
+
+        monkeypatch.setattr(btsources_mod, "search_source", fake_search)
+        off = _source("OffSource", priority=1)
+        off["enabled"] = False
+        on = _source("OnSource", priority=2)
+        engine, _store, _plugin = _engine(tasks_mod, store_mod, tmp_path,
+                                          sources=[off, on])
+        engine.search_candidates("SSIS-001", _rule(btMode="always"))
+        assert asked == ["OnSource"]
+
+    def test_all_sources_disabled_means_zero_requests(self, tasks_mod, store_mod, tmp_path,
+                                                     monkeypatch):
+        btsources_mod = _load("btsources")
+        asked = []
+        monkeypatch.setattr(btsources_mod, "search_source",
+                            lambda source, keyword, **kw: asked.append(source) or {
+                                "ok": True, "items": []})
+        first = _source("A", priority=1)
+        second = _source("B", priority=2)
+        first["enabled"] = False
+        second["enabled"] = False
+        engine, _store, plugin = _engine(tasks_mod, store_mod, tmp_path,
+                                         sources=[first, second])
+        cands, _notes = engine.search_candidates("SSIS-001", _rule(btMode="always"))
+        assert asked == []
+        assert plugin.magnet_calls == 0
+        assert [c["src"] for c in cands] == ["PT"]
+
+    def test_plugin_proxy_is_passed_through(self, tasks_mod, store_mod, tmp_path, monkeypatch):
+        """回归：搜种必须走插件代理（与 `/bt-sources/test` 同一条通路）。"""
+        btsources_mod = _load("btsources")
+        seen = []
+
+        def fake_search(source, keyword, **kwargs):
+            seen.append(kwargs.get("proxy"))
+            return {"ok": True, "items": [], "message": ""}
+
+        monkeypatch.setattr(btsources_mod, "search_source", fake_search)
+        engine, _store, plugin = _engine(tasks_mod, store_mod, tmp_path,
+                                         sources=[_source()])
+        plugin._proxy = "http://proxy.example.test:7890"
+        engine.search_candidates("SSIS-001", _rule(btMode="always"))
+        assert seen == ["http://proxy.example.test:7890"]
 
     def test_always_mode_merges_even_when_pt_hit(self, tasks_mod, store_mod, tmp_path,
                                                 monkeypatch):

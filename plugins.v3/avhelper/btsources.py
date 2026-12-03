@@ -554,6 +554,9 @@ def search_source(source: Dict[str, Any], keyword: str, *, limiter: Any = None,
     被冷却的源直接跳过（不请求、不报错）。
     """
     name = str(source.get("name") or "")
+    if source.get("enabled") is False:
+        # 兜底：调用方应先用 `enabled_sources()` 过滤；这里再挡一次，停用的源绝不发请求
+        return {"ok": False, "items": [], "message": "该源已停用"}
     if not valid_url(source.get("url")):
         return {"ok": False, "items": [], "message": "接口地址不合法（只支持 http/https）"}
     url = str(source.get("url") or "")
@@ -613,6 +616,8 @@ def test_source(source: Dict[str, Any], keyword: str = DEFAULT_TEST_KEYWORD,
         return {"ok": False, "count": 0, "elapsedMs": 0,
                 "message": "配置不完整：名称必填，接口地址必须是 http/https"}
     target = rows[0]
+    # 「测试连通」与启停无关：用户在设置台关掉某源后仍应能先测一下再决定是否启用
+    target["enabled"] = True
     fetch = fetcher or _fetch_text
     verify = pick_bool(target.get("verifySsl"), True)
     if str(target.get("protocol")) == PROTOCOL_TORZNAB:
