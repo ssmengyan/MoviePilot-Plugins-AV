@@ -23,6 +23,7 @@ import { usePluginStore } from '../composables/usePluginStore'
 import { countUnread } from '../composables/noticesSeen'
 import { takePendingSettingsSection } from '../composables/settingsJump'
 import { toMovieSiteSearch, type MovieSiteSearch } from '../composables/movieSiteSearch'
+import type { DetailSeed, OpenMoviePayload } from '../composables/detailSeed'
 
 // 非首屏 15 个按需拆包：6 个数据台视图 + 6 个设置面板 + 3 个跨栏弹层。
 // 统一走 `definePluginAsync`：带加载占位、错误提示与「重试」出口，分包加载失败不会
@@ -185,6 +186,12 @@ const drawerEverOpened = ref(false)
 const drawerNumber = ref('')
 /** 抽屉当前 javdb id（老 `CURSOR.id`）：同一部片重开时复用，换片才清。 */
 const drawerId = ref('')
+/**
+ * 抽屉的种子摘要（阶段五 05）：视图在 `@open-movie` 里顺带附上卡片已有的字段，
+ * 详情还没回来时抽屉先用它画出封面 / 番号 / 标题 / 演员 / 发行日（首帧不再是空白）。
+ * 只存视图给的那一份，抽屉自己负责与榜单缓存合并。
+ */
+const drawerSeed = ref<Partial<DetailSeed> | null>(null)
 const searchOpen = ref(false)
 const searchEverOpened = ref(false)
 const searchKeyword = ref('')
@@ -500,12 +507,17 @@ function ensureSectionReady(key: string): void {
 /**
  * 「发现榜单」点卡片：老实现 `openMovie(number, id)` 打开「影片详情」抽屉
  * （`ui/views/detail.js`：预览图 + 磁力 + 长图补图 + 灯箱）。
+ *
+ * 载荷里的 `seed`（可选）是列表卡片现成的字段：抽屉拿它当首帧骨架数据，
+ * 于是从任何一栏点开未缓存的片都不用对着空白等 1.6~2.3 秒。
  */
-function onOpenMovie(payload: { number?: string; id?: string }): void {
+function onOpenMovie(payload: OpenMoviePayload): void {
   const number = String(payload?.number || '')
   if (!number) return
   drawerNumber.value = number
   drawerId.value = String(payload?.id || '')
+  const seed = payload?.seed
+  drawerSeed.value = seed && typeof seed === 'object' ? { ...seed, number } : null
   drawerEverOpened.value = true
   drawerOpen.value = true
 }
@@ -575,7 +587,7 @@ function runSearch(): void {
 }
 
 /** 搜索结果里点影片：老 `closeAll(); openMovie(el.dataset.num, el.dataset.id || '')`。 */
-function onSearchPickMovie(payload: { number?: string; id?: string }): void {
+function onSearchPickMovie(payload: OpenMoviePayload): void {
   searchOpen.value = false
   onOpenMovie(payload)
 }
@@ -1255,6 +1267,7 @@ onBeforeUnmount(() => {
       :open="drawerOpen"
       :number="drawerNumber"
       :id="drawerId"
+      :seed-movie="drawerSeed"
       :store="store"
       :plugin-id="framePluginId"
       :api="currentApi()"

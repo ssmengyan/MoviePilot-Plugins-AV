@@ -11,7 +11,8 @@ import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { a as cachedDetail, l as longState, p as putDetailError, b as putDetail, f as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-DgM0Hk7e.js';
 import { r as rankCache } from './discoverCache-CGxtdC3A.js';
-import { s as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-DMOsIkm8.js';
+import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
+import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { e as squareOf, l as loadWashMode, c as saveWashMode, d as submitPtDownload } from './ptSquareCache-CSuwfH3i.js';
 
@@ -524,9 +525,13 @@ const _hoisted_71 = {
 };
 const _hoisted_72 = { class: "avh-hero__info" };
 const _hoisted_73 = { class: "avh-hero__num" };
-const _hoisted_74 = { class: "avh-kv" };
-const _hoisted_75 = { key: 0 };
-const _hoisted_76 = { key: 1 };
+const _hoisted_74 = {
+  key: 0,
+  class: "avh-hero__ttl avh-hero__ttl--seed"
+};
+const _hoisted_75 = { class: "avh-kv" };
+const _hoisted_76 = { key: 0 };
+const _hoisted_77 = { key: 1 };
 const {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
 const COPY_HINT_MS = 1600;
 const MAGNET_FILTER_MIN = 3;
@@ -537,6 +542,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     open: { type: Boolean, default: false },
     number: { default: "" },
     id: { default: "" },
+    seedMovie: { default: null },
     store: {},
     pluginId: { default: "" },
     api: { default: null },
@@ -613,7 +619,24 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
       return null;
     }
-    const skeletonMovie = computed(() => findMovie(activeNumber.value) || {});
+    const skeletonMovie = computed(() => {
+      const fromRank = findMovie(activeNumber.value) || {};
+      const seed = props.seedMovie;
+      if (!seed || typeof seed !== "object") return fromRank;
+      return mergeSeed(fromRank, { ...seed, number: String(seed.number || activeNumber.value) });
+    });
+    const skeletonCover = computed(() => {
+      const row = skeletonMovie.value;
+      return String(row.cover || row.thumb || "");
+    });
+    const skeletonActor = computed(() => {
+      const row = skeletonMovie.value;
+      const direct = String(row.actor || "").trim();
+      if (direct) return direct;
+      const list = Array.isArray(row.actors) ? row.actors : [];
+      const first = list[0] || {};
+      return String(first.name || first.zh || first.jp || "").trim();
+    });
     function findFav(name) {
       const list = props.store.favs.value || [];
       return list.filter((item) => String(item.name || "") === name)[0] || null;
@@ -1417,7 +1440,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             onClick: toggleOpen
           }, [
             _createVNode(_component_v_icon, {
-              icon: props.open ? "mdi-chevron-left" : "mdi-chevron-right",
+              icon: props.open ? "mdi-chevron-right" : "mdi-chevron-left",
               size: "16",
               class: "avh-detail-tab__icon"
             }, null, 8, ["icon"]),
@@ -1836,10 +1859,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               onRetry: retryDetail
             }, null, 8, ["message", "retrying"])) : (_openBlock(), _createElementBlock("div", _hoisted_69, [
               _createElementVNode("div", _hoisted_70, [
-                skeletonMovie.value.cover ? (_openBlock(), _createBlock(Thumb, {
+                skeletonCover.value ? (_openBlock(), _createBlock(Thumb, {
                   key: 0,
                   variant: "plain",
-                  src: skeletonMovie.value.cover,
+                  src: skeletonCover.value,
                   alt: activeNumber.value,
                   "plugin-id": _ctx.pluginId,
                   lazy: false
@@ -1847,14 +1870,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ]),
               _createElementVNode("div", _hoisted_72, [
                 _createElementVNode("h2", _hoisted_73, _toDisplayString(activeNumber.value), 1),
-                _createElementVNode("div", _hoisted_74, [
-                  skeletonMovie.value.date ? (_openBlock(), _createElementBlock("span", _hoisted_75, [
+                skeletonMovie.value.title ? (_openBlock(), _createElementBlock("div", _hoisted_74, _toDisplayString(skeletonMovie.value.title), 1)) : _createCommentVNode("", true),
+                _createElementVNode("div", _hoisted_75, [
+                  skeletonMovie.value.date ? (_openBlock(), _createElementBlock("span", _hoisted_76, [
                     _cache[28] || (_cache[28] = _createElementVNode("b", null, "发行", -1)),
                     _createTextVNode(" " + _toDisplayString(skeletonMovie.value.date), 1)
                   ])) : _createCommentVNode("", true),
-                  skeletonMovie.value.actor ? (_openBlock(), _createElementBlock("span", _hoisted_76, [
+                  skeletonActor.value ? (_openBlock(), _createElementBlock("span", _hoisted_77, [
                     _cache[29] || (_cache[29] = _createElementVNode("b", null, "演员", -1)),
-                    _createTextVNode(" " + _toDisplayString(skeletonMovie.value.actor), 1)
+                    _createTextVNode(" " + _toDisplayString(skeletonActor.value), 1)
                   ])) : _createCommentVNode("", true)
                 ]),
                 _cache[30] || (_cache[30] = _createElementVNode("div", { class: "avh-hint avh-skeleton__tip" }, "⏳ 正在抓取影片详情（预览图与磁力随后填充）…", -1))
@@ -1977,6 +2001,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-b1ee017c"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-44a25840"]]);
 
 export { DetailDrawer as default };

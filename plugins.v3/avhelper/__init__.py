@@ -143,6 +143,30 @@ def pick_cron(value: Any) -> str:
     return " ".join(text.split())
 
 
+def _etag_matches(request: Any, etag: str) -> bool:
+    """请求的 `If-None-Match` 是否命中这个 ETag（支持 `W/` 弱校验前缀与逗号列表）。
+
+    `/img` 是浏览器每张图都发的协商请求，比对逻辑必须宽松且**绝不抛异常**：
+    拿不到请求头就当成未命中（回 200 正常给图）。
+    """
+    try:
+        raw = str(request.headers.get("if-none-match") or "")
+    except Exception:
+        return False
+    if not raw or not etag:
+        return False
+    target = etag.strip()
+    for piece in raw.split(","):
+        value = piece.strip()
+        if value == "*":
+            return True
+        if value.startswith("W/"):
+            value = value[2:].strip()
+        if value == target:
+            return True
+    return False
+
+
 class AVHelper(_PluginBase):
     """AV 资源助手：JAV 番号订阅、榜单浏览、PT 自动选种下载。"""
 
@@ -1997,14 +2021,37 @@ class AVHelper(_PluginBase):
         emby_person: str = "",
         type: str = "Primary",
     ) -> Response:
-        """图片代理：白名单内 URL（XOR 解包）与媒体服务器原图直取。"""
+        """图片代理：白名单内 URL（XOR 解包）与媒体服务器原图直取。
+
+        两条硬约束（性能与正确性各一条，都是实测痛点）：
+
+        1. **缓存命中时不读盘**：先拿一次 `imgproxy.cached_etag()`（内部只有一次 `os.stat()`），
+           `If-None-Match` 命中就直接回 304 —— 0 字节文件读取、0 次 SHA1。以前每次都要把
+           整张图读进内存再算摘要，切一次栏重挂视图就是几十 MB 的无用读盘；
+        2. **分级 `Cache-Control`**：图床 URL 图内容不可变（同一 URL 永远同一张图）→
+           `max-age=86400`，浏览器 24 小时内本地直取、切栏 0 请求；媒体库原图会因
+           「重刷元数据」换封面 → 保持 `no-cache`，靠轻量 stat ETag 做协商，
+           `imgproxy.forget_emby()` 删文件后 ETag 立刻变，绝不会把旧图当成新的。
+        """
         target = str(emby_person or emby or "").strip()
+        kind = ""
         if target:
             if not imgproxy.image_id_ok(target):
                 return Response(status_code=404)
             kind = imgproxy.normalize_image_type(type)
             if not kind:
                 return Response(status_code=404)
+            cache_control = "public, no-cache"
+        else:
+            cache_control = "public, max-age=86400"
+        # 先做一次纯 stat 探针：命中就 304 收工，连图都不读（热路径的主体）。
+        disk_etag = imgproxy.cached_etag(url="" if target else url, emby_id=target, img_type=kind)
+        if disk_etag and _etag_matches(request, disk_etag):
+            return Response(status_code=304, headers={
+                "Cache-Control": cache_control,
+                "ETag": disk_etag,
+            })
+        if target:
             server_type, host, apikey = self._media_conn()
             blob = (imgproxy.emby_image(host, apikey, target, kind, server_type=server_type)
                     if host and apikey else None)
@@ -2012,13 +2059,13 @@ class AVHelper(_PluginBase):
             blob = imgproxy.fetch(url or "", proxy=self._proxy)
         if blob is None:
             return Response(status_code=404)
-        etag = f'"{hashlib.sha1(blob).hexdigest()[:16]}"'
-        headers = {"Cache-Control": "public, no-cache", "ETag": etag}
-        try:
-            if str(request.headers.get("if-none-match") or "").strip() == etag:
-                return Response(status_code=304, headers=headers)
-        except Exception:
-            pass
+        # 落盘之后再看一次 stat：命中缓存时它与上面的探针一致；首次抓取也能直接给出同口径 ETag。
+        etag = imgproxy.cached_etag(
+            url="" if target else url, emby_id=target, img_type=kind,
+        ) or f'"{hashlib.sha1(blob).hexdigest()[:16]}"'
+        headers = {"Cache-Control": cache_control, "ETag": etag}
+        if _etag_matches(request, etag):
+            return Response(status_code=304, headers=headers)
         return Response(content=blob, media_type=imgproxy.media_type(blob), headers=headers)
 
     # ---------- API：收藏 / 订阅 / 任务 / 通知 ----------

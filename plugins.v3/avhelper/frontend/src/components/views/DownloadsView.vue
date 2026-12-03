@@ -62,6 +62,7 @@ import Thumb from '../common/Thumb.vue'
 import HistoryView from './HistoryView.vue'
 import { filledThumbs, queueMissingThumbs } from '../common/common'
 import { pushBottomToast } from '../../composables/bottomToast'
+import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 import type { PluginStore } from '../../composables/usePluginStore'
@@ -93,7 +94,7 @@ const t = hostToast(props.toast as any)
  * 的同一事件也由本视图原样上抛（它是本视图的子组件，壳只挂在数据台视图这一层）。
  */
 const emit = defineEmits<{
-  (event: 'openMovie', payload: { number: string; id: string }): void
+  (event: 'openMovie', payload: OpenMoviePayload): void
 }>()
 
 /**
@@ -357,11 +358,12 @@ function labelOf(item: QueueItem): string {
 function openMovie(item: QueueItem): void {
   const number = String(item.number || '')
   if (!number) return
-  emit('openMovie', { number, id: '' })
+  // 队列行现成的封面 / 片名当种子摘要：抽屉首帧就有内容（阶段五 05）
+  emit('openMovie', { number, id: '', seed: seedFromCard(item) })
 }
 
 /** 历史页签里点小封面或番号：载荷原样上抛给壳（本视图不解析番号与 id）。 */
-function onOpenMovie(payload: { number: string; id: string }): void {
+function onOpenMovie(payload: OpenMoviePayload): void {
   emit('openMovie', payload)
 }
 

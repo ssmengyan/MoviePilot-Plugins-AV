@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-BYbs9kHA.js","./__federation_fn_import-JrT3xvdd.js","./filmMemory-DMOsIkm8.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-CYGku7TU.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-COHMjGAQ.js","./__federation_fn_import-JrT3xvdd.js","./filmMemory-bAgBG8op.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-CYGku7TU.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { B as BackToTop } from './BackToTop-CiUKlGnl.js';
@@ -9,7 +9,8 @@ import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { q as queueMissingThumbs, f as filledThumbs } from './common-Dt36kS2U.js';
 import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BjaE5nzs.js';
-import { s as seenBadge, d as duplicateConfirmMessage } from './filmMemory-DMOsIkm8.js';
+import { a as seenBadge, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
+import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, l as loadWashMode, c as saveWashMode, d as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-CSuwfH3i.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
@@ -88,7 +89,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: ["openMovie", "refreshSide"],
   setup(__props, { emit: __emit }) {
-    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-BYbs9kHA.js'),true?__vite__mapDeps([0,1,2,3,4]):void 0,import.meta.url));
+    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-COHMjGAQ.js'),true?__vite__mapDeps([0,1,2,3,4]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
@@ -387,7 +388,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       rememberSquare(number, snapshot);
       const compact = number.replace(/[-\s]/g, "");
       if (compact && compact !== number) rememberSquare(compact, snapshot);
-      emit("openMovie", { number, id: "" });
+      emit("openMovie", { number, id: "", seed: seedFromCard(card) });
     }
     watch(key, () => ensure(), { immediate: true });
     watch(cards, (list) => {
@@ -590,6 +591,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9b2351a3"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-a7296ef9"]]);
 
 export { PtSquareView as default };

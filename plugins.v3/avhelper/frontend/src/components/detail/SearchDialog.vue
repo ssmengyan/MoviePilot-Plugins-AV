@@ -28,6 +28,7 @@ import { errorText, type PluginApi } from '../../composables/usePluginApi'
 import type { FavActor } from '../../composables/storeTypes'
 import type { PluginStore } from '../../composables/usePluginStore'
 import { seenBadge, type SeenInfo } from '../../composables/filmMemory'
+import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 
 const props = withDefaults(
   defineProps<{
@@ -51,7 +52,7 @@ const emit = defineEmits<{
   /** 请求关闭弹窗。 */
   (event: 'close'): void
   /** 点影片行：`closeAll(); openMovie(number, id)` —— 由壳开详情抽屉。 */
-  (event: 'openMovie', payload: { number: string; id: string }): void
+  (event: 'openMovie', payload: OpenMoviePayload): void
   /** 点演员卡：`closeAll(); openActor(name)` —— 由壳切到「我的演员」栏。 */
   (event: 'openActor', name: string): void
 }>()
@@ -217,7 +218,12 @@ function retry(): void {
 }
 
 function pickMovie(movie: SearchMovie): void {
-  emit('openMovie', { number: String(movie.number || ''), id: String(movie.id || '') })
+  // 结果行现成的缩略图 / 片名 / 演员 / 发行日当种子摘要：抽屉首帧就有内容（阶段五 05）
+  emit('openMovie', {
+    number: String(movie.number || ''),
+    id: String(movie.id || ''),
+    seed: seedFromCard(movie),
+  })
 }
 
 function pickActor(name: string): void {

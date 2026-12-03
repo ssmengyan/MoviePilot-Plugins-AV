@@ -4,7 +4,8 @@ import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { e as errorText } from './usePluginApi-BjaE5nzs.js';
-import { s as seenBadge } from './filmMemory-DMOsIkm8.js';
+import { a as seenBadge } from './filmMemory-bAgBG8op.js';
+import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -162,7 +163,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       void search(activeKeyword.value);
     }
     function pickMovie(movie) {
-      emit("openMovie", { number: String(movie.number || ""), id: String(movie.id || "") });
+      emit("openMovie", {
+        number: String(movie.number || ""),
+        id: String(movie.id || ""),
+        seed: seedFromCard(movie)
+      });
     }
     function pickActor(name) {
       if (name) emit("openActor", name);
@@ -289,6 +294,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-ab4e8149"]]);
+const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-58ce9061"]]);
 
 export { SearchDialog as default };
