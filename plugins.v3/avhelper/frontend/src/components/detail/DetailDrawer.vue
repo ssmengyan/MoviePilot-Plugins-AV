@@ -101,10 +101,11 @@ const props = withDefaults(
     /** 宿主 toast（`moviepilot:toast` 注入），拿不到时静默降级。 */
     toast?: unknown
     /**
-     * 是否展示抽屉左边缘的「影片详情」竖排侧签（v1.1.0 阶段四）。
+     * 是否展示抽屉左边缘的「收起」竖排侧签（v1.1.0 阶段四）。
      *
-     * 由壳（`Console.vue`）决定：抽屉打开时，或从详情跳到站点搜索、还能点侧签滑回来时。
-     * 侧签是抽屉自己的子元素，因此**随抽屉一起滑动**，不需要任何 Teleport。
+     * 由壳（`Console.vue`）按状态机算好传入（`showExpandedDetailTab`）：抽屉**展开**时才有
+     * 这条侧签；收起态由壳在窗体右缘渲染独立的停靠侧签。侧签是抽屉自己的子元素，
+     * 因此**随抽屉一起滑动**，不需要任何 Teleport。
      */
     showTab?: boolean
   }>(),
@@ -112,16 +113,23 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  /** 请求关闭抽屉（关闭按钮 / 蒙层 / Esc）。 */
+  /** 彻底关闭：**只**由标题栏右上角 `×` 触发。 */
   (event: 'close'): void
+  /**
+   * 柔和退出：点遮罩（`@update:model-value` 收到 false）或按 Esc 时触发。
+   *
+   * 交给壳按状态机分流：处于「暂存往返会话」时退回停靠态（不丢往返入口），
+   * 否则彻底关闭（普通浏览刷列表零打扰）。抽屉自己不做这个判断。
+   */
+  (event: 'dismiss'): void
+  /** 点了左边缘的「收起」侧签：收起成右缘停靠侧签（始终停靠，不再是单纯的开合翻转）。 */
+  (event: 'dock'): void
   /** 点了演员行：老 `closeAll(); openActor(name)` —— 由壳切到「我的演员」栏并打开 ta。 */
   (event: 'openActor', name: string): void
   /** 收藏 / 订阅 / 下载成功：请壳刷新右栏「运行概况」（老 `renderPills()`）。 */
   (event: 'refreshSide'): void
   /** 标题栏「站点搜索」：把当前影片交给壳，由壳切到「站点搜索」栏并带上这次的目标编号。 */
   (event: 'siteSearch', movie: MovieSiteSearch): void
-  /** 点了左边缘的「影片详情」侧签：请壳切换抽屉开合（`drawerOpen = !drawerOpen`）。 */
-  (event: 'toggleOpen'): void
 }>()
 
 /**
@@ -134,7 +142,7 @@ const emit = defineEmits<{
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || !props.open) return
   if (lightbox.value?.isOpen?.()) return
-  emit('close')
+  emit('dismiss')
 }
 
 onMounted(() => document.addEventListener('keydown', onKeydown, true))
@@ -1520,9 +1528,9 @@ function searchSites(): void {
   })
 }
 
-/** 左边缘竖排侧签：请壳切换抽屉开合（收起态也能点开，见 `.avh-detail-tab` 的样式）。 */
-function toggleOpen(): void {
-  emit('toggleOpen')
+/** 左边缘「收起」竖排侧签：收起成右缘停靠侧签（点一下停靠，不是关掉整部片）。 */
+function dockTab(): void {
+  emit('dock')
 }
 
 /** 标题栏那颗按钮的落点（名字保留 `reloadDetail`：模板与 `defineExpose` 都在用）。 */
@@ -1560,30 +1568,33 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
     disable-resize-watcher
     :width="1080"
     class="avh-detail"
-    @update:model-value="(value: boolean) => { if (!value) emit('close') }"
+    @update:model-value="(value: boolean) => { if (!value) emit('dismiss') }"
   >
     <!--
-      「影片详情」竖排侧签（v1.1.0 阶段四）：
-      展开态原生挂在抽屉左边缘外侧（`right: 100%`），随抽屉一起展示，点一下收起抽屉；
+      「收起」竖排侧签（v1.1.0 阶段四）：
+      展开态原生挂在抽屉左边缘外侧（`right: 100%`），随抽屉一起展示，点一下收起成右缘停靠侧签；
       收起态时抽屉交回 Vuetify 原生隐藏（不再强行 `visibility: visible + translateX(100%)`
       导致抽屉本体在居中弹窗右侧露出一整块），由 `Console.vue` 在插件窗体右边缘渲染一颗
       独立的停靠侧签，点一下即可重新展开抽屉。
+
+      文案是「收起」而不是「影片详情」：抽屉已经展开、标题栏就写着「影片详情」，
+      左缘这颗按钮此刻的动作只有一个 —— 收起。与右上角 `×`（彻底关闭）语义分明。
     -->
     <button
       v-if="props.showTab && props.open && activeNumber"
       type="button"
       class="avh-detail-tab"
-      title="收起影片详情"
-      aria-label="收起影片详情"
+      title="收起到右边缘（可随时重新展开）"
+      aria-label="收起到右边缘（可随时重新展开）"
       aria-expanded="true"
-      @click="toggleOpen"
+      @click="dockTab"
     >
       <v-icon
         icon="mdi-chevron-right"
         size="16"
         class="avh-detail-tab__icon"
       />
-      <span class="avh-detail-tab__text">影片详情</span>
+      <span class="avh-detail-tab__text">收起</span>
     </button>
 
     <div class="avh-detail__head">
@@ -2050,12 +2061,16 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 <style scoped>
 /*
- * 窄视口宽度上限：抽屉宽度由 `v-navigation-drawer` 的 `width` 属性给出（1080px），
+ * 宽度上限：抽屉宽度由 `v-navigation-drawer` 的 `width` 属性给出（1080px），
  * 窗口宽度小于该值时抽屉左边缘会超出屏幕，标题与关闭按钮不可见 ——
  * 用 `max-width` 把抽屉收进视口，正文区域自行滚动。
+ *
+ * 留出的 44px 是左缘「收起」侧签的宽度（约 30px）加一点余量：侧签挂在抽屉**外侧**
+ * （`right: 100%`），抽屉顶到视口左缘时它就会被裁掉一半。所有视口宽度共用这一条，
+ * 不再单独给窄屏写一份，避免两处口径漂移。
  */
 .avh-detail {
-  max-width: 96vw !important;
+  max-width: calc(100vw - 44px) !important;
 }
 
 /*
@@ -2132,13 +2147,6 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 .avh-detail-tab__icon {
   flex: none;
-}
-
-/* 窄屏：抽屉宽度收进视口，侧签（宽约 30px）必须始终留在视口内 */
-@media (max-width: 750px) {
-  .avh-detail {
-    max-width: calc(100vw - 40px) !important;
-  }
 }
 
 /*

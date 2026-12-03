@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-B8RnaNJ4.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-CkVqTfJQ.js","./settingsPolicy-DBiOCUov.js","./usePluginApi-BjaE5nzs.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-CjbmCec0.css","./RulePanel-DL6q2DoQ.js","./RulePanel-D7Yl2rGg.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-DE-NJ_Db.js","./LibraryPanel-ZtdRwLVS.css","./RuntimePanel-CWlL6KZJ.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-CQ7fsaef.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-DQrnlQ3O.css","./SubsView-BzQsw1If.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-BpCr29wu.js","./CandTable-l-y6w70_.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-cJSZQqYx.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-CxPU8VV2.js","./viewCache-BluNJayU.js","./DownloadsView-CW2zkbFF.css","./LibraryView-C-jyXB9E.js","./NumCard-DBHMAo96.js","./NumCard-fJ4He-R9.css","./libraryRefresh-D9H2rizj.js","./LibraryView-BxrEDSZX.css","./SiteSearchView-BhsdpvPq.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-CbuIZNF-.css","./PtSquareView-DymXfvkx.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CSuwfH3i.js","./PtSquareView-BKYIG7ST.css","./DetailDrawer-CILWvKkw.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-DkbbV7PU.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-C02TGmQh.js","./SearchDialog-CQQt2Xll.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-B8RnaNJ4.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-CkVqTfJQ.js","./settingsPolicy-DBiOCUov.js","./usePluginApi-BjaE5nzs.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-CjbmCec0.css","./RulePanel-DL6q2DoQ.js","./RulePanel-D7Yl2rGg.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-DE-NJ_Db.js","./LibraryPanel-ZtdRwLVS.css","./RuntimePanel-CWlL6KZJ.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-CQ7fsaef.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-DQrnlQ3O.css","./SubsView-BzQsw1If.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-BpCr29wu.js","./CandTable-l-y6w70_.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-cJSZQqYx.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-CxPU8VV2.js","./viewCache-BluNJayU.js","./DownloadsView-CW2zkbFF.css","./LibraryView-C-jyXB9E.js","./NumCard-DBHMAo96.js","./NumCard-fJ4He-R9.css","./libraryRefresh-D9H2rizj.js","./LibraryView-BxrEDSZX.css","./SiteSearchView-BH3hpTLq.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-IJktr146.css","./PtSquareView-DymXfvkx.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CSuwfH3i.js","./PtSquareView-BKYIG7ST.css","./DetailDrawer-CZxyxD7K.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-uQPoOt7W.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-C02TGmQh.js","./SearchDialog-CQQt2Xll.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BjaE5nzs.js';
@@ -23,22 +23,22 @@ const DEFAULT_MAX_WIDTH = "90rem";
 
 const CONSOLE_EMIT_NAMES = ["save", "layout", "switch", "close", "action"];
 
-const {computed: computed$5,ref: ref$6} = await importShared('vue');
+const {computed: computed$6,ref: ref$7} = await importShared('vue');
 const POLL_ACTIVE_MS = 15e3;
 const POLL_IDLE_MS = 6e4;
 function len(value) {
   return Array.isArray(value) ? value.length : null;
 }
 function useRuntimeInfo(api) {
-  const data = ref$6(null);
-  const error = ref$6("");
-  const loading = ref$6(false);
-  const updatedAt = ref$6("");
-  const rev = ref$6("");
+  const data = ref$7(null);
+  const error = ref$7("");
+  const loading = ref$7(false);
+  const updatedAt = ref$7("");
+  const rev = ref$7("");
   let timer = null;
   let active = false;
   let pendingFresh = false;
-  const overview = computed$5(() => {
+  const overview = computed$6(() => {
     const d = data.value;
     const queue = Array.isArray(d?.queue) ? d?.queue : null;
     const tasks = Array.isArray(d?.tasks) ? d?.tasks : null;
@@ -61,7 +61,7 @@ function useRuntimeInfo(api) {
       check
     };
   });
-  const recovery = computed$5(() => ({
+  const recovery = computed$6(() => ({
     subs: Array.isArray(data.value?.subs) ? data.value?.subs ?? [] : [],
     tasks: Array.isArray(data.value?.tasks) ? data.value?.tasks ?? [] : [],
     queue: Array.isArray(data.value?.queue) ? data.value?.queue ?? [] : []
@@ -151,7 +151,7 @@ function useRuntimeInfo(api) {
   return { data, error, loading, updatedAt, rev, overview, recovery, refresh, start, stop };
 }
 
-const {computed: computed$4,reactive,ref: ref$5,shallowRef: shallowRef$1} = await importShared('vue');
+const {computed: computed$5,reactive,ref: ref$6,shallowRef: shallowRef$1} = await importShared('vue');
 function sameNotify(a, b) {
   return a.notifyPush === b.notifyPush && a.notifyCron === b.notifyCron && a.notifyChannels.length === b.notifyChannels.length && a.notifyChannels.every((item, index) => item === b.notifyChannels[index]) && a.notifyKinds.length === b.notifyKinds.length && a.notifyKinds.every((item, index) => item === b.notifyKinds[index]);
 }
@@ -166,7 +166,7 @@ function cronTextOf(cron) {
 }
 function useSettingsDraft(options) {
   const t = hostToast(options.toast);
-  const rulePlain = ref$5(null);
+  const rulePlain = ref$6(null);
   const rule = rulePlain;
   const hostConfig = reactive({
     enabled: options.initialConfig?.enabled === true,
@@ -179,28 +179,28 @@ function useSettingsDraft(options) {
     media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
     cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb)
   });
-  const sites = ref$5([]);
-  const sitesLoaded = ref$5(false);
-  const downloaders = ref$5([]);
-  const notices = ref$5([]);
-  const cacheText = ref$5("");
-  const cacheBytes = ref$5(null);
-  const checkInfo = ref$5(null);
-  const bootstrapEnabled = ref$5(null);
-  const hostLoaded = ref$5(
+  const sites = ref$6([]);
+  const sitesLoaded = ref$6(false);
+  const downloaders = ref$6([]);
+  const notices = ref$6([]);
+  const cacheText = ref$6("");
+  const cacheBytes = ref$6(null);
+  const checkInfo = ref$6(null);
+  const bootstrapEnabled = ref$6(null);
+  const hostLoaded = ref$6(
     Boolean(options.initialConfig && Object.keys(options.initialConfig).length > 0)
   );
-  const loading = ref$5(false);
-  const saving = ref$5(false);
-  const noticeLoading = ref$5(false);
-  const cacheCleaning = ref$5(false);
-  const error = ref$5("");
-  const notifySettings = ref$5({ ...NOTIFY_DEFAULTS });
-  const notifyPatches = ref$5({});
-  const notifyView = computed$4(() => ({ ...notifySettings.value, ...notifyPatches.value }));
-  const notifyMeta = ref$5(null);
-  const notifyLoaded = ref$5(false);
-  const notifyLoadError = ref$5("");
+  const loading = ref$6(false);
+  const saving = ref$6(false);
+  const noticeLoading = ref$6(false);
+  const cacheCleaning = ref$6(false);
+  const error = ref$6("");
+  const notifySettings = ref$6({ ...NOTIFY_DEFAULTS });
+  const notifyPatches = ref$6({});
+  const notifyView = computed$5(() => ({ ...notifySettings.value, ...notifyPatches.value }));
+  const notifyMeta = ref$6(null);
+  const notifyLoaded = ref$6(false);
+  const notifyLoadError = ref$6("");
   const ruleBase = shallowRef$1(null);
   const hostBase = shallowRef$1(null);
   let hostHydrated = false;
@@ -357,15 +357,15 @@ function useSettingsDraft(options) {
       t.warning(`测试失败（${channel}）：${errorText(err)}`);
     }
   }
-  const ruleDirty = computed$4(() => !sameRule(rule.value, ruleBase.value));
-  const hostDirty = computed$4(() => !sameHost(hostConfig, hostBase.value));
-  const notifyDirty = computed$4(() => !sameNotify(notifyView.value, notifySettings.value));
-  const dirty = computed$4(() => ruleDirty.value || hostDirty.value || notifyDirty.value);
-  const saveButtonLabel = computed$4(() => dirty.value ? "保存修改 ● 未保存" : "保存修改");
-  const enabledKnown = computed$4(
+  const ruleDirty = computed$5(() => !sameRule(rule.value, ruleBase.value));
+  const hostDirty = computed$5(() => !sameHost(hostConfig, hostBase.value));
+  const notifyDirty = computed$5(() => !sameNotify(notifyView.value, notifySettings.value));
+  const dirty = computed$5(() => ruleDirty.value || hostDirty.value || notifyDirty.value);
+  const saveButtonLabel = computed$5(() => dirty.value ? "保存修改 ● 未保存" : "保存修改");
+  const enabledKnown = computed$5(
     () => hostLoaded.value || typeof options.initialConfig?.enabled === "boolean" || bootstrapEnabled.value !== null
   );
-  const validation = computed$4(() => embyHalfFilled(hostConfig));
+  const validation = computed$5(() => embyHalfFilled(hostConfig));
   function sectionDirty(key) {
     const group = DIRTY_GROUPS[key] || "none";
     if (group === "rule") return ruleDirty.value;
@@ -516,7 +516,7 @@ function useSettingsDraft(options) {
   };
 }
 
-const {ref: ref$4} = await importShared('vue');
+const {ref: ref$5} = await importShared('vue');
 function parseJavdbAuthPayload(raw) {
   if (!raw || typeof raw !== "object") {
     return {
@@ -572,10 +572,10 @@ function parseJavdbAuthPayload(raw) {
   };
 }
 function createJavdbAuthChecker(getApi, toast) {
-  const checking = ref$4(false);
-  const loggingIn = ref$4(false);
-  const loginError = ref$4("");
-  const state = ref$4({
+  const checking = ref$5(false);
+  const loggingIn = ref$5(false);
+  const loginError = ref$5("");
+  const state = ref$5({
     status: "unknown",
     loggedIn: false,
     javdbReady: true,
@@ -706,7 +706,7 @@ const _hoisted_11$1 = {
   key: 0,
   class: "text-caption text-medium-emphasis mt-1"
 };
-const {computed: computed$3,onMounted: onMounted$1,ref: ref$3} = await importShared('vue');
+const {computed: computed$4,onMounted: onMounted$1,ref: ref$4} = await importShared('vue');
 const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   __name: "GeneralPanel",
   props: {
@@ -728,16 +728,16 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       check: checkAuth,
       login: loginJavdb
     } = createJavdbAuthChecker(() => props.api, t);
-    const loginFormOpen = ref$3(true);
-    const loginUser = ref$3("");
-    const loginPassword = ref$3("");
-    const showPassword = ref$3(false);
-    const autoRelogin = ref$3(true);
-    const cliHintOpen = ref$3(false);
-    const canSubmitLogin = computed$3(
+    const loginFormOpen = ref$4(true);
+    const loginUser = ref$4("");
+    const loginPassword = ref$4("");
+    const showPassword = ref$4(false);
+    const autoRelogin = ref$4(true);
+    const cliHintOpen = ref$4(false);
+    const canSubmitLogin = computed$4(
       () => !authLoggingIn.value && !!loginUser.value.trim() && !!loginPassword.value
     );
-    const loginFormVisible = computed$3(
+    const loginFormVisible = computed$4(
       () => loginFormOpen.value || authState.value.status !== "valid"
     );
     async function submitLogin() {
@@ -760,13 +760,13 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
         t.warning(res.message || "登录失败");
       }
     }
-    const authChipColor = computed$3(() => {
+    const authChipColor = computed$4(() => {
       if (authState.value.status === "valid") return "success";
       if (authState.value.status === "error") return "error";
       if (authState.value.status === "invalid" || authState.value.status === "unavailable") return "warning";
       return void 0;
     });
-    const authChipText = computed$3(() => {
+    const authChipText = computed$4(() => {
       switch (authState.value.status) {
         case "valid":
           return "已登录";
@@ -780,7 +780,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
           return "未检测";
       }
     });
-    const authTimeText = computed$3(() => {
+    const authTimeText = computed$4(() => {
       const ms = epochSecondsToMs(authState.value.checkedAt);
       return ms ? formatMoment(ms) : "";
     });
@@ -1069,7 +1069,7 @@ const _hoisted_9$1 = {
   key: 4,
   class: "avh-discover__grid"
 };
-const {computed: computed$2,ref: ref$2,watch: watch$1} = await importShared('vue');
+const {computed: computed$3,ref: ref$3,watch: watch$1} = await importShared('vue');
 const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
   __name: "DiscoverView",
   props: {
@@ -1093,26 +1093,26 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
       { key: "uncensored", name: "无码" },
       { key: "fc2", name: "FC2" }
     ];
-    const period = computed$2(() => periodState.value);
-    const kind = computed$2(() => kindState.value);
+    const period = computed$3(() => periodState.value);
+    const kind = computed$3(() => kindState.value);
     function pickPeriod(key) {
       periodState.value = key;
     }
     function pickKind(key) {
       kindState.value = key;
     }
-    const booted = computed$2(() => props.store.booted.value === true);
-    const bootError = computed$2(() => String(props.store.error.value || ""));
-    const rankKey = computed$2(() => `rank:${period.value}:${kind.value}`);
-    const entry = computed$2(() => rankCache.get(rankKey.value) || null);
-    const movies = computed$2(() => entry.value && entry.value.data || []);
-    const rankError = computed$2(() => String(entry.value && entry.value.error || ""));
-    const hideSeen = ref$2(false);
-    const visibleMovies = computed$2(
+    const booted = computed$3(() => props.store.booted.value === true);
+    const bootError = computed$3(() => String(props.store.error.value || ""));
+    const rankKey = computed$3(() => `rank:${period.value}:${kind.value}`);
+    const entry = computed$3(() => rankCache.get(rankKey.value) || null);
+    const movies = computed$3(() => entry.value && entry.value.data || []);
+    const rankError = computed$3(() => String(entry.value && entry.value.error || ""));
+    const hideSeen = ref$3(false);
+    const visibleMovies = computed$3(
       () => hideSeen.value ? movies.value.filter((mv) => !isSeenOrOwned(mv)) : movies.value
     );
     const inflight = /* @__PURE__ */ new Set();
-    const retrying = ref$2(false);
+    const retrying = ref$3(false);
     async function loadRank(p, k, force) {
       const key = `rank:${p}:${k}`;
       if (!force && rankCache.has(key)) return;
@@ -1380,7 +1380,7 @@ function createLatestGate() {
   };
 }
 
-const {computed: computed$1,ref: ref$1,shallowRef} = await importShared('vue');
+const {computed: computed$2,ref: ref$2,shallowRef} = await importShared('vue');
 const NOOP_API = {
   get: () => Promise.reject(new Error("宿主 api 不可用")),
   post: () => Promise.reject(new Error("宿主 api 不可用"))
@@ -1407,29 +1407,29 @@ function mapOf(value) {
 }
 function usePluginStore(api) {
   const client = api && typeof api.get === "function" ? api : NOOP_API;
-  const enabled = ref$1(true);
-  const sites = ref$1([]);
-  const downloaders = ref$1([]);
-  const favs = ref$1([]);
-  const aliases = ref$1({});
-  const subs = ref$1([]);
+  const enabled = ref$2(true);
+  const sites = ref$2([]);
+  const downloaders = ref$2([]);
+  const favs = ref$2([]);
+  const aliases = ref$2({});
+  const subs = ref$2([]);
   const known = shallowRef(/* @__PURE__ */ new Set());
-  const notices = ref$1([]);
-  const tasks = ref$1([]);
-  const queue = ref$1([]);
-  const rule = ref$1(toRule(null));
-  const ruleRaw = ref$1(toRule(null));
-  const loading = ref$1(false);
-  const error = ref$1("");
-  const updatedAt = ref$1("");
-  const booted = ref$1(false);
+  const notices = ref$2([]);
+  const tasks = ref$2([]);
+  const queue = ref$2([]);
+  const rule = ref$2(toRule(null));
+  const ruleRaw = ref$2(toRule(null));
+  const loading = ref$2(false);
+  const error = ref$2("");
+  const updatedAt = ref$2("");
+  const booted = ref$2(false);
   let lastRev = "";
-  const busy = ref$1({});
+  const busy = ref$2({});
   const gate = createLatestGate();
-  const awaitTasks = computed$1(
+  const awaitTasks = computed$2(
     () => tasks.value.filter((item) => item.state === PENDING_TASK_STATE).length
   );
-  const downloading = computed$1(
+  const downloading = computed$2(
     () => queue.value.filter((item) => item.state !== "done" && item.state !== "failed" && item.state !== "canceled").length
   );
   async function guarded(key, run) {
@@ -2002,9 +2002,92 @@ function usePluginStore(api) {
   };
 }
 
+const {computed: computed$1,ref: ref$1} = await importShared('vue');
+
+function normalizeDrawerNumber(value) {
+  return String(value ?? "").trim().toUpperCase();
+}
+function createDetailDrawerState() {
+  const mode = ref$1("closed");
+  const everOpened = ref$1(false);
+  const number = ref$1("");
+  const id = ref$1("");
+  const seed = ref$1(null);
+  const dockedSession = ref$1(false);
+  const dockReason = ref$1(null);
+  const isOpen = computed$1(() => mode.value === "open");
+  const isDocked = computed$1(() => mode.value === "docked" && !!number.value);
+  function openMovie(payload) {
+    const raw = String(payload?.number ?? "").trim();
+    if (!raw) return false;
+    if (normalizeDrawerNumber(raw) !== normalizeDrawerNumber(number.value)) {
+      dockedSession.value = false;
+      dockReason.value = null;
+    }
+    number.value = raw;
+    id.value = String(payload?.id || "");
+    const incoming = payload?.seed;
+    seed.value = incoming && typeof incoming === "object" ? { ...incoming, number: raw } : null;
+    everOpened.value = true;
+    mode.value = "open";
+    return true;
+  }
+  function dockDrawer(reason = "manual") {
+    if (!number.value) {
+      mode.value = "closed";
+      return;
+    }
+    mode.value = "docked";
+    dockedSession.value = true;
+    dockReason.value = reason;
+  }
+  function reopenDocked() {
+    if (mode.value !== "docked" || !number.value) return false;
+    everOpened.value = true;
+    mode.value = "open";
+    return true;
+  }
+  function dismissBackdropOrEsc() {
+    if (mode.value !== "open") return;
+    if (dockedSession.value && !!number.value) {
+      mode.value = "docked";
+      return;
+    }
+    closeDrawer();
+  }
+  function closeDrawer() {
+    mode.value = "closed";
+    dockedSession.value = false;
+    dockReason.value = null;
+  }
+  function onSiteSearchStarted(keyword) {
+    if (mode.value !== "docked" || dockReason.value !== "site_search") return;
+    const next = normalizeDrawerNumber(keyword);
+    if (!next) return;
+    if (next !== normalizeDrawerNumber(number.value)) closeDrawer();
+  }
+  return {
+    mode,
+    everOpened,
+    number,
+    id,
+    seed,
+    dockedSession,
+    dockReason,
+    isOpen,
+    isDocked,
+    openMovie,
+    dockDrawer,
+    reopenDocked,
+    dismissBackdropOrEsc,
+    closeDrawer,
+    onSiteSearchStarted
+  };
+}
+
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,unref:_unref,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,withKeys:_withKeys,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle,vShow:_vShow,withDirectives:_withDirectives,resolveDynamicComponent:_resolveDynamicComponent} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,unref:_unref,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,withKeys:_withKeys,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle,vShow:_vShow,withDirectives:_withDirectives,resolveDynamicComponent:_resolveDynamicComponent,withModifiers:_withModifiers} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-console" };
 const _hoisted_2 = { class: "avh-topbar__left" };
@@ -2043,6 +2126,11 @@ const _hoisted_25 = {
   key: 0,
   class: "avh-settings__hint"
 };
+const _hoisted_26 = {
+  key: 0,
+  class: "avh-detail-tab-docked"
+};
+const _hoisted_27 = ["title"];
 const {computed,inject,nextTick,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "Console",
@@ -2071,9 +2159,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-BpCr29wu.js'),true?__vite__mapDeps([44,1,45,22,5,23,46,47,37,48,27,28,49,4,50,40,42,51]):void 0,import.meta.url));
     const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-CxPU8VV2.js'),true?__vite__mapDeps([52,1,27,5,28,22,23,29,30,4,40,34,53,36,47,50,37,46,49,54]):void 0,import.meta.url));
     const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-C-jyXB9E.js'),true?__vite__mapDeps([55,1,27,5,28,29,30,56,22,23,47,37,57,31,32,35,4,58,34,53,36,59]):void 0,import.meta.url));
-    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-BhsdpvPq.js'),true?__vite__mapDeps([60,1,45,22,5,23,46,47,37,48,27,28,29,30,49,4,41,42,40,61,62]):void 0,import.meta.url));
+    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-BH3hpTLq.js'),true?__vite__mapDeps([60,1,45,22,5,23,46,47,37,48,27,28,29,30,49,4,41,42,40,61,62]):void 0,import.meta.url));
     const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-DymXfvkx.js'),true?__vite__mapDeps([63,64,1,5,29,30,65,25,26,27,28,31,32,22,23,46,49,4,37,34,40,66,67]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-CILWvKkw.js'),true?__vite__mapDeps([68,1,27,5,28,29,30,22,23,4,21,58,49,33,47,35,69,34,37,40,66,70]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-CZxyxD7K.js'),true?__vite__mapDeps([68,1,27,5,28,29,30,22,23,4,21,58,49,33,47,35,69,34,37,40,66,70]):void 0,import.meta.url));
     const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-BsPaFj_0.js'),true?__vite__mapDeps([71,1,27,5,28,22,23,40,10,42,72]):void 0,import.meta.url));
     const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-C02TGmQh.js'),true?__vite__mapDeps([73,1,20,21,22,5,23,24,27,28,29,30,4,37,34,74]):void 0,import.meta.url));
     const props = __props;
@@ -2110,7 +2198,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const contentEl = ref(null);
     const siteSearchVisited = ref(section.value === "sitesearch");
     const siteSearchRequest = ref(null);
-    const siteSearchDetailNumber = ref("");
     watch(section, (next, prev) => {
       if (!prev || prev === next) return;
       saveSectionScroll(prev, contentEl.value);
@@ -2122,11 +2209,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const settingsOpen = ref(props.mode === "settings");
     const version = ref("");
     const noticeClearing = ref(false);
-    const drawerOpen = ref(false);
-    const drawerEverOpened = ref(false);
-    const drawerNumber = ref("");
-    const drawerId = ref("");
-    const drawerSeed = ref(null);
+    const drawerState = createDetailDrawerState();
     const searchOpen = ref(false);
     const searchEverOpened = ref(false);
     const searchKeyword = ref("");
@@ -2140,7 +2223,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       return Math.max(countUnread(store.notices.value), countUnread(draftNotices.value));
     }
     function openNotify() {
-      drawerOpen.value = false;
+      if (drawerState.isOpen.value) drawerState.dismissBackdropOrEsc();
       searchOpen.value = false;
       notifyEverOpened.value = true;
       notifyOpen.value = true;
@@ -2290,18 +2373,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function onOpenMovie(payload) {
       const number = String(payload?.number || "");
       if (!number) return;
-      drawerNumber.value = number;
-      drawerId.value = String(payload?.id || "");
-      const seed = payload?.seed;
-      drawerSeed.value = seed && typeof seed === "object" ? { ...seed, number } : null;
-      drawerEverOpened.value = true;
-      drawerOpen.value = true;
+      drawerState.openMovie({
+        number,
+        id: String(payload?.id || ""),
+        seed: payload?.seed && typeof payload.seed === "object" ? payload.seed : null
+      });
     }
     function openSiteSearchFromDetail(movie) {
       const request = toMovieSiteSearch(movie);
       if (!request) return;
-      siteSearchDetailNumber.value = String(drawerNumber.value || request.number || "");
-      drawerOpen.value = false;
+      drawerState.dockDrawer("site_search");
       searchOpen.value = false;
       notifyOpen.value = false;
       siteSearchRequest.value = { ...request };
@@ -2310,14 +2391,25 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function consumeSiteSearch() {
       siteSearchRequest.value = null;
     }
-    const showDetailTab = computed(() => {
-      const canReopen = section.value === "sitesearch" && !!siteSearchDetailNumber.value && siteSearchDetailNumber.value === drawerNumber.value;
-      return !!framePluginId.value && (drawerOpen.value || canReopen) && !settingsOpen.value && !searchOpen.value && !notifyOpen.value;
-    });
+    const showDockedDetailTab = computed(
+      () => !!framePluginId.value && drawerState.isDocked.value && !settingsOpen.value && !searchOpen.value && !notifyOpen.value
+    );
+    const showExpandedDetailTab = computed(
+      () => !!framePluginId.value && drawerState.isOpen.value && !settingsOpen.value && !searchOpen.value && !notifyOpen.value
+    );
+    function openActorFromDetail(name) {
+      const target = String(name || "");
+      if (!target) return;
+      drawerState.dockDrawer("actor");
+      searchOpen.value = false;
+      actorFocus.value = target;
+      actorNonce.value += 1;
+      section.value = "actors";
+    }
     function openActorFromOverlay(name) {
       const target = String(name || "");
       if (!target) return;
-      drawerOpen.value = false;
+      if (drawerState.isOpen.value) drawerState.dismissBackdropOrEsc();
       searchOpen.value = false;
       actorFocus.value = target;
       actorNonce.value += 1;
@@ -2518,7 +2610,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }),
               _createVNode(_component_v_toolbar_title, { class: "avh-title" }, {
                 default: _withCtx(() => [
-                  _cache[23] || (_cache[23] = _createElementVNode("span", { class: "text-h6" }, "AV 资源助手", -1)),
+                  _cache[25] || (_cache[25] = _createElementVNode("span", { class: "text-h6" }, "AV 资源助手", -1)),
                   version.value ? (_openBlock(), _createElementBlock("span", _hoisted_3, "v" + _toDisplayString(version.value), 1)) : _createCommentVNode("", true),
                   _unref(overview).enabled === false ? (_openBlock(), _createBlock(_component_v_chip, {
                     key: 1,
@@ -2526,7 +2618,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     color: "warning",
                     variant: "tonal"
                   }, {
-                    default: _withCtx(() => _cache[22] || (_cache[22] = [
+                    default: _withCtx(() => _cache[24] || (_cache[24] = [
                       _createTextVNode("已停用")
                     ])),
                     _: 1
@@ -2558,7 +2650,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     class: "avh-searchbox__btn",
                     onClick: runSearch
                   }, {
-                    default: _withCtx(() => _cache[24] || (_cache[24] = [
+                    default: _withCtx(() => _cache[26] || (_cache[26] = [
                       _createTextVNode("搜索")
                     ])),
                     _: 1
@@ -2587,7 +2679,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 class: "me-2",
                 onClick: closePanel
               }, {
-                default: _withCtx(() => _cache[25] || (_cache[25] = [
+                default: _withCtx(() => _cache[27] || (_cache[27] = [
                   _createTextVNode("关闭")
                 ])),
                 _: 1
@@ -2608,7 +2700,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }, {
                 default: _withCtx(() => [
                   _createVNode(_component_v_list_subheader, null, {
-                    default: _withCtx(() => _cache[26] || (_cache[26] = [
+                    default: _withCtx(() => _cache[28] || (_cache[28] = [
                       _createTextVNode("数据台")
                     ])),
                     _: 1
@@ -2657,7 +2749,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ]),
                     default: _withCtx(() => [
                       _createVNode(_component_v_card_title, { class: "text-body-2 font-weight-medium" }, {
-                        default: _withCtx(() => _cache[27] || (_cache[27] = [
+                        default: _withCtx(() => _cache[29] || (_cache[29] = [
                           _createTextVNode("运行概况")
                         ])),
                         _: 1
@@ -2683,7 +2775,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[2] || (_cache[2] = ($event) => goSection("subs"))
                         }, [
                           _createElementVNode("span", _hoisted_11, _toDisplayString(_unref(overview).subs === null ? "—" : _unref(overview).subs), 1),
-                          _cache[28] || (_cache[28] = _createElementVNode("span", { class: "avh-metric__label" }, "订阅", -1))
+                          _cache[30] || (_cache[30] = _createElementVNode("span", { class: "avh-metric__label" }, "订阅", -1))
                         ]),
                         _createElementVNode("button", {
                           type: "button",
@@ -2691,7 +2783,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[3] || (_cache[3] = ($event) => goSection("tasks"))
                         }, [
                           _createElementVNode("span", _hoisted_12, _toDisplayString(_unref(overview).awaitTasks === null ? "—" : _unref(overview).awaitTasks), 1),
-                          _cache[29] || (_cache[29] = _createElementVNode("span", { class: "avh-metric__label" }, "待确认", -1))
+                          _cache[31] || (_cache[31] = _createElementVNode("span", { class: "avh-metric__label" }, "待确认", -1))
                         ], 2),
                         _createElementVNode("button", {
                           type: "button",
@@ -2699,7 +2791,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[4] || (_cache[4] = ($event) => goSection("downloads"))
                         }, [
                           _createElementVNode("span", _hoisted_13, _toDisplayString(_unref(overview).downloading === null ? "—" : _unref(overview).downloading), 1),
-                          _cache[30] || (_cache[30] = _createElementVNode("span", { class: "avh-metric__label" }, "下载中", -1))
+                          _cache[32] || (_cache[32] = _createElementVNode("span", { class: "avh-metric__label" }, "下载中", -1))
                         ], 2),
                         _createElementVNode("button", {
                           type: "button",
@@ -2707,11 +2799,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[5] || (_cache[5] = ($event) => goSection("actors"))
                         }, [
                           _createElementVNode("span", _hoisted_14, _toDisplayString(_unref(overview).favorites === null ? "—" : _unref(overview).favorites), 1),
-                          _cache[31] || (_cache[31] = _createElementVNode("span", { class: "avh-metric__label" }, "收藏演员", -1))
+                          _cache[33] || (_cache[33] = _createElementVNode("span", { class: "avh-metric__label" }, "收藏演员", -1))
                         ])
                       ]),
                       _createElementVNode("div", _hoisted_15, [
-                        _cache[32] || (_cache[32] = _createElementVNode("span", null, "缓存占用", -1)),
+                        _cache[34] || (_cache[34] = _createElementVNode("span", null, "缓存占用", -1)),
                         _createElementVNode("span", _hoisted_16, [
                           _createTextVNode(_toDisplayString(_unref(overview).cacheSize), 1),
                           cacheLimitText.value !== "—" ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -2726,7 +2818,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         }, null, 4)
                       ])) : _createCommentVNode("", true),
                       _createElementVNode("div", _hoisted_18, [
-                        _cache[33] || (_cache[33] = _createElementVNode("span", null, "下次检查", -1)),
+                        _cache[35] || (_cache[35] = _createElementVNode("span", null, "下次检查", -1)),
                         _createElementVNode("span", _hoisted_19, _toDisplayString(_unref(overview).nextCheck), 1)
                       ]),
                       _unref(runtimeError) ? (_openBlock(), _createBlock(_component_v_alert, {
@@ -2756,7 +2848,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               class: "avh-nav__switch",
               onClick: openSettings
             }, {
-              default: _withCtx(() => _cache[34] || (_cache[34] = [
+              default: _withCtx(() => _cache[36] || (_cache[36] = [
                 _createTextVNode("打开设置")
               ])),
               _: 1
@@ -2776,11 +2868,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               toast: _unref(injectedToast),
               "search-request": siteSearchRequest.value,
               onSearchConsumed: consumeSiteSearch,
+              onSearchStarted: _unref(drawerState).onSiteSearchStarted,
               onSwitch: openSettings,
               onRefreshSide: _cache[6] || (_cache[6] = ($event) => _unref(refreshRuntime)(true)),
               onOpenMovie,
               onOpenActor: openActorFromOverlay
-            }, null, 8, ["store", "plugin-id", "api", "toast", "search-request"])), [
+            }, null, 8, ["store", "plugin-id", "api", "toast", "search-request", "onSearchStarted"])), [
               [_vShow, section.value === "sitesearch"]
             ]) : _createCommentVNode("", true),
             nativeView.value && framePluginId.value && section.value !== "sitesearch" ? (_openBlock(), _createBlock(_resolveDynamicComponent(nativeView.value), {
@@ -2827,7 +2920,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       class: "ms-2"
                     }),
                     _createVNode(_component_v_toolbar_title, { class: "text-h6" }, {
-                      default: _withCtx(() => _cache[35] || (_cache[35] = [
+                      default: _withCtx(() => _cache[37] || (_cache[37] = [
                         _createTextVNode("设置")
                       ])),
                       _: 1
@@ -3003,38 +3096,51 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           ]),
           _: 1
         }, 8, ["modelValue"]),
-        showDetailTab.value && !drawerOpen.value && drawerNumber.value ? (_openBlock(), _createElementBlock("button", {
-          key: 0,
-          type: "button",
-          class: "avh-detail-tab-docked",
-          title: "展开影片详情",
-          "aria-label": "展开影片详情",
-          "aria-expanded": "false",
-          onClick: _cache[16] || (_cache[16] = ($event) => drawerOpen.value = true)
-        }, [
-          _createVNode(_component_v_icon, {
-            icon: "mdi-chevron-left",
-            size: "16",
-            class: "avh-detail-tab-docked__icon"
-          }),
-          _cache[36] || (_cache[36] = _createElementVNode("span", { class: "avh-detail-tab-docked__text" }, "影片详情", -1))
+        showDockedDetailTab.value ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
+          _createElementVNode("button", {
+            type: "button",
+            class: "avh-detail-tab-docked__open",
+            title: "展开影片详情 · " + _unref(drawerState).number.value,
+            "aria-label": "展开影片详情",
+            "aria-expanded": "false",
+            onClick: _cache[16] || (_cache[16] = ($event) => _unref(drawerState).reopenDocked())
+          }, [
+            _createVNode(_component_v_icon, {
+              icon: "mdi-chevron-left",
+              size: "16"
+            }),
+            _cache[38] || (_cache[38] = _createElementVNode("span", { class: "avh-detail-tab-docked__text" }, "影片详情", -1))
+          ], 8, _hoisted_27),
+          _createElementVNode("button", {
+            type: "button",
+            class: "avh-detail-tab-docked__close",
+            title: "关闭侧签",
+            "aria-label": "关闭侧签",
+            onClick: _cache[17] || (_cache[17] = _withModifiers(($event) => _unref(drawerState).closeDrawer(), ["stop"]))
+          }, [
+            _createVNode(_component_v_icon, {
+              icon: "mdi-close",
+              size: "12"
+            })
+          ])
         ])) : _createCommentVNode("", true),
-        framePluginId.value && drawerEverOpened.value ? (_openBlock(), _createBlock(_unref(DetailDrawer), {
+        framePluginId.value && _unref(drawerState).everOpened.value ? (_openBlock(), _createBlock(_unref(DetailDrawer), {
           key: 1,
-          open: drawerOpen.value,
-          number: drawerNumber.value,
-          id: drawerId.value,
-          "seed-movie": drawerSeed.value,
+          open: _unref(drawerState).isOpen.value,
+          number: _unref(drawerState).number.value,
+          id: _unref(drawerState).id.value,
+          "seed-movie": _unref(drawerState).seed.value,
           store: _unref(store),
           "plugin-id": framePluginId.value,
           api: currentApi(),
           toast: _unref(injectedToast),
-          "show-tab": showDetailTab.value,
-          onClose: _cache[17] || (_cache[17] = ($event) => drawerOpen.value = false),
-          onOpenActor: openActorFromOverlay,
-          onRefreshSide: _cache[18] || (_cache[18] = ($event) => _unref(refreshRuntime)(true)),
-          onSiteSearch: openSiteSearchFromDetail,
-          onToggleOpen: _cache[19] || (_cache[19] = ($event) => drawerOpen.value = !drawerOpen.value)
+          "show-tab": showExpandedDetailTab.value,
+          onClose: _cache[18] || (_cache[18] = ($event) => _unref(drawerState).closeDrawer()),
+          onDismiss: _cache[19] || (_cache[19] = ($event) => _unref(drawerState).dismissBackdropOrEsc()),
+          onDock: _cache[20] || (_cache[20] = ($event) => _unref(drawerState).dockDrawer("manual")),
+          onOpenActor: openActorFromDetail,
+          onRefreshSide: _cache[21] || (_cache[21] = ($event) => _unref(refreshRuntime)(true)),
+          onSiteSearch: openSiteSearchFromDetail
         }, null, 8, ["open", "number", "id", "seed-movie", "store", "plugin-id", "api", "toast", "show-tab"])) : _createCommentVNode("", true),
         framePluginId.value && searchEverOpened.value ? (_openBlock(), _createBlock(_unref(SearchDialog), {
           key: 2,
@@ -3044,7 +3150,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           store: _unref(store),
           "plugin-id": framePluginId.value,
           api: currentApi(),
-          onClose: _cache[20] || (_cache[20] = ($event) => searchOpen.value = false),
+          onClose: _cache[22] || (_cache[22] = ($event) => searchOpen.value = false),
           onOpenMovie: onSearchPickMovie,
           onOpenActor: openActorFromOverlay
         }, null, 8, ["open", "keyword", "search-nonce", "store", "plugin-id", "api"])) : _createCommentVNode("", true),
@@ -3054,7 +3160,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           notices: _unref(store).notices.value,
           "plugin-id": framePluginId.value,
           clearing: noticeClearing.value,
-          onClose: _cache[21] || (_cache[21] = ($event) => notifyOpen.value = false),
+          onClose: _cache[23] || (_cache[23] = ($event) => notifyOpen.value = false),
           onClear: clearNoticesFromDrawer
         }, null, 8, ["open", "notices", "plugin-id", "clearing"])) : _createCommentVNode("", true),
         _createVNode(BottomToast)
@@ -3063,6 +3169,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5c5fa6cf"]]);
+const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-c16633a1"]]);
 
 export { CONSOLE_EMIT_NAMES as C, Console as a };

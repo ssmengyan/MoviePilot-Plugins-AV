@@ -23,7 +23,8 @@ import { usePluginStore } from '../composables/usePluginStore'
 import { countUnread } from '../composables/noticesSeen'
 import { takePendingSettingsSection } from '../composables/settingsJump'
 import { toMovieSiteSearch, type MovieSiteSearch } from '../composables/movieSiteSearch'
-import type { DetailSeed, OpenMoviePayload } from '../composables/detailSeed'
+import { createDetailDrawerState } from '../composables/detailDrawerState'
+import type { OpenMoviePayload } from '../composables/detailSeed'
 
 // 非首屏 15 个按需拆包：6 个数据台视图 + 6 个设置面板 + 3 个跨栏弹层。
 // 统一走 `definePluginAsync`：带加载占位、错误提示与「重试」出口，分包加载失败不会
@@ -144,12 +145,11 @@ const contentEl = ref<HTMLElement | null>(null)
  *   所以从详情跳过去、再切回别的栏目、再回来，**原搜索结果还在**；
  * - `siteSearchRequest`：从详情带过去的一次性载荷（目标编号 + 演员/封面上下文），
  *   视图消费后立刻 `emit('searchConsumed')`，这里置空；
- * - `siteSearchDetailNumber`：跳转时详情抽屉里那部片的目标编号 —— 侧签只在
- *   「还在同一部片的搜索结果上」时出现，避免乱跳。
+ * - 停靠侧签的「还在同一部片」判定不再单存一个对照编号：它属于抽屉状态机
+ *   （`detailDrawerState` 的 `dockedSession` / `dockReason`），由 `onSiteSearchStarted()` 维护。
  */
 const siteSearchVisited = ref(section.value === 'sitesearch')
 const siteSearchRequest = ref<MovieSiteSearch | null>(null)
-const siteSearchDetailNumber = ref('')
 
 watch(section, (next, prev) => {
   if (!prev || prev === next) return
@@ -176,22 +176,13 @@ const noticeClearing = ref(false)
 /**
  * 详情抽屉（S6-7）与顶栏搜索（同批）：两者都是**跨栏目**的弹层，所以由壳持有状态，
  * 视图只发事件（`@open-movie` / `@open-actor`）。
- * - `drawerOpen` / `drawerNumber` / `drawerId`：老 `#drawer` 的开关与 `CURSOR.number` / `CURSOR.id`；
+ * - `drawerState`：详情抽屉的三态状态机（`closed` / `open` / `docked`，见
+ *   `composables/detailDrawerState.ts`）—— 抽屉开关、当前番号 / id / 种子、以及
+ *   “收起成右缘侧签后能不能再拉回来”全在它里面，壳只读 `isOpen` / `isDocked`；
  * - `searchOpen` / `query` / `searchDialog`：老 `#qInput` / `#qBtn` 与 `doSearch` 的弹窗；
  * - `actorFocus` / `actorNonce`：老 `openActor(name)` 的落点（切到「我的演员」栏并打开 ta）。
  */
-const drawerOpen = ref(false)
-const drawerEverOpened = ref(false)
-/** 抽屉当前番号（老 `CURSOR.number`）：声明式下传，抽屉内部再走 `openMovie` 那套守卫。 */
-const drawerNumber = ref('')
-/** 抽屉当前 javdb id（老 `CURSOR.id`）：同一部片重开时复用，换片才清。 */
-const drawerId = ref('')
-/**
- * 抽屉的种子摘要（阶段五 05）：视图在 `@open-movie` 里顺带附上卡片已有的字段，
- * 详情还没回来时抽屉先用它画出封面 / 番号 / 标题 / 演员 / 发行日（首帧不再是空白）。
- * 只存视图给的那一份，抽屉自己负责与榜单缓存合并。
- */
-const drawerSeed = ref<Partial<DetailSeed> | null>(null)
+const drawerState = createDetailDrawerState()
 const searchOpen = ref(false)
 const searchEverOpened = ref(false)
 const searchKeyword = ref('')
@@ -230,7 +221,9 @@ function notifyUnread(): number {
 
 /** 打开通知抽屉：老 `openNotify()` 第一件事就是关掉详情抽屉与弹窗（同一时刻只开一层）。 */
 function openNotify(): void {
-  drawerOpen.value = false
+  // 详情抽屉正开着才走 `dismissBackdropOrEsc()`：它处于往返会话时只退回停靠态，
+  // 不硬毁会话（与点遮罩 / 按 Esc 同一条口径）；未打开时不扰动，避免把旧详情停靠出来。
+  if (drawerState.isOpen.value) drawerState.dismissBackdropOrEsc()
   searchOpen.value = false
   notifyEverOpened.value = true
   notifyOpen.value = true
@@ -514,25 +507,24 @@ function ensureSectionReady(key: string): void {
 function onOpenMovie(payload: OpenMoviePayload): void {
   const number = String(payload?.number || '')
   if (!number) return
-  drawerNumber.value = number
-  drawerId.value = String(payload?.id || '')
-  const seed = payload?.seed
-  drawerSeed.value = seed && typeof seed === 'object' ? { ...seed, number } : null
-  drawerEverOpened.value = true
-  drawerOpen.value = true
+  drawerState.openMovie({
+    number,
+    id: String(payload?.id || ''),
+    seed: payload?.seed && typeof payload.seed === 'object' ? payload.seed : null,
+  })
 }
 
 /**
  * 详情抽屉标题栏「站点搜索」：带着当前编号与上下文切到「站点搜索」栏。
  *
- * 这里记下 `siteSearchDetailNumber` —— 之后侧签能否出现就靠它判断
- * 「用户还在同一部片的搜索结果上」（见 `showDetailTab`）。
+ * 抽屉先**停靠**（`dockDrawer('site_search')`）而不是硬关：用户可以随时从右缘侧签
+ * 滑回同一部片的详情。停靠原因记 `site_search` —— 站点搜索栏之后换了编号，
+ * `onSiteSearchStarted()` 会把这个过期对照清掉，不会出现“搜 B 却拉回 A”。
  */
 function openSiteSearchFromDetail(movie: MovieSiteSearch): void {
   const request = toMovieSiteSearch(movie)
   if (!request) return
-  siteSearchDetailNumber.value = String(drawerNumber.value || request.number || '')
-  drawerOpen.value = false
+  drawerState.dockDrawer('site_search')
   searchOpen.value = false
   notifyOpen.value = false
   siteSearchRequest.value = { ...request }
@@ -547,29 +539,58 @@ function consumeSiteSearch(): void {
 }
 
 /**
- * 左边缘「影片详情」侧签是否展示。
+ * 停靠侧签是否展示（抽屉收起、右缘留一颗「影片详情」）。
  *
- * 展开抽屉时当然显示；抽屉收起后，只有当用户**正停在「站点搜索」栏、且那一栏展示的还是
- * 这部片的结果**时才显示 —— 这样侧签就是「回到详情」的唯一入口，不会在别处碍事。
+ * 只看状态机（`isDocked`）与“没有别的浮层占着屏幕”：设置窗口 / 顶栏搜索 / 通知抽屉
+ * 任一个开着时都不显示，否则侧签会叠在它们旁边乱点。
  */
-const showDetailTab = computed<boolean>(() => {
-  const canReopen = section.value === 'sitesearch'
-    && !!siteSearchDetailNumber.value
-    && siteSearchDetailNumber.value === drawerNumber.value
-  return !!framePluginId.value
-    && (drawerOpen.value || canReopen)
-    && !settingsOpen.value
-    && !searchOpen.value
-    && !notifyOpen.value
-})
+const showDockedDetailTab = computed<boolean>(() =>
+  !!framePluginId.value
+  && drawerState.isDocked.value
+  && !settingsOpen.value
+  && !searchOpen.value
+  && !notifyOpen.value,
+)
 
 /**
- * 详情抽屉 / 搜索结果里点了演员：老实现 `closeAll(); openActor(name)`。
+ * 展开态抽屉左缘「收起」侧签是否展示。
+ *
+ * 与停靠态同一套“浮层独占”口径：抽屉展开时如果设置窗口 / 搜索 / 通知叠在上面，
+ * 左缘侧签也会被遮住一半，不如干脆不画。
+ */
+const showExpandedDetailTab = computed<boolean>(() =>
+  !!framePluginId.value
+  && drawerState.isOpen.value
+  && !settingsOpen.value
+  && !searchOpen.value
+  && !notifyOpen.value,
+)
+
+/**
+ * 详情抽屉里点了演员：老实现 `closeAll(); openActor(name)`。
+ *
+ * 与下面 `openActorFromOverlay()` 的差别：这条入口**总是**把抽屉停靠（`actor`）——
+ * 用户是从某一部片的详情跳走的，应当能一键拉回那部片；而浮层（搜索弹窗 / 站点搜索）
+ * 里的演员入口不该无故把未打开的旧详情停靠出来。
+ */
+function openActorFromDetail(name: string): void {
+  const target = String(name || '')
+  if (!target) return
+  drawerState.dockDrawer('actor')
+  searchOpen.value = false
+  actorFocus.value = target
+  actorNonce.value += 1
+  section.value = 'actors'
+}
+
+/**
+ * 浮层（搜索弹窗 / 站点搜索 / 其它视图）里点了演员：老实现 `closeAll(); openActor(name)`。
  */
 function openActorFromOverlay(name: string): void {
   const target = String(name || '')
   if (!target) return
-  drawerOpen.value = false
+  // 详情抽屉当前开着才让它柔和退出（往返会话内退回停靠态，不硬毁会话）。
+  if (drawerState.isOpen.value) drawerState.dismissBackdropOrEsc()
   searchOpen.value = false
   actorFocus.value = target
   actorNonce.value += 1
@@ -1049,6 +1070,7 @@ onBeforeUnmount(() => {
           :toast="injectedToast"
           :search-request="siteSearchRequest"
           @search-consumed="consumeSiteSearch"
+          @search-started="drawerState.onSiteSearchStarted"
           @switch="openSettings"
           @refresh-side="refreshRuntime(true)"
           @open-movie="onOpenMovie"
@@ -1259,47 +1281,55 @@ onBeforeUnmount(() => {
     </v-dialog>
 
     <!--
-      收起态「影片详情」竖排侧签：紧贴插件窗体右边缘。
-      详情抽屉收起时完全交给 Vuetify 隐藏，不让抽屉本体露在弹窗右侧，只留这颗按钮；
-      点一下即可重新展开同一部影片的详情抽屉。
+      停靠态「影片详情」侧签：紧贴插件窗体右边缘。
+      详情抽屉收起时完全交给 Vuetify 隐藏，不让抽屉本体露在弹窗右侧，只留这颗侧签；
+      它由两颗同级按钮组成（外层 div 只负责定位与整体视觉，不嵌 button）：
+      上面那颗点一下重新展开同一部影片的详情，下面的小 `×` 一键消掉侧签（硬关闭）。
     -->
-    <button
-      v-if="showDetailTab && !drawerOpen && drawerNumber"
-      type="button"
-      class="avh-detail-tab-docked"
-      title="展开影片详情"
-      aria-label="展开影片详情"
-      aria-expanded="false"
-      @click="drawerOpen = true"
-    >
-      <v-icon
-        icon="mdi-chevron-left"
-        size="16"
-        class="avh-detail-tab-docked__icon"
-      />
-      <span class="avh-detail-tab-docked__text">影片详情</span>
-    </button>
+    <div v-if="showDockedDetailTab" class="avh-detail-tab-docked">
+      <button
+        type="button"
+        class="avh-detail-tab-docked__open"
+        :title="'展开影片详情 · ' + drawerState.number.value"
+        aria-label="展开影片详情"
+        aria-expanded="false"
+        @click="drawerState.reopenDocked()"
+      >
+        <v-icon icon="mdi-chevron-left" size="16" />
+        <span class="avh-detail-tab-docked__text">影片详情</span>
+      </button>
+      <button
+        type="button"
+        class="avh-detail-tab-docked__close"
+        title="关闭侧签"
+        aria-label="关闭侧签"
+        @click.stop="drawerState.closeDrawer()"
+      >
+        <v-icon icon="mdi-close" size="12" />
+      </button>
+    </div>
 
     <!--
       跨栏目的三个弹层（按需异步拆包 + 首次打开后才挂载）：
       挂在壳的根节点上，切栏目不会把已经打开的浮层弄丢。
     -->
     <DetailDrawer
-      v-if="framePluginId && drawerEverOpened"
-      :open="drawerOpen"
-      :number="drawerNumber"
-      :id="drawerId"
-      :seed-movie="drawerSeed"
+      v-if="framePluginId && drawerState.everOpened.value"
+      :open="drawerState.isOpen.value"
+      :number="drawerState.number.value"
+      :id="drawerState.id.value"
+      :seed-movie="drawerState.seed.value"
       :store="store"
       :plugin-id="framePluginId"
       :api="currentApi()"
       :toast="injectedToast"
-      :show-tab="showDetailTab"
-      @close="drawerOpen = false"
-      @open-actor="openActorFromOverlay"
+      :show-tab="showExpandedDetailTab"
+      @close="drawerState.closeDrawer()"
+      @dismiss="drawerState.dismissBackdropOrEsc()"
+      @dock="drawerState.dockDrawer('manual')"
+      @open-actor="openActorFromDetail"
       @refresh-side="refreshRuntime(true)"
       @site-search="openSiteSearchFromDetail"
-      @toggle-open="drawerOpen = !drawerOpen"
     />
 
     <SearchDialog
@@ -1359,6 +1389,13 @@ onBeforeUnmount(() => {
 }
 
 /* 收起态「影片详情」停靠侧签：固定在插件窗体右边缘垂直居中，视觉与抽屉展开态侧签一致 */
+/*
+ * 停靠态侧签（抽屉收起后右缘那颗）。
+ *
+ * 外层容器只负责定位与**整体视觉**（圆角 / 主色底 / 边框 / 阴影），上下两颗按钮
+ * 共享这套外观、各自只做 hover 反馈；`overflow: hidden` 把子元素的方角裁进容器圆角，
+ * 底部小 `×` 与上面的展开按钮之间用一条半透明白线轻差分。
+ */
 .avh-detail-tab-docked {
   position: absolute;
   top: 50%;
@@ -1366,15 +1403,10 @@ onBeforeUnmount(() => {
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 2px;
+  align-items: stretch;
+  overflow: hidden;
   color: rgb(var(--v-theme-surface));
   white-space: nowrap;
-  cursor: pointer;
   border: 1px solid rgb(var(--v-theme-primary));
   border-right: none;
   border-radius: 8px 0 0 8px;
@@ -1383,19 +1415,46 @@ onBeforeUnmount(() => {
   z-index: 20;
 }
 
-.avh-detail-tab-docked:hover {
-  background: rgb(var(--v-theme-surface-variant));
+/* 两颗按钮的公共部分：无内建样式、纯自绘（不能嵌 button，所以外层是 div） */
+.avh-detail-tab-docked__open,
+.avh-detail-tab-docked__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+/* 展开按钮：竖排文字（图标在上、文字在下） */
+.avh-detail-tab-docked__open {
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+
+/* 底部小 `×`：与展开按钮之间一条轻分线，占位紧凑，悬停时提亮 */
+.avh-detail-tab-docked__close {
+  padding: 6px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.avh-detail-tab-docked__open:hover,
+.avh-detail-tab-docked__close:hover {
   color: rgb(var(--v-theme-on-surface-variant));
+  background: rgb(var(--v-theme-surface-variant));
 }
 
 .avh-detail-tab-docked__text {
   writing-mode: vertical-rl;
   text-orientation: mixed;
   line-height: 1;
-}
-
-.avh-detail-tab-docked__icon {
-  flex: none;
 }
 
 .avh-topbar {

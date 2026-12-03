@@ -67,6 +67,14 @@ const emit = defineEmits<{
   (event: 'openMovie', payload: { number: string; id: string }): void
   /** 一次性导航载荷已消费：请壳把它置空（否则重渲染会再触发一次搜索）。 */
   (event: 'searchConsumed', request: MovieSiteSearch): void
+  /**
+   * 本栏发起了一次搜索（关键词已过空值校验）：请壳据此校准停靠侧签的对照编号。
+   *
+   * 为什么不由壳去看关键词：这一栏的输入框与搜索请求都是本视图自己的状态，
+   * 壳只看得到“搜索开始了”，看不到“搜的是哪个词”；`doSearch()` 是唯一入口，
+   * 在这里发一次就不会漏掉手动搜索、重试与载荷触发的三条路径。
+   */
+  (event: 'searchStarted', keyword: string): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -184,6 +192,8 @@ async function doSearch(force = false): Promise<void> {
   }
   // 老实现用 `#ssBtn` 的 disabled 兜住重复点击；这里是显式守卫（语义一致）。
   if (searching.value) return
+  // 关键词有效即告知壳层（含“同条件结果复用”这条不重发请求的路径）：停靠侧签要跟着换片。
+  emit('searchStarted', kw)
   const sites = picked.value.slice()
   const nextKey = siteSearchResultKey(kw, sites, props.store.rule.value)
   if (!force && task.value && !errorText.value && resultKey.value && resultKey.value === nextKey) {

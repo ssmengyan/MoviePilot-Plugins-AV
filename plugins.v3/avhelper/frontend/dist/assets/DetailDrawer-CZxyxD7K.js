@@ -548,14 +548,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     toast: {},
     showTab: { type: Boolean, default: false }
   },
-  emits: ["close", "openActor", "refreshSide", "siteSearch", "toggleOpen"],
+  emits: ["close", "dismiss", "dock", "openActor", "refreshSide", "siteSearch"],
   setup(__props, { expose: __expose, emit: __emit }) {
     const props = __props;
     const emit = __emit;
     function onKeydown(event) {
       if (event.key !== "Escape" || !props.open) return;
       if (lightbox.value?.isOpen?.()) return;
-      emit("close");
+      emit("dismiss");
     }
     onMounted(() => document.addEventListener("keydown", onKeydown, true));
     onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown, true));
@@ -1391,8 +1391,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         thumb: String(movie.value.thumb || "")
       });
     }
-    function toggleOpen() {
-      emit("toggleOpen");
+    function dockTab() {
+      emit("dock");
     }
     async function reloadDetail() {
       await refreshDetail();
@@ -1425,7 +1425,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         width: 1080,
         class: "avh-detail",
         "onUpdate:modelValue": _cache[11] || (_cache[11] = (value) => {
-          if (!value) emit("close");
+          if (!value) emit("dismiss");
         })
       }, {
         default: _withCtx(() => [
@@ -1433,17 +1433,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             key: 0,
             type: "button",
             class: "avh-detail-tab",
-            title: "收起影片详情",
-            "aria-label": "收起影片详情",
+            title: "收起到右边缘（可随时重新展开）",
+            "aria-label": "收起到右边缘（可随时重新展开）",
             "aria-expanded": "true",
-            onClick: toggleOpen
+            onClick: dockTab
           }, [
             _createVNode(_component_v_icon, {
               icon: "mdi-chevron-right",
               size: "16",
               class: "avh-detail-tab__icon"
             }),
-            _cache[12] || (_cache[12] = _createElementVNode("span", { class: "avh-detail-tab__text" }, "影片详情", -1))
+            _cache[12] || (_cache[12] = _createElementVNode("span", { class: "avh-detail-tab__text" }, "收起", -1))
           ])) : _createCommentVNode("", true),
           _createElementVNode("div", _hoisted_1, [
             _cache[14] || (_cache[14] = _createElementVNode("span", { class: "avh-detail__kicker" }, "影片详情", -1)),
@@ -2000,6 +2000,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-28fef754"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-fe228dea"]]);
 
 export { DetailDrawer as default };

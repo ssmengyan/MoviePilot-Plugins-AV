@@ -34,7 +34,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     toast: {},
     searchRequest: { default: null }
   },
-  emits: ["switch", "refreshSide", "openMovie", "searchConsumed"],
+  emits: ["switch", "refreshSide", "openMovie", "searchConsumed", "searchStarted"],
   setup(__props, { emit: __emit }) {
     const props = __props;
     const emit = __emit;
@@ -99,6 +99,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         return;
       }
       if (searching.value) return;
+      emit("searchStarted", kw);
       const sites = picked.value.slice();
       const nextKey = siteSearchResultKey(kw, sites, props.store.rule.value);
       if (!force && task.value && !errorText.value && resultKey.value && resultKey.value === nextKey) {
@@ -303,6 +304,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7bf3c98f"]]);
+const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-303e4d06"]]);
 
 export { SiteSearchView as default };
