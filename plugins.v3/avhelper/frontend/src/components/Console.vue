@@ -22,6 +22,7 @@ import BottomToast from './common/BottomToast.vue'
 import { usePluginStore } from '../composables/usePluginStore'
 import { countUnread } from '../composables/noticesSeen'
 import { takePendingSettingsSection } from '../composables/settingsJump'
+import { toMovieSiteSearch, type MovieSiteSearch } from '../composables/movieSiteSearch'
 
 // 非首屏 15 个按需拆包：6 个数据台视图 + 6 个设置面板 + 3 个跨栏弹层。
 // 统一走 `definePluginAsync`：带加载占位、错误提示与「重试」出口，分包加载失败不会
@@ -135,11 +136,30 @@ const settingsSection = ref<string>(SETTINGS_SECTIONS[0]!.key)
  */
 const contentEl = ref<HTMLElement | null>(null)
 
+/**
+ * 站点搜索视图的**保活**与一次性导航载荷（v1.1.0 阶段四）。
+ *
+ * - `siteSearchVisited`：第一次切到该栏目后视图就常驻（`v-show` 切换），
+ *   所以从详情跳过去、再切回别的栏目、再回来，**原搜索结果还在**；
+ * - `siteSearchRequest`：从详情带过去的一次性载荷（目标编号 + 演员/封面上下文），
+ *   视图消费后立刻 `emit('searchConsumed')`，这里置空；
+ * - `siteSearchDetailNumber`：跳转时详情抽屉里那部片的目标编号 —— 侧签只在
+ *   「还在同一部片的搜索结果上」时出现，避免乱跳。
+ */
+const siteSearchVisited = ref(section.value === 'sitesearch')
+const siteSearchRequest = ref<MovieSiteSearch | null>(null)
+const siteSearchDetailNumber = ref('')
+
 watch(section, (next, prev) => {
   if (!prev || prev === next) return
   saveSectionScroll(prev, contentEl.value)
   void nextTick(() => restoreSectionScroll(next, contentEl.value))
 })
+
+/** 第一次切到「站点搜索」时把视图挂上，之后一直保活（`v-show` 只切显隐）。 */
+watch(section, value => {
+  if (value === 'sitesearch') siteSearchVisited.value = true
+}, { flush: 'sync' })
 /**
  * 设置窗口开合。
  *
@@ -489,6 +509,47 @@ function onOpenMovie(payload: { number?: string; id?: string }): void {
   drawerEverOpened.value = true
   drawerOpen.value = true
 }
+
+/**
+ * 详情抽屉标题栏「站点搜索」：带着当前编号与上下文切到「站点搜索」栏。
+ *
+ * 这里记下 `siteSearchDetailNumber` —— 之后侧签能否出现就靠它判断
+ * 「用户还在同一部片的搜索结果上」（见 `showDetailTab`）。
+ */
+function openSiteSearchFromDetail(movie: MovieSiteSearch): void {
+  const request = toMovieSiteSearch(movie)
+  if (!request) return
+  siteSearchDetailNumber.value = String(drawerNumber.value || request.number || '')
+  drawerOpen.value = false
+  searchOpen.value = false
+  notifyOpen.value = false
+  siteSearchRequest.value = { ...request }
+  section.value = 'sitesearch'
+}
+
+/**
+ * 站点搜索视图消费完一次性载荷：马上清掉，避免切换栏目/重渲染时又触发一次搜索。
+ */
+function consumeSiteSearch(): void {
+  siteSearchRequest.value = null
+}
+
+/**
+ * 左边缘「影片详情」侧签是否展示。
+ *
+ * 展开抽屉时当然显示；抽屉收起后，只有当用户**正停在「站点搜索」栏、且那一栏展示的还是
+ * 这部片的结果**时才显示 —— 这样侧签就是「回到详情」的唯一入口，不会在别处碍事。
+ */
+const showDetailTab = computed<boolean>(() => {
+  const canReopen = section.value === 'sitesearch'
+    && !!siteSearchDetailNumber.value
+    && siteSearchDetailNumber.value === drawerNumber.value
+  return !!framePluginId.value
+    && (drawerOpen.value || canReopen)
+    && !settingsOpen.value
+    && !searchOpen.value
+    && !notifyOpen.value
+})
 
 /**
  * 详情抽屉 / 搜索结果里点了演员：老实现 `closeAll(); openActor(name)`。
@@ -965,9 +1026,26 @@ onBeforeUnmount(() => {
       <section ref="contentEl" class="avh-content">
         <!-- 已原生化的栏目走 Vue 组件（见 NATIVE_VIEWS）。旧内嵌应用（`ui/` iframe）2026-11-01
              删除：这张表里没有的栏目不再有兜底页面，直接给一句可照做的提示。 -->
+        <!-- 「站点搜索」单独常驻（`v-show` 切显隐）：从详情跳过来再切走再回来，
+             组件不卸载，搜索结果与输入都还在（v1.1.0 阶段四）。 -->
+        <SiteSearchView
+          v-if="siteSearchVisited && framePluginId"
+          v-show="section === 'sitesearch'"
+          :store="store"
+          :plugin-id="framePluginId"
+          :api="currentApi()"
+          :toast="injectedToast"
+          :search-request="siteSearchRequest"
+          @search-consumed="consumeSiteSearch"
+          @switch="openSettings"
+          @refresh-side="refreshRuntime(true)"
+          @open-movie="onOpenMovie"
+          @open-actor="openActorFromOverlay"
+        />
+
         <component
           :is="nativeView"
-          v-if="nativeView && framePluginId"
+          v-if="nativeView && framePluginId && section !== 'sitesearch'"
           :key="section === 'actors' ? `actors:${actorNonce}` : section"
           :store="store"
           :plugin-id="framePluginId"
@@ -979,7 +1057,8 @@ onBeforeUnmount(() => {
           @open-movie="onOpenMovie"
           @open-actor="openActorFromOverlay"
         />
-        <v-alert v-else type="warning" variant="tonal">
+        <!-- 内容区兜底提示：只有在「这一栏既没有专用视图、也没有原生化组件」时才出现 -->
+        <v-alert v-else-if="!framePluginId || !nativeView" type="warning" variant="tonal">
           {{ framePluginId
             ? '这一栏还没有原生视图（旧的内嵌应用已下线），请升级插件或把栏目切回去。'
             : '宿主没有传入 pluginId，界面无法定位自己所属的插件实例。' }}
@@ -1180,9 +1259,12 @@ onBeforeUnmount(() => {
       :plugin-id="framePluginId"
       :api="currentApi()"
       :toast="injectedToast"
+      :show-tab="showDetailTab"
       @close="drawerOpen = false"
       @open-actor="openActorFromOverlay"
       @refresh-side="refreshRuntime(true)"
+      @site-search="openSiteSearchFromDetail"
+      @toggle-open="drawerOpen = !drawerOpen"
     />
 
     <SearchDialog

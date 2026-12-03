@@ -32,6 +32,7 @@ import type { PluginStore } from '../../composables/usePluginStore'
 import type { SearchTask, SiteOption } from '../../composables/storeTypes'
 import { duplicateConfirmMessage, shouldConfirmDuplicate } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
+import { siteSearchResultKey, type MovieSiteSearch } from '../../composables/movieSiteSearch'
 
 const props = withDefaults(
   defineProps<{
@@ -46,8 +47,15 @@ const props = withDefaults(
     api?: PluginApi | null
     /** 宿主 toast（`moviepilot:toast` 注入），拿不到时静默降级。 */
     toast?: unknown
+    /**
+     * 从影片详情跳过来的一次性导航载荷（v1.1.0 阶段四）。
+     *
+     * 消费后立刻 `emit('searchConsumed')`，由壳置空 —— 因此它只在「跳转那一次」有效，
+     * 切栏目回来不会又触发一次搜索。
+     */
+    searchRequest?: MovieSiteSearch | null
   }>(),
-  { pluginId: '', api: null },
+  { pluginId: '', api: null, searchRequest: null },
 )
 
 const emit = defineEmits<{
@@ -57,6 +65,8 @@ const emit = defineEmits<{
   (event: 'refreshSide'): void
   /** 候选表里点小封面或番号：把载荷原样上抛给壳（详情抽屉由壳统一打开）。 */
   (event: 'openMovie', payload: { number: string; id: string }): void
+  /** 一次性导航载荷已消费：请壳把它置空（否则重渲染会再触发一次搜索）。 */
+  (event: 'searchConsumed', request: MovieSiteSearch): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -75,6 +85,28 @@ const task: Ref<SearchTask | null> = ref(null)
 const errorText = ref('')
 /** 「重试」按钮的转圈态。 */
 const retrying = ref(false)
+/**
+ * 上一次成功搜索的「同条件复用键」（`siteSearchResultKey()`）。
+ *
+ * 从详情跳过来时用它判断「当前这份结果是不是同一个编号 + 同一套站点 + 同一条规则算出来的」，
+ * 是就直接复用、不重发请求；手动点「重新搜索」不看它（显式意图优先）。
+ */
+const resultKey = ref('')
+/** 从详情带过来的上下文（演员/封面）：只在该编号就是当前搜索词时才随请求发出。 */
+const movieContext = ref<{ number: string; actor?: string; thumb?: string } | null>(null)
+/** 已消费过的载荷对象（防止同一份载荷在一次搜索结束后被重复消费）。 */
+let consumedRequest: MovieSiteSearch | null = null
+
+/**
+ * 上下文只在「搜索词就是那部片」时才附带：用户跳到站点搜索后又手动改了关键词，
+ * 把上一部片的演员/封面挂到新请求上就是脏数据。
+ */
+function contextOf(target: string): { actor?: string; thumb?: string } {
+  const ctx = movieContext.value
+  if (!ctx) return {}
+  if (String(ctx.number).trim().toUpperCase() !== String(target).trim().toUpperCase()) return {}
+  return { actor: ctx.actor, thumb: ctx.thumb }
+}
 
 /** 站点名清单（老 `sitePickList()` 只回传 `S.sites` 的名字，不写回状态）。 */
 const siteNames = computed<string[]>(() =>
@@ -111,8 +143,19 @@ const scopeText = computed<string>(() => {
 const cands = computed(() => (Array.isArray(task.value?.cands) ? task.value?.cands || [] : []))
 const hasResult = computed(() => !!task.value && cands.value.length > 0)
 
-/** 按钮文案（老实现在飞行中把「搜索站点」改成「搜索中…」）。 */
-const searchLabel = computed(() => (searching.value ? '搜索中…' : '搜索站点'))
+/** 无候选时的说明：后端给了原因就用它，否则给一句可照做的提示。 */
+const emptyReason = computed(() =>
+  String(task.value?.reason || '').trim() || '没有找到候选资源，可重新搜索或调整搜索范围',
+)
+
+/**
+ * 按钮文案：搜索中 →「搜索中…」；已有结果 →「重新搜索」（手动点击强制重发）；
+ * 其余 →「搜索站点」（老实现文案）。
+ */
+const searchLabel = computed(() => {
+  if (searching.value) return '搜索中…'
+  return task.value ? '重新搜索' : '搜索站点'
+})
 
 /** 计数不等于 0 时先解挂行内 loading，再换表（老实现是整块 innerHTML 重建）。 */
 watch(task, async () => {
@@ -127,8 +170,13 @@ function clearPending(): void {
   void nextTick(() => candTableRef.value?.clearAllPending())
 }
 
-/** 搜索（老 `doSiteSearch()`）：空关键词只提示、不发请求。 */
-async function doSearch(): Promise<void> {
+/**
+ * 搜索（老 `doSiteSearch()`）：空关键词只提示、不发请求。
+ *
+ * :param force: 手动点按钮时传 `true` —— 即使已有「同条件结果」也重新发一次检索；
+ *   自动消费详情载荷时传 `false`，命中同样的条件就直接复用现有结果（不打扰站点限流）。
+ */
+async function doSearch(force = false): Promise<void> {
   const kw = keyword.value.trim()
   if (!kw) {
     t.warning('先输入番号或关键词')
@@ -136,11 +184,19 @@ async function doSearch(): Promise<void> {
   }
   // 老实现用 `#ssBtn` 的 disabled 兜住重复点击；这里是显式守卫（语义一致）。
   if (searching.value) return
+  const sites = picked.value.slice()
+  const nextKey = siteSearchResultKey(kw, sites, props.store.rule.value)
+  if (!force && task.value && !errorText.value && resultKey.value && resultKey.value === nextKey) {
+    return                              // 同条件结果复用：不重发请求
+  }
   searching.value = true
   errorText.value = ''
+  // 搜索开始就清掉旧结果：工具条上的「重新搜索」与新结果不会并存，避免用户看到上一部片的候选
+  task.value = null
+  searchedAt.value = ''
+  resultKey.value = ''
   try {
-    const sites = picked.value.slice()
-    const res = await props.store.searchKeyword(kw, sites)
+    const res = await props.store.searchKeyword(kw, sites, contextOf(kw))
     if (!res.ok) {
       errorText.value = res.message || '请稍后重试'
       t.warning(res.message || '搜索失败，请稍后重试')
@@ -148,6 +204,7 @@ async function doSearch(): Promise<void> {
     }
     const result = (res.data || null) as SearchTask | null
     task.value = result
+    resultKey.value = nextKey
     searchedAt.value = nowStr()
     if (result && result.id !== undefined && result.id !== null) {
       const next = props.store.tasks.value.filter(item => String(item.id) !== String(result.id))
@@ -166,17 +223,62 @@ async function doSearch(): Promise<void> {
     if (result?.number && props.api) queueThumb(props.api, result.number)
     void props.store.refreshTasks(false)
     emit('refreshSide')
+  } catch (err) {
+    // 请求器抛异常（宿主断流 / 超时）也要落到可重试的错误态，而不是只在控制台里
+    errorText.value = errorTextOf(err)
+    t.warning(`搜索失败：${errorText.value}`)
   } finally {
     searching.value = false
     clearPending()
   }
 }
 
+/** 异常 → 一句人话（与 `usePluginApi.errorText` 同口径，这里单独取以免多引一个运行时依赖）。 */
+function errorTextOf(err: unknown): string {
+  const payload = (err as any)?.payload
+  const message = String(payload?.message || (err as any)?.message || err || '').trim()
+  return message || '请稍后重试'
+}
+
+/**
+ * 消费详情跳转过来的一次性载荷。
+ *
+ * 三条约束：
+ * 1. 搜索在飞时不动（等这一轮结束再看，`watch` 的 `searching` 依赖负责重入）；
+ * 2. 同一份载荷只消费一次（壳会在消费后置空，但置空是异步的，这里用标记兜住）；
+ * 3. 已有**同条件**成功结果就直接复用，不重发请求（`doSearch(false)` 里判断）。
+ */
+function consumeRequest(): void {
+  const request = props.searchRequest
+  if (!request || searching.value) return
+  if (request === consumedRequest) return
+  const target = String(request.number || '').trim()
+  if (!target) return
+  consumedRequest = request
+  emit('searchConsumed', request)
+  keyword.value = target
+  movieContext.value = {
+    number: target,
+    actor: String(request.actor || ''),
+    thumb: String(request.thumb || ''),
+  }
+  void doSearch(false)
+}
+
+watch(
+  [() => props.searchRequest, searching],
+  () => {
+    if (searching.value) return
+    consumeRequest()
+  },
+  { immediate: true, flush: 'post' },
+)
+
 /** 失败后的「重试」：重放上一次搜索（老实现点「搜索站点」等价）。 */
 async function retry(): Promise<void> {
   retrying.value = true
   try {
-    await doSearch()
+    await doSearch(true)
   } finally {
     retrying.value = false
   }
@@ -258,7 +360,7 @@ function onScopeClick(): void {
         variant="outlined"
         hide-details
         :disabled="searching"
-        @keydown.enter="doSearch"
+        @keydown.enter="doSearch(true)"
       />
       <v-btn
         color="primary"
@@ -266,7 +368,7 @@ function onScopeClick(): void {
         :loading="searching"
         :disabled="searching"
         prepend-icon="mdi-magnify"
-        @click="doSearch"
+        @click="doSearch(true)"
       >{{ searchLabel }}</v-btn>
       <div class="avh-sitesearch__spacer" />
       <span v-if="searchedAt" class="avh-sitesearch__hint">上次搜索 {{ searchedAt }}</span>
@@ -277,6 +379,9 @@ function onScopeClick(): void {
       <div class="avh-sitesearch__scope" :title="scopeText" @click="onScopeClick">{{ scopeText }}</div>
       <v-btn variant="text" size="small" prepend-icon="mdi-cog-outline" @click="changeScope">改范围</v-btn>
     </div>
+
+    <!-- 搜索在途：工具条下方一条不确定态进度（老实现只改按钮文字，看不出还在等） -->
+    <v-progress-linear v-if="searching" indeterminate color="primary" class="mb-4" />
 
     <ErrorState
       v-if="errorText"
@@ -292,6 +397,12 @@ function onScopeClick(): void {
       :plugin-id="pluginId"
       @download="onDownload"
       @open-movie="onOpenMovie"
+    />
+
+    <!-- 搜到了但一条候选都没有：把后端给的原因说清楚，别只留一片空白 -->
+    <EmptyState
+      v-else-if="!searching && task"
+      :text="emptyReason"
     />
 
     <EmptyState v-else text="输入番号或关键词后点「搜索站点」" />

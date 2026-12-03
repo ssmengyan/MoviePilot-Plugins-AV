@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-B8RnaNJ4.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-CkVqTfJQ.js","./settingsPolicy-DBiOCUov.js","./usePluginApi-BjaE5nzs.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-CjbmCec0.css","./RulePanel-DL6q2DoQ.js","./RulePanel-D7Yl2rGg.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-DE-NJ_Db.js","./LibraryPanel-ZtdRwLVS.css","./RuntimePanel-CWlL6KZJ.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BJr7ogYj.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./filmMemory-DMOsIkm8.js","./ActorsView-EHWWGEL-.css","./SubsView-BzQsw1If.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-Cm-ZLrFT.js","./CandTable-11ttoRbc.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-cJSZQqYx.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-DddxFGyO.js","./DownloadsView-ME12jJbc.css","./LibraryView-kTXgakbX.js","./NumCard-CmMwMH0D.js","./NumCard-fJ4He-R9.css","./libraryRefresh-D9H2rizj.js","./LibraryView-DSDKW9-Y.css","./SiteSearchView-DnM4OKSN.js","./SiteSearchView-CqD0GeDs.css","./PtSquareView-ybSPyZTW.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CSuwfH3i.js","./PtSquareView-C0R8HWnf.css","./DetailDrawer-BG0mPDGO.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-CIIqdhPU.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-DsAYOAUH.js","./SearchDialog-BUcDVxBq.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-B8RnaNJ4.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-CkVqTfJQ.js","./settingsPolicy-DBiOCUov.js","./usePluginApi-BjaE5nzs.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-CjbmCec0.css","./RulePanel-DL6q2DoQ.js","./RulePanel-D7Yl2rGg.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-DE-NJ_Db.js","./LibraryPanel-ZtdRwLVS.css","./RuntimePanel-CWlL6KZJ.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BJr7ogYj.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./filmMemory-DMOsIkm8.js","./ActorsView-EHWWGEL-.css","./SubsView-BzQsw1If.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-Cm-ZLrFT.js","./CandTable-11ttoRbc.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-cJSZQqYx.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-DddxFGyO.js","./DownloadsView-ME12jJbc.css","./LibraryView-kTXgakbX.js","./NumCard-CmMwMH0D.js","./NumCard-fJ4He-R9.css","./libraryRefresh-D9H2rizj.js","./LibraryView-DSDKW9-Y.css","./SiteSearchView-mSosRK6F.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-CbuIZNF-.css","./PtSquareView-ybSPyZTW.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CSuwfH3i.js","./PtSquareView-C0R8HWnf.css","./DetailDrawer-CBm0YWvk.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-D64cClff.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-DsAYOAUH.js","./SearchDialog-BUcDVxBq.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BjaE5nzs.js';
@@ -17,6 +17,7 @@ import { i as isSeenOrOwned } from './filmMemory-DMOsIkm8.js';
 import { b as bottomToasts, d as dismissBottomToast } from './bottomToast-BaSx_bbH.js';
 import { c as countUnread } from './noticesSeen-Bm-N8klj.js';
 import { t as takePendingSettingsSection } from './settingsJump-CctRPjh8.js';
+import { t as toMovieSiteSearch } from './movieSiteSearch-DamJtNsS.js';
 
 const DEFAULT_MAX_WIDTH = "90rem";
 
@@ -828,7 +829,7 @@ const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "da
 
 const {defineComponent:_defineComponent$2} = await importShared('vue');
 
-const {openBlock:_openBlock$2,createBlock:_createBlock$2,createCommentVNode:_createCommentVNode$1,renderList:_renderList$2,Fragment:_Fragment$2,createElementBlock:_createElementBlock$2,toDisplayString:_toDisplayString$2,normalizeClass:_normalizeClass$1,createElementVNode:_createElementVNode$2,vModelCheckbox:_vModelCheckbox,withDirectives:_withDirectives,createTextVNode:_createTextVNode$1,resolveComponent:_resolveComponent$2,withCtx:_withCtx$2,createVNode:_createVNode$2} = await importShared('vue');
+const {openBlock:_openBlock$2,createBlock:_createBlock$2,createCommentVNode:_createCommentVNode$1,renderList:_renderList$2,Fragment:_Fragment$2,createElementBlock:_createElementBlock$2,toDisplayString:_toDisplayString$2,normalizeClass:_normalizeClass$1,createElementVNode:_createElementVNode$2,vModelCheckbox:_vModelCheckbox,withDirectives:_withDirectives$1,createTextVNode:_createTextVNode$1,resolveComponent:_resolveComponent$2,withCtx:_withCtx$2,createVNode:_createVNode$2} = await importShared('vue');
 
 const _hoisted_1$2 = { class: "avh-discover" };
 const _hoisted_2$2 = { class: "avh-discover__toolbar" };
@@ -1011,7 +1012,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
             !bootError.value && entry.value && entry.value.data ? (_openBlock$2(), _createElementBlock$2("span", _hoisted_7$1, _toDisplayString$2(entry.value.data.length) + " 部 ", 1)) : _createCommentVNode$1("", true),
             _cache[3] || (_cache[3] = _createElementVNode$2("div", { class: "avh-discover__spacer" }, null, -1)),
             _createElementVNode$2("label", _hoisted_8$1, [
-              _withDirectives(_createElementVNode$2("input", {
+              _withDirectives$1(_createElementVNode$2("input", {
                 "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => hideSeen.value = $event),
                 type: "checkbox",
                 class: "avh-discover__hidebox"
@@ -1783,7 +1784,7 @@ function usePluginStore(api) {
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,unref:_unref,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,withKeys:_withKeys,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle,resolveDynamicComponent:_resolveDynamicComponent} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,unref:_unref,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,withKeys:_withKeys,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle,vShow:_vShow,withDirectives:_withDirectives,resolveDynamicComponent:_resolveDynamicComponent} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-console" };
 const _hoisted_2 = { class: "avh-topbar__left" };
@@ -1850,11 +1851,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-Cm-ZLrFT.js'),true?__vite__mapDeps([43,1,44,22,5,23,45,46,36,47,27,28,48,4,49,39,41,50]):void 0,import.meta.url));
     const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-DddxFGyO.js'),true?__vite__mapDeps([51,1,27,5,28,22,23,29,30,4,39,35,46,49,36,45,48,52]):void 0,import.meta.url));
     const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-kTXgakbX.js'),true?__vite__mapDeps([53,1,27,5,28,29,30,54,22,23,46,36,55,31,32,34,4,56,35,57]):void 0,import.meta.url));
-    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-DnM4OKSN.js'),true?__vite__mapDeps([58,1,44,22,5,23,45,46,36,47,27,28,29,30,48,4,40,41,39,59]):void 0,import.meta.url));
-    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-ybSPyZTW.js'),true?__vite__mapDeps([60,61,1,5,29,30,62,25,26,27,28,31,32,22,23,45,48,4,36,39,63,64]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-BG0mPDGO.js'),true?__vite__mapDeps([65,1,27,5,28,29,30,22,23,4,21,56,48,33,46,34,66,36,39,63,67]):void 0,import.meta.url));
-    const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-BsPaFj_0.js'),true?__vite__mapDeps([68,1,27,5,28,22,23,39,10,41,69]):void 0,import.meta.url));
-    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-DsAYOAUH.js'),true?__vite__mapDeps([70,1,20,21,22,5,23,24,27,28,29,30,4,36,71]):void 0,import.meta.url));
+    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-mSosRK6F.js'),true?__vite__mapDeps([58,1,44,22,5,23,45,46,36,47,27,28,29,30,48,4,40,41,39,59,60]):void 0,import.meta.url));
+    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-ybSPyZTW.js'),true?__vite__mapDeps([61,62,1,5,29,30,63,25,26,27,28,31,32,22,23,45,48,4,36,39,64,65]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-CBm0YWvk.js'),true?__vite__mapDeps([66,1,27,5,28,29,30,22,23,4,21,56,48,33,46,34,67,36,39,64,68]):void 0,import.meta.url));
+    const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-BsPaFj_0.js'),true?__vite__mapDeps([69,1,27,5,28,22,23,39,10,41,70]):void 0,import.meta.url));
+    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-DsAYOAUH.js'),true?__vite__mapDeps([71,1,20,21,22,5,23,24,27,28,29,30,4,36,72]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const DATA_SECTIONS = [
@@ -1887,11 +1888,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const section = ref(DATA_SECTIONS[0].key);
     const settingsSection = ref(SETTINGS_SECTIONS[0].key);
     const contentEl = ref(null);
+    const siteSearchVisited = ref(section.value === "sitesearch");
+    const siteSearchRequest = ref(null);
+    const siteSearchDetailNumber = ref("");
     watch(section, (next, prev) => {
       if (!prev || prev === next) return;
       saveSectionScroll(prev, contentEl.value);
       void nextTick(() => restoreSectionScroll(next, contentEl.value));
     });
+    watch(section, (value) => {
+      if (value === "sitesearch") siteSearchVisited.value = true;
+    }, { flush: "sync" });
     const settingsOpen = ref(props.mode === "settings");
     const version = ref("");
     const noticeClearing = ref(false);
@@ -2067,6 +2074,23 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       drawerEverOpened.value = true;
       drawerOpen.value = true;
     }
+    function openSiteSearchFromDetail(movie) {
+      const request = toMovieSiteSearch(movie);
+      if (!request) return;
+      siteSearchDetailNumber.value = String(drawerNumber.value || request.number || "");
+      drawerOpen.value = false;
+      searchOpen.value = false;
+      notifyOpen.value = false;
+      siteSearchRequest.value = { ...request };
+      section.value = "sitesearch";
+    }
+    function consumeSiteSearch() {
+      siteSearchRequest.value = null;
+    }
+    const showDetailTab = computed(() => {
+      const canReopen = section.value === "sitesearch" && !!siteSearchDetailNumber.value && siteSearchDetailNumber.value === drawerNumber.value;
+      return !!framePluginId.value && (drawerOpen.value || canReopen) && !settingsOpen.value && !searchOpen.value && !notifyOpen.value;
+    });
     function openActorFromOverlay(name) {
       const target = String(name || "");
       if (!target) return;
@@ -2271,7 +2295,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }),
               _createVNode(_component_v_toolbar_title, { class: "avh-title" }, {
                 default: _withCtx(() => [
-                  _cache[20] || (_cache[20] = _createElementVNode("span", { class: "text-h6" }, "AV 资源助手", -1)),
+                  _cache[22] || (_cache[22] = _createElementVNode("span", { class: "text-h6" }, "AV 资源助手", -1)),
                   version.value ? (_openBlock(), _createElementBlock("span", _hoisted_3, "v" + _toDisplayString(version.value), 1)) : _createCommentVNode("", true),
                   _unref(overview).enabled === false ? (_openBlock(), _createBlock(_component_v_chip, {
                     key: 1,
@@ -2279,7 +2303,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     color: "warning",
                     variant: "tonal"
                   }, {
-                    default: _withCtx(() => _cache[19] || (_cache[19] = [
+                    default: _withCtx(() => _cache[21] || (_cache[21] = [
                       _createTextVNode("已停用")
                     ])),
                     _: 1
@@ -2311,7 +2335,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     class: "avh-searchbox__btn",
                     onClick: runSearch
                   }, {
-                    default: _withCtx(() => _cache[21] || (_cache[21] = [
+                    default: _withCtx(() => _cache[23] || (_cache[23] = [
                       _createTextVNode("搜索")
                     ])),
                     _: 1
@@ -2340,7 +2364,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 class: "me-2",
                 onClick: closePanel
               }, {
-                default: _withCtx(() => _cache[22] || (_cache[22] = [
+                default: _withCtx(() => _cache[24] || (_cache[24] = [
                   _createTextVNode("关闭")
                 ])),
                 _: 1
@@ -2361,7 +2385,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }, {
                 default: _withCtx(() => [
                   _createVNode(_component_v_list_subheader, null, {
-                    default: _withCtx(() => _cache[23] || (_cache[23] = [
+                    default: _withCtx(() => _cache[25] || (_cache[25] = [
                       _createTextVNode("数据台")
                     ])),
                     _: 1
@@ -2410,7 +2434,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ]),
                     default: _withCtx(() => [
                       _createVNode(_component_v_card_title, { class: "text-body-2 font-weight-medium" }, {
-                        default: _withCtx(() => _cache[24] || (_cache[24] = [
+                        default: _withCtx(() => _cache[26] || (_cache[26] = [
                           _createTextVNode("运行概况")
                         ])),
                         _: 1
@@ -2436,7 +2460,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[2] || (_cache[2] = ($event) => goSection("subs"))
                         }, [
                           _createElementVNode("span", _hoisted_11, _toDisplayString(_unref(overview).subs === null ? "—" : _unref(overview).subs), 1),
-                          _cache[25] || (_cache[25] = _createElementVNode("span", { class: "avh-metric__label" }, "订阅", -1))
+                          _cache[27] || (_cache[27] = _createElementVNode("span", { class: "avh-metric__label" }, "订阅", -1))
                         ]),
                         _createElementVNode("button", {
                           type: "button",
@@ -2444,7 +2468,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[3] || (_cache[3] = ($event) => goSection("tasks"))
                         }, [
                           _createElementVNode("span", _hoisted_12, _toDisplayString(_unref(overview).awaitTasks === null ? "—" : _unref(overview).awaitTasks), 1),
-                          _cache[26] || (_cache[26] = _createElementVNode("span", { class: "avh-metric__label" }, "待确认", -1))
+                          _cache[28] || (_cache[28] = _createElementVNode("span", { class: "avh-metric__label" }, "待确认", -1))
                         ], 2),
                         _createElementVNode("button", {
                           type: "button",
@@ -2452,7 +2476,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[4] || (_cache[4] = ($event) => goSection("downloads"))
                         }, [
                           _createElementVNode("span", _hoisted_13, _toDisplayString(_unref(overview).downloading === null ? "—" : _unref(overview).downloading), 1),
-                          _cache[27] || (_cache[27] = _createElementVNode("span", { class: "avh-metric__label" }, "下载中", -1))
+                          _cache[29] || (_cache[29] = _createElementVNode("span", { class: "avh-metric__label" }, "下载中", -1))
                         ], 2),
                         _createElementVNode("button", {
                           type: "button",
@@ -2460,11 +2484,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           onClick: _cache[5] || (_cache[5] = ($event) => goSection("actors"))
                         }, [
                           _createElementVNode("span", _hoisted_14, _toDisplayString(_unref(overview).favorites === null ? "—" : _unref(overview).favorites), 1),
-                          _cache[28] || (_cache[28] = _createElementVNode("span", { class: "avh-metric__label" }, "收藏演员", -1))
+                          _cache[30] || (_cache[30] = _createElementVNode("span", { class: "avh-metric__label" }, "收藏演员", -1))
                         ])
                       ]),
                       _createElementVNode("div", _hoisted_15, [
-                        _cache[29] || (_cache[29] = _createElementVNode("span", null, "缓存占用", -1)),
+                        _cache[31] || (_cache[31] = _createElementVNode("span", null, "缓存占用", -1)),
                         _createElementVNode("span", _hoisted_16, [
                           _createTextVNode(_toDisplayString(_unref(overview).cacheSize), 1),
                           cacheLimitText.value !== "—" ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -2479,7 +2503,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         }, null, 4)
                       ])) : _createCommentVNode("", true),
                       _createElementVNode("div", _hoisted_18, [
-                        _cache[30] || (_cache[30] = _createElementVNode("span", null, "下次检查", -1)),
+                        _cache[32] || (_cache[32] = _createElementVNode("span", null, "下次检查", -1)),
                         _createElementVNode("span", _hoisted_19, _toDisplayString(_unref(overview).nextCheck), 1)
                       ]),
                       _unref(runtimeError) ? (_openBlock(), _createBlock(_component_v_alert, {
@@ -2509,7 +2533,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               class: "avh-nav__switch",
               onClick: openSettings
             }, {
-              default: _withCtx(() => _cache[31] || (_cache[31] = [
+              default: _withCtx(() => _cache[33] || (_cache[33] = [
                 _createTextVNode("打开设置")
               ])),
               _: 1
@@ -2521,7 +2545,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             ref: contentEl,
             class: "avh-content"
           }, [
-            nativeView.value && framePluginId.value ? (_openBlock(), _createBlock(_resolveDynamicComponent(nativeView.value), {
+            siteSearchVisited.value && framePluginId.value ? _withDirectives((_openBlock(), _createBlock(_unref(SiteSearchView), {
+              key: 0,
+              store: _unref(store),
+              "plugin-id": framePluginId.value,
+              api: currentApi(),
+              toast: _unref(injectedToast),
+              "search-request": siteSearchRequest.value,
+              onSearchConsumed: consumeSiteSearch,
+              onSwitch: openSettings,
+              onRefreshSide: _cache[6] || (_cache[6] = ($event) => _unref(refreshRuntime)(true)),
+              onOpenMovie,
+              onOpenActor: openActorFromOverlay
+            }, null, 8, ["store", "plugin-id", "api", "toast", "search-request"])), [
+              [_vShow, section.value === "sitesearch"]
+            ]) : _createCommentVNode("", true),
+            nativeView.value && framePluginId.value && section.value !== "sitesearch" ? (_openBlock(), _createBlock(_resolveDynamicComponent(nativeView.value), {
               key: section.value === "actors" ? `actors:${actorNonce.value}` : section.value,
               store: _unref(store),
               "plugin-id": framePluginId.value,
@@ -2529,11 +2568,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               toast: _unref(injectedToast),
               "focus-actor": section.value === "actors" ? actorFocus.value : "",
               onSwitch: openSettings,
-              onRefreshSide: _cache[6] || (_cache[6] = ($event) => _unref(refreshRuntime)(true)),
+              onRefreshSide: _cache[7] || (_cache[7] = ($event) => _unref(refreshRuntime)(true)),
               onOpenMovie,
               onOpenActor: openActorFromOverlay
-            }, null, 40, ["store", "plugin-id", "api", "toast", "focus-actor"])) : (_openBlock(), _createBlock(_component_v_alert, {
-              key: 1,
+            }, null, 40, ["store", "plugin-id", "api", "toast", "focus-actor"])) : !framePluginId.value || !nativeView.value ? (_openBlock(), _createBlock(_component_v_alert, {
+              key: 2,
               type: "warning",
               variant: "tonal"
             }, {
@@ -2541,12 +2580,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 _createTextVNode(_toDisplayString(framePluginId.value ? "这一栏还没有原生视图（旧的内嵌应用已下线），请升级插件或把栏目切回去。" : "宿主没有传入 pluginId，界面无法定位自己所属的插件实例。"), 1)
               ]),
               _: 1
-            }))
+            })) : _createCommentVNode("", true)
           ], 512)
         ]),
         _createVNode(_component_v_dialog, {
           modelValue: settingsOpen.value,
-          "onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => settingsOpen.value = $event),
+          "onUpdate:modelValue": _cache[15] || (_cache[15] = ($event) => settingsOpen.value = $event),
           "max-width": "1120",
           scrollable: ""
         }, {
@@ -2565,7 +2604,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       class: "ms-2"
                     }),
                     _createVNode(_component_v_toolbar_title, { class: "text-h6" }, {
-                      default: _withCtx(() => _cache[32] || (_cache[32] = [
+                      default: _withCtx(() => _cache[34] || (_cache[34] = [
                         _createTextVNode("设置")
                       ])),
                       _: 1
@@ -2663,7 +2702,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       "enabled-known": _unref(enabledKnown),
                       api: currentApi(),
                       toast: _unref(injectedToast),
-                      onPatch: _cache[7] || (_cache[7] = (patch) => Object.assign(_unref(hostConfig), patch))
+                      onPatch: _cache[8] || (_cache[8] = (patch) => Object.assign(_unref(hostConfig), patch))
                     }, null, 8, ["config", "enabled-known", "api", "toast"])) : settingsSection.value === "sites" ? (_openBlock(), _createBlock(_unref(SitesPanel), {
                       key: 3,
                       sites: ruleView.value?.sites || [],
@@ -2672,8 +2711,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loaded: _unref(sitesLoaded),
                       api: currentApi(),
                       toast: _unref(injectedToast),
-                      "onUpdate:sites": _cache[8] || (_cache[8] = (value) => patchRule({ sites: value })),
-                      "onUpdate:prefSites": _cache[9] || (_cache[9] = (value) => patchRule({ prefSites: value }))
+                      "onUpdate:sites": _cache[9] || (_cache[9] = (value) => patchRule({ sites: value })),
+                      "onUpdate:prefSites": _cache[10] || (_cache[10] = (value) => patchRule({ prefSites: value }))
                     }, null, 8, ["sites", "pref-sites", "options", "loaded", "api", "toast"])) : settingsSection.value === "rule" && ruleView.value ? (_openBlock(), _createBlock(_unref(RulePanel), {
                       key: 4,
                       rule: ruleView.value,
@@ -2696,14 +2735,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       onPatch: _unref(patchNotify),
                       onTestChannel: _unref(testChannel),
                       onClear: clearNotices,
-                      onReload: _cache[10] || (_cache[10] = () => _unref(reloadNotices)())
+                      onReload: _cache[11] || (_cache[11] = () => _unref(reloadNotices)())
                     }, null, 8, ["settings", "channels", "kinds", "cron-text", "load-error", "notices", "loading", "clearing", "onPatch", "onTestChannel"])) : settingsSection.value === "library" ? (_openBlock(), _createBlock(_unref(LibraryPanel), {
                       key: 6,
                       config: _unref(hostConfig),
                       validation: _unref(validation),
                       api: currentApi(),
                       toast: _unref(injectedToast),
-                      onPatch: _cache[11] || (_cache[11] = (patch) => Object.assign(_unref(hostConfig), patch))
+                      onPatch: _cache[12] || (_cache[12] = (patch) => Object.assign(_unref(hostConfig), patch))
                     }, null, 8, ["config", "validation", "api", "toast"])) : settingsSection.value === "runtime" ? (_openBlock(), _createBlock(_unref(RuntimePanel), {
                       key: 7,
                       config: _unref(hostConfig),
@@ -2712,9 +2751,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       check: _unref(checkInfo),
                       cleaning: _unref(cacheCleaning),
                       loading: _unref(runtimeLoading),
-                      onPatch: _cache[12] || (_cache[12] = (patch) => Object.assign(_unref(hostConfig), patch)),
+                      onPatch: _cache[13] || (_cache[13] = (patch) => Object.assign(_unref(hostConfig), patch)),
                       onClean: cleanCache,
-                      onRefresh: _cache[13] || (_cache[13] = ($event) => _unref(refreshRuntime)(true))
+                      onRefresh: _cache[14] || (_cache[14] = ($event) => _unref(refreshRuntime)(true))
                     }, null, 8, ["config", "cache-text", "cache-bytes", "check", "cleaning", "loading"])) : settingsSection.value === "about" ? (_openBlock(), _createBlock(_unref(AboutPanel), {
                       key: 8,
                       version: version.value,
@@ -2750,10 +2789,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           "plugin-id": framePluginId.value,
           api: currentApi(),
           toast: _unref(injectedToast),
-          onClose: _cache[15] || (_cache[15] = ($event) => drawerOpen.value = false),
+          "show-tab": showDetailTab.value,
+          onClose: _cache[16] || (_cache[16] = ($event) => drawerOpen.value = false),
           onOpenActor: openActorFromOverlay,
-          onRefreshSide: _cache[16] || (_cache[16] = ($event) => _unref(refreshRuntime)(true))
-        }, null, 8, ["open", "number", "id", "store", "plugin-id", "api", "toast"])) : _createCommentVNode("", true),
+          onRefreshSide: _cache[17] || (_cache[17] = ($event) => _unref(refreshRuntime)(true)),
+          onSiteSearch: openSiteSearchFromDetail,
+          onToggleOpen: _cache[18] || (_cache[18] = ($event) => drawerOpen.value = !drawerOpen.value)
+        }, null, 8, ["open", "number", "id", "store", "plugin-id", "api", "toast", "show-tab"])) : _createCommentVNode("", true),
         framePluginId.value && searchEverOpened.value ? (_openBlock(), _createBlock(_unref(SearchDialog), {
           key: 1,
           open: searchOpen.value,
@@ -2762,7 +2804,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           store: _unref(store),
           "plugin-id": framePluginId.value,
           api: currentApi(),
-          onClose: _cache[17] || (_cache[17] = ($event) => searchOpen.value = false),
+          onClose: _cache[19] || (_cache[19] = ($event) => searchOpen.value = false),
           onOpenMovie: onSearchPickMovie,
           onOpenActor: openActorFromOverlay
         }, null, 8, ["open", "keyword", "search-nonce", "store", "plugin-id", "api"])) : _createCommentVNode("", true),
@@ -2772,7 +2814,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           notices: _unref(store).notices.value,
           "plugin-id": framePluginId.value,
           clearing: noticeClearing.value,
-          onClose: _cache[18] || (_cache[18] = ($event) => notifyOpen.value = false),
+          onClose: _cache[20] || (_cache[20] = ($event) => notifyOpen.value = false),
           onClear: clearNoticesFromDrawer
         }, null, 8, ["open", "notices", "plugin-id", "clearing"])) : _createCommentVNode("", true),
         _createVNode(BottomToast)
@@ -2781,6 +2823,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-aab6ab43"]]);
+const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f0d1ee65"]]);
 
 export { CONSOLE_EMIT_NAMES as C, Console as a };
