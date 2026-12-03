@@ -1,9 +1,9 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-CogVxSox.js","./__federation_fn_import-JrT3xvdd.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-DiCLJks-.css","./RulePanel-eSN7PCF9.js","./settingsPolicy-DBiOCUov.js","./RulePanel-BWVATV5s.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-CVrS3xA_.js","./LibraryPanel-BMIrvZ2K.css","./RuntimePanel-COZDb_yQ.js","./settingsModel-CxYsjWDE.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BJr7ogYj.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./usePluginApi-BjaE5nzs.js","./cssUrl-BPDSSGOV.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./filmMemory-DMOsIkm8.js","./ActorsView-EHWWGEL-.css","./SubsView-B5NrptUi.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-CtYdchoS.js","./CandTable-CPmj8TRy.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-Bug_Acdc.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-DddxFGyO.js","./DownloadsView-ME12jJbc.css","./LibraryView-DVHccudy.js","./NumCard-C5dwY6lC.js","./NumCard-swGyj49M.css","./libraryRefresh-D9H2rizj.js","./LibraryView-DSDKW9-Y.css","./SiteSearchView-CmKnfBzu.js","./SiteSearchView-CqD0GeDs.css","./PtSquareView-D0mxxG3v.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CUXDLobz.js","./PtSquareView-VguMUjjS.css","./DetailDrawer-CcXGAs-Y.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-DWbLX3Qh.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-DsAYOAUH.js","./SearchDialog-BUcDVxBq.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-CogVxSox.js","./__federation_fn_import-JrT3xvdd.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-DiCLJks-.css","./RulePanel-TBqzFnIm.js","./settingsPolicy-DBiOCUov.js","./RulePanel-DA0y7cwz.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-CVrS3xA_.js","./LibraryPanel-BMIrvZ2K.css","./RuntimePanel-CNce1Ua3.js","./settingsModel-BK7AviHP.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BJr7ogYj.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./usePluginApi-BjaE5nzs.js","./cssUrl-BPDSSGOV.js","./prefetchDetail-DgM0Hk7e.js","./usePagedList-Bf5DtHlv.js","./filmMemory-DMOsIkm8.js","./ActorsView-EHWWGEL-.css","./SubsView-gogwa8kV.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-Cm6XWz3Q.js","./SubsView-DCPZZ90J.css","./TasksView-CtYdchoS.js","./CandTable-CPmj8TRy.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-Bug_Acdc.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-DddxFGyO.js","./DownloadsView-ME12jJbc.css","./LibraryView-DVHccudy.js","./NumCard-C5dwY6lC.js","./NumCard-swGyj49M.css","./libraryRefresh-D9H2rizj.js","./LibraryView-DSDKW9-Y.css","./SiteSearchView-CmKnfBzu.js","./SiteSearchView-CqD0GeDs.css","./PtSquareView-ybSPyZTW.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CSuwfH3i.js","./PtSquareView-C0R8HWnf.css","./DetailDrawer-DZuss3ex.js","./discoverCache-CGxtdC3A.js","./DetailDrawer-DWbLX3Qh.css","./NotifyDrawer-BsPaFj_0.js","./NotifyDrawer-DPCH5quL.css","./SearchDialog-DsAYOAUH.js","./SearchDialog-BUcDVxBq.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BjaE5nzs.js';
 import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-Cm6XWz3Q.js';
-import { d as toCheckInfo, b as formatCheckTime, f as formatBytes, e as toCacheGbText, s as str, g as sameRule, h as sameHost, i as embyHalfFilled, c as toRuleState, R as RULE_FALLBACK, j as epochSecondsToMs, k as formatMoment } from './settingsModel-CxYsjWDE.js';
+import { d as toCheckInfo, b as formatCheckTime, f as formatBytes, e as toCacheGbText, s as str, g as sameRule, h as sameHost, i as embyHalfFilled, j as toDownloaderOptions, c as toRuleState, R as RULE_FALLBACK, k as epochSecondsToMs, l as formatMoment } from './settingsModel-BK7AviHP.js';
 import { b as NOTIFY_DEFAULTS, t as toNotifySettings, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-BC690RoL.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-CiUKlGnl.js';
@@ -178,6 +178,7 @@ function useSettingsDraft(options) {
   });
   const sites = ref$4([]);
   const sitesLoaded = ref$4(false);
+  const downloaders = ref$4([]);
   const notices = ref$4([]);
   const cacheText = ref$4("");
   const cacheBytes = ref$4(null);
@@ -250,6 +251,7 @@ function useSettingsDraft(options) {
       }).filter((item) => item.name);
       sitesLoaded.value = true;
     }
+    if (Array.isArray(data.downloaders)) downloaders.value = toDownloaderOptions(data.downloaders);
     if (Array.isArray(data.notices)) notices.value = data.notices;
     const text = str(data.cacheSizeText).trim();
     const bytes = Number.isFinite(Number(data.cacheSize)) ? Number(data.cacheSize) : null;
@@ -466,6 +468,7 @@ function useSettingsDraft(options) {
     notifyLoadError,
     sites,
     sitesLoaded,
+    downloaders,
     notices,
     cacheText,
     cacheBytes,
@@ -1177,6 +1180,7 @@ function usePluginStore(api) {
   const client = api && typeof api.get === "function" ? api : NOOP_API;
   const enabled = ref$1(true);
   const sites = ref$1([]);
+  const downloaders = ref$1([]);
   const favs = ref$1([]);
   const aliases = ref$1({});
   const subs = ref$1([]);
@@ -1280,6 +1284,7 @@ function usePluginStore(api) {
     if (typeof data.enabled === "boolean") enabled.value = data.enabled;
     const nextSites = listOf(data.sites);
     if (nextSites?.length) sites.value = nextSites;
+    if (Array.isArray(data.downloaders)) downloaders.value = data.downloaders;
     const nextFavs = listOf(data.favs);
     if (nextFavs) favs.value = nextFavs;
     const nextSubs = listOf(data.subs);
@@ -1723,6 +1728,7 @@ function usePluginStore(api) {
     // 状态
     enabled,
     sites,
+    downloaders,
     favs,
     aliases,
     subs,
@@ -1826,19 +1832,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   emits: CONSOLE_EMIT_NAMES,
   setup(__props, { emit: __emit }) {
     const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-CogVxSox.js'),true?__vite__mapDeps([0,1,2,3]):void 0,import.meta.url));
-    const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-eSN7PCF9.js'),true?__vite__mapDeps([4,1,5,2,6]):void 0,import.meta.url));
+    const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-TBqzFnIm.js'),true?__vite__mapDeps([4,1,5,2,6]):void 0,import.meta.url));
     const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-Bd-Yj3Lz.js'),true?__vite__mapDeps([7,1,8,9,2,10]):void 0,import.meta.url));
     const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-CVrS3xA_.js'),true?__vite__mapDeps([11,1,2,12]):void 0,import.meta.url));
-    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-COZDb_yQ.js'),true?__vite__mapDeps([13,1,14,5,2,15]):void 0,import.meta.url));
+    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-CNce1Ua3.js'),true?__vite__mapDeps([13,1,14,5,2,15]):void 0,import.meta.url));
     const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([16,1,2,17]):void 0,import.meta.url));
     const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-BJr7ogYj.js'),true?__vite__mapDeps([18,1,19,20,21,2,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37]):void 0,import.meta.url));
-    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-B5NrptUi.js'),true?__vite__mapDeps([38,1,26,2,27,32,39,40,14,5,41,42]):void 0,import.meta.url));
+    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-gogwa8kV.js'),true?__vite__mapDeps([38,1,26,2,27,32,39,40,14,5,41,42]):void 0,import.meta.url));
     const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-CtYdchoS.js'),true?__vite__mapDeps([43,1,44,21,2,22,45,46,36,47,26,27,48,32,49,39,41,50]):void 0,import.meta.url));
     const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-DddxFGyO.js'),true?__vite__mapDeps([51,1,26,2,27,21,22,28,29,32,39,35,46,49,36,45,48,52]):void 0,import.meta.url));
     const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-DVHccudy.js'),true?__vite__mapDeps([53,1,26,2,27,28,29,54,21,22,46,36,55,30,31,34,32,56,35,57]):void 0,import.meta.url));
     const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-CmKnfBzu.js'),true?__vite__mapDeps([58,1,44,21,2,22,45,46,36,47,26,27,28,29,48,32,40,41,39,59]):void 0,import.meta.url));
-    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-D0mxxG3v.js'),true?__vite__mapDeps([60,61,1,2,28,29,62,24,25,26,27,30,31,21,22,45,48,32,36,39,63,64]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-CcXGAs-Y.js'),true?__vite__mapDeps([65,1,26,2,27,28,29,21,22,32,20,56,48,33,46,34,66,36,39,63,67]):void 0,import.meta.url));
+    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-ybSPyZTW.js'),true?__vite__mapDeps([60,61,1,2,28,29,62,24,25,26,27,30,31,21,22,45,48,32,36,39,63,64]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-DZuss3ex.js'),true?__vite__mapDeps([65,1,26,2,27,28,29,21,22,32,20,56,48,33,46,34,66,36,39,63,67]):void 0,import.meta.url));
     const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-BsPaFj_0.js'),true?__vite__mapDeps([68,1,26,2,27,21,22,39,8,41,69]):void 0,import.meta.url));
     const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-DsAYOAUH.js'),true?__vite__mapDeps([70,1,19,20,21,2,22,23,26,27,28,29,32,36,71]):void 0,import.meta.url));
     const props = __props;
@@ -1994,6 +2000,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       notifyLoadError,
       sites,
       sitesLoaded,
+      /** 宿主已启用的下载器（`/bootstrap.downloaders`）；设置台「下载规则」栏的下拉框用它。 */
+      downloaders: downloaderOptions,
       /**
        * ⚠️ 解构出来的名字**不能叫 `notices`**：本文件还 import 了一份同名的
        * `composables/noticesSeen`（里面是 `noticesSeen.ts` 的已读位点那套），解构会把那份
@@ -2663,8 +2671,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       "site-scope-count": ruleView.value.sites.length,
                       "site-options": _unref(sites),
                       "sites-loaded": _unref(sitesLoaded),
+                      "downloader-options": _unref(downloaderOptions),
                       onPatch: patchRule
-                    }, null, 8, ["rule", "policy-min-interval", "site-scope-count", "site-options", "sites-loaded"])) : settingsSection.value === "notify" ? (_openBlock(), _createBlock(_unref(NotifyPanel), {
+                    }, null, 8, ["rule", "policy-min-interval", "site-scope-count", "site-options", "sites-loaded", "downloader-options"])) : settingsSection.value === "notify" ? (_openBlock(), _createBlock(_unref(NotifyPanel), {
                       key: 5,
                       settings: _unref(notifyView),
                       channels: _unref(notifyMeta)?.channels,
@@ -2760,6 +2769,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-571440b6"]]);
+const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6531bb19"]]);
 
 export { CONSOLE_EMIT_NAMES as C, Console as a };

@@ -25,6 +25,9 @@ class FakeAuthEngine:
     def site_options(self):
         return []
 
+    def downloader_options(self):
+        return []
+
     def task_list(self):
         return []
 

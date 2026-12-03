@@ -412,6 +412,8 @@ const {
   notifyLoadError,
   sites,
   sitesLoaded,
+  /** 宿主已启用的下载器（`/bootstrap.downloaders`）；设置台「下载规则」栏的下拉框用它。 */
+  downloaders: downloaderOptions,
   /**
    * ⚠️ 解构出来的名字**不能叫 `notices`**：本文件还 import 了一份同名的
    * `composables/noticesSeen`（里面是 `noticesSeen.ts` 的已读位点那套），解构会把那份
@@ -1102,6 +1104,7 @@ onBeforeUnmount(() => {
               :site-scope-count="ruleView.sites.length"
               :site-options="sites"
               :sites-loaded="sitesLoaded"
+              :downloader-options="downloaderOptions"
               @patch="patchRule"
             />
 

@@ -16,6 +16,7 @@
  */
 import { reactive, ref } from 'vue'
 import { errorText, unwrap, type PluginApi } from './usePluginApi'
+import type { DeliveryOverride } from './settingsModel'
 
 /** 站点分类：全部 / 有码 / 无码。 */
 export type PtKind = 'all' | 'censored' | 'uncensored'
@@ -333,6 +334,20 @@ export interface PtDownloadResult {
 }
 
 /**
+ * 单次投递覆盖的载荷归一：只收非空字符串（空串 = 这一次跟随已存规则，不发出去）。
+ */
+function deliveryPayload(delivery: DeliveryOverride | null | undefined): DeliveryOverride {
+  const out: DeliveryOverride = {}
+  if (!delivery || typeof delivery !== 'object') return out
+  const keys = ['downloader', 'savePath', 'category'] as const
+  for (const key of keys) {
+    const value = delivery[key]
+    if (typeof value === 'string' && value.trim()) out[key] = value.trim()
+  }
+  return out
+}
+
+/**
  * 提交一条 PT 现货下载（`POST plugin/pt-square/download`）。
  *
  * 三个调用方（PT 广场的卡片按钮、选种弹层、详情抽屉的现货行）共用这一处：
@@ -344,6 +359,7 @@ export async function submitPtDownload(
   api: PluginApi | null | undefined,
   token: string,
   washMode: WashMode | '' = '',
+  delivery: DeliveryOverride | null | undefined = null,
 ): Promise<PtDownloadResult> {
   const ticket = String(token || '').trim()
   if (!ticket) return { ok: false, message: '资源票据为空，请刷新列表后重试', data: {} }
@@ -353,7 +369,11 @@ export async function submitPtDownload(
   }
   let raw: any
   try {
-    raw = await client.post('plugin/pt-square/download', { token: ticket, washMode: washMode || '' })
+    raw = await client.post('plugin/pt-square/download', {
+      token: ticket,
+      washMode: washMode || '',
+      ...deliveryPayload(delivery),
+    })
   } catch (err) {
     return { ok: false, message: `提交下载失败：${errorText(err)}`, data: {} }
   }

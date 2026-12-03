@@ -113,6 +113,24 @@ def pick_kinds(value: Any) -> List[str]:
     return out
 
 
+def delivery_override(payload: Any) -> Optional[Dict[str, str]]:
+    """请求体里的「单次投递覆盖」（`downloader` / `savePath` / `category`）。
+
+    三个键都不在（或全是 `None`）时返回 `None` —— 完全按已存的规则投递，行为与以前一致。
+    只收字符串化后的值（`None` 表示「这次不覆盖这个键」）；去首尾空白与
+    `Path` 归一统一在 `tasks.resolve_delivery()` 一处做，接口层只负责把这三个键提出来。
+    """
+    if not isinstance(payload, dict):
+        return None
+    out: Dict[str, str] = {}
+    for key in ("downloader", "savePath", "category"):
+        value = payload.get(key)
+        if value is None:
+            continue
+        out[key] = str(value)
+    return out or None
+
+
 def pick_cron(value: Any) -> str:
     """`notifyCron` → 订阅检查的时间表（标准 5 段 cron，非法回落 `DEFAULT_SUBCHECK_CRON`）。"""
     text = str(value or "").strip()
@@ -1263,6 +1281,9 @@ class AVHelper(_PluginBase):
             "success": True,
             "enabled": self._enabled,
             "sites": self.engine.site_options(),
+            # 宿主已启用的下载器清单（v1.1.0 §1）：设置台「下载规则」的下拉框直接用这一份，
+            # 没配置 / 读不到时是空表（下拉框仍保留「跟随 MoviePilot 默认下载器」那一项）。
+            "downloaders": self.engine.downloader_options(),
             "favs": self._enriched_favs(),
             "aliases": self.store.alias_map(),
             "subs": self.store.sub_list(),
@@ -1280,6 +1301,7 @@ class AVHelper(_PluginBase):
         fp_src = {
             "enabled": payload["enabled"],
             "sites": payload["sites"],
+            "downloaders": payload["downloaders"],
             "favs": payload["favs"],
             "aliases": payload["aliases"],
             "subs": payload["subs"],
@@ -1740,6 +1762,7 @@ class AVHelper(_PluginBase):
             ticket,
             wash_mode=wash_mode_of(payload.get("washMode")),
             image_base=str(request.base_url).rstrip("/"),
+            delivery=delivery_override(payload),
         )
         message = str(result.get("message") or "")
         if result.get("ok"):
@@ -1944,6 +1967,7 @@ class AVHelper(_PluginBase):
             str(request.base_url).rstrip("/"),
             bool(payload.get("force")),
             wash_mode_of(payload.get("washMode")),
+            delivery=delivery_override(payload),
         )
         message = str(result.get("message") or "")
         if result.get("ok"):
@@ -2123,6 +2147,7 @@ class AVHelper(_PluginBase):
             str(payload.get("number") or ""),
             info_hash,
             str(payload.get("name") or ""),
+            delivery=delivery_override(payload),
         )
         message = str(result.get("message") or "")
         if result.get("ok"):

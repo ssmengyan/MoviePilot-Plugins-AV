@@ -16,9 +16,11 @@ import {
   str,
   toCacheGbText,
   toCheckInfo,
+  toDownloaderOptions,
   toRuleState,
   type BootstrapLike,
   type CheckInfo,
+  type DownloaderOption,
   type HostConfigDraft,
   type NoticeItem,
   type RuleState,
@@ -46,6 +48,7 @@ import {
 export type {
   BootstrapLike,
   CheckInfo,
+  DownloaderOption,
   HostConfigDraft,
   NoticeItem,
   RuleState,
@@ -67,6 +70,7 @@ export {
   formatMoment,
   toCacheGbText,
   toCheckInfo,
+  toDownloaderOptions,
   toRuleState,
 } from './settingsModel'
 
@@ -96,6 +100,8 @@ export interface UseSettingsDraft {
   notifyLoadError: Ref<string>
   sites: Ref<SiteOption[]>
   sitesLoaded: Ref<boolean>
+  /** 宿主已启用的下载器（`/bootstrap.downloaders`）；没配时是空表。 */
+  downloaders: Ref<DownloaderOption[]>
   notices: Ref<NoticeItem[]>
   cacheText: Ref<string>
   cacheBytes: Ref<number | null>
@@ -188,6 +194,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
 
   const sites = ref<SiteOption[]>([])
   const sitesLoaded = ref(false)
+  const downloaders = ref<DownloaderOption[]>([])
   const notices = ref<NoticeItem[]>([])
   const cacheText = ref('')
   const cacheBytes = ref<number | null>(null)
@@ -297,6 +304,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
         .filter(item => item.name)
       sitesLoaded.value = true
     }
+
+    if (Array.isArray(data.downloaders)) downloaders.value = toDownloaderOptions(data.downloaders)
 
     if (Array.isArray(data.notices)) notices.value = data.notices as NoticeItem[]
 
@@ -567,6 +576,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     notifyLoadError,
     sites,
     sitesLoaded,
+    downloaders,
     notices,
     cacheText,
     cacheBytes,

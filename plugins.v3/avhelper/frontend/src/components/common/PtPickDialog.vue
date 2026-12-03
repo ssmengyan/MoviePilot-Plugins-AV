@@ -14,8 +14,9 @@
  * 3. **洗版方式切换即落盘**：`update:washMode` 交给视图写 `localStorage`，
  *    弹层自身不读写存储，保持纯展示。
  */
-import { computed } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import type { PtSquareCard, PtTorrent, WashMode } from '../../composables/ptSquareCache'
+import type { DeliveryOverride, DownloaderOption } from '../../composables/settingsModel'
 import { seenBadge } from '../../composables/filmMemory'
 
 const props = withDefaults(
@@ -28,8 +29,18 @@ const props = withDefaults(
     washMode?: WashMode
     /** 每个票据的提交状态：`busy` 转圈、`done` 停在已提交。 */
     rowState?: Record<string, 'busy' | 'done'>
+    /** 宿主已启用的下载器清单（`/bootstrap.downloaders`）；空表时只留「跟随规则」。 */
+    downloaderOptions?: DownloaderOption[]
+    /** 全局规则里的默认投递（只用于摘要回显，不参与提交）。 */
+    defaultDelivery?: DeliveryOverride | null
   }>(),
-  { modelValue: false, washMode: 'merge', rowState: () => ({}) },
+  {
+    modelValue: false,
+    washMode: 'merge',
+    rowState: () => ({}),
+    downloaderOptions: () => [],
+    defaultDelivery: null,
+  },
 )
 
 const emit = defineEmits<{
@@ -37,8 +48,8 @@ const emit = defineEmits<{
   (event: 'update:modelValue', value: boolean): void
   /** 洗版方式变化（视图负责写 `localStorage`）。 */
   (event: 'update:washMode', value: WashMode): void
-  /** 选中一条种子：由视图提交下载。 */
-  (event: 'submit', payload: { token: string; washMode: WashMode }): void
+  /** 选中一条种子：由视图提交下载；`delivery` 只在用户填了本次覆盖时才有。 */
+  (event: 'submit', payload: { token: string; washMode: WashMode; delivery?: DeliveryOverride }): void
 }>()
 
 /** 该番号的全部种子。 */
@@ -53,6 +64,79 @@ const number = computed(() => String(props.item?.number || props.item?.key || ''
  * 写明上次日期、版本与备注 —— 多种卡片不弹二次确认，这条横幅就是它的事前拦截。
  */
 const memoryBadge = computed(() => seenBadge(props.item || null))
+
+/* ---------- 本次投递设置（可选覆盖，默认跟随规则） ---------- */
+
+/**
+ * 折叠状态与三个覆盖输入。
+ *
+ * 默认全部留空 = 完全跟随已存规则；用户点开折条才显示控件。每次**重新打开弹窗**都重置：
+ * 上一部片的临时覆盖不该跟到下一部片（用户明确要求「关闭或重开时重置为跟随全局规则」）。
+ */
+const deliveryOpen = ref(false)
+const overrides = reactive<DeliveryOverride>({ downloader: '', savePath: '', category: '' })
+
+watch(
+  () => props.modelValue,
+  open => {
+    if (!open) return
+    deliveryOpen.value = false
+    overrides.downloader = ''
+    overrides.savePath = ''
+    overrides.category = ''
+  },
+  { immediate: true },
+)
+
+/** 下载器下拉框：首项固定「跟随规则」，再补宿主清单；已存值不在清单里也补一项保住原值。 */
+const downloaderItems = computed(() => {
+  const items: Array<{ value: string; title: string }> = [
+    { value: '', title: '跟随规则' },
+  ]
+  const seen = new Set<string>([''])
+  for (const option of props.downloaderOptions || []) {
+    const name = String(option.name || '').trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    const tail = [option.type || '', option.default ? '默认' : ''].filter(Boolean).join(' · ')
+    items.push({ value: name, title: tail ? `${name}（${tail}）` : name })
+  }
+  const current = String(overrides.downloader || '').trim()
+    || String((props.defaultDelivery || {}).downloader || '').trim()
+  if (current && !seen.has(current)) items.push({ value: current, title: current })
+  return items
+})
+
+/** 本次覆盖的非空键（空串 = 跟随规则，不发出去）。 */
+function deliveryOf(): DeliveryOverride | undefined {
+  const out: DeliveryOverride = {}
+  const downloader = String(overrides.downloader || '').trim()
+  const savePath = String(overrides.savePath || '').trim()
+  const category = String(overrides.category || '').trim()
+  if (downloader) out.downloader = downloader
+  if (savePath) out.savePath = savePath
+  if (category) out.category = category
+  return Object.keys(out).length ? out : undefined
+}
+
+/** 摘要文案：没填覆盖时显示「跟随规则」+ 规则里的三件，填了就显示改成了什么。 */
+const deliverySummary = computed(() => {
+  const override = deliveryOf()
+  if (override) {
+    return [
+      override.downloader ? `下载器 ${override.downloader}` : '',
+      override.savePath ? `目录 ${override.savePath}` : '',
+      override.category ? `分类 ${override.category}` : '',
+    ].filter(Boolean).join(' · ')
+  }
+  const base = props.defaultDelivery || {}
+  const ruleText = [
+    String(base.downloader || '').trim() || '默认下载器',
+    String(base.savePath || '').trim() || '默认目录',
+    String(base.category || '').trim() || '不设分类',
+  ].join(' · ')
+  return `跟随规则：${ruleText}`
+})
 
 /** 关闭弹层（遮罩、Esc 与右上角按钮同一条出口）。 */
 function close(): void {
@@ -101,11 +185,17 @@ function rowDisabled(torrent: PtTorrent): boolean {
   return state === 'busy' || state === 'done'
 }
 
-/** 点行内按钮：把票据与当前洗版方式交给视图。 */
+/** 点行内按钮：把票据、当前洗版方式与（可选的）本次投递覆盖交给视图。 */
 function submit(torrent: PtTorrent): void {
   const token = String(torrent.token || '')
   if (!token || rowDisabled(torrent)) return
-  emit('submit', { token, washMode: props.washMode })
+  const payload: { token: string; washMode: WashMode; delivery?: DeliveryOverride } = {
+    token,
+    washMode: props.washMode,
+  }
+  const delivery = deliveryOf()
+  if (delivery) payload.delivery = delivery
+  emit('submit', payload)
 }
 </script>
 
@@ -155,6 +245,48 @@ function submit(torrent: PtTorrent): void {
               :class="{ 'avh-pills__on': washMode === 'replace' }"
               @click="pickWash('replace')"
             >下完后删除旧版文件</button>
+          </div>
+        </div>
+
+        <!-- 本次投递设置：默认折叠，展开才出现三个覆盖输入 -->
+        <div class="avh-pick__delivery">
+          <button
+            type="button"
+            class="avh-pick__delivery-toggle"
+            :aria-expanded="deliveryOpen"
+            @click="deliveryOpen = !deliveryOpen"
+          >
+            <span>{{ deliveryOpen ? '▾' : '▸' }} 本次投递设置（默认跟随规则）</span>
+            <span class="avh-pick__delivery-summary">{{ deliverySummary }}</span>
+          </button>
+          <div v-if="deliveryOpen" class="avh-pick__delivery-body">
+            <v-select
+              v-model="overrides.downloader"
+              :items="downloaderItems"
+              label="下载器"
+              hint="留空跟随规则里的下载器"
+              persistent-hint
+              variant="outlined"
+              density="compact"
+              class="mb-2"
+            />
+            <v-text-field
+              v-model="overrides.savePath"
+              clearable
+              label="保存目录"
+              placeholder="留空跟随规则"
+              variant="outlined"
+              density="compact"
+              class="mb-2"
+            />
+            <v-text-field
+              v-model="overrides.category"
+              clearable
+              label="下载分类"
+              placeholder="留空跟随规则"
+              variant="outlined"
+              density="compact"
+            />
           </div>
         </div>
 
@@ -323,6 +455,41 @@ function submit(torrent: PtTorrent): void {
 .avh-pick__act {
   flex: none;
   white-space: nowrap;
+}
+
+/* 本次投递设置折条：一行可点区域，展开后是三个紧凑输入 */
+.avh-pick__delivery {
+  margin-bottom: 12px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.03);
+}
+
+.avh-pick__delivery-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.75);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.avh-pick__delivery-summary {
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 11.5px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.avh-pick__delivery-body {
+  padding: 2px 10px 10px;
 }
 
 /* 胶囊切换组：与详情抽屉 `.avh-pills` 同一套观感 */

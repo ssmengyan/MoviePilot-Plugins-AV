@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-n8B16oE5.js","./__federation_fn_import-JrT3xvdd.js","./filmMemory-DMOsIkm8.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-B9lOEBAz.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-BYbs9kHA.js","./__federation_fn_import-JrT3xvdd.js","./filmMemory-DMOsIkm8.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-CYGku7TU.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { B as BackToTop } from './BackToTop-CiUKlGnl.js';
@@ -11,7 +11,7 @@ import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BjaE5nzs.js';
 import { s as seenBadge, d as duplicateConfirmMessage } from './filmMemory-DMOsIkm8.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
-import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, l as loadWashMode, c as saveWashMode, d as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-CUXDLobz.js';
+import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, l as loadWashMode, c as saveWashMode, d as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-CSuwfH3i.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -88,10 +88,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: ["openMovie", "refreshSide"],
   setup(__props, { emit: __emit }) {
-    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-n8B16oE5.js'),true?__vite__mapDeps([0,1,2,3,4]):void 0,import.meta.url));
+    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-BYbs9kHA.js'),true?__vite__mapDeps([0,1,2,3,4]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
+    const downloaderOptions = computed(() => props.store?.downloaders?.value || []);
+    const defaultDelivery = computed(() => {
+      const rule = props.store?.rule?.value || {};
+      return {
+        downloader: String(rule.downloader || "").trim(),
+        savePath: String(rule.savePath || "").trim(),
+        category: String(rule.category || "").trim()
+      };
+    });
     const KIND_TABS = [
       { key: "all", name: "全部" },
       { key: "censored", name: "有码" },
@@ -354,7 +363,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (!token || pickRowState.value[token]) return;
       pickRowState.value = { ...pickRowState.value, [token]: "busy" };
       const mode = pickCard.value?.lib ? payload.washMode || washMode.value : "";
-      const res = await submitPtDownload(props.api, token, mode);
+      const res = await submitPtDownload(props.api, token, mode, payload.delivery || null);
       if (!res.ok) {
         const next = { ...pickRowState.value };
         delete next[token];
@@ -570,15 +579,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           item: pickCard.value,
           "wash-mode": washMode.value,
           "row-state": pickRowState.value,
+          "downloader-options": downloaderOptions.value,
+          "default-delivery": defaultDelivery.value,
           "onUpdate:washMode": onWashModeChange,
           onSubmit: onPickSubmit
-        }, null, 8, ["modelValue", "item", "wash-mode", "row-state"])) : _createCommentVNode("", true),
+        }, null, 8, ["modelValue", "item", "wash-mode", "row-state", "downloader-options", "default-delivery"])) : _createCommentVNode("", true),
         _createVNode(BackToTop)
       ]);
     };
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2e10bb26"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9b2351a3"]]);
 
 export { PtSquareView as default };

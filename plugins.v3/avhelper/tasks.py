@@ -276,6 +276,14 @@ def merge_rule(rule: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     merged = dict(DEFAULT_RULE)
     if isinstance(rule, dict):
         merged.update({k: v for k, v in rule.items() if v is not None})
+    # `category` 是**三态**字段，别写 `or DEFAULT_CATEGORY`：
+    #   缺键 / `None`          → 默认 `avi`（下面 `DEFAULT_RULE` 已经填好，这里再兜一次）
+    #   显式空串 `""`（用户清空分类）→ 原样保留，投递时翻译成 `category=None`
+    #   其它值                → 去首尾空白后的字符串
+    # 旧写法 `str(rule.get("category") or DEFAULT_CATEGORY)` 会把空串又顶回 `avi`，
+    # 用户在设置台里「清空分类」等于没生效（Issue #4）。
+    category = merged.get("category")
+    merged["category"] = DEFAULT_CATEGORY if category is None else str(category).strip()
     # 布尔字段要归一化：前端与 kv 里存的可能是 `"false"` / `"0"` / `"off"`，
     # 直接 `bool()` 会把它们全判成真（`preferAiUncensored` 缺省为真，写错值就是白开关）。
     merged["preferAiUncensored"] = pick_bool(merged.get("preferAiUncensored"), True)
@@ -285,6 +293,61 @@ def merge_rule(rule: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     merged["minIntervalMin"] = max(_int_or(merged.get("minIntervalMin"), POLICY_MIN_INTERVAL_MIN),
                                    POLICY_MIN_INTERVAL_MIN)
     return merged
+
+
+def _conf_field(conf: Any, name: str) -> Any:
+    """宿主配置项取字段：对象属性与 dict 两种形态都认（旧宿主给 dict，新宿主给模型）。"""
+    value = getattr(conf, name, None)
+    if value in (None, "") and isinstance(conf, dict):
+        value = conf.get(name)
+    return value
+
+
+def _choice_text(value: Any) -> Optional[str]:
+    """单次投递覆盖值归一：`None` = 不覆盖；其余转字符串并去首尾空白（空串是有效值）。"""
+    if value is None:
+        return None
+    return str(value).strip()
+
+
+def resolve_delivery(rule: Optional[Dict[str, Any]] = None,
+                     override: Optional[Dict[str, Any]] = None
+                     ) -> Tuple[Optional[Path], Optional[str], Optional[str], str, str]:
+    """算出一次投递真正要交给 `chain.download` 的东西（四条下载链共用这一处）。
+
+    返回 ``(download_dir, category_arg, downloader_arg, save_path_str, category_str)``：
+
+    * `download_dir`：`savePath` 去首尾空白后非空才是 `Path(...)`；**为空串时必须是 `None`**
+      —— 传 `Path("")` 到了宿主那边等于 `Path(".")`，种子会落到 MP 容器的当前工作目录，
+      而不是下载器 / 分类的默认目录（Issue #4 报到的那条缺陷）。
+    * `category_arg`：`category` 为空串时给 `None`（= 不设置分类），否则原样传。
+      注意**不能**用 `category or DEFAULT_CATEGORY`：用户主动清空分类是合法诉求。
+    * `downloader_arg`：空串给 `None`（= 跟随 MoviePilot 默认下载器）。
+    * 后两项是要写进下载队列行与台账 `path` 的**原文**（空串就存空串），
+      这样 `_media_roots(entry)` 的洗版删旧白名单才能自动覆盖用户自定义的保存目录。
+
+    :param rule: 全局规则 / 订阅规则 / 任务里的规则快照（`None` = 全默认）
+    :param override: 单次覆盖（按键 `downloader` / `savePath` / `category`；`None` = 不覆盖）
+    """
+    merged = merge_rule(rule)
+    over = override if isinstance(override, dict) else {}
+
+    downloader_str = _choice_text(over.get("downloader"))
+    if downloader_str is None:
+        downloader_str = str(merged.get("downloader") or "").strip()
+
+    save_path_str = _choice_text(over.get("savePath"))
+    if save_path_str is None:
+        save_path_str = str(merged.get("savePath") or DEFAULT_SAVE_PATH).strip()
+
+    category_str = _choice_text(over.get("category"))
+    if category_str is None:
+        category_str = str(merged.get("category") or "").strip()
+
+    download_dir = Path(save_path_str) if save_path_str else None
+    category_arg = category_str or None
+    downloader_arg = downloader_str or None
+    return download_dir, category_arg, downloader_arg, save_path_str, category_str
 
 
 def _int_or(value: Any, default: int) -> int:
@@ -823,7 +886,8 @@ class TaskEngine:
     # ---------- 下载 ----------
 
     def download(self, tid: str, site_name: str = "", image_base: str = "",
-                 force: bool = False, wash_mode: str = "") -> Dict[str, Any]:
+                 force: bool = False, wash_mode: str = "",
+                 delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """按任务 id 提交下载（用户点“下载”或自动订阅命中后调用）。
 
         **一单只下一次**（0.9.2 A1）：进来先用 `task_set_state(only_from=…)` 做原子认领 ——
@@ -838,6 +902,8 @@ class TaskEngine:
         :param force: 允许下载被规则淘汰的候选（界面上的「仍要下载」，手动挑选时用）
         :param wash_mode: 洗版方式 `merge`（合并保留多版本）/ `replace`（下完删旧文件）；
             空串 = 已入库时默认 `merge`、未入库不洗版（见 `_wash_snapshot()`）
+        :param delivery: 单次投递覆盖（`downloader` / `savePath` / `category`），`None` = 按规则；
+            只影响这一次投递，**不改写**任何已存的规则（见 `resolve_delivery()`）
         """
         task = self.store.task_get(tid)
         if not task:
@@ -850,7 +916,8 @@ class TaskEngine:
         settled = False
         try:
             try:
-                result = self._submit_download(task, site_name, image_base, force, wash_mode)
+                result = self._submit_download(task, site_name, image_base, force, wash_mode,
+                                               delivery=delivery)
             except Exception as error:      # 提交链上的意外也不能把任务永久卡在 submitting
                 logger.error(f"AVHelper 提交下载异常：{error}")
                 result = {"ok": False, "message": f"提交下载失败：{str(error)[:160]}",
@@ -863,7 +930,8 @@ class TaskEngine:
                 self.store.task_set_state(tid, "await", only_from=(DOWNLOAD_CLAIMING,))
 
     def _submit_download(self, task: Dict[str, Any], site_name: str, image_base: str,
-                         force: bool, wash_mode: str = "") -> Dict[str, Any]:
+                         force: bool, wash_mode: str = "",
+                         delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """认领成功之后的真正提交（状态收口在 `download()`，这里只管把种子推进下载器）。"""
         tid = str(task.get("id") or "")
         cands = task.get("cands") or []
@@ -879,7 +947,7 @@ class TaskEngine:
             return {"ok": False, "message": "该任务没有可下载的候选", "notice": None}
 
         rule = merge_rule(task.get("rule"))
-        pushed = self._resolve_and_download(cand, rule)
+        pushed = self._resolve_and_download(cand, rule, delivery=delivery)
         if not pushed.get("ok"):
             return pushed
 
@@ -904,16 +972,21 @@ class TaskEngine:
             message=str(pushed.get("message") or ""),
             wash_mode=wash_mode,
             image_base=image_base,
+            delivery=delivery,
         )
 
-    def _resolve_and_download(self, cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any]:
+    def _resolve_and_download(self, cand: Dict[str, Any], rule: Dict[str, Any],
+                              delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """换票 + 推给下载器。成功时返回 `{ok, hash, downloader, message}`。
 
         两段式 enclosure（馒头换票 / 肉丝详情）必须先在插件侧换成种子字节：
         下载链只认种子内容或磁力，宿主解析换票的 `download_torrent()` 不在插件的可用面上。
+
+        `delivery` 是**这一次**的投递覆盖（下载器 / 保存目录 / 分类），优先级高于 `rule`；
+        目录与分类的归一全在 `resolve_delivery()` 一处，四条下载链都走它。
         """
-        save_path = str(rule.get("savePath") or DEFAULT_SAVE_PATH)
-        category = str(rule.get("category") or DEFAULT_CATEGORY)
+        download_dir, category_arg, downloader_arg, _save, _category = resolve_delivery(
+            rule, delivery)
         content = str(cand.get("_enclosure") or "")
         if not content and cand.get("src") == "BT" and cand.get("hash"):
             content = f"magnet:?xt=urn:btih:{cand['hash']}"
@@ -927,10 +1000,10 @@ class TaskEngine:
         try:
             result = self.plugin.chain.download(
                 content=resolved,
-                download_dir=Path(save_path),
+                download_dir=download_dir,
                 cookie=cookie,
-                category=category or None,
-                downloader=str(rule.get("downloader") or "") or None,
+                category=category_arg,
+                downloader=downloader_arg,
             )
         except Exception as error:
             logger.error(f"AVHelper 提交下载失败：{error}")
@@ -976,10 +1049,15 @@ class TaskEngine:
     def _record_download(self, cand: Dict[str, Any], *, number: str, actor: str, thumb: str,
                          rule: Dict[str, Any], torrent_hash: str, downloader_name: str,
                          message: str, wash_mode: str = "",
-                         image_base: str = "") -> Dict[str, Any]:
-        """下载器已接受之后的收尾：写下载队列、写台账、发开始下载通知。"""
-        save_path = str(rule.get("savePath") or DEFAULT_SAVE_PATH)
-        category = str(rule.get("category") or DEFAULT_CATEGORY)
+                         image_base: str = "",
+                         delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """下载器已接受之后的收尾：写下载队列、写台账、发开始下载通知。
+
+        队列行与台账 `path` 存的是**实际生效的**保存目录与分类（空串就存空串）——
+        `_media_roots(entry)` 的洗版删旧白名单直接读 `entry["savePath"]`，存错了就会
+        把用户自定义目录里的旧版本当成越界路径跳过。归一仍然只走 `resolve_delivery()`。
+        """
+        _dir, _arg, _downloader, save_path, category = resolve_delivery(rule, delivery)
         mode, old_paths, old_ids = self._wash_snapshot(number, wash_mode)
         entry = {
             "id": "q" + uuid.uuid4().hex[:8],
@@ -1028,11 +1106,15 @@ class TaskEngine:
                 "src": str(cand.get("src") or "")}
 
     def download_direct(self, ticket: Dict[str, Any], *, wash_mode: str = "",
-                        image_base: str = "") -> Dict[str, Any]:
+                        image_base: str = "",
+                        delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """PT 广场直下：按服务端票据里缓存的候选一步推给下载器（不建任务）。
 
         票据由 `ptsquare` 生成并在服务端内存里保留 30 分钟；这里拿到的 `cand` 仍带
         `_enclosure`（换票配方含站点 API Key / Passkey），**只在这一层使用，绝不回给前端**。
+
+        `delivery` 是前端「本次投递设置」透传过来的单次覆盖（下载器 / 目录 / 分类），
+        `None` = 完全按全局规则。
         """
         if not isinstance(ticket, dict) or not ticket:
             return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
@@ -1041,7 +1123,7 @@ class TaskEngine:
         if not isinstance(cand, dict) or not number:
             return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
         rule = merge_rule(self.plugin.global_rule())
-        pushed = self._resolve_and_download(cand, rule)
+        pushed = self._resolve_and_download(cand, rule, delivery=delivery)
         if not pushed.get("ok"):
             pushed["success"] = False
             return pushed
@@ -1056,6 +1138,7 @@ class TaskEngine:
             message=str(pushed.get("message") or ""),
             wash_mode=wash_mode,
             image_base=image_base,
+            delivery=delivery,
         )
         result["success"] = bool(result.get("ok"))
         return result
@@ -1186,25 +1269,27 @@ class TaskEngine:
             "message": "；".join(t["text"] for t in toasts),
         }
 
-    def download_magnet(self, number: str, info_hash: str, name: str = "") -> Dict[str, Any]:
+    def download_magnet(self, number: str, info_hash: str, name: str = "",
+                        delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """详情页磁力直接推给下载器（界面上的「下载」，省掉复制再粘贴）。
 
         与 download() 的区别：候选不是站点搜来的，而是 javdb 详情页里的磁力 Hash，
-        没有打分与规则淘汰一说，直接用全局规则里的保存路径、分类与下载器。
+        没有打分与规则淘汰一说，直接用全局规则里的保存路径、分类与下载器；
+        `delivery` 非空时用它的三个键覆盖这一次投递（不写回全局规则）。
         """
         digest = re.sub(r"[^0-9a-fA-F]", "", str(info_hash or "")).lower()
         if len(digest) != 40:
             return {"ok": False, "message": "磁力 Hash 不是 40 位十六进制", "notice": None}
         rule = merge_rule(self.plugin.global_rule())
-        save_path = str(rule.get("savePath") or DEFAULT_SAVE_PATH)
-        category = str(rule.get("category") or DEFAULT_CATEGORY)
+        download_dir, category_arg, downloader_arg, save_path, category = resolve_delivery(
+            rule, delivery)
         try:
             result = self.plugin.chain.download(
                 content=f"magnet:?xt=urn:btih:{digest}",
-                download_dir=Path(save_path),
+                download_dir=download_dir,
                 cookie="",
-                category=category or None,
-                downloader=str(rule.get("downloader") or "") or None,
+                category=category_arg,
+                downloader=downloader_arg,
             )
         except Exception as error:
             logger.error(f"AVHelper 磁力提交失败：{error}")
@@ -2413,6 +2498,55 @@ class TaskEngine:
         self._downloader_error = why or "下载器连接失败"
         logger.error(f"AVHelper 下载器失联：{self._downloader_error}")
         return {"online": False, "error": self._downloader_error, "checked_at": checked_at}
+
+    def downloader_options(self) -> List[Dict[str, Any]]:
+        """宿主「设置 → 下载器」里已配置的下载器清单（给 `/bootstrap.downloaders`）。
+
+        返回形状固定（前端 `DownloaderOption` 同一套写）::
+
+            [{'name': str, 'type': str, 'default': bool}, ...]
+
+        三条口径：
+
+        * **只收已启用的**：`enabled` 显式假值（`False` / `'false'` / `0`）一律跳过；
+          字段缺失当启用（老宿主没有这个字段时不能把清单清空）。
+        * **`default` 置顶**：`default=True` 的那台排最前，其余按名称稳定排序
+          —— 设置台的下拉框第一项永远是「正真在用的那台」。
+        * **一切异常降级成 `[]`**：无宿主单测环境里 `app.sdk.services` 可能导不进来，
+          用户一台下载器都没配时 `get_configs()` 也会回空 —— 这两种情况都不该让
+          `/bootstrap` 报错，下拉框只是少几项，跟随默认值那条照样能用。
+        """
+        try:
+            from app.sdk.services import DownloaderHelper  # 延迟导入：单测环境没有宿主
+            configs = DownloaderHelper().get_configs() or {}
+        except Exception as error:
+            logger.info(f"AVHelper 读取宿主下载器清单失败（按空清单处理）：{error}")
+            return []
+
+        if isinstance(configs, dict):
+            rows = list(configs.items())
+        elif isinstance(configs, (list, tuple)):
+            rows = [(None, item) for item in configs]
+        else:
+            return []
+
+        options: List[Dict[str, Any]] = []
+        seen: Set[str] = set()
+        for key, conf in rows:
+            enabled = _conf_field(conf, "enabled")
+            if not pick_bool(enabled, True):
+                continue          # 未启用（或显式关闭）的不进下拉框
+            name = str(_conf_field(conf, "name") or key or "").strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            options.append({
+                "name": name,
+                "type": str(_conf_field(conf, "type") or "").strip(),
+                "default": pick_bool(_conf_field(conf, "default"), False),
+            })
+        # `default=True` 最前；其余按名称稳定排序（同一份配置每次排序结果一致）
+        return sorted(options, key=lambda row: (0 if row.get("default") else 1, row.get("name") or ""))
 
     def _probe_downloader(self) -> Tuple[bool, str]:
         """真问一次下载器（空 hash 列表 = 「把种子列表给我看看」），返回 `(在线?, 原因)`。

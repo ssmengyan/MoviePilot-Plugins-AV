@@ -120,7 +120,17 @@ function saveWashMode(mode) {
   } catch {
   }
 }
-async function submitPtDownload(api, token, washMode = "") {
+function deliveryPayload(delivery) {
+  const out = {};
+  if (!delivery || typeof delivery !== "object") return out;
+  const keys = ["downloader", "savePath", "category"];
+  for (const key of keys) {
+    const value = delivery[key];
+    if (typeof value === "string" && value.trim()) out[key] = value.trim();
+  }
+  return out;
+}
+async function submitPtDownload(api, token, washMode = "", delivery = null) {
   const ticket = String(token || "").trim();
   if (!ticket) return { ok: false, message: "资源票据为空，请刷新列表后重试", data: {} };
   const client = api;
@@ -129,7 +139,11 @@ async function submitPtDownload(api, token, washMode = "") {
   }
   let raw;
   try {
-    raw = await client.post("plugin/pt-square/download", { token: ticket, washMode: washMode || "" });
+    raw = await client.post("plugin/pt-square/download", {
+      token: ticket,
+      washMode: washMode || "",
+      ...deliveryPayload(delivery)
+    });
   } catch (err) {
     return { ok: false, message: `提交下载失败：${errorText(err)}`, data: {} };
   }

@@ -13,7 +13,7 @@
  * `rule.sites`，弹窗控件同构，避免两处各自维护一套勾选逻辑）。
  */
 import { computed, ref } from 'vue'
-import type { RuleState, SiteOption } from '../../composables/settingsModel'
+import type { DownloaderOption, RuleState, SiteOption } from '../../composables/settingsModel'
 import { POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN } from '../../composables/settingsPolicy'
 
 const props = withDefaults(
@@ -27,8 +27,10 @@ const props = withDefaults(
     siteOptions?: SiteOption[]
     /** 站点清单是否已经拿到（区分「没选」与「还没加载」）。 */
     sitesLoaded?: boolean
+    /** 宿主已启用的下载器清单（`/bootstrap.downloaders`）。 */
+    downloaderOptions?: DownloaderOption[]
   }>(),
-  { siteOptions: () => [], sitesLoaded: false },
+  { siteOptions: () => [], sitesLoaded: false, downloaderOptions: () => [] },
 )
 
 const emit = defineEmits<{
@@ -62,6 +64,38 @@ function patchMaxPerDay(raw: string): void {
     return
   }
   patch('maxPerDay', Math.min(Math.max(parsed, 1), POLICY_MAX_PER_DAY))
+}
+
+/* ---------- 下载投递（下载器 / 保存目录 / 分类） ---------- */
+
+/**
+ * 下载器下拉框的选项：首项固定是「跟随 MoviePilot 默认下载器」（值为空串）。
+ *
+ * 已存的值如果不在宿主清单里（那台被停用 / 改名 / 卸载了），动态补一项并标注出来 ——
+ * 不补的话 `v-select` 找不到对应项，界面会显示成空，用户下次一保存就把原值丢了。
+ */
+const downloaderItems = computed(() => {
+  const items: Array<{ value: string; title: string }> = [
+    { value: '', title: '跟随 MoviePilot 默认下载器' },
+  ]
+  const seen = new Set<string>([''])
+  for (const option of props.downloaderOptions || []) {
+    const name = String(option.name || '').trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    const tail = [option.type || '', option.default ? '默认' : ''].filter(Boolean).join(' · ')
+    items.push({ value: name, title: tail ? `${name}（${tail}）` : name })
+  }
+  const current = String(props.rule.downloader || '').trim()
+  if (current && !seen.has(current)) {
+    items.push({ value: current, title: `${current}（当前未启用或未找到）` })
+  }
+  return items
+})
+
+/** 文本输入的空值归一：`clearable` 清空时给的是 `null`，统一存空串（= 跟随默认）。 */
+function patchText(key: 'savePath' | 'category' | 'downloader', raw: unknown): void {
+  patch(key, String(raw ?? '').trim())
 }
 
 /* ---------- 搜索范围回显与站点选择 ---------- */
@@ -227,6 +261,44 @@ function pickConfirm(): void {
         class="mb-3"
         @update:model-value="(value: any) => patch('btFallback', value === true)"
       />
+
+      <div class="text-caption text-medium-emphasis mb-1">下载投递</div>
+      <div class="avh-grid mb-3">
+        <v-select
+          :model-value="props.rule.downloader || ''"
+          :items="downloaderItems"
+          label="下载器"
+          hint="留空跟随 MoviePilot「设置 → 下载器」里的默认下载器"
+          persistent-hint
+          variant="outlined"
+          density="comfortable"
+          @update:model-value="(value: any) => patchText('downloader', value)"
+        />
+      </div>
+      <div class="avh-grid mb-3">
+        <v-text-field
+          :model-value="props.rule.savePath"
+          clearable
+          label="保存目录"
+          placeholder="留空跟随下载器或分类默认目录"
+          hint="容器内路径；留空时交由 MoviePilot / 下载器按默认目录落盘"
+          persistent-hint
+          variant="outlined"
+          density="comfortable"
+          @update:model-value="(value: any) => patchText('savePath', value)"
+        />
+        <v-text-field
+          :model-value="props.rule.category"
+          clearable
+          label="下载分类"
+          placeholder="留空不设置分类"
+          hint="如 avi（配合 qBittorrent 自动管理可按分类自动归档目录）"
+          persistent-hint
+          variant="outlined"
+          density="comfortable"
+          @update:model-value="(value: any) => patchText('category', value)"
+        />
+      </div>
 
       <div class="text-caption text-medium-emphasis mb-1">命中之后</div>
       <v-btn-toggle

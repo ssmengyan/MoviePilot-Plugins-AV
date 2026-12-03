@@ -142,6 +142,13 @@ class FakeEngine:
     def site_options(self):
         return []
 
+    def downloader_options(self):
+        # `/bootstrap.downloaders`：宿主已启用的下载器清单（替身里给两条，够测键名与指纹）
+        return [
+            {"name": "qb-main", "type": "qbittorrent", "default": True},
+            {"name": "tr-backup", "type": "transmission", "default": False},
+        ]
+
     def task_list(self, limit=50):
         return list(self.tasks)
 

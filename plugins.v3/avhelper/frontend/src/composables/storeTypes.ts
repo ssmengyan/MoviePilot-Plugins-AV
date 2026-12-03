@@ -8,6 +8,9 @@
  * 单独成文件的原因：`usePluginStore.ts` 与 `components/common/*.vue` 都要这些类型，
  * 放在 store 里会让组件为一个类型去 import 整个 store。
  */
+import type { DownloaderOption } from './settingsModel'
+
+export type { DownloaderOption } from './settingsModel'
 
 /** 宿主注入的插件请求器（`PluginDataDialog` 的 `api` prop）。 */
 export interface PluginApi {
@@ -232,6 +235,8 @@ export interface BootstrapPayload {
   unchanged?: boolean
   enabled?: boolean
   sites?: SiteOption[]
+  /** 宿主已启用的下载器（后端 `TaskEngine.downloader_options()`）。 */
+  downloaders?: DownloaderOption[]
   favs?: FavActor[]
   /** 演员自定义备注：`{演员原名: 备注}`（`store.alias_map()`，只含非空项）。与收藏无关。 */
   aliases?: Record<string, string>

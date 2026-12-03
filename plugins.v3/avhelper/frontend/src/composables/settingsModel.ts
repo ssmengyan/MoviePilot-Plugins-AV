@@ -38,6 +38,44 @@ export interface SiteOption {
   adapterLabel?: string
 }
 
+/**
+ * 下载器条目（`/bootstrap` 的 `downloaders`，来自后端 `TaskEngine.downloader_options()`）。
+ *
+ * 只包含宿主「设置 → 下载器」里**已启用**的项目；一台都没配时是空表 ——
+ * 此时设置台的下拉框只剩「跟随 MoviePilot 默认下载器」那一项。
+ */
+export interface DownloaderOption {
+  name: string
+  type?: string
+  default?: boolean
+}
+
+/** 单次投递覆盖（`delivery`）：三个键都可选，缺键/空串 = 这一次跟随已存规则。 */
+export interface DeliveryOverride {
+  downloader?: string
+  savePath?: string
+  category?: string
+}
+
+/** `/bootstrap.downloaders` 归一：只留 `name` 非空的项，去重保序，`default` 归一成布尔。 */
+export function toDownloaderOptions(raw: unknown): DownloaderOption[] {
+  if (!Array.isArray(raw)) return []
+  const out: DownloaderOption[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    const row = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const name = str(row.name).trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    const option: DownloaderOption = { name }
+    const type = str(row.type).trim()
+    if (type) option.type = type
+    if (row.default === true) option.default = true
+    out.push(option)
+  }
+  return out
+}
+
 /** 通知条目（`GET /notices`）。 */
 export interface NoticeItem {
   kind?: string
@@ -74,6 +112,8 @@ export interface BootstrapLike {
   unchanged?: boolean
   enabled?: boolean
   sites?: unknown
+  /** 宿主已启用的下载器清单（后端 `TaskEngine.downloader_options()`）。 */
+  downloaders?: unknown
   defaultRule?: unknown
   notices?: unknown
   cacheSize?: unknown
@@ -211,9 +251,18 @@ export function toRuleState(raw: unknown): RuleState {
     maxPerDay: Math.min(num(src.maxPerDay, RULE_FALLBACK.maxPerDay, true, 1), POLICY_MAX_PER_DAY),
     minIntervalMin: Math.max(num(src.minIntervalMin, RULE_FALLBACK.minIntervalMin, true, 1),
                              POLICY_MIN_INTERVAL_MIN),
-    savePath: str(src.savePath, RULE_FALLBACK.savePath),
-    category: str(src.category, RULE_FALLBACK.category),
-    downloader: str(src.downloader, RULE_FALLBACK.downloader),
+    savePath: str(src.savePath, RULE_FALLBACK.savePath).trim(),
+    // `category` 是**三态**字段，与后端 `merge_rule()` 同一口径：
+    //   缺键 / `null` → 默认分类；显式空串（用户主动清空）→ 原样保留；其余去首尾空白。
+    // 写成 `str(src.category, fallback)` 不够：空串虽已保留，但不会被去空白，
+    // 且「用户清空」与「后端旧字段缺失」在两边解释不一致（v1.1.0 §1）。
+    category:
+      typeof src.category === 'string'
+        ? src.category.trim()
+        : src.category === null || src.category === undefined
+          ? RULE_FALLBACK.category
+          : str(src.category).trim(),
+    downloader: str(src.downloader, RULE_FALLBACK.downloader).trim(),
   }
 }
 

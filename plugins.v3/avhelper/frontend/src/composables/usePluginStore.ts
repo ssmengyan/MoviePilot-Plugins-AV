@@ -28,6 +28,7 @@ import {
   type ActionResultKind,
   type BootstrapPayload,
   type Candidate,
+  type DownloaderOption,
   type FavActor,
   type NoticeItem,
   type PluginApi,
@@ -140,6 +141,8 @@ export function usePluginStore(api: PluginApi) {
   // ---------- 状态（形状 = GET plugin/bootstrap 的返回） ----------
   const enabled = ref(true)
   const sites: Ref<SiteOption[]> = ref([])
+  /** 宿主已启用的下载器（`/bootstrap.downloaders`）：PT 广场「本次投递设置」用它。 */
+  const downloaders: Ref<DownloaderOption[]> = ref([])
   const favs: Ref<FavActor[]> = ref([])
   /**
    * 演员自定义备注（`{演员原名: 备注}`）。
@@ -320,6 +323,8 @@ export function usePluginStore(api: PluginApi) {
 
     const nextSites = listOf<SiteOption>(data.sites)
     if (nextSites?.length) sites.value = nextSites
+    // 下载器清单允许为空（一台都没配）：空表也要照单全收，否则旧值会被一直留着
+    if (Array.isArray(data.downloaders)) downloaders.value = data.downloaders
     const nextFavs = listOf<FavActor>(data.favs)
     if (nextFavs) favs.value = nextFavs
     const nextSubs = listOf<Subscription>(data.subs)
@@ -981,6 +986,7 @@ export function usePluginStore(api: PluginApi) {
     // 状态
     enabled,
     sites,
+    downloaders,
     favs,
     aliases,
     subs,

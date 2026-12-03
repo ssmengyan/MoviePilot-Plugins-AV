@@ -53,6 +53,7 @@ import {
   type WashMode,
 } from '../../composables/ptSquareCache'
 import type { PluginStore } from '../../composables/usePluginStore'
+import type { DeliveryOverride, DownloaderOption } from '../../composables/settingsModel'
 
 /** 选种弹层按需拆包（与壳里其它弹层同一套包装：加载占位、失败提示与重试）。 */
 const PtPickDialog = definePluginAsync(() => import('../common/PtPickDialog.vue'))
@@ -79,6 +80,21 @@ const emit = defineEmits<{
 }>()
 
 const t = hostToast(props.toast as any)
+
+/**
+ * 选种弹层用的「下载器清单 + 默认投递摘要」：都取自数据台 store（`/bootstrap` 同一份），
+ * 视图自己不再请求；壳那边的 `applyBootstrap` 已经把它同步进来了。
+ */
+const downloaderOptions = computed<DownloaderOption[]>(() => props.store?.downloaders?.value || [])
+const defaultDelivery = computed<DeliveryOverride>(() => {
+  const rule: any = props.store?.rule?.value || {}
+  return {
+    downloader: String(rule.downloader || '').trim(),
+    savePath: String(rule.savePath || '').trim(),
+    category: String(rule.category || '').trim(),
+  }
+})
+
 
 /** 分类页签。 */
 const KIND_TABS: Array<{ key: PtKind; name: string }> = [
@@ -450,13 +466,20 @@ function onWashModeChange(mode: WashMode): void {
   saveWashMode(mode)
 }
 
-/** 弹层选中一条种子：提交下载，按行独立转圈。 */
-async function onPickSubmit(payload: { token: string; washMode: WashMode }): Promise<void> {
+/**
+ * 弹层选中一条种子：提交下载，按行独立转圈。
+ *
+ * `payload.delivery` 是弹层里用户填的**本次**投递覆盖（下载器 / 目录 / 分类），
+ * 没填就没有这个键 —— 后端保持既有行为（完全按全局规则投递）。
+ */
+async function onPickSubmit(
+  payload: { token: string; washMode: WashMode; delivery?: DeliveryOverride },
+): Promise<void> {
   const token = String(payload?.token || '')
   if (!token || pickRowState.value[token]) return
   pickRowState.value = { ...pickRowState.value, [token]: 'busy' }
   const mode: WashMode | '' = pickCard.value?.lib ? (payload.washMode || washMode.value) : ''
-  const res = await submitPtDownload(props.api, token, mode)
+  const res = await submitPtDownload(props.api, token, mode, payload.delivery || null)
   if (!res.ok) {
     const next = { ...pickRowState.value }
     delete next[token]
@@ -675,6 +698,8 @@ watch(cards, list => {
       :item="pickCard"
       :wash-mode="washMode"
       :row-state="pickRowState"
+      :downloader-options="downloaderOptions"
+      :default-delivery="defaultDelivery"
       @update:wash-mode="onWashModeChange"
       @submit="onPickSubmit"
     />

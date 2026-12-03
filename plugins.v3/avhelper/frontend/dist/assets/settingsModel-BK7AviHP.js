@@ -1,5 +1,22 @@
 import { P as POLICY_MIN_INTERVAL_MIN, a as POLICY_MAX_PER_DAY } from './settingsPolicy-DBiOCUov.js';
 
+function toDownloaderOptions(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of raw) {
+    const row = item && typeof item === "object" ? item : {};
+    const name = str(row.name).trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const option = { name };
+    const type = str(row.type).trim();
+    if (type) option.type = type;
+    if (row.default === true) option.default = true;
+    out.push(option);
+  }
+  return out;
+}
 const RULE_FALLBACK = {
   res: "1080p",
   mustCnsub: false,
@@ -81,9 +98,13 @@ function toRuleState(raw) {
       num(src.minIntervalMin, RULE_FALLBACK.minIntervalMin, true, 1),
       POLICY_MIN_INTERVAL_MIN
     ),
-    savePath: str(src.savePath, RULE_FALLBACK.savePath),
-    category: str(src.category, RULE_FALLBACK.category),
-    downloader: str(src.downloader, RULE_FALLBACK.downloader)
+    savePath: str(src.savePath, RULE_FALLBACK.savePath).trim(),
+    // `category` 是**三态**字段，与后端 `merge_rule()` 同一口径：
+    //   缺键 / `null` → 默认分类；显式空串（用户主动清空）→ 原样保留；其余去首尾空白。
+    // 写成 `str(src.category, fallback)` 不够：空串虽已保留，但不会被去空白，
+    // 且「用户清空」与「后端旧字段缺失」在两边解释不一致（v1.1.0 §1）。
+    category: typeof src.category === "string" ? src.category.trim() : src.category === null || src.category === void 0 ? RULE_FALLBACK.category : str(src.category).trim(),
+    downloader: str(src.downloader, RULE_FALLBACK.downloader).trim()
   };
 }
 function toCheckInfo(raw) {
@@ -164,4 +185,4 @@ function embyHalfFilled(config) {
   return "";
 }
 
-export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, CACHE_MAX_GB_MIN as a, formatCheckTime as b, toRuleState as c, toCheckInfo as d, toCacheGbText as e, formatBytes as f, sameRule as g, sameHost as h, embyHalfFilled as i, epochSecondsToMs as j, formatMoment as k, str as s, toCacheGb as t };
+export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, CACHE_MAX_GB_MIN as a, formatCheckTime as b, toRuleState as c, toCheckInfo as d, toCacheGbText as e, formatBytes as f, sameRule as g, sameHost as h, embyHalfFilled as i, toDownloaderOptions as j, epochSecondsToMs as k, formatMoment as l, str as s, toCacheGb as t };
