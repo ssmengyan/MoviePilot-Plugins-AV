@@ -172,10 +172,14 @@ class AVHelper(_PluginBase):
     _engine: Optional[TaskEngine] = None
     _emby_host = ""
     _emby_apikey = ""
+    #: 媒体服务器协议：`auto` / `emby` / `jellyfin`（`auto` = 存量行为：先按 Emby 说，探测失败再换）
+    _media_server_type = "auto"
+    #: 自定义媒体库筛选（空串 = 按库名/路径自动认库；非空 = 只要命中的库）
+    _media_library_filter = ""
     _emby_lib: Optional[emby.EmbyLibrary] = None
-    _emby_sig: Optional[Tuple[str, str]] = None
+    _emby_sig: Optional[Tuple[str, str, str, str]] = None
     _emby_client: Optional[Any] = None
-    _emby_client_sig: Optional[Tuple[str, str]] = None
+    _emby_client_sig: Optional[Tuple[str, str, str]] = None
     _cache_size_cache: Tuple[float, int] = (0.0, 0)
     _download_keys: Tuple[float, Set[str]] = (0.0, set())
     _downloading_keys_cache: Tuple[float, Set[str]] = (0.0, set())
@@ -195,6 +199,8 @@ class AVHelper(_PluginBase):
         self._enabled = False
         self._emby_host = ""
         self._emby_apikey = ""
+        self._media_server_type = "auto"
+        self._media_library_filter = ""
         self._data_root = ""
         self._cache_max_gb = paths.DEFAULT_CACHE_MAX_GB
         if config:
@@ -204,6 +210,8 @@ class AVHelper(_PluginBase):
             self._data_root = str(config.get("data_root") or "").strip()
             self._emby_host = str(config.get("emby_host") or "").strip()
             self._emby_apikey = str(config.get("emby_apikey") or "").strip()
+            self._media_server_type = emby.normalize_server_type(config.get("media_server_type"))
+            self._media_library_filter = str(config.get("media_library_filter") or "").strip()
             self._cache_max_gb = paths.cache_limit_gb(config.get("cache_max_gb"))
         paths.configure(
             data_root=self._data_root,
@@ -453,7 +461,7 @@ class AVHelper(_PluginBase):
                                         "component": "VTextField",
                                         "props": {
                                             "model": "emby_host",
-                                            "label": "Emby 地址（可留空）",
+                                            "label": "媒体服务器地址（可留空）",
                                             "placeholder": "留空则用 MoviePilot 已配置的媒体服务器",
                                         },
                                     }
@@ -467,8 +475,46 @@ class AVHelper(_PluginBase):
                                         "component": "VTextField",
                                         "props": {
                                             "model": "emby_apikey",
-                                            "label": "Emby API 密钥（可留空）",
+                                            "label": "媒体服务器 API 密钥（可留空）",
                                             "placeholder": "留空则用 MoviePilot 已配置的媒体服务器",
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "media_server_type",
+                                            "label": "媒体服务器类型",
+                                            "items": [
+                                                {"title": "自动识别（复用 MoviePilot）",
+                                                 "value": "auto"},
+                                                {"title": "Emby", "value": "emby"},
+                                                {"title": "Jellyfin", "value": "jellyfin"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "media_library_filter",
+                                            "label": "目标媒体库筛选（可留空）",
+                                            "placeholder": "库名 / 库 ID / 路径前缀，逗号分隔；留空自动识别专用库",
                                         },
                                     }
                                 ],
@@ -532,8 +578,9 @@ class AVHelper(_PluginBase):
                         "component": "VAlert",
                         "props": {"type": "info", "variant": "tonal", "class": "mt-2"},
                         "text": (
-                            "Emby 用于给界面里的番号打「已入库」标记（没有的片不显示标记）。"
-                            "两栏都留空时自动复用 MoviePilot「设置 → 媒体服务器」里的 Emby。"
+                            "媒体服务器（Emby / Jellyfin）用于给界面里的番号打「已入库」标记。"
+                            "两栏都留空时自动复用 MoviePilot「设置 → 媒体服务器」里已启用的一台；"
+                            "「目标媒体库筛选」留空时按库名/路径自动认专用库。"
                         ),
                     },
                 ],
@@ -546,6 +593,8 @@ class AVHelper(_PluginBase):
             "data_root": self._data_root,
             "emby_host": self._emby_host,
             "emby_apikey": self._emby_apikey,
+            "media_server_type": self._media_server_type,
+            "media_library_filter": self._media_library_filter,
             "cache_max_gb": self._cache_max_gb,
         }
 
@@ -764,7 +813,15 @@ class AVHelper(_PluginBase):
                 "methods": ["GET"],
                 "auth": "bear",
                 "summary": "已入库的番号",
-                "description": "Emby 媒体库实时列表；?fresh=1 丢掉索引缓存重抓",
+                "description": "媒体服务器实时列表；?fresh=1 丢掉索引缓存重抓",
+            },
+            {
+                "path": "/media-libraries",
+                "endpoint": self.api_media_libraries,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "媒体服务器库列表探测",
+                "description": "?server_type=&host=&apikey=&library_filter=：可用草稿参数先试一次",
             },
             {
                 "path": "/magnet-download",
@@ -886,11 +943,16 @@ class AVHelper(_PluginBase):
         return {"http": self._proxy, "https": self._proxy}
 
     def emby(self) -> emby.EmbyLibrary:
-        """Emby 库只读查询入口（索引重建成功时顺带把「此刻在库的番号」写进影片记忆）。"""
-        host, apikey = self._emby_conn()
-        sig = (host, apikey)
+        """媒体库只读查询入口（索引重建成功时顺带把「此刻在库的番号」写进影片记忆）。"""
+        server_type, host, apikey = self._media_conn()
+        sig = self._media_sig()
         if self._emby_lib is None or self._emby_sig != sig:
-            self._emby_lib = emby.EmbyLibrary(host, apikey, on_index_built=self._on_emby_index_built)
+            self._emby_lib = emby.EmbyLibrary(
+                host, apikey,
+                on_index_built=self._on_emby_index_built,
+                server_type=server_type,
+                library_filter=self._media_library_filter,
+            )
             self._emby_sig = sig
         return self._emby_lib
 
@@ -904,28 +966,47 @@ class AVHelper(_PluginBase):
         if int(result.get("deleted") or 0):
             self.film_cache_forget()
 
-    def _emby_conn(self) -> Tuple[str, str]:
-        """Emby 连接：插件配置优先，否则复用 MP 媒体服务器配置。"""
+    def _media_conn(self) -> Tuple[str, str, str]:
+        """媒体服务器连接：返回 `(协议类型, host, apikey)`。
+
+        优先级：插件手填的地址+密钥 > MoviePilot「设置 → 媒体服务器」。
+        手填时 `media_server_type == "jellyfin"` 才算 Jellyfin，其余（`emby` / `auto`）
+        一律按 Emby 说 —— 存量手填 Emby 配置的升级用户 100% 无感（`auto` 还有索引层面的
+        自动探测兼底，见 `emby.EmbyLibrary._folders()`）。
+        """
         if self._emby_host and self._emby_apikey:
-            return self._emby_host, self._emby_apikey
-        return emby.mp_emby_conf()
+            kind = "jellyfin" if self._media_server_type == "jellyfin" else "emby"
+            return kind, self._emby_host, self._emby_apikey
+        kind, host, apikey = emby.mp_media_server_conf(self._media_server_type)
+        # 没取到配置时也要给一个稳定的协议类型（否则缓存签名会随空串漂），供签名比较用
+        return emby.resolve_server_type(kind or self._media_server_type), host, apikey
+
+    def _emby_conn(self) -> Tuple[str, str]:
+        """媒体服务器地址与密钥（两元组；兼容既有内部调用与单测）。"""
+        _kind, host, apikey = self._media_conn()
+        return host, apikey
+
+    def _media_sig(self) -> Tuple[str, str, str, str]:
+        """只读接口实例的缓存签名（`emby()` 用它判断要不要重建实例）。"""
+        kind, host, apikey = self._media_conn()
+        return (kind, host, apikey, self._media_library_filter)
 
     def emby_client(self) -> Any:
-        """Emby 轻量控制客户端（用于重刷元数据）。"""
-        host, apikey = self._emby_conn()
+        """媒体服务器轻量控制客户端（用于重刷元数据）。"""
+        server_type, host, apikey = self._media_conn()
         cls = getattr(emby, "EmbyClient", None)
         if not host or not apikey or not callable(cls):
             self._emby_client = None
             self._emby_client_sig = None
             return None
-        sig = (host, apikey)
+        sig = (server_type, host, apikey)
         if self._emby_client is None or self._emby_client_sig != sig:
             try:
                 # 带上只读索引：合并多版本 / 触发扫描成功后由客户端直接失效索引缓存
-                self._emby_client = cls(host, apikey, library=self.emby())
+                self._emby_client = cls(host, apikey, library=self.emby(), server_type=server_type)
                 self._emby_client_sig = sig
             except Exception as error:
-                logger.error(f"AVHelper 创建 EmbyClient 失败：{error}")
+                logger.error(f"AVHelper 创建媒体服务器客户端失败：{error}")
                 self._emby_client = None
                 self._emby_client_sig = None
         return self._emby_client
@@ -1624,29 +1705,82 @@ class AVHelper(_PluginBase):
         return await asyncio.to_thread(self._memory_payload)
 
     def _refresh_library_item(self, item_id: str, replace: bool = False) -> Dict[str, Any]:
-        """同步执行 Emby 重刷并清理对应缓存。"""
+        """同步执行媒体服务器重刷并清理对应缓存。"""
         client = self.emby_client()
         if client is None or not client.ready():
-            return {"success": False, "id": item_id, "message": "Emby 未配置"}
+            return {"success": False, "id": item_id, "message": "媒体服务器未配置"}
         ok, err = client.refresh_item(item_id, replace=replace)
         if not ok:
-            return {"success": False, "id": item_id, "message": err or "通知 Emby 重刷失败"}
+            return {"success": False, "id": item_id,
+                    "message": err or "通知媒体服务器重刷失败"}
         imgproxy.forget_emby(item_id)
         try:
             self.emby().invalidate()
         except Exception as error:
             logger.error(f"AVHelper 丢弃 Emby 索引缓存失败：{error}")
         self.film_cache_forget()
-        return {"success": True, "id": item_id, "message": "已通知 Emby 重刷元数据"}
+        return {"success": True, "id": item_id, "message": "已通知媒体服务器重刷元数据"}
 
     async def api_library_refresh(self, request: Request) -> Dict[str, Any]:
-        """`POST /library/refresh`：通知 Emby 对指定条目重刷元数据。"""
+        """`POST /library/refresh`：通知媒体服务器对指定条目重刷元数据。"""
         payload = await self._json_body(request)
         item_id = str(payload.get("id") or payload.get("item_id") or "").strip()
         replace = pick_bool(payload.get("replace"), False)
         if not item_id or not imgproxy.image_id_ok(item_id):
             return {"success": False, "id": item_id, "message": "item_id 无效"}
         return await asyncio.to_thread(self._refresh_library_item, item_id, replace)
+
+    async def api_media_libraries(self, request: Request) -> Dict[str, Any]:
+        """`GET /media-libraries`：探测媒体服务器上的库列表（Emby / Jellyfin 通用）。
+
+        支持四个可选查询参数 `server_type` / `host` / `apikey` / `library_filter`：
+        用户可以在设置台**保存之前**先用草稿里的连接参数点一下「读取媒体库」实测；
+        没传的项回落当前已生效的配置。内部网络调用一律 `to_thread`。
+        """
+        query = getattr(request, "query_params", {}) or {}
+
+        def opt(name: str) -> Optional[str]:
+            return str(query.get(name)) if name in query else None
+
+        return await asyncio.to_thread(
+            self._probe_media_libraries,
+            opt("server_type"), opt("host"), opt("apikey"), opt("library_filter"),
+        )
+
+    def _probe_media_libraries(self, server_type: Optional[str] = None,
+                               host: Optional[str] = None, apikey: Optional[str] = None,
+                               library_filter: Optional[str] = None) -> Dict[str, Any]:
+        """同步探测媒体库清单（`/media-libraries` 的实现；不碰索引缓存）。"""
+        kind, cur_host, cur_key = self._media_conn()
+        want = emby.normalize_server_type(server_type) if str(server_type or "").strip() else kind
+        use_host = str(host or "").strip() or cur_host
+        use_key = str(apikey or "").strip() or cur_key
+        use_filter = (str(library_filter).strip() if library_filter is not None
+                      else self._media_library_filter)
+        resolved = emby.resolve_server_type(want)
+        if not use_host or not use_key:
+            return {
+                "success": False,
+                "ready": False,
+                "serverType": resolved,
+                "libraries": [],
+                "message": "媒体服务器未配置：请填地址与 API 密钥，或复用 MoviePilot 媒体服务器",
+            }
+        try:
+            library = emby.EmbyLibrary(use_host, use_key, server_type=want,
+                                       library_filter=use_filter)
+            rows = library.list_libraries()
+        except Exception as error:
+            logger.error(f"AVHelper 探测媒体库失败：{error}")
+            return {"success": False, "ready": False, "serverType": resolved, "libraries": [],
+                    "message": f"探测媒体库失败：{str(error)[:120]}"}
+        return {
+            "success": True,
+            "ready": bool(rows),
+            "serverType": library.server_type,
+            "libraries": rows,
+            "message": "" if rows else "没有读到媒体库：请检查地址、密钥与类型（或服务器上确实没有库）",
+        }
 
     def _check_javdb_auth(self, fresh: bool = False) -> Dict[str, Any]:
         """检测 javdb-cli 登录态（默认 60s 内存缓存，`fresh=True` 强制实测）。"""
@@ -1787,7 +1921,7 @@ class AVHelper(_PluginBase):
         emby_person: str = "",
         type: str = "Primary",
     ) -> Response:
-        """图片代理：白名单内 URL（XOR 解包）与局域网 Emby 原图直取。"""
+        """图片代理：白名单内 URL（XOR 解包）与媒体服务器原图直取。"""
         target = str(emby_person or emby or "").strip()
         if target:
             if not imgproxy.image_id_ok(target):
@@ -1795,8 +1929,9 @@ class AVHelper(_PluginBase):
             kind = imgproxy.normalize_image_type(type)
             if not kind:
                 return Response(status_code=404)
-            host, apikey = self._emby_conn()
-            blob = imgproxy.emby_image(host, apikey, target, kind) if host and apikey else None
+            server_type, host, apikey = self._media_conn()
+            blob = (imgproxy.emby_image(host, apikey, target, kind, server_type=server_type)
+                    if host and apikey else None)
         else:
             blob = imgproxy.fetch(url or "", proxy=self._proxy)
         if blob is None:

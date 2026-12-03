@@ -244,7 +244,8 @@ def plugin(api_mod, store):
     instance._emby_host = ""
     instance._emby_apikey = ""
     instance._emby_lib = FakeEmbyLib()
-    instance._emby_sig = ("", "")
+    # 未配置状态下的缓存签名（与 `_media_sig()` 同形，避免每次重建只读实例）
+    instance._emby_sig = ("emby", "", "", "")
     instance._client = FakeClient()
     instance._batch_index_cache = (0.0, {})
     instance._detail_summary_cache = None
@@ -317,6 +318,16 @@ class TestRouteTable:
     def test_endpoints_are_callable(self, plugin):
         for route in plugin.get_api():
             assert callable(route.get("endpoint")), route.get("path")
+
+    def test_media_libraries_route_is_bear(self, plugin):
+        """媒体库探测要拿密钥去连服务器：一律 bear，不许匿名。"""
+        routes = {route["path"]: route for route in plugin.get_api()}
+        route = routes.get("/media-libraries")
+        assert route is not None
+        assert route.get("auth") == "bear"
+        assert route.get("methods") == ["GET"]
+        assert str(route.get("summary") or "").strip()
+        assert callable(route.get("endpoint"))
 
     def test_img_stays_anonymous(self, plugin):
         routes = {route["path"]: route for route in plugin.get_api()}
@@ -391,8 +402,9 @@ class TestImageProxy:
         use_emby(plugin)
         seen = {}
 
-        def fake_emby_image(host, apikey, item_id, img_type="Primary"):
-            seen.update(host=host, apikey=apikey, item_id=item_id, img_type=img_type)
+        def fake_emby_image(host, apikey, item_id, img_type="Primary", server_type="emby"):
+            seen.update(host=host, apikey=apikey, item_id=item_id, img_type=img_type,
+                        server_type=server_type)
             return b"\xff\xd8\xff\xe0emby"
 
         monkeypatch.setattr(api_mod.imgproxy, "emby_image", fake_emby_image)
@@ -401,6 +413,8 @@ class TestImageProxy:
         assert response.body == b"\xff\xd8\xff\xe0emby"
         assert seen["item_id"] == "12598" and seen["img_type"] == "Primary"
         assert seen["host"] == "http://emby.invalid:8096" and seen["apikey"] == "fake-apikey"
+        # 默认（auto / emby）按 Emby 协议取图
+        assert seen["server_type"] == "emby"
 
     def test_emby_person_branch(self, plugin, api_mod, monkeypatch):
         use_emby(plugin)
@@ -408,12 +422,13 @@ class TestImageProxy:
         monkeypatch.setattr(
             api_mod.imgproxy,
             "emby_image",
-            lambda host, apikey, item_id, img_type="Primary":
-            seen.update(item_id=item_id, img_type=img_type) or b"\xff\xd8\xff\xe0p",
+            lambda host, apikey, item_id, img_type="Primary", server_type="emby":
+            seen.update(item_id=item_id, img_type=img_type, server_type=server_type)
+            or b"\xff\xd8\xff\xe0p",
         )
         response = plugin.api_img(img_req(), emby_person="10775")
         assert response.status_code == 200
-        assert seen == {"item_id": "10775", "img_type": "Primary"}
+        assert seen == {"item_id": "10775", "img_type": "Primary", "server_type": "emby"}
 
     def test_emby_key_never_leaks_into_response(self, plugin, api_mod, monkeypatch):
         secret = "super-secret-apikey"
@@ -421,7 +436,8 @@ class TestImageProxy:
         monkeypatch.setattr(
             api_mod.imgproxy,
             "emby_image",
-            lambda host, apikey, item_id, img_type="Primary": b"\xff\xd8\xff\xe0x",
+            lambda host, apikey, item_id, img_type="Primary", server_type="emby":
+            b"\xff\xd8\xff\xe0x",
         )
         response = plugin.api_img(img_req(), emby="12598")
         assert secret not in str(dict(response.headers))

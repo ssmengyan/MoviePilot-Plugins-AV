@@ -288,7 +288,7 @@ const dimmed = computed(() => {
           -->
           <span :title="String(movie.lib?.path || '')">{{ libBodyText() }}</span>
           <!--
-            「▶ 观看」：直达 Emby 观看地址（`lib.url`，详情页那颗「在 Emby 中打开」同一个地址）。
+            「▶ 观看」：直达媒体服务器观看地址（`lib.url`，与详情页那颗「打开」链接同一个地址）。
             用 `<a target="_blank">` 而不是 `window.open`：中键/右键新标签页、悬停看地址、
             弹窗拦截器都按标准链接处理；`@click.stop` 保证不会连带触发卡片的"点开详情"。
           -->

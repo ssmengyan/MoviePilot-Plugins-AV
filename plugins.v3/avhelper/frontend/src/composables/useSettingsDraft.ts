@@ -17,11 +17,13 @@ import {
   toCacheGbText,
   toCheckInfo,
   toDownloaderOptions,
+  toMediaServerType,
   toRuleState,
   type BootstrapLike,
   type CheckInfo,
   type DownloaderOption,
   type HostConfigDraft,
+  type MediaServerType,
   type NoticeItem,
   type RuleState,
   type SiteOption,
@@ -50,6 +52,7 @@ export type {
   CheckInfo,
   DownloaderOption,
   HostConfigDraft,
+  MediaServerType,
   NoticeItem,
   RuleState,
   SiteOption,
@@ -71,6 +74,7 @@ export {
   toCacheGbText,
   toCheckInfo,
   toDownloaderOptions,
+  toMediaServerType,
   toRuleState,
 } from './settingsModel'
 
@@ -189,6 +193,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     data_root: str(options.initialConfig?.data_root),
     emby_host: str(options.initialConfig?.emby_host),
     emby_apikey: str(options.initialConfig?.emby_apikey),
+    media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
+    media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
     cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
   })
 
@@ -247,6 +253,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       data_root: str(options.initialConfig?.data_root),
       emby_host: str(options.initialConfig?.emby_host),
       emby_apikey: str(options.initialConfig?.emby_apikey),
+      media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
+      media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
       cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
     }
   }
@@ -278,6 +286,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       data_root: str(conf.data_root),
       emby_host: str(conf.emby_host),
       emby_apikey: str(conf.emby_apikey),
+      media_server_type: toMediaServerType(conf.media_server_type),
+      media_library_filter: str(conf.media_library_filter).trim(),
       cache_max_gb: toCacheGbText(conf.cache_max_gb),
     }
     hostHydrated = true
@@ -495,6 +505,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
           data_root: str(hostConfig.data_root).trim(),
           emby_host: str(hostConfig.emby_host).trim(),
           emby_apikey: str(hostConfig.emby_apikey).trim(),
+          media_server_type: toMediaServerType(hostConfig.media_server_type),
+          media_library_filter: str(hostConfig.media_library_filter).trim(),
           // 空/乱码/0 在**保存时**就归一成兜底值（1G）再提交：后端还会夹一道，
           // 但存进去的应当是「真正生效的那个数」——否则整份 GET 回来是个空串，
           // 用户下次打开只看到一个空输入框，根本不知道现在按几 G 淘汰。

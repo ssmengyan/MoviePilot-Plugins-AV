@@ -252,7 +252,7 @@ const SETTINGS_HINTS: Record<string, string> = {
   sites: '搜索范围',
   rule: '打分与淘汰',
   notify: '推送与时间表',
-  library: 'Emby 媒体库',
+  library: 'Emby / Jellyfin 媒体库',
   runtime: '缓存与运行状态',
   about: '版本与仓库',
 }
@@ -1130,6 +1130,8 @@ onBeforeUnmount(() => {
               v-else-if="settingsSection === 'library'"
               :config="hostConfig"
               :validation="validation"
+              :api="currentApi()"
+              :toast="injectedToast"
               @patch="(patch: any) => Object.assign(hostConfig, patch)"
             />
 

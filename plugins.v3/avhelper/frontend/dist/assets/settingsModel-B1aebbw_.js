@@ -17,6 +17,34 @@ function toDownloaderOptions(raw) {
   }
   return out;
 }
+function toMediaServerType(value) {
+  const text = str(value).trim().toLowerCase();
+  return text === "emby" || text === "jellyfin" ? text : "auto";
+}
+const LIBRARY_FILTER_SPLIT = /[,，、;；\n\r]+/;
+function libraryFilterTerms(value) {
+  return str(value).split(LIBRARY_FILTER_SPLIT).map((item) => item.trim()).filter(Boolean);
+}
+function toLibraryFilter(terms) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of terms || []) {
+    const term = str(raw).trim();
+    if (!term || seen.has(term)) continue;
+    seen.add(term);
+    out.push(term);
+  }
+  return out.join("，");
+}
+function toggleLibraryFilter(value, term) {
+  const target = str(term).trim();
+  if (!target) return str(value);
+  const terms = libraryFilterTerms(value);
+  const index = terms.indexOf(target);
+  if (index >= 0) terms.splice(index, 1);
+  else terms.push(target);
+  return toLibraryFilter(terms);
+}
 const RULE_FALLBACK = {
   res: "1080p",
   mustCnsub: false,
@@ -174,15 +202,15 @@ function sameRule(a, b) {
 }
 function sameHost(a, b) {
   if (!a || !b) return a === b;
-  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.cache_max_gb === b.cache_max_gb;
+  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb;
 }
 function embyHalfFilled(config) {
   const host = str(config?.emby_host).trim();
   const key = str(config?.emby_apikey).trim();
   if (host && !key || !host && key) {
-    return "Emby 地址与 API 密钥要一起填；两栏都留空 = 复用 MoviePilot「设置 → 媒体服务器」。";
+    return "媒体服务器地址与 API 密钥要一起填；两栏都留空 = 复用 MoviePilot「设置 → 媒体服务器」。";
   }
   return "";
 }
 
-export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, CACHE_MAX_GB_MIN as a, formatCheckTime as b, toRuleState as c, toCheckInfo as d, toCacheGbText as e, formatBytes as f, sameRule as g, sameHost as h, embyHalfFilled as i, toDownloaderOptions as j, epochSecondsToMs as k, formatMoment as l, str as s, toCacheGb as t };
+export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, toCacheGb as a, CACHE_MAX_GB_MIN as b, formatCheckTime as c, toRuleState as d, toCheckInfo as e, formatBytes as f, toCacheGbText as g, toMediaServerType as h, sameRule as i, sameHost as j, embyHalfFilled as k, libraryFilterTerms as l, toDownloaderOptions as m, epochSecondsToMs as n, formatMoment as o, str as s, toggleLibraryFilter as t };

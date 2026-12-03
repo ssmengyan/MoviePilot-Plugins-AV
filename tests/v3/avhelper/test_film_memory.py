@@ -48,7 +48,8 @@ def plugin(api_mod, store):
     instance._emby_host = ""
     instance._emby_apikey = ""
     instance._emby_lib = FakeEmbyLib()
-    instance._emby_sig = ("", "")
+    # 未配置状态下的缓存签名（与 `_media_sig()` 同形，避免每次重建只读实例）
+    instance._emby_sig = ("emby", "", "", "")
     instance._client = FakeClient()
     instance._batch_index_cache = (0.0, {})
     instance._detail_summary_cache = None

@@ -745,6 +745,16 @@ const libVersion = computed(() => {
   return String(spot.value?.versionSummary || '')
 })
 
+/**
+ * 库内入口该写哪家媒体服务器。
+ *
+ * 判据是后端给的跳转地址形态（`emby.py` 的 `_web_url()`）：Jellyfin 用 `#!/details?id=`，
+ * Emby 用 `#!/item?id=`。认不出就按 Emby 写（存量行为不变）。
+ */
+const libServerName = computed(() =>
+  String(movie.value.lib?.url || '').includes('/details?id=') ? 'Jellyfin' : 'Emby',
+)
+
 /** 洗版方式：打开抽屉时读取记忆，切换即写入。 */
 const spotWashMode = ref<WashMode>(loadWashMode())
 
@@ -1543,9 +1553,9 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
           <div class="avh-hero__info">
             <h2 class="avh-hero__num">{{ num }}</h2>
 
-            <!-- 老 `librow`：已在 Emby 库中（有合法 http(s) 地址才画入口，并可通知 Emby 重刷元数据） -->
+            <!-- 老 `librow`：已在媒体服务器库里（有合法 http(s) 地址才画入口，并可通知重刷元数据） -->
             <div v-if="movie.lib" class="avh-librow">
-              ✅ 已在 Emby 库中
+              ✅ 已在 {{ libServerName }} 库中
               <!-- 库内版本胶囊：直接判断现有文件是 1080P 还是 4K / AI破解，不必跳去 Emby -->
               <span
                 v-if="libVersion"
@@ -1553,7 +1563,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
                 :title="`库内版本：${libVersion}`"
               >已存：{{ libVersion }}</span>
               <template v-if="safeUrl(movie.lib.url)">
-                · <a :href="safeUrl(movie.lib.url)" target="_blank" rel="noopener">在 Emby 中打开 ↗</a>
+                · <a :href="safeUrl(movie.lib.url)" target="_blank" rel="noopener">在 {{ libServerName }} 中打开 ↗</a>
               </template>
               <v-btn
                 v-if="movie.lib.id"

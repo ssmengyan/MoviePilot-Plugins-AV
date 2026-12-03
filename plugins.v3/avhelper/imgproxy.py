@@ -477,10 +477,15 @@ def fetch(url: str, proxy: str = PROXY) -> Optional[bytes]:
 # Emby 局域网原图直取（契约 §3.5；v4.1 §3 imgproxy 行）
 # ---------------------------------------------------------------------------
 
-def emby_base(host: str) -> str:
-    """把调用方给的 Emby 地址归一成根地址：去尾斜杠、去掉多余的 `/emby` 后缀、补 scheme。"""
+def emby_base(host: str, server_type: str = "emby") -> str:
+    """把调用方给的媒体服务器地址归一成根地址：去尾斜杠、补 scheme。
+
+    Emby：额外去掉多余的 `/emby` 后缀（否则拼成 `/emby/emby/...`）；
+    Jellyfin：**保留**基础路径（反向代理子路径如 `http://host/jellyfin` 合法）。
+    协议类型认不出时按 Emby 处理（与 `emby.resolve_server_type()` 同一口径）。
+    """
     text = str(host or "").strip().rstrip("/")
-    if text.lower().endswith("/emby"):
+    if str(server_type or "").strip().lower() != "jellyfin" and text.lower().endswith("/emby"):
         text = text[: -len("/emby")].rstrip("/")
     if text and "://" not in text:
         text = "http://" + text
@@ -499,24 +504,31 @@ def _emby_fetch(url: str, headers: Dict[str, str]) -> Tuple[Optional[bytes], int
         return None, 0
 
 
-def emby_image(host: str, apikey: str, item_id: str, img_type: str = "Primary"
-               ) -> Optional[bytes]:
-    """取 Emby 原图（局域网直连，不走代理）：`GET {host}/emby/Items/{id}/Images/{type}`。
+def emby_image(host: str, apikey: str, item_id: str, img_type: str = "Primary",
+               server_type: str = "emby") -> Optional[bytes]:
+    """取媒体服务器原图（局域网直连，不走代理）。
+
+    * Emby：`GET {host}/emby/Items/{id}/Images/{type}`（默认行为一字未改）；
+    * Jellyfin：`GET {base}/Items/{id}/Images/{type}`（根路径，无反代子路径丢失）。
 
     `?emby=<item_id>` 与 `?emby_person=<person_id>` 是同一个端点（Person 也是 Item），
-    差别只在调用方传进来的 id；返回值落磁盘缓存（与 URL 图分开，见 `emby_cache_path`）。
+    差别只在调用方传进来的 id；返回值落磁盘缓存（与 URL 图分开，见 `emby_cache_path`），
+    缓存路径与 `forget_emby()` 两种协议完全共用。
 
-    **密钥不进 URL**（0.9.4 B2）：改用 `X-Emby-Token` 请求头 —— 查询串会跟着 requests 的
-    连接异常原文进日志。只有 401（老版本 Emby 只认查询串）才回退一次，那时键出现在 URL 里
-    是没办法，但异常日志已经过 `emby._scrub()` 脱敏。
+    **密钥不进 URL**（0.9.4 B2）：改用请求头（`X-Emby-Token`；Jellyfin 额外带
+    `Authorization: MediaBrowser Token="…"`）—— 查询串会跟着 requests 的连接异常原文进日志。
+    只有 401（老版本 Emby 只认查询串）才回退一次，那时键出现在 URL 里是没办法，
+    但异常日志已经过 `emby._scrub()` 脱敏。
 
-    :param host: Emby 根地址（宿主配置的 `EMBY_HOST`，形如 `http://<媒体服务器>:8096`；带 `/emby` 也认）
-    :param apikey: Emby API Key（由 `__init__.py` 从配置里读，本模块不读配置）
-    :param item_id: 影片 / Person 的 Emby Id
+    :param host: 服务器根地址（形如 `http://<媒体服务器>:8096`；Emby 带 `/emby` 也认）
+    :param apikey: API Key（由 `__init__.py` 从配置里读，本模块不读配置）
+    :param item_id: 影片 / Person 的条目 Id
     :param img_type: `Primary` / `Backdrop/0` / `Thumb`（白名单外的直接放弃）
+    :param server_type: `emby`（默认）/ `jellyfin`
     :return: 图片字节；任何失败（含非图片响应）一律返回 None，不抛异常
     """
-    base = emby_base(host)
+    is_jellyfin = str(server_type or "").strip().lower() == "jellyfin"
+    base = emby_base(host, "jellyfin" if is_jellyfin else "emby")
     item = urllib.parse.quote(str(item_id or "").strip(), safe="")
     kind = normalize_image_type(img_type)
     if not base or not item or not str(apikey or "").strip() or not kind:
@@ -531,9 +543,13 @@ def emby_image(host: str, apikey: str, item_id: str, img_type: str = "Primary"
         except Exception:
             pass
     token = str(apikey).strip()
-    url = "%s/emby/Items/%s/Images/%s" % (base, item, urllib.parse.quote(kind, safe="/"))
-    data, code = _emby_fetch(url, {"User-Agent": UA, "Accept": "image/*",
-                                   "X-Emby-Token": token})
+    prefix = "" if is_jellyfin else "/emby"
+    url = "%s%s/Items/%s/Images/%s" % (base, prefix, item, urllib.parse.quote(kind, safe="/"))
+    headers = {"User-Agent": UA, "Accept": "image/*", "X-Emby-Token": token}
+    if is_jellyfin:
+        # Jellyfin 10.8~10.10+：新写法认 `Authorization: MediaBrowser Token="…"`，两个都发最稳
+        headers["Authorization"] = 'MediaBrowser Token="%s"' % token
+    data, code = _emby_fetch(url, headers)
     if not data and code == 401:
         # 兜底：只认查询串的老版本 Emby。键会进 URL，所以这条路径只在 401 时走。
         fallback = "%s?api_key=%s" % (url, urllib.parse.quote(token, safe=""))

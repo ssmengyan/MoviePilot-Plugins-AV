@@ -38,6 +38,66 @@ def _scrub(error: Any) -> str:
     """把要进日志的异常文本里的 `api_key=…` 抹成 `api_key=***`。"""
     return _SECRET_QUERY_RE.sub(r"\1***", str(error))
 
+
+# ---------- 媒体服务器协议适配（Emby / Jellyfin）----------
+#
+# 两家的 API 形状几乎一致，区别只有三处：
+#   1. Emby 的接口都挂在 `/emby` 前缀下（`/emby/Library/VirtualFolders`），Jellyfin 在根路径
+#      （`/Library/VirtualFolders`）；
+#   2. Jellyfin 额外接受 `Authorization: MediaBrowser Token="<key>"` 请求头（10.8~10.10+ 都能用），
+#      `X-Emby-Token` 两家都认，所以两个都发；
+#   3. 网页详情地址的 hash 路由不同（`#!/item?id=` 与 `#!/details?id=`）。
+# 密钥一律不拼查询串（延续 `_scrub()` 的日志脱敏口径）。
+SERVER_TYPES = ("auto", "emby", "jellyfin")
+#: 两家都认的请求头（Jellyfin 10.8 起新老写法并存，发两个最稳）
+SERVER_TOKEN_HEADER = "X-Emby-Token"
+
+
+def normalize_server_type(value: Any, default: str = "auto") -> str:
+    """把任意输入归一成 `SERVER_TYPES` 里的一个（认不出回 `default`，`default` 也不合法则 `auto`）。"""
+    fallback = str(default or "").strip().lower()
+    if fallback not in SERVER_TYPES:
+        fallback = "auto"
+    text = str(value or "").strip().lower()
+    if text in SERVER_TYPES:
+        return text
+    return fallback
+
+
+def resolve_server_type(value: Any = "auto") -> str:
+    """问「这次按哪家的协议说话」：`auto` 按 `emby` 处理（存量手填配置零感知）。"""
+    return "jellyfin" if normalize_server_type(value) == "jellyfin" else "emby"
+
+
+def api_prefix(server_type: Any = "emby") -> str:
+    """协议前缀：Emby 是 `/emby`，Jellyfin 是空串（根路径）。"""
+    return "" if resolve_server_type(server_type) == "jellyfin" else "/emby"
+
+
+def normalize_host(host: Any, server_type: Any = "emby") -> str:
+    """把用户填的地址归一成根地址（补 scheme、去尾斜杠）。
+
+    * Emby：额外剥掉末尾的 `/emby`，否则会拼成 `/emby/emby/...`；
+    * Jellyfin：**保留**用户填的基础路径（反代子路径如 `http://host/jellyfin` 合法），
+      只去尾斜杠。
+    """
+    text = str(host or "").strip().rstrip("/")
+    if text and "://" not in text:
+        text = "http://" + text
+    if resolve_server_type(server_type) == "emby" and text.lower().endswith("/emby"):
+        text = text[: -len("/emby")].rstrip("/")
+    return text
+
+
+def auth_headers(apikey: Any, server_type: Any = "emby") -> Dict[str, str]:
+    """鉴权请求头：`X-Emby-Token` 始终带；Jellyfin 额外带 `Authorization: MediaBrowser ...`。"""
+    token = str(apikey or "").strip()
+    headers = {SERVER_TOKEN_HEADER: token}
+    if resolve_server_type(server_type) == "jellyfin":
+        headers["Authorization"] = f'MediaBrowser Token="{token}"'
+    return headers
+
+
 # 认库依据：库名或库路径里出现 jav / 9kg / avi（常见命名习惯）。
 # 一个都命中不了时 `pick_libraries()` 会退回全部「电影」类型库，所以自定义库名也能用。
 _JAV_HINT = re.compile(r"(?:^|[^a-z0-9])(?:jav|9kg|avi)(?:[^a-z0-9]|$)", re.I)
@@ -937,39 +997,150 @@ def emby_time_text(value: Any) -> str:
     return stamp.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def mp_emby_conf() -> Tuple[str, str]:
-    """从 MoviePilot 媒体服务器配置里取第一个已启用的 Emby（host, apikey）。
+def mp_media_server_conf(preferred_type: str = "auto") -> Tuple[str, str, str]:
+    """从 MoviePilot 媒体服务器配置里取一台可用的服务器，返回 `(类型, host, apikey)`。
 
-    取不到返回两个空串，调用方按「没有媒体库」处理。
+    :param preferred_type: `emby` / `jellyfin` 只匹配对应类型；`auto`（或空）按配置顺序
+        取第一个有 host 与 apikey 的 Emby / Jellyfin，并返回它**实际的**类型。
+
+    显式 `enabled == False` 的项跳过（字段缺失当启用：老版本宿主没这个字段）；
+    取不到返回三个空串，调用方按「没有媒体库」处理。
     """
+    want = normalize_server_type(preferred_type)
     try:
         from app.sdk.services import MediaServerHelper
 
-        for conf in (MediaServerHelper().get_configs() or {}).values():
-            if str(getattr(conf, "type", "") or "").lower() != "emby":
-                continue
-            cfg = getattr(conf, "config", None) or {}
-            host = str(cfg.get("host") or "").strip()
-            apikey = str(cfg.get("apikey") or "").strip()
-            if host and apikey:
-                return host, apikey
+        configs = MediaServerHelper().get_configs() or {}
     except Exception as error:
         logger.error(f"AVHelper 读取 MoviePilot 媒体服务器配置失败：{error}")
-    return "", ""
+        return "", "", ""
+    rows = list(configs.values()) if isinstance(configs, dict) else list(configs or [])
+    for conf in rows:
+        if getattr(conf, "enabled", None) is False:
+            continue
+        kind = str(getattr(conf, "type", "") or "").strip().lower()
+        if kind not in ("emby", "jellyfin"):
+            continue
+        if want in ("emby", "jellyfin") and kind != want:
+            continue
+        cfg = getattr(conf, "config", None) or {}
+        if not isinstance(cfg, dict):
+            cfg = {}
+        host = str(cfg.get("host") or "").strip()
+        apikey = str(cfg.get("apikey") or "").strip()
+        if host and apikey:
+            return kind, host, apikey
+    return "", "", ""
 
 
-def pick_libraries(folders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """挑要索引的媒体库：优先 JAV 类库（名字或路径命中），没有才退回全部「电影」库。"""
-    jav = [f for f in folders if _looks_jav(f)]
-    if jav:
-        return jav
-    return [f for f in folders if str(f.get("CollectionType") or "") == "movies"]
+def mp_emby_conf() -> Tuple[str, str]:
+    """从 MoviePilot 媒体服务器配置里取第一个已启用的 Emby（host, apikey）。
+
+    保留两元组签名是为了兼容既有调用方与存量单测；新代码请用 `mp_media_server_conf()`
+    （它还能认 Jellyfin，并多给一个实际类型）。
+    """
+    _kind, host, apikey = mp_media_server_conf("emby")
+    return host, apikey
+
+
+#: `library_filter` 的分隔符：半角/全角逗号、顿号、分号、换行
+_FILTER_SPLIT = re.compile(r"[,，、;；\n\r]+")
+
+
+def library_filter_terms(library_filter: Any) -> List[str]:
+    """把用户填的库筛选串拆成词条清单（去空白、去空项、保序）。"""
+    text = str(library_filter or "")
+    return [item.strip() for item in _FILTER_SPLIT.split(text) if item.strip()]
+
+
+def _norm_path(text: Any) -> str:
+    """路径比较用的归一：统一 `/`、去尾 `/`、小写（Windows 风格反斜杠也认）。"""
+    value = str(text or "").strip().replace("\\", "/")
+    while len(value) > 1 and value.endswith("/"):
+        value = value[:-1]
+    return value.lower()
+
+
+def _folder_locations(folder: Dict[str, Any]) -> List[str]:
+    """一个媒体库的目录路径清单（去重保序）。
+
+    Emby 放在 `Locations`；Jellyfin 有些版本只填 `LibraryOptions.PathInfos`（每个元素是
+    `{"Path": …}` 或 `{"NetworkPath": …}`）。两边都收，取不到就是空表。
+    """
+    out: List[str] = []
+    for value in (folder.get("Locations") or []):
+        text = str(value or "").strip()
+        if text and text not in out:
+            out.append(text)
+    options = folder.get("LibraryOptions") or {}
+    for info in (options.get("PathInfos") or []) if isinstance(options, dict) else []:
+        if not isinstance(info, dict):
+            continue
+        text = str(info.get("NetworkPath") or info.get("Path") or "").strip()
+        if text and text not in out:
+            out.append(text)
+    return out
+
+
+def _folder_id(folder: Dict[str, Any]) -> str:
+    """媒体库标识：Emby 叫 `ItemId`，Jellyfin 叫 `Id`（有些版本两个都不给）。"""
+    return str(folder.get("ItemId") or folder.get("Id") or "").strip()
+
+
+def _folder_matches(folder: Dict[str, Any], terms: List[str]) -> bool:
+    """媒体库是否命中任一筛选词条（库标识 / 库名精确相等，或目录路径相等 / 是目录前缀）。"""
+    ident = _folder_id(folder).lower()
+    name = str(folder.get("Name") or "").strip().lower()
+    locations = [_norm_path(item) for item in _folder_locations(folder)]
+    for term in terms:
+        needle = str(term or "").strip().lower()
+        if not needle:
+            continue
+        if ident and needle == ident:
+            return True
+        if name and needle == name:
+            return True
+        path_like = ("/" in needle) or ("\\" in needle)
+        norm_needle = _norm_path(needle)
+        for location in locations:
+            if not location or not norm_needle:
+                continue
+            if norm_needle == location:
+                return True
+            if path_like and location.startswith(norm_needle + "/"):
+                return True
+    return False
+
+
+def pick_libraries(folders: List[Dict[str, Any]],
+                   library_filter: Any = "") -> List[Dict[str, Any]]:
+    """挑要索引的媒体库。
+
+    **没有筛选词条**时完全沿用旧口径：优先 JAV 类库（名字或路径命中），没有才退回全部
+    「电影」库。
+
+    **填了筛选词条**时只保留命中的库（库标识 / 库名精确相等，或目录路径相等 / 前缀，
+    见 `_folder_matches()`）；一个都没命中就返回空表并记日志 —— **绝不**退回全部电影库，
+    否则用户的筛选就等于没生效。
+    """
+    rows = [item for item in (folders or []) if isinstance(item, dict)]
+    terms = library_filter_terms(library_filter)
+    if not terms:
+        jav = [item for item in rows if _looks_jav(item)]
+        if jav:
+            return jav
+        return [item for item in rows if str(item.get("CollectionType") or "") == "movies"]
+    picked = [item for item in rows if _folder_matches(item, terms)]
+    if not picked:
+        logger.info("AVHelper 媒体库筛选没命中任何库（不退回全部电影库）："
+                    f"{library_filter_terms(library_filter)}")
+    return picked
 
 
 def _looks_jav(folder: Dict[str, Any]) -> bool:
     """库名或库路径是否像 JAV 库。"""
     text = " ".join([str(folder.get("Name") or "")]
-                    + [str(x) for x in (folder.get("Locations") or [])])
+                    + [str(x) for x in _folder_locations(folder)])
     return bool(_JAV_HINT.search(text))
 
 
@@ -1044,16 +1215,38 @@ class EmbyLibrary:
     """
 
     def __init__(self, host: str = "", apikey: str = "",
-                 on_index_built: Optional[Callable[[Dict[str, Dict[str, Any]]], None]] = None) -> None:
-        self._host = str(host or "").strip().rstrip("/")
+                 on_index_built: Optional[Callable[[Dict[str, Dict[str, Any]]], None]] = None,
+                 server_type: str = "emby", library_filter: str = "") -> None:
+        #: 问「按哪家协议说话」（`auto` 按 `emby` 处理，索引失败时再探测一次 Jellyfin）
+        self._type_hint = normalize_server_type(server_type)
+        self._server_type = resolve_server_type(self._type_hint)
+        self._host = normalize_host(host, self._server_type)
         self._apikey = str(apikey or "").strip()
+        #: 自定义媒体库筛选（空串 = 按库名/路径自动认库，见 `pick_libraries()`）
+        self._library_filter = str(library_filter or "").strip()
         self._lock = threading.Lock()
         self._index: Optional[Dict[str, Dict[str, Any]]] = None
         self._built_at = 0.0
         self._failed_at = 0.0
         self._server_id = ""
         self._items_base = ""
+        self._user_id = ""
         self._on_index_built = on_index_built if callable(on_index_built) else None
+
+    # ---------- 连接信息 ----------
+
+    @property
+    def server_type(self) -> str:
+        """当前实际在用的协议类型（`emby` / `jellyfin`；探测后会变）。"""
+        return self._server_type
+
+    def _prefix(self) -> str:
+        """接口前缀（Emby 为 `/emby`，Jellyfin 为空串）。"""
+        return api_prefix(self._server_type)
+
+    def _headers(self) -> Dict[str, str]:
+        """鉴权请求头（Jellyfin 额外带 `Authorization: MediaBrowser ...`）。"""
+        return auth_headers(self._apikey, self._server_type)
 
     def ready(self) -> bool:
         """连接信息是否齐备。"""
@@ -1100,7 +1293,91 @@ class EmbyLibrary:
             self._built_at = 0.0
             self._failed_at = 0.0
 
+    def list_libraries(self) -> List[Dict[str, Any]]:
+        """当前服务器上的全部媒体库清单（设置台「读取媒体库」用）。
+
+        返回 `[{"id", "name", "collectionType", "locations", "selected"}]`；`selected`
+        表示在当前 `library_filter` 规则下**是否会被选中索引**（即入库标记只看这几库）。
+        拿不到库列表时返回空表，不抛异常。
+        """
+        folders = self._folders() or []
+        if not folders:
+            return []
+        selected = {id(item) for item in pick_libraries(folders, self._library_filter)}
+        out: List[Dict[str, Any]] = []
+        for folder in folders:
+            out.append({
+                "id": _folder_id(folder),
+                "name": str(folder.get("Name") or ""),
+                "collectionType": str(folder.get("CollectionType") or ""),
+                "locations": _folder_locations(folder),
+                "selected": id(folder) in selected,
+            })
+        return out
+
     # ---------- 内部 ----------
+
+    def _folders(self) -> Optional[List[Dict[str, Any]]]:
+        """取媒体库清单（已补齐库标识）。请求失败返回 `None`（与「一台库都没有的空表」区分）。
+
+        `auto` 模式的自动探测：先按 Emby 前缀试一次，不是列表再试无前缀的根路径；
+        后者成功就锁定为 Jellyfin —— 存量手填地址的用户不用改配置。
+        """
+        raw = self._api(f"{self._prefix()}/Library/VirtualFolders")
+        if not isinstance(raw, list) and self._type_hint == "auto":
+            alt = "" if self._prefix() else "/emby"
+            probe = self._api(f"{alt}/Library/VirtualFolders")
+            if isinstance(probe, list):
+                self._server_type = "jellyfin" if alt == "" else "emby"
+                raw = probe
+                logger.info(f"AVHelper 媒体服务器自动探测为 {self._server_type}")
+        if not isinstance(raw, list):
+            return None
+        folders = [item for item in raw if isinstance(item, dict)]
+        if self._server_type == "jellyfin":
+            self._fill_folder_ids(folders)
+        return folders
+
+    def _fill_folder_ids(self, folders: List[Dict[str, Any]]) -> None:
+        """Jellyfin 某些版本的 `VirtualFolders` 不带 `ItemId`/`Id`：用用户视图列表补齐。"""
+        if not folders or all(_folder_id(item) for item in folders):
+            return
+        by_name: Dict[str, str] = {}
+        for view in self._user_views():
+            name = str(view.get("Name") or "").strip().lower()
+            ident = str(view.get("Id") or "").strip()
+            if name and ident and name not in by_name:
+                by_name[name] = ident
+        for folder in folders:
+            if _folder_id(folder):
+                continue
+            name = str(folder.get("Name") or "").strip().lower()
+            ident = by_name.get(name) or ""
+            if ident:
+                folder["Id"] = ident
+
+    def _user_views(self) -> List[Dict[str, Any]]:
+        """`/Users/{userId}/Views` 的条目（Jellyfin 补库标识用）。"""
+        user_id = self._admin_user_id()
+        if not user_id:
+            return []
+        data = self._api(f"{self._prefix()}/Users/{user_id}/Views")
+        if not isinstance(data, dict):
+            return []
+        return [item for item in (data.get("Items") or []) if isinstance(item, dict)]
+
+    def _admin_user_id(self) -> str:
+        """管理员用户 id（优先 `IsAdministrator`，没有就用第一个用户）。"""
+        if self._user_id:
+            return self._user_id
+        users = self._api(f"{self._prefix()}/Users")
+        if not isinstance(users, list):
+            return ""
+        rows = [item for item in users if isinstance(item, dict)]
+        admin = [item for item in rows if (item.get("Policy") or {}).get("IsAdministrator")]
+        pick_user = (admin or rows or [{}])[0]
+        self._user_id = str(pick_user.get("Id") or "")
+        return self._user_id
 
     def _ensure_index(self) -> Dict[str, Dict[str, Any]]:
         """取索引：命中缓存直接返回，失败走负缓存，绝不抛异常。"""
@@ -1141,20 +1418,20 @@ class EmbyLibrary:
 
     def _build(self) -> Optional[Dict[str, Dict[str, Any]]]:
         """抓媒体库列表 → 索引目标库的全部条目。失败返回 None（记负缓存）。"""
-        folders = self._api("/emby/Library/VirtualFolders")
-        if not isinstance(folders, list):
+        folders = self._folders()
+        if folders is None:
             return None
-        targets = pick_libraries([f for f in folders if isinstance(f, dict)])
+        targets = pick_libraries(folders, self._library_filter)
         if not targets:
-            logger.info("AVHelper 未在 Emby 找到 JAV 类媒体库，「已入库」标记跳过")
+            logger.info("AVHelper 未在媒体服务器找到要索引的媒体库，「已入库」标记跳过")
             return {}
-        info = self._api("/emby/System/Info")
+        info = self._api(f"{self._prefix()}/System/Info")
         if isinstance(info, dict):
             self._server_id = str(info.get("Id") or "")
         index: Dict[str, Dict[str, Any]] = {}
         total = 0
         for folder in targets:
-            items = self._items(str(folder.get("ItemId") or ""))
+            items = self._items(_folder_id(folder))
             total += len(items)
             for item in items:
                 item_id = str(item.get("Id") or "")
@@ -1205,12 +1482,13 @@ class EmbyLibrary:
         out: List[Dict[str, Any]] = []
         start = 0
         while len(out) < MAX_ITEMS:
-            data = self._api(self._items_base or "/emby/Items", ParentId=parent, Recursive="true",
+            data = self._api(self._items_base or f"{self._prefix()}/Items", ParentId=parent,
+                             Recursive="true",
                              IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
                              StartIndex=start, Limit=PAGE, EnableTotalRecordCount="false",
                              SortBy="DateCreated", SortOrder="Descending")
             if not isinstance(data, dict) and not self._items_base:
-                # 管理员直查不被接受时退回用户维度（Emby 各版本行为不一）
+                # 管理员直查不被接受时退回用户维度（两家各版本行为不一）
                 self._items_base = self._user_items_base()
                 data = self._api(self._items_base, ParentId=parent, Recursive="true",
                                  IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
@@ -1225,34 +1503,34 @@ class EmbyLibrary:
         return out
 
     def _user_items_base(self) -> str:
-        """退回用某个用户维度查条目（Emby 部分版本要求带 userId）。"""
-        users = self._api("/emby/Users")
-        if isinstance(users, list):
-            admin = [u for u in users if isinstance(u, dict)
-                     and (u.get("Policy") or {}).get("IsAdministrator")]
-            pick = (admin or [u for u in users if isinstance(u, dict)] or [{}])[0]
-            if pick.get("Id"):
-                return f"/emby/Users/{pick['Id']}/Items"
-        return "/emby/Items"
+        """退回用某个用户维度查条目（两家部分版本要求带 userId）。"""
+        prefix = self._prefix()
+        user_id = self._admin_user_id()
+        if user_id:
+            return f"{prefix}/Users/{user_id}/Items"
+        return f"{prefix}/Items"
 
     def _web_url(self, item_id: str) -> str:
-        """Emby 网页里该条目的地址（新标签页打开用）。"""
+        """网页里该条目的地址（新标签页打开用）。
+
+        Emby 用 `#!/item?id=`，Jellyfin 用 `#!/details?id=`；`serverId` 有就带上。
+        """
         if not item_id:
             return ""
-        return (f"{self._host}/web/index.html#!/item?id={item_id}"
+        route = "details" if self._server_type == "jellyfin" else "item"
+        return (f"{self._host}/web/index.html#!/{route}?id={item_id}"
                 + (f"&serverId={self._server_id}" if self._server_id else ""))
 
     def _api(self, path: str, **params: Any) -> Any:
         """带鉴权的 GET，返回 JSON（失败返回 None）。
 
-        B2（0.9.4）：密钥走 `X-Emby-Token` 请求头，不再拼进查询串 —— 查询串会跟着 requests 的
-        连接异常原文进日志（Emby 就在局域网，连接异常是常态噪声）。
+        B2（0.9.4）：密钥走请求头（`X-Emby-Token`；Jellyfin 额外带 `Authorization`），
+        不再拼进查询串 —— 查询串会跟着 requests 的连接异常原文进日志。
         """
         if not self.ready():
             return None
         res = RequestUtils(timeout=TIMEOUT).get_res(
-            f"{self._host}{path}", params=params,
-            headers={"X-Emby-Token": str(self._apikey or "")})
+            f"{self._host}{path}", params=params, headers=self._headers())
         if not res or res.status_code != 200:
             return None
         try:
@@ -1267,27 +1545,41 @@ CLIENT_TIMEOUT = 30
 
 
 class EmbyClient:
-    """Emby 轻量写侧客户端（只读索引仍由 `EmbyLibrary` 负责）。"""
+    """媒体服务器轻量写侧客户端（只读索引仍由 `EmbyLibrary` 负责）。
+
+    同一份实现同时服务 Emby 与 Jellyfin：两者的写接口形状一致，只差 `/emby` 前缀与
+    多一个 `Authorization` 请求头（见 `api_prefix()` / `auth_headers()`）。
+    """
 
     def __init__(self, host: str, apikey: str, timeout: int = CLIENT_TIMEOUT,
-                 library: Any = None) -> None:
-        self._host = str(host or "").strip().rstrip("/")
+                 library: Any = None, server_type: str = "emby") -> None:
+        self._server_type = resolve_server_type(server_type)
+        self._host = normalize_host(host, self._server_type)
         self._apikey = str(apikey or "").strip()
         self._timeout = int(timeout or CLIENT_TIMEOUT)
         # 写操作成功后要失效只读索引的缓存，否则界面继续显示合并前的旧画像
         self._library = library
+
+    @property
+    def server_type(self) -> str:
+        """当前在用的协议类型（`emby` / `jellyfin`）。"""
+        return self._server_type
+
+    def _prefix(self) -> str:
+        """接口前缀（Emby 为 `/emby`，Jellyfin 为空串）。"""
+        return api_prefix(self._server_type)
 
     def ready(self) -> bool:
         """连接信息是否齐备（不齐时所有方法返回失败而不抛异常）。"""
         return bool(self._host and self._apikey)
 
     def refresh_item(self, item_id: str, replace: bool = False) -> Tuple[bool, str]:
-        """通知 Emby 对指定条目执行全量元数据与图片重刷。"""
+        """通知媒体服务器对指定条目执行全量元数据与图片重刷。"""
         item = str(item_id or "").strip()
         if not item:
             return False, "item_id 无效"
         if not self.ready():
-            return False, "Emby 未配置 host/apikey"
+            return False, "媒体服务器未配置 host/apikey"
         flag = "true" if replace else "false"
         params = {
             "Recursive": "true",
@@ -1296,7 +1588,7 @@ class EmbyClient:
             "ReplaceAllMetadata": flag,
             "ReplaceAllImages": flag,
         }
-        res = self._request("post", f"/emby/Items/{item}/Refresh", params=params)
+        res = self._request("post", f"{self._prefix()}/Items/{item}/Refresh", params=params)
         if res is None:
             return False, "请求未发出或超时"
         if res.status_code in (200, 204):
@@ -1323,7 +1615,7 @@ class EmbyClient:
         for item in ids:
             if not imgproxy.image_id_ok(item):
                 return False
-        res = self._request("post", "/emby/Videos/MergeVersions",
+        res = self._request("post", f"{self._prefix()}/Videos/MergeVersions",
                             params={"Ids": ",".join(ids)})
         if res is None:
             return False
@@ -1335,12 +1627,12 @@ class EmbyClient:
         return True
 
     def refresh_library(self) -> bool:
-        """触发一次 Emby 库扫描（新片落盘后让它立刻入库），并失效本地索引缓存。"""
-        res = self._request("post", "/emby/Library/Refresh")
+        """触发一次库扫描（新片落盘后让它立刻入库），并失效本地索引缓存。"""
+        res = self._request("post", f"{self._prefix()}/Library/Refresh")
         if res is None:
             return False
         if res.status_code not in (200, 204):
-            logger.warning(f"AVHelper 通知 Emby 扫描媒体库失败：HTTP {res.status_code}")
+            logger.warning(f"AVHelper 通知媒体服务器扫描库失败：HTTP {res.status_code}")
             return False
         self._invalidate_library()
         return True
@@ -1356,21 +1648,25 @@ class EmbyClient:
             logger.error(f"AVHelper 丢弃 Emby 索引缓存失败：{error}")
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
-        """发一个带 X-Emby-Token 的请求；异常吞掉并返回 `None`。"""
+        """发一个带鉴权头的请求；异常吞掉并返回 `None`。"""
         if not self.ready():
-            logger.warning("AVHelper Emby 写操作跳过：未配置 host/apikey")
+            logger.warning("AVHelper 媒体服务器写操作跳过：未配置 host/apikey")
             return None
         params = dict(kwargs.pop("params", {}) or {})
         url = f"{self._host}{path}"
-        headers = dict(kwargs.pop("headers", {}) or {})
-        headers.setdefault("X-Emby-Token", str(self._apikey or ""))
+        headers = dict(self._auth_headers())
+        headers.update(dict(kwargs.pop("headers", {}) or {}))
         try:
             util = RequestUtils(timeout=self._timeout)
             fn = getattr(util, f"{method}_res")
             return fn(url, params=params, headers=headers, **kwargs)
         except Exception as error:
-            logger.error(f"AVHelper Emby {method.upper()} {path} 请求异常：{_scrub(error)}")
+            logger.error(f"AVHelper {method.upper()} {path} 请求异常：{_scrub(error)}")
             return None
+
+    def _auth_headers(self) -> Dict[str, str]:
+        """鉴权请求头（Jellyfin 额外带 `Authorization: MediaBrowser ...`）。"""
+        return auth_headers(self._apikey, self._server_type)
 
     @staticmethod
     def _snippet(res: Any, limit: int = 200) -> str:

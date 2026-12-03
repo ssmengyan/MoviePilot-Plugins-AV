@@ -28,6 +28,10 @@ export interface PluginConfig {
   data_root?: string
   emby_host?: string
   emby_apikey?: string
+  /** 媒体服务器协议：`auto` / `emby` / `jellyfin`（后端 `emby.normalize_server_type()` 归一）。 */
+  media_server_type?: string
+  /** 目标媒体库筛选（库名 / 库 ID / 路径前缀，逗号分隔）。 */
+  media_library_filter?: string
   /** 缓存上限（GB，0.6.3 加）：可能是数字（宿主 JSON 表单填的）也可能是字符串（本插件设置台填的）。 */
   cache_max_gb?: string | number
   [key: string]: unknown

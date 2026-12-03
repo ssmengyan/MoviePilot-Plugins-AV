@@ -87,6 +87,53 @@ export interface NoticeItem {
   time?: string
 }
 
+/** 媒体服务器协议类型（`auto` = 复用 MoviePilot / 自动识别，默认值）。 */
+export type MediaServerType = 'auto' | 'emby' | 'jellyfin'
+
+/** 协议类型的取值表（与后端 `emby.SERVER_TYPES` 同序同值）。 */
+export const MEDIA_SERVER_TYPES: MediaServerType[] = ['auto', 'emby', 'jellyfin']
+
+/** 把任意输入归一成 `MediaServerType`（认不出回 `auto`，与后端同口径）。 */
+export function toMediaServerType(value: unknown): MediaServerType {
+  const text = str(value).trim().toLowerCase()
+  return text === 'emby' || text === 'jellyfin' ? text : 'auto'
+}
+
+/** 库筛选串的分隔符：半角/全角逗号、顿号、分号、换行（与后端 `library_filter_terms()` 同口径）。 */
+const LIBRARY_FILTER_SPLIT = /[,，、;；\n\r]+/
+
+/** 库筛选串 → 词条清单（去空白、去空项、保序）。 */
+export function libraryFilterTerms(value: unknown): string[] {
+  return str(value)
+    .split(LIBRARY_FILTER_SPLIT)
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+
+/** 词条清单 → 库筛选串（用全角逗号拼接，与界面提示一致）。 */
+export function toLibraryFilter(terms: string[]): string {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of terms || []) {
+    const term = str(raw).trim()
+    if (!term || seen.has(term)) continue
+    seen.add(term)
+    out.push(term)
+  }
+  return out.join('，')
+}
+
+/** 勾选/取消一个词条（返回新的筛选串；库面板的「芯片」点击走这里）。 */
+export function toggleLibraryFilter(value: unknown, term: unknown): string {
+  const target = str(term).trim()
+  if (!target) return str(value)
+  const terms = libraryFilterTerms(value)
+  const index = terms.indexOf(target)
+  if (index >= 0) terms.splice(index, 1)
+  else terms.push(target)
+  return toLibraryFilter(terms)
+}
+
 /** 保存语义第 2 步要交给宿主的那份配置。 */
 export interface HostConfigDraft {
   enabled: boolean
@@ -96,8 +143,13 @@ export interface HostConfigDraft {
   /** 数据根（SQLite / JSON 缓存 / 图片缓存同根）；留空 = MoviePilot 插件数据目录
    *  `<PLUGIN_DATA_PATH>/AVHelper`（默认 `/config/plugins/AVHelper`）。 */
   data_root: string
+  /** 媒体服务器地址（Emby / Jellyfin 共用一栏，类型由 `media_server_type` 决定）。 */
   emby_host: string
   emby_apikey: string
+  /** 媒体服务器协议：`auto` 复用 MoviePilot / 自动识别；`emby` / `jellyfin` 显式指定。 */
+  media_server_type: MediaServerType
+  /** 目标媒体库筛选（库名 / 库 ID / 路径前缀，逗号分隔；空串 = 自动识别专用库）。 */
+  media_library_filter: string
   /**
    * 缓存上限（GB，0.6.3 加）。**草稿里存字符串**：它是输入框的直接形态
    * （用户会把整格删空、会打到「1.」这种中间态），转成数字再回填会让光标乱跳；
@@ -378,19 +430,21 @@ export function sameHost(a: HostConfigDraft | null, b: HostConfigDraft | null): 
     a.data_root === b.data_root &&
     a.emby_host === b.emby_host &&
     a.emby_apikey === b.emby_apikey &&
+    a.media_server_type === b.media_server_type &&
+    a.media_library_filter === b.media_library_filter &&
     a.cache_max_gb === b.cache_max_gb
   )
 }
 
 /**
- * 两栏「Emby 地址 / API 密钥」只填一半不是错误配置，但会让人以为生效了，
+ * 两栏「媒体服务器地址 / API 密钥」只填一半不是错误配置，但会让人以为生效了，
  * 保存前给一句提示；空串表示没问题。
  */
 export function embyHalfFilled(config: HostConfigDraft | null | undefined): string {
   const host = str(config?.emby_host).trim()
   const key = str(config?.emby_apikey).trim()
   if ((host && !key) || (!host && key)) {
-    return 'Emby 地址与 API 密钥要一起填；两栏都留空 = 复用 MoviePilot「设置 → 媒体服务器」。'
+    return '媒体服务器地址与 API 密钥要一起填；两栏都留空 = 复用 MoviePilot「设置 → 媒体服务器」。'
   }
   return ''
 }

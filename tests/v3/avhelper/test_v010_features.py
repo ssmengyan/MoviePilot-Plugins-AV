@@ -94,7 +94,7 @@ class TestZeroNPlusOneProjection:
         plugin._store = store
         plugin._emby_host = ""
         plugin._emby_apikey = ""
-        plugin._emby_sig = plugin._emby_conn()
+        plugin._emby_sig = plugin._media_sig()
         plugin._emby_lib = FakeEmbyLib({
             "IPZZ101": {"id": "E101", "name": "IPZZ-101-UC", "path": "/media/IPZZ-101-UC.mp4"},
         })
@@ -196,11 +196,11 @@ class TestLibraryRefreshApi:
             def invalidate(self):
                 invalidated.append(True)
 
-        plugin._emby_sig = plugin._emby_conn()
+        plugin._emby_sig = plugin._media_sig()
         plugin._emby_lib = SpyEmbyLib({"SNOS380": {"id": "12598", "name": "SNOS-380"}})
 
         res = call(plugin.api_library_refresh(FakeRequest({"id": "12598", "replace": True})))
-        assert res == {"success": True, "id": "12598", "message": "已通知 Emby 重刷元数据"}
+        assert res == {"success": True, "id": "12598", "message": "已通知媒体服务器重刷元数据"}
         assert len(sent) == 1
         url, params, headers = sent[0]
         assert url == "http://emby.invalid:8096/emby/Items/12598/Refresh"
@@ -226,7 +226,7 @@ class TestLibraryRefreshApi:
 
         monkeypatch.setattr(api_mod.emby, "mp_emby_conf", lambda: ("", ""))
         no_cfg = call(plugin.api_library_refresh(FakeRequest({"item_id": "12598"})))
-        assert no_cfg == {"success": False, "id": "12598", "message": "Emby 未配置"}
+        assert no_cfg == {"success": False, "id": "12598", "message": "媒体服务器未配置"}
 
         from conftest import _load
 

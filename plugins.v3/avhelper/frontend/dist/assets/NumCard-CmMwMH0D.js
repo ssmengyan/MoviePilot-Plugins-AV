@@ -163,6 +163,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const NumCard = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d1b15843"]]);
+const NumCard = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-162019fc"]]);
 
 export { NumCard as N };
