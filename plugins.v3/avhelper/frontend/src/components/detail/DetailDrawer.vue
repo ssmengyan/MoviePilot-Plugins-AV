@@ -1563,22 +1563,23 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
     @update:model-value="(value: boolean) => { if (!value) emit('close') }"
   >
     <!--
-      「影片详情」竖排侧签（v1.1.0 阶段四）：**原生挂在抽屉内部**，绝对定位到抽屉左边缘外侧
-      （`right: 100%`），所以它天然随抽屉一起滑动 —— 收起时抽屉被整体右移，
-      侧签正好停在视口右边缘，点一下就能把抽屉滑回来。不需要 Teleport，
-      也就没有「异步组件首次挂载前找不到容器」那类时机问题。
+      「影片详情」竖排侧签（v1.1.0 阶段四）：
+      展开态原生挂在抽屉左边缘外侧（`right: 100%`），随抽屉一起展示，点一下收起抽屉；
+      收起态时抽屉交回 Vuetify 原生隐藏（不再强行 `visibility: visible + translateX(100%)`
+      导致抽屉本体在居中弹窗右侧露出一整块），由 `Console.vue` 在插件窗体右边缘渲染一颗
+      独立的停靠侧签，点一下即可重新展开抽屉。
     -->
     <button
-      v-if="props.showTab && activeNumber"
+      v-if="props.showTab && props.open && activeNumber"
       type="button"
       class="avh-detail-tab"
-      :title="props.open ? '收起影片详情' : '展开影片详情'"
-      :aria-label="props.open ? '收起影片详情' : '展开影片详情'"
-      :aria-expanded="props.open ? 'true' : 'false'"
+      title="收起影片详情"
+      aria-label="收起影片详情"
+      aria-expanded="true"
       @click="toggleOpen"
     >
       <v-icon
-        :icon="props.open ? 'mdi-chevron-right' : 'mdi-chevron-left'"
+        icon="mdi-chevron-right"
         size="16"
         class="avh-detail-tab__icon"
       />
@@ -2078,15 +2079,11 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 }
 
 /*
- * 左边缘「影片详情」竖排侧签（v1.1.0 阶段四）。
- *
- * 三条硬口径（少一条都会出现「点了没反应」）：
- * ① 侧签是抽屉的子元素、`position: absolute; right: 100%` —— 贴在抽屉左边缘外侧，
- *    随抽屉一起平移，绝不用 Teleport（异步挂载会在首帧退化到 body）；
- * ② 收起态用 `transform: translateX(100%) !important`（Vuetify 内联给的是按 px 算的
- *    `translateX(<抽屉宽>px)`，窄屏上会把侧签推出视口；用百分比才是按实际渲染宽度走）；
- * ③ 收起态强制 `visibility: visible` 与 `pointer-events: auto` —— 否则点不到侧签，
- *    用户从站点搜索页就再也回不到详情。
+ * 展开态「影片详情」竖排侧签（v1.1.0 阶段四）：
+ * ① 抽屉本体 `overflow: visible`，让 `right: 100%` 的侧签探出抽屉左边缘，随抽屉一起滑入；
+ * ② 收起态不再覆盖 Vuetify 的隐藏样式——MoviePilot 的插件弹窗居中展示，强行把收起态抽屉
+ *    设为 `visibility: visible; transform: translateX(100%)` 会让抽屉本体直接露在弹窗右侧；
+ *    收起态改由 `Console.vue` 的 `.avh-detail-tab-docked` 独自停靠在插件窗体右边缘。
  *
  * 关于裁剪：侧签写在默认插槽里，Vuetify 会把它包进 `.v-navigation-drawer__content`
  * （上面刚给它写了 `overflow: hidden`）。**它不会被裁掉** —— 侧签的包含块是
@@ -2119,7 +2116,6 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   background: rgb(var(--v-theme-primary));
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
   pointer-events: auto;
-  visibility: visible;
   z-index: 1;
 }
 
@@ -2136,17 +2132,6 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 .avh-detail-tab__icon {
   flex: none;
-}
-
-/* 收起态：把抽屉整体右移一格（百分比按实际宽度），侧签仍留在视口内可点 */
-.avh-detail.v-navigation-drawer--temporary:not(.v-navigation-drawer--active) {
-  transform: translateX(100%) !important;
-  visibility: visible !important;
-}
-
-.avh-detail:not(.v-navigation-drawer--active) .avh-detail-tab {
-  visibility: visible !important;
-  pointer-events: auto !important;
 }
 
 /* 窄屏：抽屉宽度收进视口，侧签（宽约 30px）必须始终留在视口内 */

@@ -1259,6 +1259,28 @@ onBeforeUnmount(() => {
     </v-dialog>
 
     <!--
+      收起态「影片详情」竖排侧签：紧贴插件窗体右边缘。
+      详情抽屉收起时完全交给 Vuetify 隐藏，不让抽屉本体露在弹窗右侧，只留这颗按钮；
+      点一下即可重新展开同一部影片的详情抽屉。
+    -->
+    <button
+      v-if="showDetailTab && !drawerOpen && drawerNumber"
+      type="button"
+      class="avh-detail-tab-docked"
+      title="展开影片详情"
+      aria-label="展开影片详情"
+      aria-expanded="false"
+      @click="drawerOpen = true"
+    >
+      <v-icon
+        icon="mdi-chevron-left"
+        size="16"
+        class="avh-detail-tab-docked__icon"
+      />
+      <span class="avh-detail-tab-docked__text">影片详情</span>
+    </button>
+
+    <!--
       跨栏目的三个弹层（按需异步拆包 + 首次打开后才挂载）：
       挂在壳的根节点上，切栏目不会把已经打开的浮层弄丢。
     -->
@@ -1319,6 +1341,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .avh-console {
+  position: relative;
   display: flex;
   flex-direction: column;
   /*
@@ -1333,6 +1356,46 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
+}
+
+/* 收起态「影片详情」停靠侧签：固定在插件窗体右边缘垂直居中，视觉与抽屉展开态侧签一致 */
+.avh-detail-tab-docked {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: rgb(var(--v-theme-surface));
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgb(var(--v-theme-primary));
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  background: rgb(var(--v-theme-primary));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  z-index: 20;
+}
+
+.avh-detail-tab-docked:hover {
+  background: rgb(var(--v-theme-surface-variant));
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.avh-detail-tab-docked__text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  line-height: 1;
+}
+
+.avh-detail-tab-docked__icon {
+  flex: none;
 }
 
 .avh-topbar {
