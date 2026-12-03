@@ -4,19 +4,31 @@
  * 使顶栏「🔔 通知 / 清空 / 关闭」常驻，正文 `.avh-notify__body` 成为唯一滚动容器 ——
  * 否则滚动发生在 `__content` 上，顶栏随列表滚走，`bodyEl.scrollTop = 0` 无效。
  */
-.avh-notify[data-v-4e72fcdc] .v-navigation-drawer__content {
+.avh-notify[data-v-5376a481] .v-navigation-drawer__content {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-/* 窄视口宽度上限：抽屉宽度为 470px，窗口更窄时同样会把左边缘推出屏幕。 */
-.avh-notify[data-v-4e72fcdc] {
-  max-width: 96vw !important;
+/*
+ * 与 `DetailDrawer.vue` 同款：锁定在 `.avh-console`（`position: relative; overflow: hidden`）
+ * 内部滑入/滑出，收起时沿插件窗体右边缘消失并置 `visibility: hidden`，不泄露到居中弹窗右侧。
+ */
+.avh-notify[data-v-5376a481] {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  right: 0 !important;
+  height: 100% !important;
+  max-width: calc(100% - 24px) !important;
+}
+.avh-notify[data-v-5376a481]:not(.v-navigation-drawer--active) {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* 老 `.drawer .dh` */
-.avh-notify__head[data-v-4e72fcdc] {
+.avh-notify__head[data-v-5376a481] {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -24,15 +36,15 @@
   padding: 14px 18px;
   border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-notify__title[data-v-4e72fcdc] {
+.avh-notify__title[data-v-5376a481] {
   font-size: 14px;
 }
-.avh-notify__spacer[data-v-4e72fcdc] {
+.avh-notify__spacer[data-v-5376a481] {
   flex: 1;
 }
 
 /* 老 `.drawer .db{overflow:auto;padding:18px}` */
-.avh-notify__body[data-v-4e72fcdc] {
+.avh-notify__body[data-v-5376a481] {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -41,14 +53,14 @@
 }
 
 /* 老 `.msg{display:flex;gap:10px;margin-bottom:14px}` */
-.avh-notify__msg[data-v-4e72fcdc] {
+.avh-notify__msg[data-v-5376a481] {
   display: flex;
   gap: 10px;
   margin-bottom: 14px;
 }
 
 /* 老 `.msg .ico`：32px 蓝圆 + 🤖；`.msg.ok .ico` 绿、`.msg.warn .ico` 黄 */
-.avh-notify__ico[data-v-4e72fcdc] {
+.avh-notify__ico[data-v-5376a481] {
   width: 32px;
   height: 32px;
   flex: none;
@@ -59,15 +71,15 @@
   font-size: 15px;
   background: rgba(var(--v-theme-primary), 0.85);
 }
-.avh-notify__msg--ok .avh-notify__ico[data-v-4e72fcdc] {
+.avh-notify__msg--ok .avh-notify__ico[data-v-5376a481] {
   background: rgba(var(--v-theme-success), 0.85);
 }
-.avh-notify__msg--warn .avh-notify__ico[data-v-4e72fcdc] {
+.avh-notify__msg--warn .avh-notify__ico[data-v-5376a481] {
   background: rgba(var(--v-theme-warning), 0.85);
 }
 
 /* 老 `.msg .bub`：气泡（左上角直角，其余圆角）；`.msg .bub .h` 是 `var(--acc)` 的小标题 */
-.avh-notify__bub[data-v-4e72fcdc] {
+.avh-notify__bub[data-v-5376a481] {
   min-width: 0;
   max-width: 520px;
   padding: 10px 13px;
@@ -75,34 +87,34 @@
   border-radius: 2px 12px 12px 12px;
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
-.avh-notify__h[data-v-4e72fcdc] {
+.avh-notify__h[data-v-5376a481] {
   margin-bottom: 4px;
   font-size: 11px;
   font-weight: 600;
   color: rgb(var(--v-theme-primary));
 }
-.avh-notify__msg--ok .avh-notify__h[data-v-4e72fcdc] {
+.avh-notify__msg--ok .avh-notify__h[data-v-5376a481] {
   color: rgb(var(--v-theme-success));
 }
-.avh-notify__msg--warn .avh-notify__h[data-v-4e72fcdc] {
+.avh-notify__msg--warn .avh-notify__h[data-v-5376a481] {
   color: rgb(var(--v-theme-warning));
 }
 
 /* 老实现的内联 `font-weight:600;font-size:13px;margin-bottom:2px` */
-.avh-notify__ttl[data-v-4e72fcdc] {
+.avh-notify__ttl[data-v-5376a481] {
   margin-bottom: 2px;
   font-size: 13px;
   font-weight: 600;
 }
 
 /* 老 `.msg .bub .b{font-size:13px;white-space:pre-line}` */
-.avh-notify__b[data-v-4e72fcdc] {
+.avh-notify__b[data-v-5376a481] {
   font-size: 13px;
   white-space: pre-line;
 }
 
 /* 老 `.meta-line` */
-.avh-notify__meta[data-v-4e72fcdc] {
+.avh-notify__meta[data-v-5376a481] {
   margin-top: 7px;
   padding: 6px 9px;
   border-radius: 6px;
@@ -113,18 +125,18 @@
 }
 
 /* 老 `.msg .bub img{width:150px;border-radius:8px;margin-top:8px;display:block}` */
-.avh-notify__img[data-v-4e72fcdc] {
+.avh-notify__img[data-v-5376a481] {
   width: 150px;
   height: 200px;
   margin-top: 8px;
   border-radius: 8px;
 }
-.avh-notify__img[data-v-4e72fcdc] img {
+.avh-notify__img[data-v-5376a481] img {
   border-radius: 8px;
 }
 
 /* 老 `.msg .bub .f{font-size:11px;color:var(--fg3);margin-top:6px}` */
-.avh-notify__f[data-v-4e72fcdc] {
+.avh-notify__f[data-v-5376a481] {
   margin-top: 6px;
   font-size: 11px;
   color: rgba(var(--v-theme-on-surface), 0.5);

@@ -171,6 +171,7 @@ const rows = computed(() =>
   <v-navigation-drawer
     :model-value="open"
     location="right"
+    absolute
     temporary
     disable-resize-watcher
     :width="470"
@@ -241,9 +242,22 @@ const rows = computed(() =>
   overflow: hidden;
 }
 
-/* 窄视口宽度上限：抽屉宽度为 470px，窗口更窄时同样会把左边缘推出屏幕。 */
+/*
+ * 与 `DetailDrawer.vue` 同款：锁定在 `.avh-console`（`position: relative; overflow: hidden`）
+ * 内部滑入/滑出，收起时沿插件窗体右边缘消失并置 `visibility: hidden`，不泄露到居中弹窗右侧。
+ */
 .avh-notify {
-  max-width: 96vw !important;
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  right: 0 !important;
+  height: 100% !important;
+  max-width: calc(100% - 24px) !important;
+}
+
+.avh-notify:not(.v-navigation-drawer--active) {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* 老 `.drawer .dh` */

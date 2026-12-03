@@ -1564,6 +1564,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   <v-navigation-drawer
     :model-value="open"
     location="right"
+    absolute
     temporary
     disable-resize-watcher
     :width="1080"
@@ -2061,16 +2062,30 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 <style scoped>
 /*
- * 宽度上限：抽屉宽度由 `v-navigation-drawer` 的 `width` 属性给出（1080px），
- * 窗口宽度小于该值时抽屉左边缘会超出屏幕，标题与关闭按钮不可见 ——
- * 用 `max-width` 把抽屉收进视口，正文区域自行滚动。
- *
- * 留出的 44px 是左缘「收起」侧签的宽度（约 30px）加一点余量：侧签挂在抽屉**外侧**
- * （`right: 100%`），抽屉顶到视口左缘时它就会被裁掉一半。所有视口宽度共用这一条，
- * 不再单独给窄屏写一份，避免两处口径漂移。
+ * 容器定位与宽度上限：
+ * - MoviePilot 把插件渲染在居中的 `v-dialog` 里，若抽屉走 Vuetify 默认的 `position: fixed`，
+ *   收起态 `translateX(1080px)` 会逃出 `.avh-console` 的 `overflow: hidden` 裁剪区，
+ *   直接停在居中弹窗右侧的空白视口里（Vuetify 收起抽屉只做 translateX，不设 visibility: hidden）。
+ * - 改为 `absolute` 并锁定 `top/bottom/right/height` 贴齐 `.avh-console` 四边后，
+ *   抽屉的滑入/滑出都在 `.avh-console` 右边缘被原生裁掉（真正“消失在边缘”）；
+ *   再叠一层 `:not(.v-navigation-drawer--active) { visibility: hidden; pointer-events: none; }`
+ *   作为收起结束后的兜底隐藏（利用 Vuetify 自身的 `visibility` 0.2s 过渡，不打断滑出动画）。
+ * - `max-width: calc(100% - 44px)` 按 `.avh-console` 实际宽度留出左缘「收起」侧签（约 30px）
+ *   的展示空间，任意窗体宽度下都不被左边缘裁切。
  */
 .avh-detail {
-  max-width: calc(100vw - 44px) !important;
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  right: 0 !important;
+  height: 100% !important;
+  max-width: calc(100% - 44px) !important;
+  overflow: visible;
+}
+
+.avh-detail:not(.v-navigation-drawer--active) {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /*
@@ -2105,10 +2120,6 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
  * `.avh-detail` 本身（抽屉是 `position: absolute`），而 `overflow` 只裁「包含块在裁剪盒
  * 之内」的后代。别为了“看得见”把 `__content` 的 `overflow` 放开，那会让正文溢出抽屉。
  */
-.avh-detail {
-  overflow: visible;
-}
-
 .avh-detail-tab {
   position: absolute;
   top: 50%;

@@ -96,6 +96,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       return _openBlock(), _createBlock(_component_v_navigation_drawer, {
         "model-value": _ctx.open,
         location: "right",
+        absolute: "",
         temporary: "",
         "disable-resize-watcher": "",
         width: 470,
@@ -171,6 +172,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-4e72fcdc"]]);
+const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5376a481"]]);
 
 export { NotifyDrawer as default };

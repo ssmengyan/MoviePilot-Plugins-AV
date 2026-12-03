@@ -1420,6 +1420,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       return _openBlock(), _createBlock(_component_v_navigation_drawer, {
         "model-value": _ctx.open,
         location: "right",
+        absolute: "",
         temporary: "",
         "disable-resize-watcher": "",
         width: 1080,
@@ -2000,6 +2001,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-fe228dea"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-76cfe81a"]]);
 
 export { DetailDrawer as default };
