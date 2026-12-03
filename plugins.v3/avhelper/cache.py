@@ -256,6 +256,50 @@ def cache_size_forget(plugin: Any) -> None:
     plugin._cache_size_cache = (0.0, 0)
 
 
+def purge_cache(plugin: Any) -> int:
+    """手动清空缓存：删除图片缓存与 JSON 缓存，严格保留 SQLite 库、事务文件与迁移备份。
+
+    与每晚定时的 `job_cacheclean()`（只清过期 + 超上限淘汰）语义区分：
+    设置台「清理缓存」按钮的确认文案明确告知用户会删除缓存目录里的图片与 JSON 缓存，
+    因此这里直接清掉 `images/` 与 `meta/` 下全部非保留文件（绝不触碰 `bin/` 或 `avhelper.db*`）。
+    """
+    removed_bytes = 0
+    counted: Set[Tuple[int, int]] = set()
+    for folder in (paths.images_dir(), paths.meta_dir()):
+        if not folder.exists():
+            continue
+        for path in list(folder.rglob("*")):
+            if not path.is_file() or is_keep_file(path):
+                continue
+            try:
+                info = path.stat()
+                inode = (int(getattr(info, "st_dev", 0)), int(getattr(info, "st_ino", 0)))
+                size = 0 if (inode in counted and inode != (0, 0)) else int(info.st_size)
+                counted.add(inode)
+                path.unlink()
+                removed_bytes += size
+            except Exception as error:
+                logger.error(f"AVHelper 删除缓存文件失败 {path}：{error}")
+
+    try:
+        all_keys = [item["key"] for item in plugin.store.cache_all() if item.get("key")]
+        if all_keys:
+            plugin.store.cache_drop(all_keys)
+    except Exception as error:
+        logger.error(f"AVHelper 清空缓存索引失败：{error}")
+
+    summary_cache = getattr(plugin, "_detail_summary_cache", None)
+    if summary_cache is not None and hasattr(summary_cache, "clear"):
+        try:
+            summary_cache.clear()
+        except Exception:
+            pass
+
+    cache_size_forget(plugin)
+    logger.info(f"AVHelper 手动清空缓存完成，释放 {removed_bytes / 1024 ** 2:.1f} MB")
+    return int(removed_bytes)
+
+
 def job_cacheclean(plugin: Any) -> int:
     """缓存清理：过期文件 → 元数据孤儿文件 → 容量上限淘汰。"""
     removed_bytes = 0

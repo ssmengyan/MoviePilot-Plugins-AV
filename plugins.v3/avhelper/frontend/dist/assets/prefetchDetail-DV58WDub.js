@@ -23,6 +23,10 @@ function dropDetail(number) {
   const key = String(number ?? "");
   if (key) detailCache.delete(key);
 }
+function clearDetailCache() {
+  detailCache.clear();
+  longState.clear();
+}
 function setLongUrl(number, url) {
   const entry = cachedDetail(number);
   if (entry && entry.data) entry.data.longimage = url;
@@ -134,4 +138,4 @@ function createDetailPrefetcher(api) {
   };
 }
 
-export { PREFETCH_N as P, cachedDetail as a, putDetail as b, createDetailPrefetcher as c, dropDetail as d, fetchLongUrl as f, longState as l, putDetailError as p, setLongUrl as s, warmImage as w };
+export { PREFETCH_N as P, cachedDetail as a, putDetail as b, createDetailPrefetcher as c, dropDetail as d, clearDetailCache as e, fetchLongUrl as f, longState as l, putDetailError as p, setLongUrl as s, warmImage as w };

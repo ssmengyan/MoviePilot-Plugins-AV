@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { P as PREFETCH_N, c as createDetailPrefetcher } from './prefetchDetail-DgM0Hk7e.js';
+import { P as PREFETCH_N, c as createDetailPrefetcher } from './prefetchDetail-DV58WDub.js';
 
 const {reactive,ref} = await importShared('vue');
 const rankCache = reactive(/* @__PURE__ */ new Map());

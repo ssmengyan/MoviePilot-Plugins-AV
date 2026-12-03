@@ -226,11 +226,13 @@ function scrollTopIfFresh(): void {
 
 /** 当前番号（老 `CURSOR.number`）。 */
 const activeNumber = computed(() => String(props.number || ''))
-/** 当前 javdb id（老 `CURSOR.id`）：同一部片重开时复用，换片才清。 */
+/** 上一次 `syncCursor` 看到的番号：换片判定必须和它比，不能和已经是新值的 `activeNumber` 比。 */
+let lastNumber = ''
+/** 当前 javdb id（老 `CURSOR.id`）：同一部片重开时复用，换片必清。 */
 const lastId = ref('')
 
-/** 详情请求在飞（防同一部片并发打两次）。 */
-const fetching = ref(false)
+/** 正在抓取详情的番号集合（按番号去重：同片防并发，但切到新片绝不被旧片的在途请求拦住）。 */
+const fetchingNumbers = new Set<string>()
 
 /** 当前详情条目（老 `cached('detail:'+number)`）；`null` = 还没抓过。 */
 const entry = computed(() => (activeNumber.value ? cachedDetail(activeNumber.value) : undefined))
@@ -435,10 +437,12 @@ function onCoverError(): void {
  */
 async function fetchDetail(): Promise<void> {
   const number = activeNumber.value
-  if (!number || fetching.value) return
-  fetching.value = true
+  const key = number.trim().toUpperCase()
+  if (!key || fetchingNumbers.has(key)) return
+  fetchingNumbers.add(key)
+  const targetId = lastNumber.trim().toUpperCase() === key ? lastId.value : ''
   try {
-    const res = await fetchDetailRaw(number, number === activeNumber.value ? lastId.value : '')
+    const res = await fetchDetailRaw(number, targetId)
     if (!res.ok) {
       putDetailError(number, res.message || '抓取失败，请稍后重试')
       t.warning('详情抓取失败')
@@ -447,7 +451,7 @@ async function fetchDetail(): Promise<void> {
     }
     putDetail(number, res.data)
   } finally {
-    fetching.value = false
+    fetchingNumbers.delete(key)
     void nextTick(() => scrollTopIfFresh())
   }
 }
@@ -491,9 +495,12 @@ async function fetchDetailRaw(
  * （函数恒真），于是抽屉一挂载就滑出来、遮罩挡住整页。踩过一次，别再改回去。
  */
 function syncCursor(number: string, id = ''): void {
-  const numValue = String(number || '')
+  const numValue = String(number || '').trim()
   if (!numValue) return
-  if (activeNumber.value !== numValue) lastId.value = ''
+  if (lastNumber.trim().toUpperCase() !== numValue.toUpperCase()) {
+    lastId.value = ''
+    lastNumber = numValue
+  }
   if (id) lastId.value = String(id)
 }
 
@@ -1493,7 +1500,8 @@ async function refreshDetail(): Promise<void> {
   if (!number || refreshing.value) return
   refreshing.value = true
   try {
-    const res = await fetchDetailRaw(number, number === activeNumber.value ? lastId.value : '')
+    const targetId = lastNumber.trim().toUpperCase() === number.trim().toUpperCase() ? lastId.value : ''
+    const res = await fetchDetailRaw(number, targetId)
     if (!res.ok) {
       t.warning('详情抓取失败')
       t.info(res.message || '抓取失败，请稍后重试')

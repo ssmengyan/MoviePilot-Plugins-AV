@@ -24,6 +24,7 @@ import { countUnread } from '../composables/noticesSeen'
 import { takePendingSettingsSection } from '../composables/settingsJump'
 import { toMovieSiteSearch, type MovieSiteSearch } from '../composables/movieSiteSearch'
 import { createDetailDrawerState } from '../composables/detailDrawerState'
+import { clearDetailCache } from '../composables/detailCache'
 import type { OpenMoviePayload } from '../composables/detailSeed'
 
 // 非首屏 15 个按需拆包：6 个数据台视图 + 6 个设置面板 + 3 个跨栏弹层。
@@ -676,7 +677,8 @@ async function cleanCache(): Promise<void> {
   if (!ok) return
   const done = await cleanCacheDraft()
   if (!done) return
-  await refreshRuntime()
+  clearDetailCache()
+  await refreshRuntime(true)
 }
 
 /** 「清空通知」：不可恢复，同样先确认。 */

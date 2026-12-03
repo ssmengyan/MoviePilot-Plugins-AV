@@ -569,6 +569,12 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       }
       const freed = str((payload as any)?.freedText).trim()
       const message = str((payload as any)?.message).trim()
+      if (typeof (payload as any)?.cacheSize === 'number') {
+        cacheBytes.value = (payload as any).cacheSize
+      }
+      if ((payload as any)?.cacheSizeText !== undefined) {
+        cacheText.value = str((payload as any)?.cacheSizeText)
+      }
       t.success(message || (freed ? `缓存已清理，释放 ${freed}` : '缓存已清理'))
       return true
     } catch (err) {

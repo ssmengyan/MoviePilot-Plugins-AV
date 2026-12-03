@@ -340,3 +340,85 @@ def use_emby(plugin, host="http://media.invalid:8096", apikey="fake-apikey"):
     plugin._emby_client = None
     plugin._emby_client_sig = None
     return plugin
+
+
+class TestManualCachePurgeAndDetailMismatch:
+    def test_manual_cache_clean_purges_images_and_json_while_keeping_db_and_bin(
+        self, api_mod, plugin, sandbox_paths,
+    ):
+        """手动清理缓存必须真实清掉图片与 JSON（即使未超容量上限），但严格保留库/备份/二进制。"""
+        img_dir = sandbox_paths / "images"
+        meta_dir = sandbox_paths / "meta"
+        bin_dir = sandbox_paths / "bin"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        meta_dir.mkdir(parents=True, exist_ok=True)
+        bin_dir.mkdir(parents=True, exist_ok=True)
+
+        img = img_dir / "poster.jpg"
+        img.write_bytes(b"a" * 8192)
+        meta = meta_dir / "cached.json"
+        meta.write_text('{"number":"ITEM-001"}', encoding="utf-8")
+        db_file = meta_dir / "avhelper.db"
+        db_file.write_bytes(b"SQLite" * 10)
+        backup = meta_dir / "avhelper.db.pre-migrate-v1-20261203.bak"
+        backup.write_bytes(b"backup")
+        binary = bin_dir / "javdb"
+        binary.write_bytes(b"bin")
+        plugin.store.cache_put("detail:ITEM-001", str(meta), 3600)
+        plugin._cache_max_gb = 3.0
+
+        res = plugin.api_cache_clean()
+        assert res["success"] is True
+        assert res["freed"] >= 8192
+        assert not img.exists()
+        assert not meta.exists()
+        assert db_file.exists()
+        assert backup.exists()
+        assert binary.exists()
+        assert plugin.store.cache_all() == []
+
+    def test_detail_pair_heals_poisoned_cache_and_replaces_it(
+        self, api_mod, plugin, sandbox_paths,
+    ):
+        """命中历史串片缓存时自动作废并重抓正确条目。"""
+        calls = []
+
+        class _StubClient:
+            def detail(self, number, mid="", with_magnets=False):
+                calls.append((number, mid, with_magnets))
+                return {"number": number, "title": f"title-{number}", "magnets": []}
+
+            def last_error(self, key):
+                return ""
+
+        plugin._client = _StubClient()
+        plugin._cache_write("detail:ITEM-002", {"number": "ITEM-001", "title": "wrong"}, 3600)
+
+        detail, _ = plugin._detail_pair("ITEM-002")
+        assert detail is not None
+        assert detail["number"] == "ITEM-002"
+        assert calls == [("ITEM-002", "", True)]
+        reloaded = plugin._cache_read("detail:ITEM-002", 3600)
+        assert reloaded and reloaded["number"] == "ITEM-002"
+
+    def test_client_detail_retries_without_mid_when_mid_returns_other_number(
+        self, api_mod,
+    ):
+        """JavdbClient.detail 带 mid 返回别的番号时，自动丢弃 mid 改按 number 重抓。"""
+        cli = api_mod.JavdbClient(bin_path="javdb")
+        seen = []
+
+        def fake_run(key, args, force=False, timeout=None):
+            seen.append(list(args))
+            if "--id" in args:
+                return {"number": "ITEM-001", "title": "wrong-by-id"}
+            return {"number": "ITEM-002", "title": "right-by-number"}
+
+        cli._run = fake_run  # type: ignore[method-assign]
+        res = cli.detail("ITEM-002", mid="stale-id-of-001", with_magnets=True)
+        assert res is not None
+        assert res["number"] == "ITEM-002"
+        assert seen == [
+            ["detail", "--id", "stale-id-of-001", "--magnets"],
+            ["detail", "ITEM-002", "--magnets"],
+        ]

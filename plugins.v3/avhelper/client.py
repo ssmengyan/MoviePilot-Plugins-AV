@@ -132,6 +132,11 @@ def reset() -> None:
     _AUTH_EXPIRED = False
 
 
+def _norm_num_key(value: Any) -> str:
+    """番号粗归一（去连字符与空白、转大写）：仅用于 `--id` 串片校验。"""
+    return re.sub(r"[^A-Z0-9]+", "", str(value or "").upper())
+
+
 class JavdbClient:
     """javdb-cli 调用门面。"""
 
@@ -419,7 +424,18 @@ class JavdbClient:
             args.append(str(number))
         if with_magnets:
             args.append("--magnets")
-        return self._run(f"detail:{number}", args)
+        data = self._run(f"detail:{number}", args)
+        if mid and isinstance(data, dict):
+            want = _norm_num_key(number)
+            got = _norm_num_key(data.get("number"))
+            if want and got and got != want:
+                logger.warning(
+                    f"AVHelper detail --id 串片保护：请求 {number} 但 id={mid} 返回 "
+                    f"{data.get('number')}，改按番号重抓"
+                )
+                retry_args = ["detail", str(number)] + (["--magnets"] if with_magnets else [])
+                return self._run(f"detail:{number}", retry_args)
+        return data
 
     def magnets(self, number: str, cnsub: bool = True) -> Optional[Dict]:
         """磁力链接列表。"""

@@ -9,8 +9,8 @@ import { c as createLibraryRefresher } from './libraryRefresh-D9H2rizj.js';
 import { p as pushBottomToast, a as playBottomToasts } from './bottomToast-BaSx_bbH.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
-import { a as cachedDetail, l as longState, p as putDetailError, b as putDetail, f as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-DgM0Hk7e.js';
-import { r as rankCache } from './discoverCache-CGxtdC3A.js';
+import { a as cachedDetail, l as longState, p as putDetailError, b as putDetail, f as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-DV58WDub.js';
+import { r as rankCache } from './discoverCache-DOMd7HnS.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
 import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
@@ -592,8 +592,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (host && host !== el) host.scrollTop = 0;
     }
     const activeNumber = computed(() => String(props.number || ""));
+    let lastNumber = "";
     const lastId = ref("");
-    const fetching = ref(false);
+    const fetchingNumbers = /* @__PURE__ */ new Set();
     const entry = computed(() => activeNumber.value ? cachedDetail(activeNumber.value) : void 0);
     const detail = computed(() => entry.value && entry.value.data || {});
     const movie = computed(() => detail.value.movie || {});
@@ -698,10 +699,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     async function fetchDetail() {
       const number = activeNumber.value;
-      if (!number || fetching.value) return;
-      fetching.value = true;
+      const key = number.trim().toUpperCase();
+      if (!key || fetchingNumbers.has(key)) return;
+      fetchingNumbers.add(key);
+      const targetId = lastNumber.trim().toUpperCase() === key ? lastId.value : "";
       try {
-        const res = await fetchDetailRaw(number, number === activeNumber.value ? lastId.value : "");
+        const res = await fetchDetailRaw(number, targetId);
         if (!res.ok) {
           putDetailError(number, res.message || "抓取失败，请稍后重试");
           t.warning("详情抓取失败");
@@ -710,7 +713,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         }
         putDetail(number, res.data);
       } finally {
-        fetching.value = false;
+        fetchingNumbers.delete(key);
         void nextTick(() => scrollTopIfFresh());
       }
     }
@@ -735,9 +738,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
     }
     function syncCursor(number, id = "") {
-      const numValue = String(number || "");
+      const numValue = String(number || "").trim();
       if (!numValue) return;
-      if (activeNumber.value !== numValue) lastId.value = "";
+      if (lastNumber.trim().toUpperCase() !== numValue.toUpperCase()) {
+        lastId.value = "";
+        lastNumber = numValue;
+      }
       if (id) lastId.value = String(id);
     }
     function focusFresh() {
@@ -1365,7 +1371,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (!number || refreshing.value) return;
       refreshing.value = true;
       try {
-        const res = await fetchDetailRaw(number, number === activeNumber.value ? lastId.value : "");
+        const targetId = lastNumber.trim().toUpperCase() === number.trim().toUpperCase() ? lastId.value : "";
+        const res = await fetchDetailRaw(number, targetId);
         if (!res.ok) {
           t.warning("详情抓取失败");
           t.info(res.message || "抓取失败，请稍后重试");
@@ -2001,6 +2008,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-76cfe81a"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9d24639d"]]);
 
 export { DetailDrawer as default };

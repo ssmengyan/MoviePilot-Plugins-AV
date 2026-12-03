@@ -64,6 +64,12 @@ export function dropDetail(number: unknown): void {
   if (key) detailCache.delete(key)
 }
 
+/** 清空前端模块级详情与长图缓存（设置台手动「清理缓存」后同步复位浏览器内存缓存）。 */
+export function clearDetailCache(): void {
+  detailCache.clear()
+  longState.clear()
+}
+
 /**
  * 删掉某个番号的长图状态。
  *

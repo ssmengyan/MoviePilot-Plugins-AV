@@ -177,7 +177,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "1.1.2"
+    plugin_version = "1.1.3"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -1346,18 +1346,44 @@ class AVHelper(_PluginBase):
 
     _big_cover = staticmethod(projection.big_cover)
 
+    @staticmethod
+    def _detail_matches_number(data: Any, number: str) -> bool:
+        """校验详情载荷里的番号是否与请求番号一致（防历史脏缓存或错误 --id 串片）。"""
+        if not isinstance(data, dict):
+            return False
+        want = num_key(number)
+        got = num_key(data.get("number"))
+        if want and got and got != want:
+            return False
+        return True
+
     def _detail_pair(self, number: str, mid: str = "") -> Tuple[Optional[Dict], Optional[Dict]]:
         """取「详情 + 磁力」，能合并就合并成一次子进程调用。"""
         detail_key, magnet_key = f"detail:{number}", f"magnets:{number}"
         detail = self._cache_read(detail_key, TTL_DETAIL)
+        if detail is not None and not self._detail_matches_number(detail, number):
+            logger.warning(
+                f"AVHelper 发现串片脏缓存 {detail_key}（内容番号={detail.get('number')}），已自动作废并重抓"
+            )
+            cache.cache_forget(self, detail_key)
+            cache.cache_forget(self, f"fail:{detail_key}")
+            detail = None
         magnets = self._cache_read(magnet_key, TTL_DETAIL)
         had_detail = detail is not None
+
+        def _load_detail(with_magnets: bool) -> Optional[Dict]:
+            fetched = self.cli().detail(number, mid=mid, with_magnets=with_magnets)
+            if not isinstance(fetched, dict):
+                return None
+            if not self._detail_matches_number(fetched, number):
+                logger.warning(
+                    f"AVHelper 拒绝缓存串片详情：请求 {number} 但返回 {fetched.get('number')}"
+                )
+                return None
+            return fetched
+
         if detail is None and magnets is None:
-            data = self._cached(
-                detail_key,
-                TTL_DETAIL,
-                lambda: self.cli().detail(number, mid=mid, with_magnets=True),
-            )
+            data = self._cached(detail_key, TTL_DETAIL, lambda: _load_detail(True))
             if isinstance(data, dict):
                 raw = data.get("magnets")
                 detail = data
@@ -1365,7 +1391,7 @@ class AVHelper(_PluginBase):
                     magnets = {"number": number, "magnets": raw}
                     self._cache_write(magnet_key, magnets, TTL_DETAIL)
         elif detail is None:
-            detail = self._cached(detail_key, TTL_DETAIL, lambda: self.cli().detail(number, mid=mid))
+            detail = self._cached(detail_key, TTL_DETAIL, lambda: _load_detail(False))
         elif magnets is None:
             magnets = self._cached(
                 magnet_key,
@@ -2560,8 +2586,8 @@ class AVHelper(_PluginBase):
     # ---------- 缓存维护 & 定时任务 ----------
 
     def api_cache_clean(self) -> Dict[str, Any]:
-        """手动清理缓存。"""
-        freed = self.job_cacheclean()
+        """手动清理缓存：清空图片缓存与 JSON 缓存（保留 SQLite 库与备份）。"""
+        freed = cache.purge_cache(self)
         size = self.cache_size(force=True)
         return {
             "success": True,
