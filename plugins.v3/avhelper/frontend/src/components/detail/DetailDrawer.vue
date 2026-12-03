@@ -63,6 +63,7 @@ import {
   setLongUrl,
 } from '../../composables/detailCache'
 import { rankCache } from '../../composables/discoverCache'
+import { mergeSeed, type DetailSeed } from '../../composables/detailSeed'
 import { duplicateConfirmMessage, memoryResponse, seenBadge, seenTooltip, type SeenInfo } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
@@ -84,6 +85,12 @@ const props = withDefaults(
     number?: string
     /** 来自列表卡片的 javdb id（老 `openMovie(number, id)`），带上可省一次「番号→id」往返。 */
     id?: string
+    /**
+     * 列表卡片带来的种子摘要（阶段五 05）：壳从 `@open-movie` 的载荷里拿到它，
+     * 详情还没回来时先用它把封面 / 番号 / 标题 / 演员 / 发行日画出来。
+     * 缺字段就不画那一行，完全向后兼容（不传 = 老行为）。
+     */
+    seedMovie?: Partial<DetailSeed> | null
     /** 数据台单一数据源：收藏 / 订阅 / 搜种 / 磁力下载都走它。 */
     store: PluginStore
     /** 本插件实例 id：给 `Thumb` 与图片代理地址用。 */
@@ -93,7 +100,7 @@ const props = withDefaults(
     /** 宿主 toast（`moviepilot:toast` 注入），拿不到时静默降级。 */
     toast?: unknown
   }>(),
-  { open: false, number: '', id: '', pluginId: '', api: null },
+  { open: false, number: '', id: '', pluginId: '', api: null, seedMovie: null },
 )
 
 const emit = defineEmits<{
@@ -251,7 +258,34 @@ function findMovie(number: string): Record<string, any> | null {
   return null
 }
 
-const skeletonMovie = computed(() => findMovie(activeNumber.value) || {})
+/**
+ * 骨架数据：**先**用榜单缓存里找到的那张卡片，**再**叠上壳传来的种子摘要。
+ *
+ * 种子赢（`mergeSeed(base=榜单卡片, override=种子)`）：它是用户刚点的那个列表给的，
+ * 最新、最贴；榜单缓存可能是几分钟前的另一档。两边各有一半字段时也能拼出更完整的一帧。
+ */
+const skeletonMovie = computed<Record<string, any>>(() => {
+  const fromRank = findMovie(activeNumber.value) || {}
+  const seed = props.seedMovie
+  if (!seed || typeof seed !== 'object') return fromRank
+  return mergeSeed(fromRank, { ...seed, number: String(seed.number || activeNumber.value) })
+})
+
+/** 骨架封面：大图优先，没有才用列表缩略图（两者都可能已经是插件代理地址）。 */
+const skeletonCover = computed(() => {
+  const row = skeletonMovie.value
+  return String(row.cover || row.thumb || '')
+})
+
+/** 骨架演员：单串优先；投影带 `actors[]` 时取其中第一个（中文名优先）。 */
+const skeletonActor = computed(() => {
+  const row = skeletonMovie.value
+  const direct = String(row.actor || '').trim()
+  if (direct) return direct
+  const list = Array.isArray(row.actors) ? row.actors : []
+  const first = list[0] || {}
+  return String(first.name || first.zh || first.jp || '').trim()
+})
 
 // ---------- 收藏 / 演员头像 ----------
 
@@ -1843,14 +1877,19 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
         @retry="retryDetail"
       />
 
-      <!-- 骨架：先用列表卡片数据把壳画出来，别让用户对着空白等（老 `skeletonHtml`） -->
+      <!--
+        骨架：先用列表卡片数据把壳画出来，别让用户对着空白等（老 `skeletonHtml`）。
+        阶段五 05：骨架数据多了一路来源（壳传来的种子摘要），所以从「PT 广场 / 已入库 /
+        我的演员 / 下载历史 / 搜索弹窗」点开未缓存的片时，首帧就已经有封面与番号，
+        1~2 秒后完整详情与磁力无感替换。
+      -->
       <template v-else>
         <div class="avh-hero">
           <div class="avh-hero__big">
             <Thumb
-              v-if="skeletonMovie.cover"
+              v-if="skeletonCover"
               variant="plain"
-              :src="skeletonMovie.cover"
+              :src="skeletonCover"
               :alt="activeNumber"
               :plugin-id="pluginId"
               :lazy="false"
@@ -1859,9 +1898,13 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
           </div>
           <div class="avh-hero__info">
             <h2 class="avh-hero__num">{{ activeNumber }}</h2>
+            <!-- 片名：列表卡片给了就先画（长片名两行截断，不挤掉下面的行） -->
+            <div v-if="skeletonMovie.title" class="avh-hero__ttl avh-hero__ttl--seed">
+              {{ skeletonMovie.title }}
+            </div>
             <div class="avh-kv">
               <span v-if="skeletonMovie.date"><b>发行</b> {{ skeletonMovie.date }}</span>
-              <span v-if="skeletonMovie.actor"><b>演员</b> {{ skeletonMovie.actor }}</span>
+              <span v-if="skeletonActor"><b>演员</b> {{ skeletonActor }}</span>
             </div>
             <div class="avh-hint avh-skeleton__tip">⏳ 正在抓取影片详情（预览图与磁力随后填充）…</div>
           </div>
@@ -2571,5 +2614,18 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 .avh-skeleton__tip {
   margin-top: 10px;
+}
+
+/*
+ * 骨架里的片名（阶段五 05）：列表卡片给的标题可能很长，两行截断就行 ——
+ * 它只是首帧占位，详情回来后会被完整正文替换，不该把封面与演员行挤下去。
+ */
+.avh-hero__ttl--seed {
+  margin-bottom: 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 </style>

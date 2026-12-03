@@ -33,6 +33,7 @@ import { definePluginAsync } from '../../composables/asyncComponent'
 import { pushBottomToast } from '../../composables/bottomToast'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
 import { duplicateConfirmMessage, seenBadge } from '../../composables/filmMemory'
+import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
   filterKey,
@@ -74,7 +75,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   /** 点卡片主体：打开统一详情抽屉（与发现榜单同一个事件名与载荷形状）。 */
-  (event: 'openMovie', payload: { number: string; id: string }): void
+  (event: 'openMovie', payload: OpenMoviePayload): void
   /** 提交下载成功：请壳刷新左栏「运行概况」。 */
   (event: 'refreshSide'): void
 }>()
@@ -513,7 +514,8 @@ function openCard(card: PtSquareCard): void {
   /* 番号写法可能带或不带连字符：两种写法都登记，详情抽屉按任一种都能读到 */
   const compact = number.replace(/[-\s]/g, '')
   if (compact && compact !== number) rememberSquare(compact, snapshot)
-  emit('openMovie', { number, id: '' })
+  // 卡片现成的封面 / 片名 / 演员当种子摘要：详情抽屉首帧就能画出来（阶段五 05）
+  emit('openMovie', { number, id: '', seed: seedFromCard(card) })
 }
 
 // ---------- 生效点 ----------

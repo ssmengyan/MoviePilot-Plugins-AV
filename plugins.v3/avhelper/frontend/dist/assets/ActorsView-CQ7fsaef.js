@@ -8,10 +8,102 @@ import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { h as hostToast, e as errorText } from './usePluginApi-BjaE5nzs.js';
 import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
+import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { w as warmImage, c as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-DgM0Hk7e.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
-import { i as isSeenOrOwned, s as seenBadge } from './filmMemory-DMOsIkm8.js';
+import { i as isSeenOrOwned, a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+
+function defaultPageKey(item) {
+  if (!item || typeof item !== "object") return String(item ?? "");
+  return `${item.id ?? ""}|${item.number ?? ""}`;
+}
+function isFailure(value) {
+  return !!value && typeof value === "object" && value.ok === false;
+}
+async function fetchPagesConcurrently(fetchPage, options = {}) {
+  const startPage = Math.max(1, Number(options.startPage) || 1);
+  const maxPages = Math.max(1, Number(options.maxPages) || 20);
+  const concurrency = Math.max(1, Math.floor(Number(options.concurrency) || 3));
+  const lastPage = startPage + maxPages - 1;
+  const keyOf = options.keyOf || defaultPageKey;
+  const shouldStop = options.shouldStop || (() => false);
+  const acc = [];
+  const seen = /* @__PURE__ */ new Set();
+  const buffered = /* @__PURE__ */ new Map();
+  let nextPage = startPage;
+  let dispatchPage = startPage;
+  let pages = 0;
+  let exhausted = false;
+  let stopped = false;
+  let error = "";
+  const flush = () => {
+    while (buffered.has(nextPage)) {
+      const items = buffered.get(nextPage);
+      buffered.delete(nextPage);
+      pages += 1;
+      for (const item of items) {
+        const key = keyOf(item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        acc.push(item);
+      }
+      options.onProgress?.(acc.slice(), nextPage, pages);
+      nextPage += 1;
+    }
+  };
+  const canDispatch = () => !error && !exhausted && !stopped && dispatchPage <= lastPage;
+  const runPage = async (page) => {
+    let result;
+    try {
+      result = await fetchPage(page);
+    } catch (err) {
+      if (!error) error = String(err?.message || err || "请求失败");
+      return;
+    }
+    if (isFailure(result)) {
+      if (!error) error = String(result.message || "请求失败");
+      return;
+    }
+    const items = Array.isArray(result?.items) ? result.items : [];
+    if (!items.length) {
+      exhausted = true;
+      return;
+    }
+    buffered.set(page, items);
+    if (result.hasMore === false) exhausted = true;
+  };
+  const inflight = /* @__PURE__ */ new Set();
+  const fill = () => {
+    while (inflight.size < concurrency && canDispatch()) {
+      const page = dispatchPage;
+      dispatchPage += 1;
+      const task = runPage(page).then(() => {
+        inflight.delete(task);
+      });
+      inflight.add(task);
+    }
+  };
+  fill();
+  while (inflight.size) {
+    await Promise.race(inflight);
+    flush();
+    if (!error && !exhausted && !stopped && dispatchPage <= lastPage && shouldStop()) {
+      stopped = true;
+    }
+    fill();
+  }
+  flush();
+  const capped = !error && !stopped && !exhausted && pages >= maxPages;
+  return {
+    items: acc,
+    pages,
+    exhausted: exhausted && !error && !stopped,
+    capped,
+    stopped: stopped && !error,
+    error
+  };
+}
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -131,6 +223,7 @@ const FILM_PAGE = 30;
 const FAVS_PAGE_SIZE = 60;
 const ALL_LIMIT = 50;
 const ALL_MAX_PAGES = 20;
+const ALL_CONCURRENCY = 3;
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "ActorsView",
   props: {
@@ -456,59 +549,69 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const loadedLimit = Number(data.limit) || FILM_PAGE;
       const loadedPage = Number(data.page) || 1;
       const resume = loadedLimit === ALL_LIMIT && loadedPage >= 1 && movies.value.length > 0;
-      let page = resume ? loadedPage + 1 : 1;
-      const acc = movies.value.slice();
+      const startPage = resume ? loadedPage + 1 : 1;
+      const base = movies.value.slice();
       const seen = {};
-      acc.forEach((mv) => {
+      base.forEach((mv) => {
         seen[`${mv.id || ""}|${mv.number || ""}`] = true;
       });
-      let stopped = false;
+      const acc = base.slice();
       allLoading.value = true;
       allStop.value = false;
       allCapped.value = false;
       allPages.value = 0;
+      let result;
       try {
-        for (let i = 0; i < ALL_MAX_PAGES; i++) {
-          const res = await apiGet("actor", { name, page, limit: ALL_LIMIT });
-          if (!res.ok) {
-            t.warning(allPages.value ? "「加载全部」中断" : "「加载全部」失败");
-            t.info(res.message || "请稍后重试");
-            break;
-          }
-          const next = res.payload || {};
-          const items = Array.isArray(next.movies) ? next.movies : [];
-          items.forEach((mv) => {
-            const key = `${mv.id || ""}|${mv.number || ""}`;
-            if (!seen[key]) {
-              seen[key] = true;
-              acc.push(mv);
+        result = await fetchPagesConcurrently(
+          async (page) => {
+            const res = await apiGet("actor", { name, page, limit: ALL_LIMIT });
+            if (!res.ok) return { ok: false, message: res.message || "请稍后重试" };
+            const next = res.payload || {};
+            data.limit = ALL_LIMIT;
+            data.total = Number(next.total || 0) || data.total;
+            data.entity = next.entity || data.entity;
+            data.hasMore = !!next.hasMore;
+            return {
+              items: Array.isArray(next.movies) ? next.movies : [],
+              hasMore: !!next.hasMore,
+              total: Number(next.total || 0) || void 0
+            };
+          },
+          {
+            startPage,
+            maxPages: ALL_MAX_PAGES,
+            concurrency: ALL_CONCURRENCY,
+            keyOf: (mv) => `${mv.id || ""}|${mv.number || ""}`,
+            // 切走演员 / 返回列表：立刻停发新页（已在飞的照常收，不会留悬挂 Promise）
+            shouldStop: () => allStop.value || actor.value !== name,
+            // 边抓边显示：每推进一页就写回缓存 → 列表当场变长，且**顺序严格不乱**
+            onProgress: (items, page, pages) => {
+              acc.length = 0;
+              acc.push(...base);
+              for (const mv of items) {
+                const key = `${mv.id || ""}|${mv.number || ""}`;
+                if (seen[key]) continue;
+                seen[key] = true;
+                acc.push(mv);
+              }
+              data.movies = acc.slice();
+              data.page = page;
+              allPages.value = pages;
             }
-          });
-          data.movies = acc.slice();
-          data.limit = ALL_LIMIT;
-          data.page = page;
-          data.total = Number(next.total || 0) || data.total;
-          data.entity = next.entity || data.entity;
-          data.hasMore = !!next.hasMore;
-          allPages.value = i + 1;
-          if (!items.length || !next.hasMore) break;
-          if (allStop.value) {
-            stopped = true;
-            break;
           }
-          if (actor.value !== name) break;
-          if (allPages.value >= ALL_MAX_PAGES) {
-            allCapped.value = true;
-            break;
-          }
-          page += 1;
-        }
+        );
       } finally {
         allLoading.value = false;
         allStop.value = false;
       }
+      data.movies = acc.slice();
+      allCapped.value = !!result?.capped;
+      if (result?.error) {
+        t.warning(allPages.value ? "「加载全部」中断" : "「加载全部」失败");
+        t.info(result.error);
+      }
       if (actor.value !== name) return;
-      if (stopped) t.info(`已停止，共加载 ${acc.length} 部`);
+      if (result?.stopped) t.info(`已停止，共加载 ${acc.length} 部`);
       if (allCapped.value) {
         t.info(`已一次拉满 ${ALL_MAX_PAGES * ALL_LIMIT} 部，再点「加载全部」可以继续`);
       }
@@ -603,7 +706,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function openFilm(mv) {
       const num = String(mv.number || "");
       if (!num) return;
-      emit("openMovie", { number: num, id: String(mv.id || "") });
+      emit("openMovie", { number: num, id: String(mv.id || ""), seed: seedFromCard(mv) });
     }
     const prefetcher = createDetailPrefetcher(() => props.api);
     function prefetchFilm(mv) {
@@ -1182,6 +1285,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-ba59f73f"]]);
+const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7296aa67"]]);
 
 export { ActorsView as default };

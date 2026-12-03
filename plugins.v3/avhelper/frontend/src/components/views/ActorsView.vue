@@ -76,6 +76,8 @@ import Thumb from '../common/Thumb.vue'
 import { errorText, hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { splitActorName } from '../../composables/actorName'
 import { cssUrl } from '../../composables/cssUrl'
+import { fetchPagesConcurrently } from '../../composables/concurrentPages'
+import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { PREFETCH_N, createDetailPrefetcher, warmImage } from '../../composables/prefetchDetail'
 import { usePagedList } from '../../composables/usePagedList'
 import type { PluginStore } from '../../composables/usePluginStore'
@@ -119,7 +121,7 @@ const emit = defineEmits<{
    * 点作品卡片：老 `openMovie(num, id)` 打开「影片详情」抽屉（S6-7 已原生化）。
    * 与发现榜单同一个事件名与载荷，壳统一接成 `DetailDrawer`。
    */
-  (event: 'openMovie', payload: { number: string; id: string }): void
+  (event: 'openMovie', payload: OpenMoviePayload): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -700,6 +702,15 @@ const ALL_LIMIT = 50
  */
 const ALL_MAX_PAGES = 20
 
+/**
+ * 「加载全部」的并发窗口：最多同时在飞 3 页。
+ *
+ * 取 3 的理由：串行 20 页实测约 34 秒（每页一个 RTT）；窗口开到 3 能把这部分压降约 65%，
+ * 而站点是**服务端偏移分页**、有速率限制，再往上（比如 6/8）就容易被限流甚至封 ——
+ * 工具本身不改请求频率，只把「等 RTT」重叠起来。
+ */
+const ALL_CONCURRENCY = 3
+
 /** 「加载全部」在飞 / 用户按了停止（当前这一页回来就收工）。 */
 const allLoading = ref(false)
 const allStop = ref(false)
@@ -720,12 +731,18 @@ const allLabel = computed(() => {
 })
 
 /**
- * 「加载全部」：从第 1 页（或上次停下的下一页）一页页拉到站点说没有为止。
+ * 「加载全部」：从第 1 页（或上次停下的下一页）一路拉到站点说没有为止。
  *
  * 与「加载更多」共用同一份页内缓存（`page:actor:<name>`），于是：
  * - 拉到第几页、每页多少条都记在缓存条目里，切走再回来接着拉，不重头再来；
  * - 每拉完一页就写回缓存 → 列表当场变长（不是等全部拉完才画）；
  * - 切走这位演员就停（`actor.value !== name`），已拉的留在他的缓存条目里，不污染别人的。
+ *
+ * 阶段五 05：翻页从「一页一页串行 await」换成 `fetchPagesConcurrently` 的**受控并发**
+ * （窗口 3 页，20 页实测从约 34 秒降到十几秒）。三条语义一字不改：
+ * - 顺序严格不乱（工具保证 `onProgress` 永远是连续前缀，所以列表永远按页码递增变长）；
+ * - `ALL_LIMIT` / `ALL_MAX_PAGES` 触顶提示 / 断点续拉口径不变；
+ * - 「⏸ 停止」与切走演员仍然立刻刹车（`shouldStop` 一为真就不再派发新页）。
  */
 async function loadAllFilms(): Promise<void> {
   const name = actor.value
@@ -740,60 +757,80 @@ async function loadAllFilms(): Promise<void> {
   const loadedPage = Number(data.page) || 1
   // 上次已经是全量口径（50/页）就接着下一页拉；否则从第 1 页重来（理由见 ALL_LIMIT）
   const resume = loadedLimit === ALL_LIMIT && loadedPage >= 1 && movies.value.length > 0
-  let page = resume ? loadedPage + 1 : 1
+  const startPage = resume ? loadedPage + 1 : 1
   // 基准一律取"现在画出来的那一份"（重来时也一样）：新拉的页与它按 `id|番号` 求并集，
   // 于是**重来的那一瞬间列表不会变短**（先用 30/页拉到 60 部再点全量，头 50 部落地时仍是 60 部）。
-  const acc: ActorMovie[] = movies.value.slice()
+  const base: ActorMovie[] = movies.value.slice()
   const seen: Record<string, boolean> = {}
-  acc.forEach(mv => {
+  base.forEach(mv => {
     seen[`${mv.id || ''}|${mv.number || ''}`] = true
   })
+  /** 累积结果：先放“现在画出来的那一份”，每推进一页再按顺序追加新页。 */
+  const acc: ActorMovie[] = base.slice()
 
-  let stopped = false
   allLoading.value = true
   allStop.value = false
   allCapped.value = false
   allPages.value = 0
+  let result
   try {
-    for (let i = 0; i < ALL_MAX_PAGES; i++) {
-      const res = await apiGet('actor', { name, page, limit: ALL_LIMIT })
-      if (!res.ok) {
-        t.warning(allPages.value ? '「加载全部」中断' : '「加载全部」失败')
-        t.info(res.message || '请稍后重试')
-        break
-      }
-      const next = (res.payload || {}) as ActorPageData
-      const items = Array.isArray(next.movies) ? next.movies : []
-      items.forEach(mv => {
-        const key = `${mv.id || ''}|${mv.number || ''}`
-        if (!seen[key]) {
-          seen[key] = true
-          acc.push(mv)
+    result = await fetchPagesConcurrently<ActorMovie>(
+      async (page: number) => {
+        const res = await apiGet('actor', { name, page, limit: ALL_LIMIT })
+        if (!res.ok) return { ok: false as const, message: res.message || '请稍后重试' }
+        const next = (res.payload || {}) as ActorPageData
+        // 页级元信息（总数 / 档案 / 还有没有下一页）当场写回缓存：
+        // 这样即使某一页失败中断，已拿到的分页状态也是自洽的。
+        data.limit = ALL_LIMIT
+        data.total = Number(next.total || 0) || data.total
+        data.entity = next.entity || data.entity
+        data.hasMore = !!next.hasMore
+        return {
+          items: Array.isArray(next.movies) ? next.movies : [],
+          hasMore: !!next.hasMore,
+          total: Number(next.total || 0) || undefined,
         }
-      })
-      // 每页都写回缓存（写的是**这位演员自己**的条目，与此刻在看谁无关）
-      data.movies = acc.slice()
-      data.limit = ALL_LIMIT
-      data.page = page
-      data.total = Number(next.total || 0) || data.total
-      data.entity = next.entity || data.entity
-      data.hasMore = !!next.hasMore
-      allPages.value = i + 1
-      if (!items.length || !next.hasMore) break     // 站点说没有了：到底了
-      if (allStop.value) { stopped = true; break }  // 用户按了停止
-      if (actor.value !== name) break               // 切走演员 / 返回列表
-      if (allPages.value >= ALL_MAX_PAGES) {
-        allCapped.value = true
-        break
-      }
-      page += 1
-    }
+      },
+      {
+        startPage,
+        maxPages: ALL_MAX_PAGES,
+        concurrency: ALL_CONCURRENCY,
+        keyOf: (mv: ActorMovie) => `${mv.id || ''}|${mv.number || ''}`,
+        // 切走演员 / 返回列表：立刻停发新页（已在飞的照常收，不会留悬挂 Promise）
+        shouldStop: () => allStop.value || actor.value !== name,
+        // 边抓边显示：每推进一页就写回缓存 → 列表当场变长，且**顺序严格不乱**
+        onProgress: (items, page, pages) => {
+          acc.length = 0
+          acc.push(...base)
+          for (const mv of items) {
+            const key = `${mv.id || ''}|${mv.number || ''}`
+            if (seen[key]) continue
+            seen[key] = true
+            acc.push(mv)
+          }
+          data.movies = acc.slice()
+          data.page = page
+          allPages.value = pages
+        },
+      },
+    )
   } finally {
     allLoading.value = false
     allStop.value = false
   }
+
+  // 缓存里的“已拉到的页码”要跟最终结果对齐（触顶 / 停止时也要能接着拉）：
+  // `onProgress` 已经逐页写过一次，这里再写一遍是为了让“一页都没推进”的收尾
+  // （第 1 页就报错）也不会把 `data.movies` 写成一个半成品。
+  data.movies = acc.slice()
+  allCapped.value = !!result?.capped
+
+  if (result?.error) {
+    t.warning(allPages.value ? '「加载全部」中断' : '「加载全部」失败')
+    t.info(result.error)
+  }
   if (actor.value !== name) return
-  if (stopped) t.info(`已停止，共加载 ${acc.length} 部`)
+  if (result?.stopped) t.info(`已停止，共加载 ${acc.length} 部`)
   if (allCapped.value) {
     t.info(`已一次拉满 ${ALL_MAX_PAGES * ALL_LIMIT} 部，再点「加载全部」可以继续`)
   }
@@ -927,7 +964,8 @@ function filmKey(mv: ActorMovie, index: number): string {
 function openFilm(mv: ActorMovie): void {
   const num = String(mv.number || '')
   if (!num) return
-  emit('openMovie', { number: num, id: String(mv.id || '') })
+  // 作品卡片现成的封面 / 片名 / 演员 / 发行日顺带交给抽屉当种子摘要（阶段五 05）
+  emit('openMovie', { number: num, id: String(mv.id || ''), seed: seedFromCard(mv) })
 }
 
 // ---------- 详情抢跑 / 头像预热（老 `renderActorDetail` 末尾那三行） ----------

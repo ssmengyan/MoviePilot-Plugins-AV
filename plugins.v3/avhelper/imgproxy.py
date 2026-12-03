@@ -335,6 +335,41 @@ def cached_emby(item_id: str, img_type: str = "Primary") -> bool:
     return bool(item_id) and os.path.exists(emby_cache_path(item_id, img_type))
 
 
+def _stat_etag(path: str) -> Optional[str]:
+    """按磁盘文件的 `(st_size, st_mtime_ns)` 造一个稳定 ETag；文件不在返回 None。
+
+    **一次 `os.stat()`、一个字节都不读** —— 这是 `/img` 能在缓存命中时直接回 304 的前提：
+    以前每次切栏重挂视图都要把整张图（100KB~5MB）读进内存再算一遍 sha1 才敢比对，
+    30~60 张图就是几十 MB 的无用读盘。
+
+    `st_mtime_ns` 参与构成，所以「写图 → `forget_emby()` 删文件 → 重新抓」之后
+    ETag 必然变（`_store()` 是原子替换，mtime 一定更新），不会把旧图当成新的。
+    """
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return '"s%x-%x"' % (int(info.st_size), int(getattr(info, "st_mtime_ns", 0)))
+
+
+def cached_etag(url: str = "", emby_id: str = "", img_type: str = "Primary") -> Optional[str]:
+    """本地缓存文件的轻量 ETag（**不读图片字节**）；没有缓存文件时返回 None。
+
+    :param url: 图床原地址（`/img?url=` 分支）；为空则不查
+    :param emby_id: 媒体服务器条目 / Person id（`/img?emby=` 分支）；为空则不查
+    :param img_type: 图片类型（与 `emby_cache_path()` 同一套白名单口径）
+    """
+    if str(emby_id or "").strip():
+        kind = normalize_image_type(img_type)
+        if not kind:
+            return None
+        return _stat_etag(emby_cache_path(str(emby_id), kind))
+    text = str(url or "")
+    if not text:
+        return None
+    return _stat_etag(_cache_path(text))
+
+
 def forget_emby(item_id: str, img_type: str = "Primary") -> bool:
     """删掉一张 Emby 原图的磁盘缓存（0.9.5 C2）；幂等，删不到也算成功。
 

@@ -170,23 +170,89 @@ def fetch_error(plugin: Any, key: str, default: str) -> str:
     return f"{reason}（冷却中，约 {max(1, left // 60)} 分钟后自动重试）"
 
 
-def cache_size(plugin: Any, force: bool = False) -> int:
-    """缓存目录当前占用（字节），带 `CACHE_SIZE_TTL` 秒内存缓存。"""
-    now = time.time()
-    stamp, cached_val = plugin._cache_size_cache
-    if not force and stamp and now - stamp < CACHE_SIZE_TTL:
-        return int(cached_val)
-    total = 0
+#: 后台扫描线程的并发闸门：同一个插件实例同一时刻只允许一个扫描在飞
+#: （`/bootstrap` 每拍都可能发现缓存过期，没有这道闸就会拍出一堆重复扫描线程）。
+_CACHE_SIZE_LOCK = threading.Lock()
+_CACHE_SIZE_SCANNING: Set[int] = set()
+
+
+def scan_cache_size() -> int:
+    """真的扫一遍数据根（阻塞、只读、按 `(st_dev, st_ino)` 去重）。
+
+    这是 `cache_size()` 里唯一会碰磁盘的那一段，被拆出来是为了让调用方能把它放到
+    后台线程（`/bootstrap` 那条热路径绝不在这里同步等）。
+    """
     try:
-        total = unique_size([p for p in paths.data_root().rglob("*") if p.is_file()])
+        return unique_size([p for p in paths.data_root().rglob("*") if p.is_file()])
     except OSError as error:
         logger.error(f"AVHelper 统计缓存体积失败：{error}")
-    plugin._cache_size_cache = (now, total)
+        return 0
+
+
+def _cache_size_worker(plugin: Any, key: int) -> None:
+    """后台重算一次体积并写回内存缓存（守护线程里跑，绝不向外抛）。"""
+    try:
+        total = scan_cache_size()
+        plugin._cache_size_cache = (time.time(), int(total))
+    except Exception as error:                    # pragma: no cover - 兜底，别让线程炸掉进程日志
+        logger.error(f"AVHelper 后台统计缓存体积失败：{error}")
+    finally:
+        with _CACHE_SIZE_LOCK:
+            _CACHE_SIZE_SCANNING.discard(key)
+
+
+def start_cache_size_refresh(plugin: Any) -> bool:
+    """启动一次后台单飞（single-flight）重算；已有扫描在飞时直接返回 False。
+
+    单飞按**插件实例**记账（`id(plugin)`）：多实例（分身）各自扫各自的目录，
+    而同一实例上连拍十次 `/bootstrap` 也只会起一个线程。
+    """
+    key = id(plugin)
+    with _CACHE_SIZE_LOCK:
+        if key in _CACHE_SIZE_SCANNING:
+            return False
+        _CACHE_SIZE_SCANNING.add(key)
+    try:
+        thread = threading.Thread(
+            target=_cache_size_worker,
+            args=(plugin, key),
+            name="avhelper-cache-size",
+            daemon=True,
+        )
+        thread.start()
+    except RuntimeError as error:                 # pragma: no cover - 线程起不来就退回旧值
+        logger.warning(f"AVHelper 缓存体积后台统计未启动：{error}")
+        with _CACHE_SIZE_LOCK:
+            _CACHE_SIZE_SCANNING.discard(key)
+        return False
+    return True
+
+
+def cache_size(plugin: Any, force: bool = False) -> int:
+    """缓存目录当前占用（字节）：Stale-While-Revalidate，**热路径不阻塞**。
+
+    三档语义（`/bootstrap` 每 15~60 秒问一次，这里一秒都不许等磁盘）：
+
+    1. 内存值未过期（`now - stamp < CACHE_SIZE_TTL`）→ 直接返回，不碰磁盘；
+    2. 已过期且 `force=False` → **立刻返回上次的值**（冷启动时是 0），同时起一个
+       后台单飞线程重算，下一拍轮询就能拿到精确体积；
+    3. `force=True`（手动清缓存后 / 预热 / 单测显式要求）→ 当场同步重算，
+       保证「清理缓存」回执里的体积一定是清理之后的数。
+    """
+    now = time.time()
+    stamp, cached_val = plugin._cache_size_cache
+    if not force:
+        if stamp and now - stamp < CACHE_SIZE_TTL:
+            return int(cached_val)
+        start_cache_size_refresh(plugin)
+        return int(cached_val)
+    total = scan_cache_size()
+    plugin._cache_size_cache = (time.time(), int(total))
     return int(total)
 
 
 def cache_size_forget(plugin: Any) -> None:
-    """让缓存体积的内存缓存失效。"""
+    """让缓存体积的内存缓存失效（下一拍 `/bootstrap` 先回旧值、后台再重算）。"""
     plugin._cache_size_cache = (0.0, 0)
 
 

@@ -38,6 +38,8 @@ import ErrorState from '../common/ErrorState.vue'
 import Thumb from '../common/Thumb.vue'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
 import { useHostConfirm } from '../../composables/useHostDialogs'
+import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
+import { sharedViewCache } from '../../composables/viewCache'
 import { usePagedList } from '../../composables/usePagedList'
 import { safeUrl } from '../../composables/safeUrl'
 import {
@@ -93,7 +95,7 @@ const confirm = useHostConfirm()
  * 本视图在「下载」栏里由 `DownloadsView` 挂载，事件由它原样上抛给 `Console.vue`。
  */
 const emit = defineEmits<{
-  (event: 'openMovie', payload: { number: string; id: string }): void
+  (event: 'openMovie', payload: OpenMoviePayload): void
 }>()
 
 /** 台账全量（后端已按完成时间倒序，前端不再排序）。 */
@@ -116,6 +118,21 @@ const deletingKey = ref('')
 
 /** 首屏骨架行数：够铺满一屏、又不至于把表格撑得很长。 */
 const SKELETON_ROWS = 6
+
+/**
+ * 切栏 SWR 快照（阶段五 05，两个范围档各一份）。
+ *
+ * 数据台切栏是卸载重建（`<component :is>`，没有 keep-alive）；本页在「下载」栏里由
+ * `DownloadsView` 用 `v-show` 藏着（页签切换不重建），但从别的栏目切回「下载」仍会重挂。
+ * 快照让那次重挂直接画出上次的表格，只有超过 TTL（30s）才后台静默刷新。
+ *
+ * 必须是 `sharedViewCache`（模块级单例）：`createViewCache()` 每个组件实例各一份，重挂即空。
+ *
+ * 用户能明确要求"看最新"的四条路径全部 `invalidate()`：手动刷新、移除记录、
+ * 标记记忆、忘掉记录 —— 删掉的行绝不允许从快照里诈尸。
+ */
+const downloadsCache = sharedViewCache<{ items: DownloadRecord[]; counts: DownloadCounts | null }>('history.downloads')
+const memoryCache = sharedViewCache<{ items: MemoryRecord[]; counts: MemoryCounts | null }>('history.memory')
 
 /** 过滤后的行（搜索 + 只看不在库）。 */
 const rows = computed<DownloadRecord[]>(() =>
@@ -290,6 +307,8 @@ async function load(notify = false): Promise<void> {
     items.value = parsed.items
     serverCounts.value = parsed.counts
     loaded.value = true
+    // 写回模块级快照：下次切回本栏 0ms 出表格
+    downloadsCache.set({ items: items.value, counts: serverCounts.value })
   } catch (err) {
     error.value = errorText(err)
     if (notify) t.warning(`下载历史读取失败：${error.value}`)
@@ -338,6 +357,9 @@ async function removeRecord(item: DownloadRecord): Promise<void> {
     const parsed = readList(response)
     items.value = parsed.items
     serverCounts.value = parsed.counts
+    // 删掉的行不允许从切栏快照里诈尸：先失效，再把新结果写回快照
+    downloadsCache.invalidate()
+    downloadsCache.set({ items: items.value, counts: serverCounts.value })
     // 要看记录条目的数量变化，右栏「运行概况」不涉及台账，所以本视图只给自己刷新。
     loaded.value = true
     t.success('已移除记录')
@@ -362,14 +384,15 @@ function rowKey(item: DownloadRecord, index: number): string {
 function openMovie(item: DownloadRecord): void {
   const number = String(displayNumber(item) || '')
   if (!number) return
-  emit('openMovie', { number, id: '' })
+  // 台账行里已有的封面 / 片名 / 演员顺带当种子摘要：抽屉首帧就能画出来（阶段五 05）
+  emit('openMovie', { number, id: '', seed: seedFromCard(item) })
 }
 
 /** 记忆行点小封面或番号：同样打开详情抽屉（番号优先，空才用 key）。 */
 function openMemoryMovie(row: MemoryRecord): void {
   const number = String(row.number || row.key || '').trim()
   if (!number) return
-  emit('openMovie', { number, id: '' })
+  emit('openMovie', { number, id: '', seed: seedFromCard(row) })
 }
 
 /**
@@ -483,6 +506,8 @@ function applyMemoryList(response: unknown): void {
   memoryItems.value = parsed.items
   memoryServerCounts.value = parsed.counts
   memoryLoaded.value = true
+  // 写回快照：下次进记忆档 / 切栏回来 0ms 出表格
+  memoryCache.set({ items: memoryItems.value, counts: memoryServerCounts.value })
 }
 
 /** 读记忆（首进记忆档懒加载；`notify=true` 是手动刷新）。 */
@@ -503,11 +528,12 @@ async function loadMemory(notify = false): Promise<void> {
   }
 }
 
-/** 切范围：切到记忆档时还没读过就懒加载一次。 */
+/** 切范围：切到记忆档时先接上快照（秒开），快照过期才后台静默刷新。 */
 function pickScope(next: HistoryScope): void {
   if (scope.value === next) return
   scope.value = next
-  if (next === 'memory' && !memoryLoaded.value) void loadMemory(false)
+  if (next !== 'memory') return
+  if (!restoreMemoryCache() || !memoryCache.isFresh()) void loadMemory(false)
 }
 
 /** 记忆行的演员：投影 `actors[]` 优先，没有才退回单串。 */
@@ -574,6 +600,8 @@ async function saveMemory(row: MemoryRecord, status: 'discarded' | 'seen', withN
       t.warning(`标记失败：${String(res.message || '请稍后重试')}`)
       return
     }
+    // 标记后记录状态变了：先失效快照，再用回执写回最新一份（绝不让旧状态诈尸）
+    memoryCache.invalidate()
     applyMemoryList(res)
     noteDialog.value = false
     t.success(String(res.message || (status === 'discarded' ? '已标记为不收藏' : '已改回已看过')))
@@ -609,6 +637,7 @@ async function forgetMemory(row: MemoryRecord): Promise<void> {
   }
   memoryBusyKey.value = key
   try {
+    memoryCache.invalidate()
     applyMemoryList(await client.delete(MEMORY_ENDPOINT, { params: { key, clear_download: 1 } }))
     noteDialog.value = false
     t.success('已忘掉记录')
@@ -625,10 +654,51 @@ function memoryBusy(row: MemoryRecord): boolean {
   return !!memoryBusyKey.value && memoryBusyKey.value === String(row.key || row.number || '')
 }
 
-// 首次挂载就读：这一栏没有轮询（台账只在自己删/插件写入时变化，没有秒级需求），
-// 每次切到本栏壳都会重挂组件（`:key="section"`），所以"进来就是最新的"。
+/**
+ * 从快照恢复下载台账（0ms 出表格）。
+ *
+ * 只恢复数据，不恢复 `loading` / `error` / 搜索词 —— 那些是瞬时态，
+ * 而搜索词本来就该是“这一趟进来”的选择（用户没要求跨卸载保留）。
+ */
+function restoreDownloadsCache(): boolean {
+  const snapshot = downloadsCache.get()
+  if (!snapshot) return false
+  items.value = snapshot.items as DownloadRecord[]
+  serverCounts.value = snapshot.counts
+  loaded.value = true
+  return true
+}
+
+/** 从快照恢复记忆档（同样只恢复数据）。 */
+function restoreMemoryCache(): boolean {
+  const snapshot = memoryCache.get()
+  if (!snapshot) return false
+  memoryItems.value = snapshot.items as MemoryRecord[]
+  memoryServerCounts.value = snapshot.counts
+  memoryLoaded.value = true
+  return true
+}
+
+/** 工具条那颗「↻ 刷新」：用户明确要求看最新的 → 丢快照 + 强刷。 */
+function refreshDownloads(): void {
+  downloadsCache.invalidate()
+  void load(true)
+}
+
+function refreshMemory(): void {
+  memoryCache.invalidate()
+  void loadMemory(true)
+}
+
+// 首次挂载：先拿快照 0ms 出表格，再按 TTL 决定要不要后台静默刷新。
+//
+// 这一栏没有轮询（台账只在自己删 / 插件写入时变化，没有秒级需求）；壳切栏会重挂组件，
+// 快照只用来免掉“清空 + 骨架 + 等一次 GET”的闪烁。
 onMounted(() => {
-  void load(false)
+  if (!restoreDownloadsCache() || !downloadsCache.isFresh()) void load(false)
+  // 记忆档默认不加载（懒加载）；已读过的快照先接上（切过去就是秒开），
+  // 快照过旧就留着旧数据（SWR），`pickScope` 会在切过去时补一次静默刷新。
+  restoreMemoryCache()
 })
 </script>
 
@@ -678,7 +748,7 @@ onMounted(() => {
           label="只看未入库"
         />
 
-        <v-btn variant="outlined" size="small" :loading="loading" @click="load(true)">↻ 刷新</v-btn>
+        <v-btn variant="outlined" size="small" :loading="loading" @click="refreshDownloads">↻ 刷新</v-btn>
       </template>
 
       <template v-else>
@@ -697,7 +767,7 @@ onMounted(() => {
           aria-label="按番号、标题、演员或备注过滤记忆足迹"
         />
 
-        <v-btn variant="outlined" size="small" :loading="memoryLoading" @click="loadMemory(true)">↻ 刷新</v-btn>
+        <v-btn variant="outlined" size="small" :loading="memoryLoading" @click="refreshMemory">↻ 刷新</v-btn>
       </template>
     </div>
 

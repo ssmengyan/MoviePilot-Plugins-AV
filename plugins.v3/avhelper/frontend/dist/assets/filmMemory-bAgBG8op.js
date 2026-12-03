@@ -147,4 +147,4 @@ function memoryQueryHit(row, text, normKey) {
   return !!key && number.includes(key) || hay.includes(needle);
 }
 
-export { shouldConfirmDuplicate as a, memoryQueryHit as b, memoryStatusText as c, duplicateConfirmMessage as d, memoryStatusTone as e, memoryResponse as f, seenTooltip as g, isSeenOrOwned as i, memoryMatches as m, parseMemoryList as p, seenBadge as s };
+export { seenBadge as a, memoryQueryHit as b, memoryStatusText as c, duplicateConfirmMessage as d, memoryStatusTone as e, memoryResponse as f, seenTooltip as g, isSeenOrOwned as i, memoryMatches as m, parseMemoryList as p, shouldConfirmDuplicate as s };

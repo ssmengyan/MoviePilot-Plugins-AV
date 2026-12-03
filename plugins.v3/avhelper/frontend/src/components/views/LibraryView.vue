@@ -62,6 +62,8 @@ import PosterGridSkeleton from '../common/PosterGridSkeleton.vue'
 import type { CardMovie } from '../common/NumCard.vue'
 import { createDetailPrefetcher } from '../../composables/prefetchDetail'
 import { createLibraryRefresher } from '../../composables/libraryRefresh'
+import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
+import { sharedViewCache } from '../../composables/viewCache'
 import { usePagedList } from '../../composables/usePagedList'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
 
@@ -79,7 +81,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   /** 点卡片：把番号交出去，由壳打开「影片详情」抽屉（与发现榜单同一个事件名与形状）。 */
-  (event: 'openMovie', payload: { number: string; id: string }): void
+  (event: 'openMovie', payload: OpenMoviePayload): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -115,6 +117,21 @@ const loaded = ref(false)
 
 /** 搜索词：番号 / 片名 / 演员，本地过滤。 */
 const query = ref('')
+
+/**
+ * 切栏 SWR 快照（阶段五 05）。
+ *
+ * 数据台是 `<component :is>` 切栏（**没有 keep-alive**），切走就是卸载；以前每次切回本栏
+ * 都要清空列表 + 画整页骨架 + 等一次 `GET /library`（实测约 1 秒的闪烁）。现在挂载时
+ * 先拿快照 0ms 画出上次的列表，只有快照过期（>30s）才在后台静默刷新。
+ *
+ * 必须是 `sharedViewCache`（模块级单例）而不能是 `createViewCache()`：后者每个组件实例
+ * 都新建一份，切栏重挂就又是空的。
+ *
+ * 手动「刷新」与「重刷元数据」都会 `invalidate()`：那是用户明确要求看最新的两条路径，
+ * 绝不能让快照冒充结果。
+ */
+const viewCache = sharedViewCache<{ items: CardMovie[]; total: number; libraryReady: boolean }>('library')
 
 /** 过滤后的行。 */
 const rows = computed<CardMovie[]>(() => {
@@ -193,6 +210,12 @@ async function load(fresh = false, notify = false): Promise<void> {
     // 字段缺省（老后端）时按"连上了"处理：宁可显示"库里没有片子"，也别乱指路去查设置
     libraryReady.value = payload?.libraryReady === undefined ? true : !!payload.libraryReady
     loaded.value = true
+    // 写回模块级快照：下次切回本栏 0ms 出列表（只存数据，不存 `loading` / `error` 这些瞬时态）
+    viewCache.set({
+      items: items.value,
+      total: total.value,
+      libraryReady: libraryReady.value,
+    })
     if (notify) t.success(`共 ${total.value} 部`)
   } catch (err) {
     error.value = errorText(err)
@@ -204,12 +227,30 @@ async function load(fresh = false, notify = false): Promise<void> {
 
 /** 点卡片：交给壳开详情抽屉（在线详情：简介 / 资料 / 预览图 / 磁力 / 长图）。 */
 function openCard(movie: CardMovie): void {
-  emit('openMovie', { number: String(movie.number || ''), id: String(movie.id || '') })
+  // 顺带把卡片已有的字段当种子摘要交给抽屉：首帧立刻有封面与番号，不用对着空白等详情
+  emit('openMovie', {
+    number: String(movie.number || ''),
+    id: String(movie.id || ''),
+    seed: seedFromCard(movie),
+  })
 }
 
 /** 鼠标进入卡片：抢跑一次详情（点下去时多半已经在路上）。 */
 function hoverCard(movie: CardMovie): void {
   prefetcher.enqueue(movie.number, movie.id)
+}
+
+/**
+ * 「重刷元数据」（卡片右下角那颗）：通知媒体服务器重刷成功后，**丢掉切栏快照**。
+ *
+ * 重刷的意义就是换封面/元数据，不失效的话用户切走再回来会看到旧快照里的旧图
+ * （快照里存的是整行卡片数据）。刷新成功后再静默重拉一次，新结果立即进列表。
+ */
+async function refreshCard(itemId: string): Promise<void> {
+  const ok = await refreshItem(itemId)
+  if (!ok) return
+  viewCache.invalidate()
+  await load(false, false)
 }
 
 /** 卡片 key：番号 + 下标（同一番号理论上不会重复，防后端异常数据把 key 撞了）。 */
@@ -265,9 +306,32 @@ onBeforeUnmount(() => {
   prefetcher.flush()
 })
 
-// 首屏就读：这一栏没有轮询（库只在 Emby 侧变动，没有秒级需求），
-// 每次切到本栏壳都会重挂组件（`:key="section"`），所以"进来就是最新的"。
-void load(false, false)
+// 首屏：先拿切栏快照（0ms 出列表），再按需静默刷新。
+//
+// 这一栏没有轮询（库只在媒体服务器侧变动，没有秒级需求）；壳切栏会重挂组件，
+// 所以“进来就是最新的”仍成立 —— 快照只用于免掉那次“清空 + 骨架 + 等 1 秒”的闪烁。
+// 快照过期（>30s）时后台静默重拉，回来后平滑替换；手动「刷新」走 `load(true, true)`。
+function restoreFromCache(): boolean {
+  const snapshot = viewCache.get()
+  if (!snapshot) return false
+  items.value = snapshot.items as CardMovie[]
+  total.value = snapshot.total
+  libraryReady.value = snapshot.libraryReady
+  loaded.value = true
+  return true
+}
+
+/** 工具条那颗「↻ 刷新」：用户明确要求看最新的 → 丢快照 + 强刷。 */
+function refreshNow(): void {
+  viewCache.invalidate()
+  void load(true, true)
+}
+
+if (restoreFromCache() && viewCache.isFresh()) {
+  // 快照还在 TTL 内：一帧都不刷（切栏来回不该产生任何请求）
+} else {
+  void load(false, false)
+}
 </script>
 
 <template>
@@ -289,7 +353,7 @@ void load(false, false)
         aria-label="按番号、片名或演员过滤已入库的番号"
       />
 
-      <v-btn variant="outlined" size="small" :loading="loading" @click="load(true, true)">↻ 刷新</v-btn>
+      <v-btn variant="outlined" size="small" :loading="loading" @click="refreshNow">↻ 刷新</v-btn>
     </div>
 
     <!-- 计数：过滤只改下面的**行数**，总数仍是库里全部 -->
@@ -358,7 +422,7 @@ void load(false, false)
                 :disabled="isRefreshing(movie.lib?.id)"
                 title="通知 Emby 重刷元数据"
                 aria-label="通知 Emby 重刷元数据"
-                @click.stop="refreshItem(movie.lib?.id)"
+                @click.stop="refreshCard(movie.lib?.id || '')"
               />
             </template>
           </NumCard>

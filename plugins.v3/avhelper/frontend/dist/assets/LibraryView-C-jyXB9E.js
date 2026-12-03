@@ -1,10 +1,12 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
-import { N as NumCard } from './NumCard-CmMwMH0D.js';
+import { N as NumCard } from './NumCard-DBHMAo96.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-COfMu03l.js';
 import { c as createDetailPrefetcher } from './prefetchDetail-DgM0Hk7e.js';
 import { c as createLibraryRefresher } from './libraryRefresh-D9H2rizj.js';
+import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
+import { s as sharedViewCache } from './viewCache-BluNJayU.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BjaE5nzs.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
@@ -45,6 +47,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const error = ref("");
     const loaded = ref(false);
     const query = ref("");
+    const viewCache = sharedViewCache("library");
     const rows = computed(() => {
       const keyword = String(query.value || "").trim().toLowerCase();
       if (!keyword) return items.value;
@@ -85,6 +88,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         total.value = Number(payload?.total || list.length) || list.length;
         libraryReady.value = payload?.libraryReady === void 0 ? true : !!payload.libraryReady;
         loaded.value = true;
+        viewCache.set({
+          items: items.value,
+          total: total.value,
+          libraryReady: libraryReady.value
+        });
         if (notify) t.success(`共 ${total.value} 部`);
       } catch (err) {
         error.value = errorText(err);
@@ -94,10 +102,20 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
     }
     function openCard(movie) {
-      emit("openMovie", { number: String(movie.number || ""), id: String(movie.id || "") });
+      emit("openMovie", {
+        number: String(movie.number || ""),
+        id: String(movie.id || ""),
+        seed: seedFromCard(movie)
+      });
     }
     function hoverCard(movie) {
       prefetcher.enqueue(movie.number, movie.id);
+    }
+    async function refreshCard(itemId) {
+      const ok = await refreshItem(itemId);
+      if (!ok) return;
+      viewCache.invalidate();
+      await load(false, false);
     }
     function cardKey(movie, index) {
       return `${movie.number || ""}#${index}`;
@@ -134,14 +152,29 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     onBeforeUnmount(() => {
       prefetcher.flush();
     });
-    void load(false, false);
+    function restoreFromCache() {
+      const snapshot = viewCache.get();
+      if (!snapshot) return false;
+      items.value = snapshot.items;
+      total.value = snapshot.total;
+      libraryReady.value = snapshot.libraryReady;
+      loaded.value = true;
+      return true;
+    }
+    function refreshNow() {
+      viewCache.invalidate();
+      void load(true, true);
+    }
+    if (restoreFromCache() && viewCache.isFresh()) ; else {
+      void load(false, false);
+    }
     return (_ctx, _cache) => {
       const _component_v_text_field = _resolveComponent("v-text-field");
       const _component_v_btn = _resolveComponent("v-btn");
       const _component_v_chip = _resolveComponent("v-chip");
       return _openBlock(), _createElementBlock("div", _hoisted_1, [
         _createElementVNode("div", _hoisted_2, [
-          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "avh-library__spacer" }, null, -1)),
+          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "avh-library__spacer" }, null, -1)),
           _createVNode(_component_v_text_field, {
             modelValue: query.value,
             "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => query.value = $event),
@@ -159,9 +192,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             variant: "outlined",
             size: "small",
             loading: loading.value,
-            onClick: _cache[1] || (_cache[1] = ($event) => load(true, true))
+            onClick: refreshNow
           }, {
-            default: _withCtx(() => _cache[3] || (_cache[3] = [
+            default: _withCtx(() => _cache[2] || (_cache[2] = [
               _createTextVNode("↻ 刷新")
             ])),
             _: 1
@@ -174,7 +207,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             color: "success",
             label: ""
           }, {
-            default: _withCtx(() => _cache[5] || (_cache[5] = [
+            default: _withCtx(() => _cache[4] || (_cache[4] = [
               _createTextVNode("已入库")
             ])),
             _: 1
@@ -185,7 +218,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           key: 1,
           message: `已入库列表读取失败：${error.value}`,
           retrying: loading.value,
-          onRetry: _cache[2] || (_cache[2] = ($event) => load(false, false))
+          onRetry: _cache[1] || (_cache[1] = ($event) => load(false, false))
         }, null, 8, ["message", "retrying"])) : loading.value && !items.value.length ? (_openBlock(), _createBlock(PosterGridSkeleton, {
           key: 2,
           count: 12
@@ -228,7 +261,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         disabled: _unref(isRefreshing)(movie.lib?.id),
                         title: "通知 Emby 重刷元数据",
                         "aria-label": "通知 Emby 重刷元数据",
-                        onClick: _withModifiers(($event) => _unref(refreshItem)(movie.lib?.id), ["stop"])
+                        onClick: _withModifiers(($event) => refreshCard(movie.lib?.id || ""), ["stop"])
                       }, null, 8, ["loading", "disabled", "onClick"])
                     ]),
                     key: "0"
@@ -250,6 +283,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-b8833b2e"]]);
+const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d2f8eb32"]]);
 
 export { LibraryView as default };

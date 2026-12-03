@@ -527,7 +527,8 @@ class TestImageProxy:
         first = plugin.api_img(img_req(), url="https://tp.spfcas.com/x.jpg")
         assert first.status_code == 200
         etag = str(first.headers.get("etag") or "")
-        assert etag and first.headers.get("cache-control") == "public, no-cache"
+        # 图床 URL 图内容不可变 → 24 小时浏览器本地直取（切栏 0 请求）；媒体库原图仍走 no-cache
+        assert etag and first.headers.get("cache-control") == "public, max-age=86400"
         again = plugin.api_img(img_req(if_none_match=etag), url="https://tp.spfcas.com/x.jpg")
         assert again.status_code == 304 and again.body in (b"", None)
         monkeypatch.setattr(api_mod.imgproxy, "fetch", lambda url, proxy="": b"\xff\xd8\xff\xe0other")
