@@ -109,6 +109,11 @@ def _bands(width=1400, height=1000):
 
 ALLOWED_EXACT = [
     "https://tp.spfcas.com/rhe951l4q/covers/96/96GB0p.jpg",
+    # JavDB 图床现役域名（2026-12-05，Issue #8）：与旧域同一条 CDN、同样的 XOR 包装
+    "https://tp.mllsh.com/rhe951l4q/covers/qa/qA33DD.jpg",
+    "https://tp.mllsh.com/rhe951l4q/small_covers/qa/qA33DD.jpg",
+    "https://tp.mllsh.com/rhe951l4q/samples/qa/qA33DD_l_0.jpg",
+    "https://tp.mllsh.com/rhe951l4q/avatars/kg/kGqY.jpg",
     "https://images.projectjav.com/data/screenshots/snos-380.jpg?v=1791538589",
     "https://cf.javfree.me/HLIC/GVH-883-1080p.jpeg",
     "https://img.j-cdn.com/avatar/60390.jpg",
@@ -133,6 +138,10 @@ REJECTED = [
     "https://dmm.co.jp/x.jpg",
     "https://nottp.spfcas.com/x.jpg",               # 精确域不认子域
     "https://tp.spfcas.com.evil.com/x.jpg",
+    "https://nottp.mllsh.com/x.jpg",               # 现役域同样是精确匹配
+    "https://tp.mllsh.com.evil.com/x.jpg",
+    "https://mllsh.com/x.jpg",                     # 裸域不在白名单（只有 tp. 这个子域）
+    "https://ftp.mllsh.com/cover/95114/96/96/96239p.jpg",   # 公网已 NXDOMAIN 的老图床：不放行（Issue #8）
     "https://raw.githubusercontent.com.evil.com/x.jpg",
     # GitHub / jsdelivr 只放行 gfriends 仓库（0.9.4 B1）：别把公共 CDN 当自家图床
     "https://raw.githubusercontent.com/evil/repo/master/x.png",
@@ -143,6 +152,7 @@ REJECTED = [
     "https://pic.duga.jp/unsecure/firststar/1968/noauth/jacket.jpg",
     # scheme
     "http://tp.spfcas.com/x.jpg",
+    "http://tp.mllsh.com/x.jpg",
     "http://pics.dmm.co.jp/digital/video/x/x.jpg",
     "ftp://tp.spfcas.com/x.jpg",
     "//tp.spfcas.com/x.jpg",
@@ -155,10 +165,12 @@ REJECTED = [
     "https://2130706433/x.jpg",
     # `@` 混淆（userinfo）
     "https://tp.spfcas.com@evil.com/x.jpg",
+    "https://tp.mllsh.com@evil.com/x.jpg",
     "https://evil.com@tp.spfcas.com/x.jpg",
     "https://user:pw@tp.spfcas.com/x.jpg",   # sensitive-ok 反例：userinfo 混淆正是要挡的写法
     # 非标端口
     "https://tp.spfcas.com:8080/x.jpg",
+    "https://tp.mllsh.com:8080/x.jpg",
     "https://tp.spfcas.com:abc/x.jpg",
     # 空 / 畸形
     "",
@@ -221,6 +233,7 @@ def test_upgrade_scheme_only_for_whitelisted(imgproxy):
 def test_referer_policy(imgproxy):
     """每个 host 的 Referer 按实测定；未知 host 走历史默认值。"""
     assert imgproxy.referer_for("tp.spfcas.com") == "https://javdb.com/"
+    assert imgproxy.referer_for("tp.mllsh.com") == "https://javdb.com/"   # 现役域：实测三种 Referer 全 200
     assert imgproxy.referer_for("images.projectjav.com") == "https://projectjav.com/"
     assert imgproxy.referer_for("cf.javfree.me") == ""
     assert imgproxy.referer_for("img.j-cdn.com") == "https://javtxt.net/"   # 严格：只有它放行
@@ -234,12 +247,38 @@ def test_referer_policy(imgproxy):
 
 def test_fetch_sends_referer_per_host(imgproxy, cache_root, monkeypatch):
     jpeg = b"\xff\xd8\xff\xdb" + b"\x00" * 64
-    http = _FakeHTTP(jpeg, jpeg)
+    http = _FakeHTTP(jpeg, jpeg, jpeg)
     monkeypatch.setattr(imgproxy, "_open", http)
     imgproxy.fetch("https://images.projectjav.com/a.jpg")
     imgproxy.fetch("https://img.j-cdn.com/avatar/1.jpg")
+    imgproxy.fetch("https://tp.mllsh.com/rhe951l4q/covers/qa/qA33DD.jpg")
     assert http.calls[0]["headers"]["Referer"] == "https://projectjav.com/"
     assert http.calls[1]["headers"]["Referer"] == "https://javtxt.net/"
+    assert http.calls[2]["headers"]["Referer"] == "https://javdb.com/"
+
+
+def test_fetch_unwraps_mllsh_xor_wrapped_jpeg(imgproxy, cache_root, monkeypatch):
+    """Issue #8 的回归用例：现役图床 tp.mllsh.com 的封面必须能取到并解包成 JPEG。
+
+    2026-12-05 实测它与 tp.spfcas.com 是同一条 CDN：同一路径字节完全相同，
+    `Content-Type: application/octet-stream`、首字节为 XOR key。改前 `is_allowed()`
+    直接拒绝（白名单只有旧域）→ `/img` 连请求都不发就回 404，封面/预览图全线空白。
+    """
+    jpeg = b"\xff\xd8\xff\xe0" + b"Exif" + bytes(range(256)) * 2
+    key = 0x5A                                   # 实测封面首字节就是 0x5A
+    wrapped = bytes([key]) + bytes(b ^ key for b in jpeg)
+    http = _FakeHTTP(wrapped)
+    monkeypatch.setattr(imgproxy, "_open", http)
+
+    url = "https://tp.mllsh.com/rhe951l4q/covers/qa/qA33DD.jpg"
+    assert imgproxy.is_allowed(url) is True
+    assert imgproxy.cached(url) is False
+    assert imgproxy.fetch(url) == jpeg
+    assert http.urls == [url]
+    assert imgproxy.cached(url) is True
+    # 命中缓存不再发请求，且第二次拿到的仍是解包后的 JPEG
+    assert imgproxy.fetch(url) == jpeg
+    assert len(http.calls) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -583,6 +622,7 @@ def test_github_and_jsdelivr_are_path_scoped(imgproxy):
     assert imgproxy.is_allowed("https://cdn.jsdelivr.net/gh/evil/evil@main/x.jpg") is False
     # 其余白名单域不受路径限制（图床整站都是图）
     assert imgproxy.is_allowed("https://tp.spfcas.com/anything/goes.jpg")
+    assert imgproxy.is_allowed("https://tp.mllsh.com/anything/goes.jpg")
 
 
 def test_oversized_body_is_dropped(imgproxy, cache_root, monkeypatch):

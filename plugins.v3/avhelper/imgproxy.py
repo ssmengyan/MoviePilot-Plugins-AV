@@ -3,13 +3,13 @@
 **本模块的两条职责**
 
 1. `fetch()` —— 浏览器直出的图床原图。带 host 白名单（防 SSRF）与按 host 的 Referer 策略。
-   JavDB 图床 `tp.spfcas.com` 返回 `application/octet-stream` 且字节为 XOR 包装：
+   JavDB 图床 `tp.mllsh.com` / `tp.spfcas.com` 返回 `application/octet-stream` 且字节为 XOR 包装：
    首字节为 key，其余逐字节异或后才是 JPEG（`unwrap()` 解包，解包后校验魔数再缓存）。
 2. `emby_image()` —— 局域网 Emby 原图直取（`?emby=<item_id>` / `?emby_person=<person_id>`）。
    封面写进 Emby 之后前端一律走这条，host/apikey 由调用方（`__init__.py`）传，本模块不读配置。
 
 **白名单是按实测定的（2026-10-14，见 `_tmp/s5/REPORT-S5.md`）**，不是猜的：
-精确域 6 个 + 后缀域 2 个；每个 host 的 Referer 取值也都有实测依据（见 `REFERERS` 注释）。
+精确域 8 个 + 后缀域 2 个；每个 host 的 Referer 取值也都有实测依据（见 `REFERERS` 注释）。
 `is_allowed()` 的 SSRF 约束：只认 `https`、host 必须等于白名单域或以 `.`+后缀域结尾
 （`evil-jdbstatic.com` 不通过）、`netloc` 不许带 userinfo（`@` 混淆）与端口、IP 字面量一律拒绝。
 
@@ -28,13 +28,18 @@ from typing import Any, Dict, Optional, Tuple
 from . import paths
 
 # ---------------------------------------------------------------------------
-# 白名单（2026-10-14 实测出现域；见 _tmp/s5/hosts.json 与 REPORT-S5.md）
+# 白名单（2026-10-14 实测出现域；见 _tmp/s5/hosts.json 与 REPORT-S5.md；
+# 2026-12-05 补 tp.mllsh.com —— JavDB 图床换域，见 ALLOWED_HOSTS 内注释）
 # ---------------------------------------------------------------------------
 
 #: 精确匹配的图床域。
 ALLOWED_HOSTS = {
     # JavDB App API 图床（封面/小图/演员头像/剧照）——线上库实测出现 6866 次，绝对主力
     "tp.spfcas.com",
+    # JavDB App API 图床的**现役域名**（2026-12-05 实测 javdb-cli 0.8.2~0.8.5 全部只给这个域）：
+    # 与 tp.spfcas.com 是同一条 CDN（同一路径字节完全相同，sha1 一致），同样 octet-stream + XOR 包装。
+    # 旧域仍留着 —— 7 天详情缓存与 kv:num2thumb 里的老地址还要取，别让它们一夜之间全 404。
+    "tp.mllsh.com",
     # 长缩略图主源（projectjav 的剧照长图，WebP，校验 Referer）
     "images.projectjav.com",
     # 长缩略图备源（javfree 的剧照长图，WebP，不校验 Referer）
@@ -68,6 +73,8 @@ ALLOWED_SUFFIXES = (
 REFERERS: Dict[str, str] = {
     # 实测 4 种 Referer（空/自身/javdb/MP 页面）全 200；沿用 javdb 域名（保守、与 0.6.x 行为一致）
     "tp.spfcas.com": "https://javdb.com/",
+    # 2026-12-05 实测空 / javdb / mllsh 三种 Referer 全 200（同一条 CDN，口径与旧域保持一致）
+    "tp.mllsh.com": "https://javdb.com/",
     # 实测：空 Referer 200、`https://projectjav.com/` 200；`https://javdb.com/` 与 MP 页面一律 403。
     # 注意空 Referer 只是"这次放行"，站方随时可能收紧 → 固定发自己域名最稳。
     "images.projectjav.com": "https://projectjav.com/",
