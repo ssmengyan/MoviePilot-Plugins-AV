@@ -15,12 +15,26 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import {
-  blankBtSource,
   str,
-  toBtSources,
   type BtSourceItem,
   type SiteOption,
 } from '../../composables/settingsModel'
+import {
+  addBtSource as addBtRow,
+  applyBtSources,
+  btDirty,
+  btIssuesText,
+  btLoadError,
+  btLoading,
+  btRows,
+  btSourceIssues,
+  btSourcesPayload,
+  loadBtSources,
+  moveBtSource as moveBtRow,
+  patchBtSource as patchBtRow,
+  removeBtSource as removeBtRow,
+  type BtSourceIssue,
+} from '../../composables/btSourcesDraft'
 import {
   errorText,
   hostToast,
@@ -61,16 +75,24 @@ const prefText = computed(() =>
 /* ---------- 外部 BT / 资源库源（v1.1.0 阶段三） ---------- *
  *
  * 这组配置**不进宿主配置**：它存在插件自管的 kv（`POST plugin/bt-sources`），
- * 所以有自己的「保存外部源」按钮，不跟设置台顶条的「保存修改」混在一起。
+ * 所以有自己的「保存外部源」按钮，不跟设置台顶条的「保存修改」混在一起
+ * （但**参与** `sectionDirty('sites')`，见 `btSourcesDraft.ts`）。
  * 地址必须是 http/https（与后端 `btsources.valid_url()` 同口径），保存时后端还会再归一一次。
+ *
+ * FND-007 的两条硬口径：
+ * 1. 每行有稳定 `uid`（模块级草稿里生成），删行/上下移之后「测试中」与测试结果仍挂在同一条源上；
+ *    旧实现用 `'draft-' + index`，删掉第 1 行后第 2 行的结果就串到上一行；
+ * 2. **非法行不再被静默过滤**：保存前先 `btSourceIssues()` 校验，有错就阻止保存 + 字段级标红，
+ *    并说清是第几行、哪个字段 —— 旧实现把非法行丢掉后照样弹「已保存」，用户填的源就这么没了。
  */
 const t = hostToast((props.toast ?? null) as HostToast | null)
 
-const btSources = ref<BtSourceItem[]>([])
-const btSaved = ref('[]')
-const btLoading = ref(false)
+/** 模块级草稿（`btSourcesDraft.ts`）：切栏卸载后不丢，`sectionDirty('sites')` 也读它。 */
+const btSources = btRows
 const btSaving = ref(false)
-const btError = ref('')
+const btSaveError = ref('')
+/** 上一次保存时算出来的字段级错误（按 uid 索引到行）。 */
+const btIssues = ref<BtSourceIssue[]>([])
 const btTesting = ref<Record<string, boolean>>({})
 const btTest = ref<Record<string, { ok: boolean; text: string }>>({})
 
@@ -79,90 +101,85 @@ const PROTOCOL_ITEMS = [
   { value: 'torznab', title: 'Torznab' },
 ]
 
-/** 每行的稳定 key：草稿里新加的行还没有 id，用下标兼底。 */
-function rowKey(index: number): string {
-  const row = btSources.value[index]
-  return row?.id || `draft-${index}`
-}
+const btError = computed(() => btSaveError.value || btLoadError.value)
 
-const btDirty = computed(() => JSON.stringify(btSources.value) !== btSaved.value)
-
-function applyBtSources(raw: unknown): void {
-  const rows = toBtSources(raw)
-  btSources.value = rows
-  btSaved.value = JSON.stringify(rows)
-}
-
-async function loadBtSources(): Promise<void> {
-  const client = props.api
-  if (!client || typeof client.get !== 'function') return
-  btLoading.value = true
-  btError.value = ''
-  try {
-    const payload: any = unwrap<any>(await client.get('plugin/bt-sources')) || {}
-    applyBtSources(payload.sources)
-  } catch (err) {
-    btError.value = errorText(err)
-  } finally {
-    btLoading.value = false
-  }
-}
-
-onMounted(() => {
-  void loadBtSources()
+const btIssueMap = computed<Record<string, BtSourceIssue>>(() => {
+  const map: Record<string, BtSourceIssue> = {}
+  for (const issue of btIssues.value) map[issue.uid] = issue
+  return map
 })
 
-function addBtSource(): void {
-  const next = blankBtSource(btSources.value.length + 1)
-  btSources.value = [...btSources.value, next]
+/** 名称字段的错误文案（空串 = 没问题）。 */
+function nameError(uid: string): string {
+  return btIssueMap.value[uid]?.name || ''
 }
 
-function removeBtSource(index: number): void {
-  btSources.value = btSources.value.filter((_row, i) => i !== index)
+/** 地址字段的错误文案（空串 = 没问题）。 */
+function urlError(uid: string): string {
+  return btIssueMap.value[uid]?.url || ''
+}
+
+/** 改过的行不再保留上一次保存时的红字（否则用户改了还一直红着）。 */
+function dropIssue(uid: string): void {
+  if (!btIssues.value.some(issue => issue.uid === uid)) return
+  btIssues.value = btIssues.value.filter(issue => issue.uid !== uid)
+}
+
+function addBtSource(): void {
+  btSaveError.value = ''
+  addBtRow()
+}
+
+/** 按 `uid` 删（不是按下标）：顺手清掉这一行的测试态，别的行不受影响。 */
+function removeBtSource(uid: string): void {
+  removeBtRow(uid)
+  dropIssue(uid)
+  const testing = { ...btTesting.value }
+  delete testing[uid]
+  btTesting.value = testing
+  const result = { ...btTest.value }
+  delete result[uid]
+  btTest.value = result
 }
 
 /** 上下移一位（顺序即优先级；移完统一重排 1..n）。 */
-function moveBtSource(index: number, delta: number): void {
-  const target = index + delta
-  if (target < 0 || target >= btSources.value.length) return
-  const rows = [...btSources.value]
-  const [row] = rows.splice(index, 1)
-  if (!row) return
-  rows.splice(target, 0, row)
-  btSources.value = rows.map((item, i) => ({ ...item, priority: i + 1 }))
+function moveBtSource(uid: string, delta: number): void {
+  moveBtRow(uid, delta)
 }
 
-/** 勾选/取消一个词的草稿更新（地址与名称由输入框直接 v-model）。 */
-function patchBtSource(index: number, patch: Partial<BtSourceItem>): void {
-  btSources.value = btSources.value.map((row, i) => (i === index ? { ...row, ...patch } : row))
+/** 输入框逐字更新（名称 / 地址 / 协议 / 优先级 / 开关）。 */
+function patchBtSource(uid: string, patch: Partial<BtSourceItem>): void {
+  patchBtRow(uid, patch)
+  dropIssue(uid)
 }
 
-async function testBtSource(index: number): Promise<void> {
+async function testBtSource(uid: string): Promise<void> {
   const client = props.api
-  const row = btSources.value[index]
+  const row = btSources.value.find(item => item.uid === uid)
   if (!row || !client || typeof client.post !== 'function') return
-  const key = rowKey(index)
-  btTesting.value = { ...btTesting.value, [key]: true }
+  // 请求体不带前端专用键 `uid`（后端只认它自己的字段，多传也无害，但没必要）。
+  const { uid: _uid, ...source } = row
+  btTesting.value = { ...btTesting.value, [uid]: true }
   try {
     const payload: any = unwrap<any>(
-      await client.post('plugin/bt-sources/test', { source: row }),
+      await client.post('plugin/bt-sources/test', { source }),
     ) || {}
     if (payload.ok) {
       btTest.value = {
         ...btTest.value,
-        [key]: { ok: true, text: `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms` },
+        [uid]: { ok: true, text: `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms` },
       }
     } else {
       btTest.value = {
         ...btTest.value,
-        [key]: { ok: false, text: str(payload.message) || '测试失败' },
+        [uid]: { ok: false, text: str(payload.message) || '测试失败' },
       }
     }
   } catch (err) {
-    btTest.value = { ...btTest.value, [key]: { ok: false, text: errorText(err) } }
+    btTest.value = { ...btTest.value, [uid]: { ok: false, text: errorText(err) } }
   } finally {
     const next = { ...btTesting.value }
-    delete next[key]
+    delete next[uid]
     btTesting.value = next
   }
 }
@@ -173,29 +190,47 @@ async function saveBtSources(): Promise<void> {
     t.warning('宿主请求器不可用')
     return
   }
+  // FND-007：非法行拦在本地，不再"过滤掉再报成功"。
+  const issues = btSourceIssues()
+  btIssues.value = issues
+  if (issues.length) {
+    btSaveError.value = btIssuesText(issues)
+    t.warning(btSaveError.value)
+    return
+  }
   btSaving.value = true
-  btError.value = ''
+  btSaveError.value = ''
   try {
     const payload: any = unwrap<any>(
-      await client.post('plugin/bt-sources', { sources: btSources.value }),
+      await client.post('plugin/bt-sources', { sources: btSourcesPayload() }),
     ) || {}
     if (payload.success === false) {
-      btError.value = str(payload.message) || '保存失败'
-      t.warning(btError.value)
+      btSaveError.value = str(payload.message) || '保存失败'
+      t.warning(btSaveError.value)
       return
     }
     applyBtSources(payload.sources)
+    btIssues.value = []
+    btTesting.value = {}
+    btTest.value = {}
     t.success(str(payload.message) || '外部源已保存')
   } catch (err) {
-    btError.value = errorText(err)
-    t.warning(`保存失败：${btError.value}`)
+    btSaveError.value = errorText(err)
+    t.warning(`保存失败：${btSaveError.value}`)
   } finally {
     btSaving.value = false
   }
 }
 
-/* ---------- 选择站点弹窗 ---------- */
+/**
+ * 挂载时读一次（模块级草稿已加载过就不重读：切栏回来不该把未保存的草稿用服务端那份覆盖）。
+ * 首次读失败时 `btLoadError` 会画在面板上，草稿（空表）仍可编辑。
+ */
+onMounted(() => {
+  void loadBtSources(props.api)
+})
 
+/* ---------- 选择站点弹窗 ---------- */
 const pickOpen = ref(false)
 const pickQuery = ref('')
 const pickDraft = ref<string[]>([])
@@ -336,7 +371,7 @@ function prefConfirm(): void {
     <v-card-text>
       <div v-if="btLoading" class="text-caption text-medium-emphasis mb-2">正在读取…</div>
 
-      <div v-for="(row, index) in btSources" :key="rowKey(index)" class="avh-bt">
+      <div v-for="(row, index) in btSources" :key="row.uid" class="avh-bt">
         <div class="avh-bt__head">
           <v-switch
             :model-value="row.enabled"
@@ -345,7 +380,7 @@ function prefConfirm(): void {
             hide-details
             inset
             class="avh-bt__switch"
-            @update:model-value="(value: any) => patchBtSource(index, { enabled: value === true })"
+            @update:model-value="(value: any) => patchBtSource(row.uid, { enabled: value === true })"
           />
           <v-text-field
             :model-value="row.name"
@@ -353,9 +388,10 @@ function prefConfirm(): void {
             placeholder="如 Jackett"
             variant="outlined"
             density="compact"
-            hide-details
+            :error="!!nameError(row.uid)"
+            :error-messages="nameError(row.uid) ? [nameError(row.uid)] : []"
             class="avh-bt__name"
-            @update:model-value="(value: any) => patchBtSource(index, { name: value ?? '' })"
+            @update:model-value="(value: any) => patchBtSource(row.uid, { name: value ?? '' })"
           />
           <v-select
             :model-value="row.protocol"
@@ -365,7 +401,7 @@ function prefConfirm(): void {
             density="compact"
             hide-details
             class="avh-bt__proto"
-            @update:model-value="(value: any) => patchBtSource(index, { protocol: value || 'json' })"
+            @update:model-value="(value: any) => patchBtSource(row.uid, { protocol: value || 'json' })"
           />
           <v-text-field
             :model-value="String(row.priority)"
@@ -376,7 +412,7 @@ function prefConfirm(): void {
             density="compact"
             hide-details
             class="avh-bt__prio"
-            @update:model-value="(value: any) => patchBtSource(index, { priority: Number(value) || index + 1 })"
+            @update:model-value="(value: any) => patchBtSource(row.uid, { priority: Number(value) || index + 1 })"
           />
           <v-btn
             icon="mdi-arrow-up"
@@ -384,7 +420,7 @@ function prefConfirm(): void {
             variant="text"
             title="上移"
             :disabled="index === 0"
-            @click="moveBtSource(index, -1)"
+            @click="moveBtSource(row.uid, -1)"
           />
           <v-btn
             icon="mdi-arrow-down"
@@ -392,21 +428,21 @@ function prefConfirm(): void {
             variant="text"
             title="下移"
             :disabled="index === btSources.length - 1"
-            @click="moveBtSource(index, 1)"
+            @click="moveBtSource(row.uid, 1)"
           />
           <v-btn
             size="small"
             variant="tonal"
             prepend-icon="mdi-lan-connect"
-            :loading="!!btTesting[rowKey(index)]"
-            @click="testBtSource(index)"
+            :loading="!!btTesting[row.uid]"
+            @click="testBtSource(row.uid)"
           >测试连通</v-btn>
           <v-btn
             icon="mdi-delete"
             size="small"
             variant="text"
             title="删除"
-            @click="removeBtSource(index)"
+            @click="removeBtSource(row.uid)"
           />
         </div>
 
@@ -417,8 +453,9 @@ function prefConfirm(): void {
             placeholder="https://bt-api.example.test/search 或 Torznab 地址"
             variant="outlined"
             density="compact"
-            hide-details
-            @update:model-value="(value: any) => patchBtSource(index, { url: value ?? '' })"
+            :error="!!urlError(row.uid)"
+            :error-messages="urlError(row.uid) ? [urlError(row.uid)] : []"
+            @update:model-value="(value: any) => patchBtSource(row.uid, { url: value ?? '' })"
           />
           <v-text-field
             :model-value="row.apikey"
@@ -428,13 +465,13 @@ function prefConfirm(): void {
             variant="outlined"
             density="compact"
             hide-details
-            @update:model-value="(value: any) => patchBtSource(index, { apikey: value ?? '' })"
+            @update:model-value="(value: any) => patchBtSource(row.uid, { apikey: value ?? '' })"
           />
         </div>
 
-        <div v-if="btTest[rowKey(index)]" class="text-caption avh-bt__result">
-          <span :class="btTest[rowKey(index)]!.ok ? 'text-success' : 'text-warning'">
-            {{ btTest[rowKey(index)]!.text }}
+        <div v-if="btTest[row.uid]" class="text-caption avh-bt__result">
+          <span :class="btTest[row.uid]!.ok ? 'text-success' : 'text-warning'">
+            {{ btTest[row.uid]!.text }}
           </span>
         </div>
       </div>

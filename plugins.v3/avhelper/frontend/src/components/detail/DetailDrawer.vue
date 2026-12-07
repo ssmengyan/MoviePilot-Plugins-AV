@@ -42,12 +42,13 @@
  *    「正在获取封面…」的文字提示；文案保留在同一位置（缺封面时才出现）；
  * 4. 老实现 `renderPills()` 之后还要等整应用重绘；这里 `emit('refreshSide')` 请壳去刷右栏概况。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
 import Thumb from '../common/Thumb.vue'
 import Lightbox from './Lightbox.vue'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
+import { useEscLayer } from '../../composables/useEscLayer'
 import { splitActorName } from '../../composables/actorName'
 import { createLibraryRefresher } from '../../composables/libraryRefresh'
 import { playBottomToasts, pushBottomToast } from '../../composables/bottomToast'
@@ -133,20 +134,20 @@ const emit = defineEmits<{
 }>()
 
 /**
- * Esc 关抽屉。
+ * Esc 关抽屉（FND-006）。
  *
  * **不能**指望 `v-navigation-drawer` 自己关 —— 真机实测按 Esc 抽屉纹丝不动、遮罩继续挡住点击，
  * 而老实现是 `document` 上的全局 keydown → `closeAll()`。
- * 灯箱开着时交给灯箱处理（它的监听在子组件挂载时注册得更早，老实现同样是"命中灯箱就 return"）。
+ *
+ * 但也不能自己和灯箱/备注弹窗一起抢同一次按键（老写法就是这样一次关两层的）：现在统一交给
+ * `escStack`，**后打开的在上**，栈顶消费了事件就 `stopImmediatePropagation`。
+ * 灯箱与备注弹窗各自压栈，这里保留两道显式检查只当双保险（万一某层没压上）。
  */
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !props.open) return
-  if (lightbox.value?.isOpen?.()) return
+useEscLayer(() => props.open, () => {
+  if (lightbox.value?.isOpen?.() || memoryDialog.value) return 'consume'
   emit('dismiss')
-}
-
-onMounted(() => document.addEventListener('keydown', onKeydown, true))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
+  return 'consume'
+})
 
 const t = hostToast(props.toast as any)
 const confirm = useHostConfirm()
@@ -909,6 +910,12 @@ const markedDiscarded = computed(() => !memoryForgotten.value && currentSeen.val
 const memoryBusy = ref(false)
 /** 备注小弹窗的开合。 */
 const memoryDialog = ref(false)
+
+/** 备注弹窗压在最上层：这一次 Esc 只关它，详情抽屉留着（FND-006）。 */
+useEscLayer(() => memoryDialog.value, () => {
+  memoryDialog.value = false
+  return 'consume'
+})
 /** 备注草稿。 */
 const memoryNote = ref('')
 

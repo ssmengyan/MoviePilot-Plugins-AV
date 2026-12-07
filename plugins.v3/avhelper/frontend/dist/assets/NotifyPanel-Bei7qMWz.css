@@ -1,8 +1,8 @@
 
-.avh-panel[data-v-4fc6a7b1] {
+.avh-panel[data-v-6462f6b6] {
   margin-bottom: 12px;
 }
-.avh-row[data-v-4fc6a7b1] {
+.avh-row[data-v-6462f6b6] {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -10,27 +10,27 @@
 }
 
 /* 渠道两列（窄屏自然折成一列）：13 个排一列太占高度 */
-.avh-channels[data-v-4fc6a7b1] {
+.avh-channels[data-v-6462f6b6] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 0 12px;
 }
-.avh-channel[data-v-4fc6a7b1] {
+.avh-channel[data-v-6462f6b6] {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.avh-channel__box[data-v-4fc6a7b1] {
+.avh-channel__box[data-v-6462f6b6] {
   flex: 1;
   min-width: 0;
 }
-.avh-counts[data-v-4fc6a7b1] {
+.avh-counts[data-v-6462f6b6] {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.avh-notices[data-v-4fc6a7b1] {
+.avh-notices[data-v-6462f6b6] {
   max-height: 40vh;
   overflow-y: auto;
   background: transparent;

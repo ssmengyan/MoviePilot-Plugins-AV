@@ -1,6 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
+import { u as useEscLayer } from './useEscLayer-DCD9d3z2.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { m as markNoticesSeen } from './noticesSeen-Bm-N8klj.js';
 import { s as shortTime } from './storeTypes-DxHLbw8X.js';
@@ -23,7 +24,7 @@ const _hoisted_6 = {
   class: "avh-notify__meta"
 };
 const _hoisted_7 = { class: "avh-notify__f" };
-const {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
+const {computed,nextTick,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "NotifyDrawer",
   props: {
@@ -46,24 +47,29 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function headText(item) {
       return `MoviePilot · ${item.type || "系统消息"}`;
     }
+    const confirming = ref(false);
     async function askClear() {
-      if (props.clearing) return;
-      const ok = await confirm({
-        type: "warn",
-        title: "清空通知",
-        content: `将清空全部 ${props.notices.length} 条通知，且无法恢复。确认继续？`,
-        confirmText: "清空",
-        cancelText: "取消"
-      });
-      if (!ok) return;
-      emit("clear");
+      if (props.clearing || confirming.value) return;
+      confirming.value = true;
+      try {
+        const ok = await confirm({
+          type: "warn",
+          title: "清空通知",
+          content: `将清空全部 ${props.notices.length} 条通知，且无法恢复。确认继续？`,
+          confirmText: "清空",
+          cancelText: "取消"
+        });
+        if (!ok) return;
+        emit("clear");
+      } finally {
+        confirming.value = false;
+      }
     }
-    function onKeydown(event) {
-      if (event.key !== "Escape" || !props.open) return;
+    useEscLayer(() => props.open, () => {
+      if (confirming.value) return "pass";
       emit("close");
-    }
-    onMounted(() => document.addEventListener("keydown", onKeydown, true));
-    onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown, true));
+      return "consume";
+    });
     watch(
       () => props.open,
       (value) => {
@@ -172,6 +178,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5376a481"]]);
+const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-90161daf"]]);
 
 export { NotifyDrawer as default };

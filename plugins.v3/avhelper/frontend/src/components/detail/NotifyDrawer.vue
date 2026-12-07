@@ -25,7 +25,7 @@
  * | `.f`：`esc(shortTime(n.time))` | 同（`storeTypes.shortTime`，ISO 才裁剪成 `YYYY-MM-DD HH:MM`） |
  * | 空态：`<div class="empty">暂无通知</div>` | `common/EmptyState.vue` 同一句话（同一个 `.empty` 样式源） |
  * | `#nClear`：`apiDelete('/notices')` → 成功 `toast('已清空','通知已清空','ok')`、`S.notices=[]`、重画；失败 `toast('清空失败', message,'warn')` | 按钮在抽屉头部（同一个位置），弹**宿主确认**（`moviepilot:confirm`，拿不到降级 `window.confirm`）后由壳调 `store.clearNotices()`；成功/失败各一句 toast |
- * | `#nClose` → `closeAll()`；`Escape` 由全局 keydown 关掉 `#ndrawer` | 「关闭」按钮 `emit('close')`；Esc 由 `v-navigation-drawer` 自己处理（`DetailDrawer` 同款） |
+ * | `#nClose` → `closeAll()`；`Escape` 由全局 keydown 关掉 `#ndrawer` | 「关闭」按钮 `emit('close')`；Esc 走 `escStack`（一次只关最上层，清空确认框开着时归它） |
  *
  * 与老实现的**行为差异**（都在报告里列了）：
  * 1. 老实现点「清空」**没有二次确认**（`app.js` 直接 `apiDelete`），这里按任务要求加宿主确认
@@ -39,10 +39,11 @@
  *
  * **不**做（老实现也没有）：不在抽屉里做已读/未读分色，不逐条删除，不做"全部已读"以外的动作。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import EmptyState from '../common/EmptyState.vue'
 import Thumb from '../common/Thumb.vue'
 import type { NoticeItem } from '../../composables/settingsModel'
+import { useEscLayer } from '../../composables/useEscLayer'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { markNoticesSeen } from '../../composables/noticesSeen'
 import { shortTime } from '../../composables/storeTypes'
@@ -89,33 +90,42 @@ function headText(item: NoticeItem): string {
   return `MoviePilot · ${item.type || '系统消息'}`
 }
 
+/** 「清空」的宿主确认框是否在等用户选择（它画在抽屉之上）。 */
+const confirming = ref(false)
+
 /** 「清空」：先过宿主确认（老实现没有这一步，见文件头差异 1），确认后才让壳发请求。 */
 async function askClear(): Promise<void> {
-  if (props.clearing) return
-  const ok = await confirm({
-    type: 'warn',
-    title: '清空通知',
-    content: `将清空全部 ${props.notices.length} 条通知，且无法恢复。确认继续？`,
-    confirmText: '清空',
-    cancelText: '取消',
-  })
-  if (!ok) return
-  emit('clear')
+  if (props.clearing || confirming.value) return
+  confirming.value = true
+  try {
+    const ok = await confirm({
+      type: 'warn',
+      title: '清空通知',
+      content: `将清空全部 ${props.notices.length} 条通知，且无法恢复。确认继续？`,
+      confirmText: '清空',
+      cancelText: '取消',
+    })
+    if (!ok) return
+    emit('clear')
+  } finally {
+    confirming.value = false
+  }
 }
 
 /**
- * Esc 关通知抽屉。
+ * Esc 关通知抽屉（FND-006）。
  *
  * 与详情抽屉同款问题：**不能**指望 `v-navigation-drawer` 自己处理 Esc
  * （真机实测详情抽屉按 Esc 关不掉），老实现是 `document` 全局 keydown → `closeAll()`。
+ *
+ * 但一次 Esc 只能关最上层：清空确认框开着时那一下归它（`'pass'` = 让 Vuetify 关它，
+ * 也不要往下交给详情抽屉），抽屉本身留着。
  */
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !props.open) return
+useEscLayer(() => props.open, () => {
+  if (confirming.value) return 'pass'
   emit('close')
-}
-
-onMounted(() => document.addEventListener('keydown', onKeydown, true))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
+  return 'consume'
+})
 
 /**
  * 打开即算已读：老 `openNotify()` 是「拉一次 → `noticeMarkSeen()` → `renderPills()`」，

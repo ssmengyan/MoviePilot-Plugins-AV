@@ -25,6 +25,9 @@ import { takePendingSettingsSection } from '../composables/settingsJump'
 import { toMovieSiteSearch, type MovieSiteSearch } from '../composables/movieSiteSearch'
 import { createDetailDrawerState } from '../composables/detailDrawerState'
 import { clearDetailCache } from '../composables/detailCache'
+import { confirmHostConfigSaved } from '../composables/hostConfigSync'
+import { btDirty as btSourcesDirty, resetBtSourcesDraft } from '../composables/btSourcesDraft'
+import { useEscBarrier } from '../composables/useEscLayer'
 import type { OpenMoviePayload } from '../composables/detailSeed'
 
 // 非首屏 15 个按需拆包：6 个数据台视图 + 6 个设置面板 + 3 个跨栏弹层。
@@ -170,6 +173,12 @@ watch(section, value => {
  * 于是"关掉设置"要么停在设置页（叠了两层时），要么整个界面消失（最后一层也关了）。
  */
 const settingsOpen = ref(props.mode === 'settings')
+
+/**
+ * 设置窗口是宿主自己画的模态框，盖在所有浮层之上：它开着时 Esc 归 Vuetify（关窗口），
+ * 浮层栈让位（否则详情抽屉那层会把 Esc 吃掉，用户看到的是“按 Esc 没反应”）。
+ */
+useEscBarrier(() => settingsOpen.value)
 const version = ref('')
 /** 「清空通知」请求在跑（确认框关闭后到请求结束之间的按钮态）。 */
 const noticeClearing = ref(false)
@@ -337,14 +346,22 @@ function currentApi(): PluginApi {
   return boundApi.value
 }
 
-const runtime = useRuntimeInfo(currentApi())
-const { data: bootstrap, overview, updatedAt, error: runtimeError, loading: runtimeLoading, refresh: refreshRuntime } = runtime
-
 /**
  * 数据台 store：原生视图共用一份状态（S6 逐个把 iframe 里的视图搬过来）。
  * 用壳已经拉到的 `/bootstrap` 灌一次（`hydrate` 不发请求），避免和右栏概况重复拉同一个端点。
+ *
+ * ⚠️ 必须**先**建 store 再建 `useRuntimeInfo`：轮询要拿 `store.gate` 取票（FND-003），
+ * 否则晚到的 `/bootstrap` 会绕过序号闸把写操作结果回滚。
  */
 const store = usePluginStore(currentApi())
+
+/**
+ * `/bootstrap` 轮询：只认最新一次发起的响应（共享 store 的序号闸）。
+ * 写操作（退订 / 收藏 / 备注 / 下单）发起时会作废在飞票据，旧快照不落 `data`。
+ */
+const runtime = useRuntimeInfo(currentApi(), store.gate)
+const { data: bootstrap, overview, updatedAt, error: runtimeError, loading: runtimeLoading, refresh: refreshRuntime } = runtime
+
 watch(
   bootstrap,
   (payload) => {
@@ -450,6 +467,8 @@ const {
   saveButtonLabel,
   validation,
   loading: draftLoading,
+  /** 草稿是否**成功**加载过（`/rule` 读到）；失败时保持 false，重开设置窗会再试。 */
+  loaded: draftLoaded,
   saving: draftSaving,
   noticeLoading,
   /** 重新读一次收件箱（`GET /notices`）：通知栏「刷新」与「测试渠道」之后用。 */
@@ -739,13 +758,27 @@ function openSettings(): void {
  * 在 `hostLoaded` 为真时立即返回，读失败过一次的用户重开设置窗口即可再试，不会被
  * `hostLoaded` 闸门永久挡在「保存失败」上。
  */
-let draftLoaded = false
+let draftInFlight = false
 function ensureDraft(): void {
-  if (!draftLoaded) {
-    draftLoaded = true
-    void loadDraft()
+  // FND-005 ④：`draftLoaded` 只由草稿层在**加载成功后**置位（`useSettingsDraft.loaded`）。
+  // 旧实现在 `loadDraft()` 返回**之前**就把它置 true —— 首次 `GET /rule` 失败后，
+  // 关掉再开设置窗口永远不会重试，错误条上也没有出口。
+  if (!draftLoaded.value && !draftInFlight) {
+    draftInFlight = true
+    void (async () => {
+      try {
+        await loadDraft()
+      } finally {
+        draftInFlight = false
+      }
+    })()
   }
   if (!hostLoaded.value) void loadHostConfig()
+}
+
+/** 错误条上的「重试」：`loadDraft()` 失败后 `loaded` 仍是 false，直接再走一次 `ensureDraft`。 */
+function retryDraft(): void {
+  ensureDraft()
 }
 
 /** 读一次宿主保存的插件配置（宿主路由 `GET plugin/<实例id>`），给草稿补上基准值。 */
@@ -762,7 +795,35 @@ async function loadHostConfig(): Promise<void> {
   }
 }
 
-function closeSettings(): void {
+/**
+ * 关闭设置窗口（FND-005 ⑤）：有未保存改动先问一句，确认后才丢弃草稿并关闭。
+ *
+ * 所有关法（右上 ×、Esc、点遮罩、`mode` 切走）都走这里 —— 前三种由模板上的
+ * `@update:model-value` 拦下（`v-dialog` 只用 `:model-value` 受控，不直接改状态），
+ * `mode` 切走那条是宿主在关整个弹窗，用 `force = true`（问也来不及，也不算欺骗）。
+ */
+/** 关闭确认正在等用户选择：期间再按 Esc / 再点 × 不再叠第二个确认框。 */
+let closingSettings = false
+
+async function closeSettings(force = false): Promise<void> {
+  if (!settingsOpen.value || closingSettings) return
+  if (!force && (dirty.value || btSourcesDirty.value)) {
+    closingSettings = true
+    try {
+      const ok = await confirm({
+        type: 'warn',
+        title: '有未保存的设置',
+        content: '关闭设置窗口会丢弃这次还没保存的改动（默认规则 / 宿主配置 / 通知 / 外部 BT 源）。确认关闭？',
+        confirmText: '丢弃并关闭',
+        cancelText: '继续编辑',
+      })
+      if (!ok) return
+    } finally {
+      closingSettings = false
+    }
+  }
+  draft.reset()
+  resetBtSourcesDraft()
   settingsOpen.value = false
 }
 
@@ -784,15 +845,31 @@ function closeSettings(): void {
  * 让草稿层的 catch 提示「保存失败」，脏标记留着，用户重开设置窗口再试。
  */
 async function saveHostConfig(config: PluginConfig): Promise<void> {
-  if (settingsEntry.value) {
-    emit('save', config)
-    return
-  }
   if (!hostLoaded.value) {
     throw new Error('尚未读到插件配置，本次未提交宿主配置（请关掉设置窗口重开一次再保存）')
   }
+  if (!pluginId.value) {
+    throw new Error('缺少插件实例 id，无法保存宿主配置')
+  }
+  if (settingsEntry.value) {
+    // `./Config`：宿主负责 PUT（交回去才能拿到插件卡与侧栏的后续刷新），但它**不回结果**。
+    // FND-005 ①：发出去之后按「读回来对账」判定成败 —— 对不上就抛错，让草稿层报失败、
+    // 保留「● 未保存」，不再像旧实现那样无条件弹「已保存」。
+    emit('save', { ...config })
+    const confirmed = await confirmHostConfigSaved({
+      submitted: config,
+      read: () => readHostConfig(),
+      // 宿主 PUT 与 `save` 事件同一拍发出，第一次读常常还是旧值：给两次补读（最多 ~400ms）。
+      attempts: 3,
+      delayMs: 200,
+    })
+    if (!confirmed) {
+      throw new Error('宿主没有确认这次保存：读回来的插件配置仍是旧值，请重试或检查宿主日志')
+    }
+    return
+  }
   const api = rawApi()
-  if (!api.put || !pluginId.value) {
+  if (!api.put) {
     throw new Error('宿主不支持保存插件配置（缺少 PUT 能力）')
   }
   const res: any = await api.put(`plugin/${pluginId.value}`, config, { feedback: 'silent' })
@@ -802,12 +879,25 @@ async function saveHostConfig(config: PluginConfig): Promise<void> {
   }
 }
 
+/** 读一次宿主上保存的插件配置（`GET plugin/<实例id>`）；失败返回 null。 */
+async function readHostConfig(): Promise<PluginConfig | null> {
+  const api = rawApi()
+  if (!api.get || !pluginId.value) return null
+  try {
+    const res: any = await api.get(`plugin/${pluginId.value}`, { feedback: 'silent' })
+    const payload = res && typeof res === 'object' && 'data' in res ? res.data : res
+    return payload && typeof payload === 'object' ? (payload as PluginConfig) : null
+  } catch {
+    return null
+  }
+}
+
 watch(
   () => props.mode,
   (mode) => {
     // 同一个实例被宿主复用、mode 从 data 变到 settings（或反过来）时，跟着把设置窗口开合一次。
     if (mode === 'settings') openSettings()
-    else closeSettings()
+    else void closeSettings(true)
   },
 )
 
@@ -1112,10 +1202,16 @@ onBeforeUnmount(() => {
         `emitContract.ts`）就会叠出两层一模一样的设置弹窗，第一下"关闭"看起来毫无反应。
 
       现在这一层的开合完全由本组件掌握：**任何**关闭方式（右上 ×、ESC、点遮罩）
-      都只是 `settingsOpen = false`，数据台一直在下面，必然回到主界面。
+      都走 `closeSettings()`（有未保存改动先问一句，FND-005 ⑤），数据台一直在下面，
+      关掉必然回到主界面。
       窗口里也**没有**「打开数据台」按钮 —— 关掉就是数据台。
     -->
-    <v-dialog v-model="settingsOpen" max-width="1120" scrollable>
+    <v-dialog
+      :model-value="settingsOpen"
+      max-width="1120"
+      scrollable
+      @update:model-value="(value: any) => { if (!value) void closeSettings() }"
+    >
       <v-card class="avh-settings">
         <v-toolbar density="comfortable" color="surface" class="avh-settings__bar">
           <v-icon icon="mdi-cog-outline" color="primary" class="ms-2" />
@@ -1140,7 +1236,7 @@ onBeforeUnmount(() => {
             icon="mdi-close"
             title="关闭设置（回到数据台）"
             class="me-2"
-            @click="closeSettings"
+            @click="closeSettings()"
           />
         </v-toolbar>
 
@@ -1181,7 +1277,18 @@ onBeforeUnmount(() => {
               variant="tonal"
               density="compact"
               class="text-caption mb-3"
-            >{{ draftError }}</v-alert>
+            >
+              {{ draftError }}
+              <v-btn
+                size="small"
+                variant="text"
+                color="warning"
+                prepend-icon="mdi-refresh"
+                :loading="draftLoading"
+                class="ms-2"
+                @click="retryDraft"
+              >重试</v-btn>
+            </v-alert>
 
             <div class="avh-settings__head">
               <v-icon :icon="activeSetting.icon" size="18" color="primary" />

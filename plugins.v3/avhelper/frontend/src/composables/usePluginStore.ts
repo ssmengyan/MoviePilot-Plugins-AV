@@ -275,6 +275,18 @@ export function usePluginStore(api: PluginApi) {
     syncLists(res)
   }
 
+  /**
+   * 写动作**发起前**作废旧读取（FND-003）。
+   *
+   * 与 `applyActionSnapshot()` 搭档：那一个在写入快照**之后**作废，管的是「动作完成前
+   * 发出、动作完成后才回来」的读取；这一个管的是「动作在飞期间发出的读取」—— 它可能
+   * 读到动作生效前的服务端状态，同样会在落地时把结果盖回去（`/bootstrap` 轮询就把
+   * 退订/收藏/备注整块回滚过）。
+   */
+  function beginWrite(): void {
+    gate.invalidate()
+  }
+
   /** 新通知插到最前（老实现 `S.notices.unshift(...)` 的语义）。 */
   function prependNotices(incoming: unknown): void {
     const items = listOf<NoticeItem>(incoming)
@@ -448,6 +460,7 @@ export function usePluginStore(api: PluginApi) {
       if (kind === 'number' && actor) body.actor = actor
       const effective = (rule && typeof rule === 'object' ? rule : ruleRaw.value) as RuleValue | null
       if (effective && typeof effective === 'object') body.rule = effective
+      beginWrite()
       const created = await send('post', 'subs', body)
       if (!created.ok) return { ok: false, kind: 'error' as ActionResultKind, message: created.message }
       if (created.res.success !== true) {
@@ -464,7 +477,7 @@ export function usePluginStore(api: PluginApi) {
         }
       }
       const payload = (check.res.data ?? check.res) as CheckResult
-      syncLists(check.res as Record<string, any>)
+      applyActionSnapshot(check.res as Record<string, any>)
       prependNotices(payload.notices)
       const limited = payload.limited === true
       return {
@@ -497,6 +510,7 @@ export function usePluginStore(api: PluginApi) {
         }
         id = String(hit.id)
       }
+      beginWrite()
       const outcome = await send('delete', 'subs', undefined, { id })
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
@@ -504,6 +518,7 @@ export function usePluginStore(api: PluginApi) {
       }
       // 就地移除（不等下一次 bootstrap）：老实现 `S.subs = S.subs.filter(...)`。
       subs.value = subs.value.filter(item => String(item.id ?? '') !== id)
+      gate.invalidate()
       return { ok: true, kind: 'ok' as ActionResultKind, message: textOf(outcome.res) || '已取消订阅' }
     })
   }
@@ -523,6 +538,7 @@ export function usePluginStore(api: PluginApi) {
       if (!target) return { ok: false, kind: 'error' as ActionResultKind, message: '缺少演员名' }
       const hit = favs.value.find(item => item.name === target)
       if (hit) return { ok: true, kind: 'ok' as ActionResultKind, message: '已收藏', data: hit }
+      beginWrite()
       const outcome = await send('post', 'favs', { name: target, zh: zh || '', avatar: avatar || '' })
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
@@ -530,6 +546,7 @@ export function usePluginStore(api: PluginApi) {
       }
       const entry: FavActor = { name: target, zh: zh || '', avatar: avatar || '' }
       if (!favs.value.some(item => item.name === target)) favs.value = [...favs.value, entry]
+      gate.invalidate()
       return {
         ok: true,
         kind: 'ok' as ActionResultKind,
@@ -547,12 +564,14 @@ export function usePluginStore(api: PluginApi) {
     return guarded('fav', async () => {
       const target = String(name ?? '').trim()
       if (!target) return { ok: false, kind: 'error' as ActionResultKind, message: '缺少演员名' }
+      beginWrite()
       const outcome = await send('delete', 'favs', undefined, { name: target })
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
         return { ok: false, kind: 'error' as ActionResultKind, message: textOf(outcome.res) || '请稍后重试' }
       }
       favs.value = favs.value.filter(item => item.name !== target)
+      gate.invalidate()
       return {
         ok: true,
         kind: 'ok' as ActionResultKind,
@@ -574,6 +593,7 @@ export function usePluginStore(api: PluginApi) {
       const target = String(name ?? '').trim()
       if (!target) return { ok: false, kind: 'error' as ActionResultKind, message: '缺少演员名' }
       const text = String(alias ?? '').trim()
+      beginWrite()
       const outcome = await send('post', 'aliases', { name: target, alias: text })
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
@@ -583,6 +603,7 @@ export function usePluginStore(api: PluginApi) {
       if (text) next[target] = text
       else delete next[target]
       aliases.value = next
+      gate.invalidate()
       const synced = mapOf(outcome.res.aliases)
       if (synced) aliases.value = synced
       return {
@@ -620,6 +641,7 @@ export function usePluginStore(api: PluginApi) {
       const body: Record<string, unknown> = { type: kind, name: target }
       if (kind === 'number' && actor) body.actor = actor
       if (rule && typeof rule === 'object') body.rule = rule
+      beginWrite()
       const outcome = await send('post', 'subs', body)
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
@@ -627,6 +649,7 @@ export function usePluginStore(api: PluginApi) {
       }
       const nextSubs = listOf<Subscription>(outcome.res.subs)
       if (nextSubs) subs.value = nextSubs
+      gate.invalidate()
       return {
         ok: true,
         kind: 'ok' as ActionResultKind,
@@ -686,6 +709,7 @@ export function usePluginStore(api: PluginApi) {
       const body: Record<string, unknown> = { number: target }
       if (extra.actor) body.actor = extra.actor
       if (extra.thumb) body.thumb = extra.thumb
+      beginWrite()
       const outcome = await send('post', 'tasks/acquire', body)
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
@@ -703,6 +727,7 @@ export function usePluginStore(api: PluginApi) {
           ...tasks.value.filter(item => String(item.id ?? '') !== String(task.id)),
         ]
       }
+      gate.invalidate()
       return {
         ok: true,
         kind: 'ok' as ActionResultKind,
@@ -933,6 +958,7 @@ export function usePluginStore(api: PluginApi) {
   /** `DELETE plugin/notices`：清空通知（不可恢复，界面自己先确认）。 */
   function clearNotices(): Promise<ActionResult> {
     return guarded('clearNotices', async () => {
+      beginWrite()
       const outcome = await send('delete', 'notices')
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
@@ -941,6 +967,7 @@ export function usePluginStore(api: PluginApi) {
       // 后端删完回传 `notices: []`：以它为准，回不去就本地清空（老实现是本地清空）。
       const nextNotices = listOf<NoticeItem>(outcome.res.notices)
       notices.value = nextNotices ?? []
+      gate.invalidate()
       return { ok: true, kind: 'ok' as ActionResultKind, message: textOf(outcome.res) || '通知已清空' }
     })
   }
@@ -951,6 +978,7 @@ export function usePluginStore(api: PluginApi) {
       if (!next || typeof next !== 'object') {
         return { ok: false, kind: 'error' as ActionResultKind, message: '规则内容为空' }
       }
+      beginWrite()
       const outcome = await send('post', 'rule', { rule: next })
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
       if (outcome.res.success !== true) {
@@ -959,6 +987,7 @@ export function usePluginStore(api: PluginApi) {
       const saved = (outcome.res.rule ?? next) as RuleValue
       ruleRaw.value = saved
       rule.value = toRule(saved)
+      gate.invalidate()
       return {
         ok: true,
         kind: 'ok' as ActionResultKind,
@@ -1010,6 +1039,13 @@ export function usePluginStore(api: PluginApi) {
     // 派生
     awaitTasks,
     downloading,
+    /**
+     * 快照序号闸（FND-003）：壳的 `/bootstrap` 轮询与 store 自己发的读取共用同一张闸。
+     *
+     * `useRuntimeInfo(api, store.gate)` 在每次请求前取票、响应回来时只认最新那张 ——
+     * 这样轮询迟到的旧快照不会绕过这里的 `hydrate` 把写操作结果回滚。
+     */
+    gate,
     // 动作
     refresh,
     /** 用壳已经拉到的 `/bootstrap` 载荷灌状态（不发请求，S6 站点搜索视图靠它拿 `rule.sites`）。 */

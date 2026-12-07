@@ -542,6 +542,27 @@ export function sameHost(a: HostConfigDraft | null, b: HostConfigDraft | null): 
 }
 
 /**
+ * 任意形状（宿主 `get_form()` 的 model、`GET plugin/<id>` 的回包、草稿）→ 归一后的宿主配置。
+ *
+ * 三种来源必须用**同一份**归一（FND-005）：草稿初始化、`hydrateHost()` 补基准、
+ * `/Config` 保存后的读回对账（`hostConfigSync.ts`）。各处各写一份就会"看上去一样、比不对"。
+ */
+export function normalizeHostConfig(raw: unknown): HostConfigDraft {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    enabled: src.enabled === true,
+    proxy: str(src.proxy),
+    javdb_bin: str(src.javdb_bin),
+    data_root: str(src.data_root),
+    emby_host: str(src.emby_host),
+    emby_apikey: str(src.emby_apikey),
+    media_server_type: toMediaServerType(src.media_server_type),
+    media_library_filter: str(src.media_library_filter).trim(),
+    cache_max_gb: toCacheGbText(src.cache_max_gb),
+  }
+}
+
+/**
  * 两栏「媒体服务器地址 / API 密钥」只填一半不是错误配置，但会让人以为生效了，
  * 保存前给一句提示；空串表示没问题。
  */

@@ -1,11 +1,12 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { b as blankBtSource, s as str, t as toBtSources } from './settingsModel-DgChm2tB.js';
+import { s as str } from './settingsModel-B1OP95K8.js';
+import { b as btLoadError, l as loadBtSources, a as btLoading, r as rows, c as btDirty, d as addBtSource, e as removeBtSource, m as moveBtSource, p as patchBtSource, f as btSourceIssues, g as btIssuesText, h as btSourcesPayload, i as applyBtSources } from './btSourcesDraft-CRdOe_Ya.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-mpNguEGY.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createElementBlock:_createElementBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,unref:_unref,createElementBlock:_createElementBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-row" };
 const _hoisted_2 = { class: "avh-row-main" };
@@ -68,89 +69,79 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       () => props.prefSites.length ? props.prefSites.join(" › ") : "未设置（按站点清单顺序）"
     );
     const t = hostToast(props.toast ?? null);
-    const btSources = ref([]);
-    const btSaved = ref("[]");
-    const btLoading = ref(false);
+    const btSources = rows;
     const btSaving = ref(false);
-    const btError = ref("");
+    const btSaveError = ref("");
+    const btIssues = ref([]);
     const btTesting = ref({});
     const btTest = ref({});
     const PROTOCOL_ITEMS = [
       { value: "json", title: "JSON API" },
       { value: "torznab", title: "Torznab" }
     ];
-    function rowKey(index) {
-      const row = btSources.value[index];
-      return row?.id || `draft-${index}`;
-    }
-    const btDirty = computed(() => JSON.stringify(btSources.value) !== btSaved.value);
-    function applyBtSources(raw) {
-      const rows = toBtSources(raw);
-      btSources.value = rows;
-      btSaved.value = JSON.stringify(rows);
-    }
-    async function loadBtSources() {
-      const client = props.api;
-      if (!client || typeof client.get !== "function") return;
-      btLoading.value = true;
-      btError.value = "";
-      try {
-        const payload = unwrap(await client.get("plugin/bt-sources")) || {};
-        applyBtSources(payload.sources);
-      } catch (err) {
-        btError.value = errorText(err);
-      } finally {
-        btLoading.value = false;
-      }
-    }
-    onMounted(() => {
-      void loadBtSources();
+    const btError = computed(() => btSaveError.value || btLoadError.value);
+    const btIssueMap = computed(() => {
+      const map = {};
+      for (const issue of btIssues.value) map[issue.uid] = issue;
+      return map;
     });
-    function addBtSource() {
-      const next = blankBtSource(btSources.value.length + 1);
-      btSources.value = [...btSources.value, next];
+    function nameError(uid) {
+      return btIssueMap.value[uid]?.name || "";
     }
-    function removeBtSource(index) {
-      btSources.value = btSources.value.filter((_row, i) => i !== index);
+    function urlError(uid) {
+      return btIssueMap.value[uid]?.url || "";
     }
-    function moveBtSource(index, delta) {
-      const target = index + delta;
-      if (target < 0 || target >= btSources.value.length) return;
-      const rows = [...btSources.value];
-      const [row] = rows.splice(index, 1);
-      if (!row) return;
-      rows.splice(target, 0, row);
-      btSources.value = rows.map((item, i) => ({ ...item, priority: i + 1 }));
+    function dropIssue(uid) {
+      if (!btIssues.value.some((issue) => issue.uid === uid)) return;
+      btIssues.value = btIssues.value.filter((issue) => issue.uid !== uid);
     }
-    function patchBtSource(index, patch) {
-      btSources.value = btSources.value.map((row, i) => i === index ? { ...row, ...patch } : row);
+    function addBtSource$1() {
+      btSaveError.value = "";
+      addBtSource();
     }
-    async function testBtSource(index) {
+    function removeBtSource$1(uid) {
+      removeBtSource(uid);
+      dropIssue(uid);
+      const testing = { ...btTesting.value };
+      delete testing[uid];
+      btTesting.value = testing;
+      const result = { ...btTest.value };
+      delete result[uid];
+      btTest.value = result;
+    }
+    function moveBtSource$1(uid, delta) {
+      moveBtSource(uid, delta);
+    }
+    function patchBtSource$1(uid, patch) {
+      patchBtSource(uid, patch);
+      dropIssue(uid);
+    }
+    async function testBtSource(uid) {
       const client = props.api;
-      const row = btSources.value[index];
+      const row = btSources.value.find((item) => item.uid === uid);
       if (!row || !client || typeof client.post !== "function") return;
-      const key = rowKey(index);
-      btTesting.value = { ...btTesting.value, [key]: true };
+      const { uid: _uid, ...source } = row;
+      btTesting.value = { ...btTesting.value, [uid]: true };
       try {
         const payload = unwrap(
-          await client.post("plugin/bt-sources/test", { source: row })
+          await client.post("plugin/bt-sources/test", { source })
         ) || {};
         if (payload.ok) {
           btTest.value = {
             ...btTest.value,
-            [key]: { ok: true, text: `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms` }
+            [uid]: { ok: true, text: `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms` }
           };
         } else {
           btTest.value = {
             ...btTest.value,
-            [key]: { ok: false, text: str(payload.message) || "测试失败" }
+            [uid]: { ok: false, text: str(payload.message) || "测试失败" }
           };
         }
       } catch (err) {
-        btTest.value = { ...btTest.value, [key]: { ok: false, text: errorText(err) } };
+        btTest.value = { ...btTest.value, [uid]: { ok: false, text: errorText(err) } };
       } finally {
         const next = { ...btTesting.value };
-        delete next[key];
+        delete next[uid];
         btTesting.value = next;
       }
     }
@@ -160,26 +151,39 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         t.warning("宿主请求器不可用");
         return;
       }
+      const issues = btSourceIssues();
+      btIssues.value = issues;
+      if (issues.length) {
+        btSaveError.value = btIssuesText(issues);
+        t.warning(btSaveError.value);
+        return;
+      }
       btSaving.value = true;
-      btError.value = "";
+      btSaveError.value = "";
       try {
         const payload = unwrap(
-          await client.post("plugin/bt-sources", { sources: btSources.value })
+          await client.post("plugin/bt-sources", { sources: btSourcesPayload() })
         ) || {};
         if (payload.success === false) {
-          btError.value = str(payload.message) || "保存失败";
-          t.warning(btError.value);
+          btSaveError.value = str(payload.message) || "保存失败";
+          t.warning(btSaveError.value);
           return;
         }
         applyBtSources(payload.sources);
+        btIssues.value = [];
+        btTesting.value = {};
+        btTest.value = {};
         t.success(str(payload.message) || "外部源已保存");
       } catch (err) {
-        btError.value = errorText(err);
-        t.warning(`保存失败：${btError.value}`);
+        btSaveError.value = errorText(err);
+        t.warning(`保存失败：${btSaveError.value}`);
       } finally {
         btSaving.value = false;
       }
     }
+    onMounted(() => {
+      void loadBtSources(props.api);
+    });
     const pickOpen = ref(false);
     const pickQuery = ref("");
     const pickDraft = ref([]);
@@ -368,10 +372,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             }),
             _createVNode(_component_v_card_text, null, {
               default: _withCtx(() => [
-                btLoading.value ? (_openBlock(), _createElementBlock("div", _hoisted_6, "正在读取…")) : _createCommentVNode("", true),
-                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(btSources.value, (row, index) => {
+                _unref(btLoading) ? (_openBlock(), _createElementBlock("div", _hoisted_6, "正在读取…")) : _createCommentVNode("", true),
+                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_unref(btSources), (row, index) => {
                   return _openBlock(), _createElementBlock("div", {
-                    key: rowKey(index),
+                    key: row.uid,
                     class: "avh-bt"
                   }, [
                     _createElementVNode("div", _hoisted_7, [
@@ -382,7 +386,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         "hide-details": "",
                         inset: "",
                         class: "avh-bt__switch",
-                        "onUpdate:modelValue": (value) => patchBtSource(index, { enabled: value === true })
+                        "onUpdate:modelValue": (value) => patchBtSource$1(row.uid, { enabled: value === true })
                       }, null, 8, ["model-value", "onUpdate:modelValue"]),
                       _createVNode(_component_v_text_field, {
                         "model-value": row.name,
@@ -390,10 +394,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         placeholder: "如 Jackett",
                         variant: "outlined",
                         density: "compact",
-                        "hide-details": "",
+                        error: !!nameError(row.uid),
+                        "error-messages": nameError(row.uid) ? [nameError(row.uid)] : [],
                         class: "avh-bt__name",
-                        "onUpdate:modelValue": (value) => patchBtSource(index, { name: value ?? "" })
-                      }, null, 8, ["model-value", "onUpdate:modelValue"]),
+                        "onUpdate:modelValue": (value) => patchBtSource$1(row.uid, { name: value ?? "" })
+                      }, null, 8, ["model-value", "error", "error-messages", "onUpdate:modelValue"]),
                       _createVNode(_component_v_select, {
                         "model-value": row.protocol,
                         items: PROTOCOL_ITEMS,
@@ -402,7 +407,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         density: "compact",
                         "hide-details": "",
                         class: "avh-bt__proto",
-                        "onUpdate:modelValue": (value) => patchBtSource(index, { protocol: value || "json" })
+                        "onUpdate:modelValue": (value) => patchBtSource$1(row.uid, { protocol: value || "json" })
                       }, null, 8, ["model-value", "onUpdate:modelValue"]),
                       _createVNode(_component_v_text_field, {
                         "model-value": String(row.priority),
@@ -413,7 +418,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         density: "compact",
                         "hide-details": "",
                         class: "avh-bt__prio",
-                        "onUpdate:modelValue": (value) => patchBtSource(index, { priority: Number(value) || index + 1 })
+                        "onUpdate:modelValue": (value) => patchBtSource$1(row.uid, { priority: Number(value) || index + 1 })
                       }, null, 8, ["model-value", "onUpdate:modelValue"]),
                       _createVNode(_component_v_btn, {
                         icon: "mdi-arrow-up",
@@ -421,22 +426,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         variant: "text",
                         title: "上移",
                         disabled: index === 0,
-                        onClick: ($event) => moveBtSource(index, -1)
+                        onClick: ($event) => moveBtSource$1(row.uid, -1)
                       }, null, 8, ["disabled", "onClick"]),
                       _createVNode(_component_v_btn, {
                         icon: "mdi-arrow-down",
                         size: "small",
                         variant: "text",
                         title: "下移",
-                        disabled: index === btSources.value.length - 1,
-                        onClick: ($event) => moveBtSource(index, 1)
+                        disabled: index === _unref(btSources).length - 1,
+                        onClick: ($event) => moveBtSource$1(row.uid, 1)
                       }, null, 8, ["disabled", "onClick"]),
                       _createVNode(_component_v_btn, {
                         size: "small",
                         variant: "tonal",
                         "prepend-icon": "mdi-lan-connect",
-                        loading: !!btTesting.value[rowKey(index)],
-                        onClick: ($event) => testBtSource(index)
+                        loading: !!btTesting.value[row.uid],
+                        onClick: ($event) => testBtSource(row.uid)
                       }, {
                         default: _withCtx(() => _cache[13] || (_cache[13] = [
                           _createTextVNode("测试连通")
@@ -448,7 +453,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         size: "small",
                         variant: "text",
                         title: "删除",
-                        onClick: ($event) => removeBtSource(index)
+                        onClick: ($event) => removeBtSource$1(row.uid)
                       }, null, 8, ["onClick"])
                     ]),
                     _createElementVNode("div", _hoisted_8, [
@@ -458,9 +463,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         placeholder: "https://bt-api.example.test/search 或 Torznab 地址",
                         variant: "outlined",
                         density: "compact",
-                        "hide-details": "",
-                        "onUpdate:modelValue": (value) => patchBtSource(index, { url: value ?? "" })
-                      }, null, 8, ["model-value", "onUpdate:modelValue"]),
+                        error: !!urlError(row.uid),
+                        "error-messages": urlError(row.uid) ? [urlError(row.uid)] : [],
+                        "onUpdate:modelValue": (value) => patchBtSource$1(row.uid, { url: value ?? "" })
+                      }, null, 8, ["model-value", "error", "error-messages", "onUpdate:modelValue"]),
                       _createVNode(_component_v_text_field, {
                         "model-value": row.apikey,
                         type: "password",
@@ -469,23 +475,23 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         variant: "outlined",
                         density: "compact",
                         "hide-details": "",
-                        "onUpdate:modelValue": (value) => patchBtSource(index, { apikey: value ?? "" })
+                        "onUpdate:modelValue": (value) => patchBtSource$1(row.uid, { apikey: value ?? "" })
                       }, null, 8, ["model-value", "onUpdate:modelValue"])
                     ]),
-                    btTest.value[rowKey(index)] ? (_openBlock(), _createElementBlock("div", _hoisted_9, [
+                    btTest.value[row.uid] ? (_openBlock(), _createElementBlock("div", _hoisted_9, [
                       _createElementVNode("span", {
-                        class: _normalizeClass(btTest.value[rowKey(index)].ok ? "text-success" : "text-warning")
-                      }, _toDisplayString(btTest.value[rowKey(index)].text), 3)
+                        class: _normalizeClass(btTest.value[row.uid].ok ? "text-success" : "text-warning")
+                      }, _toDisplayString(btTest.value[row.uid].text), 3)
                     ])) : _createCommentVNode("", true)
                   ]);
                 }), 128)),
-                !btSources.value.length && !btLoading.value ? (_openBlock(), _createElementBlock("div", _hoisted_10, " 还没有配置外部源。未配置时搜种行为与以前完全一致（不会发出任何外部请求）。 ")) : _createCommentVNode("", true),
+                !_unref(btSources).length && !_unref(btLoading) ? (_openBlock(), _createElementBlock("div", _hoisted_10, " 还没有配置外部源。未配置时搜种行为与以前完全一致（不会发出任何外部请求）。 ")) : _createCommentVNode("", true),
                 btError.value ? (_openBlock(), _createElementBlock("div", _hoisted_11, _toDisplayString(btError.value), 1)) : _createCommentVNode("", true),
                 _createElementVNode("div", _hoisted_12, [
                   _createVNode(_component_v_btn, {
                     variant: "tonal",
                     "prepend-icon": "mdi-plus",
-                    onClick: addBtSource
+                    onClick: addBtSource$1
                   }, {
                     default: _withCtx(() => _cache[14] || (_cache[14] = [
                       _createTextVNode("添加源")
@@ -498,7 +504,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     variant: "flat",
                     "prepend-icon": "mdi-content-save",
                     loading: btSaving.value,
-                    disabled: !btDirty.value,
+                    disabled: !_unref(btDirty),
                     onClick: saveBtSources
                   }, {
                     default: _withCtx(() => _cache[15] || (_cache[15] = [
@@ -778,6 +784,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-361a8e8d"]]);
+const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7bce818a"]]);
 
 export { SitesPanel as default };

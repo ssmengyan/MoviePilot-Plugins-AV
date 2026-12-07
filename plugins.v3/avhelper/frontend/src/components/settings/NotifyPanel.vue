@@ -32,6 +32,7 @@
 import { computed, ref, watch } from 'vue'
 import type { NoticeItem } from '../../composables/settingsModel'
 import { markNoticesSeen, seenAt } from '../../composables/noticesSeen'
+import { useCronInput } from '../../composables/cronInput'
 import {
   NOTIFY_CHANNEL_FALLBACK,
   NOTIFY_DEFAULTS,
@@ -130,29 +131,25 @@ function toggleKind(name: string, on: boolean): void {
 
 // ---------- ③ 时间频率（CRON） ----------
 
-/** 输入框的本地文本（允许用户打到一半的非法值；保存时后端 `pick_cron()` 兜底）。 */
-const cronText = ref(view.value.notifyCron)
-
-watch(
-  () => view.value.notifyCron,
-  (value) => {
-    if (value !== cronText.value) cronText.value = value
-  },
-)
+/**
+ * 输入框状态机在 `composables/cronInput.ts`（FND-007）：本地文本与归一化分开，
+ * 空串/半截值只是中间态，不立刻回填默认值。
+ */
+const cron = useCronInput({
+  current: () => view.value.notifyCron,
+  patch: value => patch({ notifyCron: value }),
+})
+const cronText = cron.text
+const cronError = cron.error
 
 const CRON_HELP = '5 段：分 时 日 月 周（标准 cron，支持 * 5 9-17 1-5, 逗号与 */n）'
 
-const cronValid = computed(() => cronText.value.trim().split(/\s+/).filter(Boolean).length === 5)
-
 function onCronInput(value: string): void {
-  cronText.value = String(value ?? '')
-  const text = cronText.value.trim().split(/\s+/).filter(Boolean).join(' ')
-  patch({ notifyCron: text || NOTIFY_DEFAULTS.notifyCron })
+  cron.input(value)
 }
 
 function resetCron(): void {
-  cronText.value = NOTIFY_DEFAULTS.notifyCron
-  patch({ notifyCron: NOTIFY_DEFAULTS.notifyCron })
+  cron.apply(NOTIFY_DEFAULTS.notifyCron)
 }
 
 /** 常用几档（点一下就填进输入框，用户还能再改）。 */
@@ -297,8 +294,10 @@ const groupedChannels = computed(() => props.channels)
           density="comfortable"
           clearable
           class="mb-2"
-          :error="!cronValid"
-          :error-messages="cronValid ? [] : ['需要 5 段：分 时 日 月 周（例：30 9,14,21 * * *）']"
+          :error="cronError"
+          :error-messages="cronError ? ['需要 5 段：分 时 日 月 周（例：30 9,14,21 * * *）'] : []"
+          @focus="cron.focus"
+          @blur="cron.blur"
           @update:model-value="(value: any) => onCronInput(String(value ?? ''))"
         />
         <div class="avh-row mb-2">
@@ -307,7 +306,7 @@ const groupedChannels = computed(() => props.channels)
             :key="item.value"
             variant="outlined"
             size="x-small"
-            @click="resetCron(); onCronInput(item.value)"
+            @click="cron.apply(item.value)"
           >{{ item.label }}</v-btn>
           <v-spacer />
           <v-btn variant="text" size="x-small" prepend-icon="mdi-restore" @click="resetCron">恢复默认</v-btn>

@@ -1,7 +1,54 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { s as seenAt, m as markNoticesSeen } from './noticesSeen-Bm-N8klj.js';
-import { N as NOTIFY_KIND_FALLBACK, a as NOTIFY_CHANNEL_FALLBACK, b as NOTIFY_DEFAULTS } from './panels-BC690RoL.js';
+import { N as NOTIFY_DEFAULTS, n as normalizeCron, c as cronReady, a as NOTIFY_KIND_FALLBACK, b as NOTIFY_CHANNEL_FALLBACK } from './panels-308ClkY-.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+
+const {computed: computed$1,ref: ref$1,watch: watch$1} = await importShared('vue');
+function useCronInput(options) {
+  const text = ref$1(normalizeCron(options.current()) || NOTIFY_DEFAULTS.notifyCron);
+  const editing = ref$1(false);
+  const touched = ref$1(false);
+  watch$1(
+    () => options.current(),
+    (value) => {
+      if (normalizeCron(text.value) === value) return;
+      if (editing.value) return;
+      text.value = value;
+    }
+  );
+  const valid = computed$1(() => cronReady(text.value));
+  const error = computed$1(
+    () => touched.value && Boolean(normalizeCron(text.value)) && !valid.value
+  );
+  function input(value) {
+    touched.value = true;
+    text.value = String(value ?? "");
+    if (cronReady(text.value)) options.patch(normalizeCron(text.value));
+  }
+  function focus() {
+    editing.value = true;
+  }
+  function blur() {
+    editing.value = false;
+    const value = normalizeCron(text.value);
+    if (cronReady(value)) {
+      text.value = value;
+      options.patch(value);
+      return;
+    }
+    if (!value) {
+      text.value = normalizeCron(options.current()) || NOTIFY_DEFAULTS.notifyCron;
+      return;
+    }
+    text.value = NOTIFY_DEFAULTS.notifyCron;
+    options.patch(NOTIFY_DEFAULTS.notifyCron);
+  }
+  function apply(value) {
+    text.value = normalizeCron(value);
+    options.patch(text.value);
+  }
+  return { text, valid, error, input, focus, blur, apply };
+}
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -68,22 +115,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const current = (view.value.notifyKinds || []).filter((item) => item !== name && item !== "*");
       patch({ notifyKinds: on ? [...current, name] : current });
     }
-    const cronText = ref(view.value.notifyCron);
-    watch(
-      () => view.value.notifyCron,
-      (value) => {
-        if (value !== cronText.value) cronText.value = value;
-      }
-    );
-    const cronValid = computed(() => cronText.value.trim().split(/\s+/).filter(Boolean).length === 5);
+    const cron = useCronInput({
+      current: () => view.value.notifyCron,
+      patch: (value) => patch({ notifyCron: value })
+    });
+    const cronText = cron.text;
+    const cronError = cron.error;
     function onCronInput(value) {
-      cronText.value = String(value ?? "");
-      const text = cronText.value.trim().split(/\s+/).filter(Boolean).join(" ");
-      patch({ notifyCron: text || NOTIFY_DEFAULTS.notifyCron });
+      cron.input(value);
     }
     function resetCron() {
-      cronText.value = NOTIFY_DEFAULTS.notifyCron;
-      patch({ notifyCron: NOTIFY_DEFAULTS.notifyCron });
+      cron.apply(NOTIFY_DEFAULTS.notifyCron);
     }
     const CRON_PRESETS = [
       { label: "每天 3 次（默认）", value: "30 9,14,21 * * *" },
@@ -315,7 +357,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             _createVNode(_component_v_card_text, null, {
               default: _withCtx(() => [
                 _createVNode(_component_v_text_field, {
-                  "model-value": cronText.value,
+                  "model-value": _unref(cronText),
                   label: "订阅检查时间表",
                   hint: CRON_HELP,
                   "persistent-hint": "",
@@ -323,20 +365,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   density: "comfortable",
                   clearable: "",
                   class: "mb-2",
-                  error: !cronValid.value,
-                  "error-messages": cronValid.value ? [] : ["需要 5 段：分 时 日 月 周（例：30 9,14,21 * * *）"],
+                  error: _unref(cronError),
+                  "error-messages": _unref(cronError) ? ["需要 5 段：分 时 日 月 周（例：30 9,14,21 * * *）"] : [],
+                  onFocus: _unref(cron).focus,
+                  onBlur: _unref(cron).blur,
                   "onUpdate:modelValue": _cache[1] || (_cache[1] = (value) => onCronInput(String(value ?? "")))
-                }, null, 8, ["model-value", "error", "error-messages"]),
+                }, null, 8, ["model-value", "error", "error-messages", "onFocus", "onBlur"]),
                 _createElementVNode("div", _hoisted_4, [
                   (_openBlock(), _createElementBlock(_Fragment, null, _renderList(CRON_PRESETS, (item) => {
                     return _createVNode(_component_v_btn, {
                       key: item.value,
                       variant: "outlined",
                       size: "x-small",
-                      onClick: ($event) => {
-                        resetCron();
-                        onCronInput(item.value);
-                      }
+                      onClick: ($event) => _unref(cron).apply(item.value)
                     }, {
                       default: _withCtx(() => [
                         _createTextVNode(_toDisplayString(item.label), 1)
@@ -528,6 +569,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const NotifyPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-4fc6a7b1"]]);
+const NotifyPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6462f6b6"]]);
 
 export { NotifyPanel as default };

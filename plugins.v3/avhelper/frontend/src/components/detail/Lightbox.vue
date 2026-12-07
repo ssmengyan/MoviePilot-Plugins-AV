@@ -19,8 +19,8 @@
  * · Esc / 方向键 / 点背景关闭（`app.js` 的 `keydown` 与 `#lb` 的 onclick 只在 `e.target.id==='lb'` 时关）。
  *
  * 这里逐条对齐，只有两处是"宿主化"的：
- * 1. 关闭方式换成 `v-overlay` 的 `v-model`（`@keydown.esc` 与点背景），语义与老实现一致
- *    —— 灯箱开着时 Esc **先关灯箱**，抽屉还留着，再按一次才关抽屉（老实现靠 `return` 实现同一先后）；
+ * 1. 关闭方式换成 `v-overlay` 的 `v-model`，语义与老实现一致 —— 灯箱开着时 Esc **先关灯箱**，
+ *    抽屉还留着，再按一次才关抽屉（与老实现同先后；由 `escStack` 保证一次只关一层，见 FND-006）；
  * 2. 箭头切换在 `v-overlay` 吃掉方向键之前处理：capture 阶段的 document 监听 + `preventDefault`。
  *
  * `z-index: 3000` 是必要的：抽屉是 `v-navigation-drawer`（z-index 1004/1005），
@@ -35,6 +35,7 @@
  * · 拖拽位移超过 4 像素时吞掉紧随其后的一次背景点击，避免松手时误关灯箱。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useEscLayer } from '../../composables/useEscLayer'
 import {
   DOUBLE_CLICK_SCALE,
   DRAG_CLICK_TOLERANCE,
@@ -262,16 +263,13 @@ function onImgError(): void {
 }
 
 /**
- * 老 `bindUi()` 的 keydown 分支：灯箱开着时 Esc 关灯箱、←/→ 切换，且**只处理灯箱**
- * （老实现命中就 `return`，不再冒泡去关抽屉）。
+ * 老 `bindUi()` 的 keydown 分支：灯箱开着时 Esc 关灯箱、←/→ 切换。
+ *
+ * Esc 不在本监听里消费：它走 `escStack`（FND-006）—— 一次按键只关最上层，
+ * 关完灯箱那一下不会再把详情抽屉关掉。这里只留方向键。
  */
 function onKeydown(event: KeyboardEvent): void {
   if (!open.value) return
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    close()
-    return
-  }
   if (event.key === 'ArrowLeft') {
     event.preventDefault()
     step(-1)
@@ -285,6 +283,12 @@ function onKeydown(event: KeyboardEvent): void {
 
 onMounted(() => document.addEventListener('keydown', onKeydown, true))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
+
+/** 灯箱是浮层栈的最上一层：Esc 只关它（`stopImmediatePropagation` 由栈统一做）。 */
+useEscLayer(() => open.value, () => {
+  close()
+  return 'consume'
+})
 
 /**
  * 点背景关闭：老实现判的是 `e.target.id === 'lb'`，这里对应"点到的就是这层容器本身"。
@@ -310,7 +314,6 @@ defineExpose({ openAt, step, close, isOpen })
     v-model="open"
     :z-index="3000"
     class="avh-lb-overlay"
-    @keydown.esc="close"
   >
     <!-- 点背景关闭；图片本身可拖动平移，所以点图不再触发关闭（判定仍只看 `target === currentTarget`） -->
     <div

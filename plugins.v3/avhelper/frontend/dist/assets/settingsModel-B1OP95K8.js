@@ -268,6 +268,20 @@ function sameHost(a, b) {
   if (!a || !b) return a === b;
   return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb;
 }
+function normalizeHostConfig(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    enabled: src.enabled === true,
+    proxy: str(src.proxy),
+    javdb_bin: str(src.javdb_bin),
+    data_root: str(src.data_root),
+    emby_host: str(src.emby_host),
+    emby_apikey: str(src.emby_apikey),
+    media_server_type: toMediaServerType(src.media_server_type),
+    media_library_filter: str(src.media_library_filter).trim(),
+    cache_max_gb: toCacheGbText(src.cache_max_gb)
+  };
+}
 function embyHalfFilled(config) {
   const host = str(config?.emby_host).trim();
   const key = str(config?.emby_apikey).trim();
@@ -277,4 +291,4 @@ function embyHalfFilled(config) {
   return "";
 }
 
-export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, toggleLibraryFilter as a, blankBtSource as b, toCacheGb as c, CACHE_MAX_GB_MIN as d, formatCheckTime as e, formatBytes as f, toRuleState as g, toCheckInfo as h, toCacheGbText as i, toMediaServerType as j, sameRule as k, libraryFilterTerms as l, sameHost as m, embyHalfFilled as n, toDownloaderOptions as o, epochSecondsToMs as p, formatMoment as q, str as s, toBtSources as t };
+export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, btSourceUrlOk as a, blankBtSource as b, toggleLibraryFilter as c, toCacheGb as d, CACHE_MAX_GB_MIN as e, formatBytes as f, formatCheckTime as g, toRuleState as h, toCheckInfo as i, sameRule as j, sameHost as k, libraryFilterTerms as l, embyHalfFilled as m, normalizeHostConfig as n, toDownloaderOptions as o, toCacheGbText as p, toMediaServerType as q, epochSecondsToMs as r, str as s, toBtSources as t, formatMoment as u };

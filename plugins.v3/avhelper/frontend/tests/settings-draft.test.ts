@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DIRTY_GROUPS, SETTINGS_SECTIONS } from '../src/components/settings/panels'
 import { useSettingsDraft } from '../src/composables/useSettingsDraft'
+import { confirmHostConfigSaved } from '../src/composables/hostConfigSync'
 import type { PluginApi } from '../src/composables/usePluginApi'
 
 function makeApi(overrides: Partial<PluginApi> = {}): PluginApi {
@@ -167,5 +168,221 @@ describe('settings panels & unified dirty state', () => {
     await draft.testChannel('Telegram')
     expect(post).toHaveBeenCalledWith('plugin/notify/test', { channel: 'Telegram' })
     expect(api.get).toHaveBeenCalledWith('plugin/notices')
+  })
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function toastSpy() {
+  return { success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() }
+}
+
+describe('FND-005 草稿机：冻结快照 / 轮询并发 / 首次失败重试', () => {
+  it('宿主配置保存等待期间继续编辑：新改动不会被标记成「已保存」', async () => {
+    const hostSave = deferred<void>()
+    const onSaveHost = vi.fn(() => hostSave.promise)
+    const toast = toastSpy()
+    const draft = useSettingsDraft({
+      api: makeApi(),
+      initialConfig: { enabled: true, proxy: '', cache_max_gb: '1' },
+      toast,
+      onSaveHost,
+    })
+    await draft.load()
+
+    draft.hostConfig.proxy = 'http://a'
+    const saving = draft.save()
+    await Promise.resolve()
+    expect(onSaveHost).toHaveBeenCalledTimes(1)
+    expect(onSaveHost).toHaveBeenCalledWith(expect.objectContaining({ proxy: 'http://a' }))
+
+    // 保存还在飞：用户继续编辑
+    draft.hostConfig.proxy = 'http://b'
+    hostSave.resolve(undefined)
+    expect(await saving).toBe(true)
+
+    expect(draft.hostConfig.proxy).toBe('http://b')
+    expect(draft.hostDirty.value).toBe(true)
+    expect(draft.dirty.value).toBe(true)
+    expect(toast.success).toHaveBeenCalledWith('已保存（保存期间的新改动尚未提交）')
+
+    // 再存一次：提交的是保存期间编辑的新值，存干净之后才回到「已保存」
+    onSaveHost.mockImplementationOnce(async () => {})
+    expect(await draft.save()).toBe(true)
+    expect(onSaveHost).toHaveBeenLastCalledWith(expect.objectContaining({ proxy: 'http://b' }))
+    expect(draft.dirty.value).toBe(false)
+    expect(toast.success).toHaveBeenLastCalledWith('已保存')
+  })
+
+  it('通知保存等待期间的第二次编辑保留为脏，且再存时只提交那个键', async () => {
+    const first = deferred<any>()
+    const post = vi.fn(() => first.promise) as any
+    const draft = useSettingsDraft({
+      api: makeApi({ post }),
+      initialConfig: { enabled: true, proxy: '', cache_max_gb: '1' },
+      onSaveHost: vi.fn(),
+    })
+    await draft.load()
+    await draft.loadNotify()
+
+    draft.patchNotify({ notifyCron: '0 */6 * * *' })
+    const saving = draft.save()
+    await Promise.resolve()
+    // 保存在飞时又改了一次 cron
+    draft.patchNotify({ notifyCron: '0 */2 * * *' })
+
+    first.resolve({
+      success: true,
+      rule: {
+        res: '1080p',
+        minSeeders: 3,
+        notifyPush: true,
+        notifyChannels: ['Telegram'],
+        notifyKinds: ['sub'],
+        notifyCron: '0 */6 * * *',
+      },
+    })
+    expect(await saving).toBe(true)
+    expect(draft.notifyView.value.notifyCron).toBe('0 */2 * * *')
+    expect(draft.notifyDirty.value).toBe(true)
+
+    // 第二次保存只带「还是脏」的那个键，不会把已保存的整份通知设置再写一遍
+    post.mockResolvedValueOnce({
+      success: true,
+      rule: {
+        res: '1080p',
+        minSeeders: 3,
+        notifyPush: true,
+        notifyChannels: ['Telegram'],
+        notifyKinds: ['sub'],
+        notifyCron: '0 */2 * * *',
+      },
+    })
+    expect(await draft.save()).toBe(true)
+    expect((post.mock.calls[1]![1] as any).rule).toEqual({ notifyCron: '0 */2 * * *' })
+    expect(draft.notifyDirty.value).toBe(false)
+  })
+
+  it('规则保存按冻结快照提交：保存期间的编辑保持未保存', async () => {
+    const first = deferred<any>()
+    const post = vi.fn(() => first.promise) as any
+    const draft = useSettingsDraft({
+      api: makeApi({ post }),
+      initialConfig: { enabled: true, proxy: '', cache_max_gb: '1' },
+      onSaveHost: vi.fn(),
+    })
+    await draft.load()
+
+    draft.rule.value = { ...draft.rule.value!, minSeeders: 8 }
+    const saving = draft.save()
+    await Promise.resolve()
+    expect((post.mock.calls[0]![1] as any).rule.minSeeders).toBe(8)
+
+    draft.rule.value = { ...draft.rule.value!, minSeeders: 11 }
+    first.resolve({ success: true, rule: { res: '1080p', minSeeders: 8 } })
+    expect(await saving).toBe(true)
+
+    expect(draft.rule.value!.minSeeders).toBe(11)
+    expect(draft.ruleDirty.value).toBe(true)
+  })
+
+  it('轮询与重读不覆写已脏字段（applyBootstrap / loadRule）', async () => {
+    const draft = useSettingsDraft({
+      api: makeApi(),
+      initialConfig: { enabled: true, proxy: '', cache_max_gb: '1' },
+      onSaveHost: vi.fn(),
+    })
+    await draft.load()
+    draft.rule.value = { ...draft.rule.value!, minSeeders: 9 }
+
+    draft.applyBootstrap({ defaultRule: { res: '2160p', minSeeders: 1 } })
+    expect(draft.rule.value!.minSeeders).toBe(9)
+
+    // 重读（重开设置窗 / 失败重试）：只更新基准，不动草稿
+    await draft.load()
+    expect(draft.rule.value!.minSeeders).toBe(9)
+    expect(draft.ruleDirty.value).toBe(true)
+
+    // 宿主配置：还没读到真实值、用户已改过 proxy → `/bootstrap.enabled` 不许挪基准
+    const draft2 = useSettingsDraft({ api: makeApi(), onSaveHost: vi.fn() })
+    draft2.hostConfig.proxy = 'http://user'
+    draft2.applyBootstrap({ enabled: true })
+    expect(draft2.hostConfig.enabled).toBe(false)
+    expect(draft2.hostDirty.value).toBe(true)
+
+    // 没脏的时候仍按老行为把 `/bootstrap.enabled` 显示出来（只显示，不算加载过）
+    const draft3 = useSettingsDraft({ api: makeApi(), onSaveHost: vi.fn() })
+    draft3.applyBootstrap({ enabled: true })
+    expect(draft3.hostConfig.enabled).toBe(true)
+    expect(draft3.hostDirty.value).toBe(false)
+    expect(draft3.hostLoaded.value).toBe(false)
+  })
+
+  it('首次加载失败：loaded 不置位、错误可读、重试成功后草稿被权威值覆盖', async () => {
+    let ruleCalls = 0
+    const get = vi.fn(async (url: string) => {
+      if (url === 'plugin/rule') {
+        ruleCalls += 1
+        if (ruleCalls === 1) throw new Error('网络断了')
+        return { success: true, rule: { res: '1080p', minSeeders: 3 } }
+      }
+      if (url === 'plugin/notices') return { success: true, notices: [] }
+      return {}
+    }) as any
+    const draft = useSettingsDraft({ api: makeApi({ get }), onSaveHost: vi.fn() })
+
+    expect(await draft.load()).toBe(false)
+    expect(draft.loaded.value).toBe(false)
+    expect(draft.error.value).toContain('网络断了')
+    expect(draft.rule.value).not.toBeNull()      // 回落兜底，界面照画
+
+    expect(await draft.load()).toBe(true)        // 「重试」
+    expect(draft.loaded.value).toBe(true)
+    expect(draft.error.value).toBe('')
+    expect(draft.rule.value!.minSeeders).toBe(3)
+    expect(draft.ruleDirty.value).toBe(false)
+  })
+})
+
+describe('confirmHostConfigSaved（./Config 保存后的读回对账）', () => {
+  it('宿主晚一拍落库也算成功（归一后逐字段比较）', async () => {
+    const sleep = vi.fn(async () => {})
+    const read = vi.fn()
+      .mockResolvedValueOnce({ enabled: true, proxy: '', cache_max_gb: '1' })
+      .mockResolvedValueOnce({ enabled: true, proxy: 'http://x', cache_max_gb: 2 })
+    const ok = await confirmHostConfigSaved({
+      submitted: { enabled: true, proxy: 'http://x', cache_max_gb: '2' },
+      read,
+      sleep,
+    })
+    expect(ok).toBe(true)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(sleep).toHaveBeenCalledTimes(1)
+  })
+
+  it('宿主始终没落库 → 判定失败（调用方要如实报失败）', async () => {
+    const read = vi.fn(async () => ({ enabled: true, proxy: '', cache_max_gb: '1' }))
+    const ok = await confirmHostConfigSaved({
+      submitted: { enabled: true, proxy: 'http://x', cache_max_gb: '1' },
+      read,
+      attempts: 3,
+      sleep: async () => {},
+    })
+    expect(ok).toBe(false)
+    expect(read).toHaveBeenCalledTimes(3)
+  })
+
+  it('读接口抛错按「没确认」处理，不把异常抛给保存流程', async () => {
+    const read = vi.fn(async () => { throw new Error('403') })
+    await expect(confirmHostConfigSaved({ submitted: { enabled: true }, read, attempts: 2, sleep: async () => {} }))
+      .resolves.toBe(false)
   })
 })

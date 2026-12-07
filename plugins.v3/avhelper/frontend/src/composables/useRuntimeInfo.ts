@@ -1,5 +1,6 @@
 import { computed, ref, type Ref } from 'vue'
 import { errorText, type PluginApi } from './usePluginApi'
+import { createLatestGate, type LatestGate } from './latestGate'
 import { PENDING_TASK_STATE } from './storeTypes'
 import {
   formatBytes,
@@ -46,8 +47,12 @@ function len(value: any): number | null {
  * 拉 `/bootstrap` 并算出右栏概况；自适应轮询（`downloading > 0` 时 15s，
  * `=== 0` 时 60s），页面不可见时跳过，回到可见时立刻补一次并重排定时器。
  * 非强制刷新时携带 `?rev=`，后端返回 `unchanged: true` 时跳过覆盖 `data`。
+ *
+ * :param gate: 快照序号闸（FND-003）。壳把 `store.gate` 传进来，每次请求**发起前**取票，
+ *   响应只在票据仍是最新时才落地；写操作发起时会 `invalidate()` 作废在飞的读取。
+ *   不传则自带一张（单测、独立使用都不会漏保护）。
  */
-export function useRuntimeInfo(api: PluginApi) {
+export function useRuntimeInfo(api: PluginApi, gate: LatestGate = createLatestGate()) {
   const data: Ref<BootstrapData | null> = ref(null)
   const error: Ref<string> = ref('')
   const loading: Ref<boolean> = ref(false)
@@ -137,12 +142,16 @@ export function useRuntimeInfo(api: PluginApi) {
     }
     loading.value = true
     let queuedFresh = false
+    // FND-003：在飞的 `/bootstrap` 同样要过序号闸 —— 写操作（退订 / 收藏 / 备注 / 下单）
+    // 会 `invalidate()` 作废这张票，响应回来时整份丢弃，不把写后状态盖回旧快照。
+    const token = gate.start()
     try {
       const params: Record<string, string | number> = {}
       if (fresh) params.fresh = 1
       else if (rev.value) params.rev = rev.value
       const config = Object.keys(params).length ? { params } : undefined
       const res: any = await api.get('plugin/bootstrap', config)
+      if (!gate.accept(token)) return
       const payload: BootstrapData =
         res && typeof res === 'object' && 'data' in res && 'success' in res
           ? (res.data ?? {})

@@ -18,6 +18,7 @@ import {
   toCheckInfo,
   toDownloaderOptions,
   toMediaServerType,
+  normalizeHostConfig,
   toRuleState,
   type BootstrapLike,
   type CheckInfo,
@@ -31,9 +32,11 @@ import {
 import {
   DIRTY_GROUPS,
   NOTIFY_DEFAULTS,
+  NOTIFY_KEYS,
   toNotifySettings,
   type NotifySettings,
 } from '../components/settings/panels'
+import { btDirty } from './btSourcesDraft'
 
 /**
  * 设置台草稿层（设计文档 §5 的唯一实现处）。
@@ -75,6 +78,7 @@ export {
   toCheckInfo,
   toDownloaderOptions,
   toMediaServerType,
+  normalizeHostConfig,
   toRuleState,
 } from './settingsModel'
 
@@ -129,13 +133,21 @@ export interface UseSettingsDraft {
   /** 「两栏只填一半」这类跨栏校验提示；空串表示没问题。 */
   validation: ComputedRef<string>
   loading: Ref<boolean>
+  /** 草稿是否**成功**加载过（`/rule` 读到）。只有成功才置位 —— 失败要能重试（FND-005）。 */
+  loaded: Ref<boolean>
   saving: Ref<boolean>
   noticeLoading: Ref<boolean>
   cacheCleaning: Ref<boolean>
   error: Ref<string>
   /** 该栏目是否脏（用于左栏小圆点）。 */
   sectionDirty: (key: string) => boolean
-  load: () => Promise<void>
+  /**
+   * 读一次规则与通知（挂载 / 重试）。
+   *
+   * :return: `/rule` 是否真读到了 —— `false` 时 `loaded` 仍为 false，
+   *   调用方（设置窗口）要保留“还没加载好”的状态与重试入口（FND-005）。
+   */
+  load: () => Promise<boolean>
   ensureNotifyLoaded: () => void
   loadNotify: () => Promise<void>
   patchNotify: (patch: Partial<NotifySettings>) => void
@@ -186,17 +198,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   const rulePlain: Ref<RuleState | null> = ref(null)
   /** 正常路径就是这一个 ref；`rule` 只是它的别名（避免额外一层对象破坏依赖追踪）。 */
   const rule = rulePlain
-  const hostConfig = reactive<HostConfigDraft>({
-    enabled: options.initialConfig?.enabled === true,
-    proxy: str(options.initialConfig?.proxy),
-    javdb_bin: str(options.initialConfig?.javdb_bin),
-    data_root: str(options.initialConfig?.data_root),
-    emby_host: str(options.initialConfig?.emby_host),
-    emby_apikey: str(options.initialConfig?.emby_apikey),
-    media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
-    media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
-    cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
-  })
+  const hostConfig = reactive<HostConfigDraft>(normalizeHostConfig(options.initialConfig))
 
   const sites = ref<SiteOption[]>([])
   const sitesLoaded = ref(false)
@@ -219,6 +221,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   )
 
   const loading = ref(false)
+  /** 只有“规则真的读到了”才算加载成功：`/rule` 失败时保持 `false`，重开设置窗或点「重试」会再拉一次。 */
+  const loaded = ref(false)
   const saving = ref(false)
   const noticeLoading = ref(false)
   const cacheCleaning = ref(false)
@@ -245,25 +249,11 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   /** `/bootstrap` 的 `defaultRule` 是否已经当兜底填过一次（仅当 `/rule` 尚未返回时）。 */
   let ruleHydrated = false
 
-  function hostFromProps(): HostConfigDraft {
-    return {
-      enabled: options.initialConfig?.enabled === true,
-      proxy: str(options.initialConfig?.proxy),
-      javdb_bin: str(options.initialConfig?.javdb_bin),
-      data_root: str(options.initialConfig?.data_root),
-      emby_host: str(options.initialConfig?.emby_host),
-      emby_apikey: str(options.initialConfig?.emby_apikey),
-      media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
-      media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
-      cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
-    }
-  }
-
   /** 首次取值：`initialConfig` 在挂载前就位；此刻还没有「用户编辑」可被覆盖。 */
   function hydrateHostFromProps(): void {
     if (hostHydrated) return
     hostHydrated = true
-    hostBase.value = hostFromProps()
+    hostBase.value = normalizeHostConfig(options.initialConfig)
     Object.assign(hostConfig, hostBase.value)
   }
 
@@ -279,17 +269,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   function hydrateHost(conf: PluginConfig | null | undefined): void {
     if (!conf || typeof conf !== 'object') return
     if (hostDirty.value) return
-    const next: HostConfigDraft = {
-      enabled: conf.enabled === true,
-      proxy: str(conf.proxy),
-      javdb_bin: str(conf.javdb_bin),
-      data_root: str(conf.data_root),
-      emby_host: str(conf.emby_host),
-      emby_apikey: str(conf.emby_apikey),
-      media_server_type: toMediaServerType(conf.media_server_type),
-      media_library_filter: str(conf.media_library_filter).trim(),
-      cache_max_gb: toCacheGbText(conf.cache_max_gb),
-    }
+    const next: HostConfigDraft = normalizeHostConfig(conf)
     hostHydrated = true
     Object.assign(hostConfig, next)
     hostBase.value = { ...next }
@@ -329,12 +309,13 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     if (typeof data.enabled === 'boolean') bootstrapEnabled.value = data.enabled
 
     // 只有 `/rule` 还没回来时才拿 bootstrap 的 defaultRule 兜底；它不算脏标记的基准。
-    if (!ruleHydrated && !rule.value && data.defaultRule) {
+    // 已有未保存改动（`ruleDirty`）时一律跳过：轮询不得抹掉用户正在改的规则（FND-005 ③）。
+    if (!ruleHydrated && !rule.value && !ruleDirty.value && data.defaultRule) {
       ruleHydrated = true
       rule.value = toRuleState(data.defaultRule)
     }
 
-    if (!hostLoaded.value && typeof data.enabled === 'boolean') {
+    if (!hostLoaded.value && typeof data.enabled === 'boolean' && !hostDirty.value) {
       // 宿主配置整份还没读到（数据台入口的常态，`GET plugin/<id>` 还在飞或失败了）：
       // 先把 `/bootstrap` 的 enabled 显示出来，免得把开关画成"假的关"。
       // 它只够显示 —— `hostLoaded` 仍是 false，第 2 步保存照样会被挡下，不会拿它去 PUT。
@@ -348,9 +329,15 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     const res = await options.api.get<any>('plugin/rule')
     const payload = unwrap<any>(res) ?? {}
     const raw = payload && typeof payload === 'object' && 'rule' in payload ? payload.rule : payload
-    const loaded = toRuleState(raw)
-    rule.value = loaded
-    ruleBase.value = { ...loaded }
+    const next = toRuleState(raw)
+    // FND-005 ③：已经有未保存改动时**只更新基准**，不动草稿 —— 重读（含首次失败后的重试）
+    // 不能把用户正在改的值抹掉；脏标记按新基准重算，拍平了就自然消失。
+    if (ruleDirty.value) {
+      ruleBase.value = { ...next }
+      return
+    }
+    rule.value = next
+    ruleBase.value = { ...next }
   }
 
   async function loadNotices(): Promise<void> {
@@ -374,11 +361,13 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   }
 
   /** 挂载时跑一次：规则与通知要真数据，站点/缓存/限流由 `/bootstrap` 轮询补。 */
-  async function load(): Promise<void> {
+  async function load(): Promise<boolean> {
     loading.value = true
     error.value = ''
+    let ok = false
     try {
       await loadRule()
+      ok = true
     } catch (err) {
       error.value = errorText(err)
       // 规则拉不到不打死界面：草稿回落默认值，用户仍可编辑；此时没有基准 → 保持不脏。
@@ -390,6 +379,10 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       loading.value = false
     }
     await loadNotices()
+    // 只有成功才置位（FND-005 ④）：失败后 `loaded` 仍是 false，重开设置窗会再拉一次，
+    // 错误条上的「重试」也不会被这个闸门挡住。
+    if (ok) loaded.value = true
+    return ok
   }
 
   function ensureNotifyLoaded(): void {
@@ -461,7 +454,9 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
 
   function sectionDirty(key: string): boolean {
     const group = DIRTY_GROUPS[key] || 'none'
-    if (group === 'rule') return ruleDirty.value
+    // 「搜索站点」栏除了默认规则（sites / prefSites）还挂着外部 BT 源草稿（FND-007）：
+    // 它有自己的保存按钮，但左栏红点同样得亮，否则切栏回来才知道刚才改过什么。
+    if (group === 'rule') return ruleDirty.value || btDirty.value
     if (group === 'host') return hostDirty.value
     if (group === 'notify') return notifyDirty.value
     if (group === 'both') return dirty.value
@@ -469,18 +464,54 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   }
 
   /**
+   * 提交形状的宿主配置：空/乱码/0 在**保存时**就归一成兜底值再提交。
+   *
+   * 后端还会夹一道，但存进去的应当是「真正生效的那个数」—— 否则整份 GET 回来是个空串，
+   * 用户下次打开只看到一个空输入框，根本不知道现在按几 G 淘汰。
+   */
+  function toHostPayload(from: HostConfigDraft): HostConfigDraft {
+    return {
+      enabled: from.enabled,
+      proxy: str(from.proxy).trim(),
+      javdb_bin: str(from.javdb_bin).trim(),
+      data_root: str(from.data_root).trim(),
+      emby_host: str(from.emby_host).trim(),
+      emby_apikey: str(from.emby_apikey).trim(),
+      media_server_type: toMediaServerType(from.media_server_type),
+      media_library_filter: str(from.media_library_filter).trim(),
+      cache_max_gb: toCacheGbText(str(from.cache_max_gb).trim()),
+    }
+  }
+
+  /** 单个通知字段是否与已保存值等价（数组按内容比，cron 按归一后的五段比）。 */
+  function sameNotifyField(saved: NotifySettings, key: keyof NotifySettings, value: unknown): boolean {
+    const normalized = toNotifySettings({ ...saved, [key]: value })[key]
+    return JSON.stringify(normalized ?? null) === JSON.stringify(saved[key] ?? null)
+  }
+
+  /**
    * 「保存修改」：严格按设计文档 §5 的顺序。
-   * 返回 false 表示第 1 步失败（不提交宿主配置、弹窗不关），调用方不需要再提示。
+   *
+   * **按冻结快照提交并对账**（FND-005 ①②）：提交的是点下按钮那一刻的值；保存等待期间用户
+   * 又编辑的字段**不会**被当成已保存（老实现直接拿实时 `rule.value` / `hostConfig` 挪基准，
+   * 用户的新改动从此再也提不上去）。返回 false 表示失败（调用方不需要再提示）。
    */
   async function save(): Promise<boolean> {
-    if (saving.value || !dirty.value) return !dirty.value
+    if (saving.value) return false
+    if (!dirty.value) return true
     saving.value = true
+    const ruleSnapshot: RuleState | null = ruleDirty.value && rule.value ? { ...rule.value } : null
+    const notifySnapshot: Partial<NotifySettings> = notifyDirty.value
+      ? { ...notifyPatches.value }
+      : {}
+    const notifyBase: NotifySettings = { ...notifySettings.value }
+    const hostSnapshot: HostConfigDraft | null = hostDirty.value ? toHostPayload(hostConfig) : null
     try {
       // 第 1 步：插件自管数据（默认规则 + 站点范围 + 通知设置合并提交到 POST /rule）。
-      if ((ruleDirty.value && rule.value) || notifyDirty.value) {
+      if (ruleSnapshot || Object.keys(notifySnapshot).length) {
         const rulePayload: Record<string, unknown> = {
-          ...(ruleDirty.value && rule.value ? { ...rule.value } : {}),
-          ...(notifyDirty.value ? { ...notifyPatches.value } : {}),
+          ...(ruleSnapshot ?? {}),
+          ...notifySnapshot,
         }
         const res: any = await options.api.post('plugin/rule', { rule: rulePayload })
         const payload = unwrap<any>(res) ?? {}
@@ -488,36 +519,44 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
           t.error(str((payload as any)?.message) || '默认规则保存失败')
           return false
         }
-        if (ruleDirty.value && rule.value) ruleBase.value = { ...rule.value }
-        if (notifyDirty.value) {
-          notifySettings.value = toNotifySettings({ ...notifySettings.value, ...notifyPatches.value })
-          notifyPatches.value = {}
+        const savedRule = (payload as any)?.rule && typeof (payload as any).rule === 'object'
+          ? ((payload as any).rule as Record<string, unknown>)
+          : null
+        if (ruleSnapshot) {
+          // 对账：基准 = 服务端回执（归一化后的值）；保存期间又改过的草稿保持脏。
+          const base = toRuleState(savedRule ?? ruleSnapshot)
+          ruleBase.value = { ...base }
+          if (rule.value && sameRule(rule.value, ruleSnapshot)) rule.value = { ...base }
+        }
+        if (Object.keys(notifySnapshot).length) {
+          const savedNotify = toNotifySettings(savedRule ?? { ...notifyBase, ...notifySnapshot })
+          notifySettings.value = savedNotify
+          // 只清掉「已提交且与回执一致」的补丁键；保存期间的新改动继续保留。
+          const pending: Partial<NotifySettings> = {}
+          for (const key of NOTIFY_KEYS) {
+            if (!(key in notifyPatches.value)) continue
+            if (!sameNotifyField(savedNotify, key, notifyPatches.value[key])) {
+              pending[key] = notifyPatches.value[key] as never
+            }
+          }
+          notifyPatches.value = pending
         }
       }
 
       // 第 2 步：宿主配置（宿主接了 save 就交给宿主 PUT，没接就由调用方自己 PUT）。
       // 先提交、**成功之后**才挪基准：提交失败时「● 未保存」必须留着，否则用户以为存上了。
-      if (hostDirty.value) {
-        const host: HostConfigDraft = {
-          enabled: hostConfig.enabled,
-          proxy: str(hostConfig.proxy).trim(),
-          javdb_bin: str(hostConfig.javdb_bin).trim(),
-          data_root: str(hostConfig.data_root).trim(),
-          emby_host: str(hostConfig.emby_host).trim(),
-          emby_apikey: str(hostConfig.emby_apikey).trim(),
-          media_server_type: toMediaServerType(hostConfig.media_server_type),
-          media_library_filter: str(hostConfig.media_library_filter).trim(),
-          // 空/乱码/0 在**保存时**就归一成兜底值（1G）再提交：后端还会夹一道，
-          // 但存进去的应当是「真正生效的那个数」——否则整份 GET 回来是个空串，
-          // 用户下次打开只看到一个空输入框，根本不知道现在按几 G 淘汰。
-          cache_max_gb: toCacheGbText(str(hostConfig.cache_max_gb).trim()),
+      if (hostSnapshot) {
+        await options.onSaveHost({ ...hostSnapshot })
+        hostBase.value = { ...hostSnapshot }
+        // 保存期间没有新编辑 → 把草稿对齐到提交时的归一化值（去空白 / 夹取上限）；
+        // 有新编辑 → 留着，继续脏。
+        if (sameHost(toHostPayload(hostConfig), hostSnapshot)) {
+          Object.assign(hostConfig, hostSnapshot)
         }
-        await options.onSaveHost({ ...host })
-        Object.assign(hostConfig, host)
-        hostBase.value = { ...host }
       }
 
-      t.success('已保存')
+      // 保存期间又改了东西：不能说成「已保存」，否则用户以为新改动也存上了（FND-005 ②）。
+      t.success(dirty.value ? '已保存（保存期间的新改动尚未提交）' : '已保存')
       return true
     } catch (err) {
       // 第 1 步失败：只报错、不继续、弹窗不关（脏标记保留，改完再存）。
@@ -608,6 +647,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     saveButtonLabel,
     validation,
     loading,
+    loaded,
     saving,
     noticeLoading,
     cacheCleaning,

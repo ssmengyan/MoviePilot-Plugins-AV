@@ -28,6 +28,14 @@ const NOTIFY_DEFAULTS = {
   notifyKinds: [],
   notifyCron: "30 9,14,21 * * *"
 };
+function normalizeCron(value) {
+  const text = typeof value === "string" ? value : value === null || value === void 0 ? "" : String(value);
+  return text.trim().split(/\s+/).filter(Boolean).join(" ");
+}
+function cronReady(value) {
+  const text = normalizeCron(value);
+  return Boolean(text) && text.split(" ").length === 5;
+}
 const NOTIFY_CHANNEL_FALLBACK = [
   { name: "Telegram", label: "Telegram" },
   { name: "微信", label: "微信" },
@@ -68,5 +76,11 @@ function toNotifySettings(raw) {
     notifyCron: cron && cron.split(" ").length === 5 ? cron : NOTIFY_DEFAULTS.notifyCron
   };
 }
+const NOTIFY_KEYS = [
+  "notifyPush",
+  "notifyChannels",
+  "notifyKinds",
+  "notifyCron"
+];
 
-export { DIRTY_GROUPS as D, NOTIFY_KIND_FALLBACK as N, SETTINGS_SECTIONS as S, NOTIFY_CHANNEL_FALLBACK as a, NOTIFY_DEFAULTS as b, toNotifySettings as t };
+export { DIRTY_GROUPS as D, NOTIFY_DEFAULTS as N, SETTINGS_SECTIONS as S, NOTIFY_KIND_FALLBACK as a, NOTIFY_CHANNEL_FALLBACK as b, cronReady as c, NOTIFY_KEYS as d, normalizeCron as n, toNotifySettings as t };

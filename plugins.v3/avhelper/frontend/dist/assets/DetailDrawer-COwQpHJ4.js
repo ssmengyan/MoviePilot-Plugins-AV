@@ -2,6 +2,7 @@ import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
+import { u as useEscLayer } from './useEscLayer-DCD9d3z2.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { h as hostToast } from './usePluginApi-mpNguEGY.js';
 import { s as splitActorName } from './actorName-Dwo9_xIK.js';
@@ -88,13 +89,13 @@ function fitWidthScale(natural, viewport) {
 
 const {defineComponent:_defineComponent$1} = await importShared('vue');
 
-const {withModifiers:_withModifiers,normalizeStyle:_normalizeStyle$1,createElementVNode:_createElementVNode$1,toDisplayString:_toDisplayString$1,unref:_unref$1,Fragment:_Fragment$1,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,resolveComponent:_resolveComponent$1,withKeys:_withKeys$1,withCtx:_withCtx$1,createBlock:_createBlock$1} = await importShared('vue');
+const {withModifiers:_withModifiers,normalizeStyle:_normalizeStyle$1,createElementVNode:_createElementVNode$1,toDisplayString:_toDisplayString$1,unref:_unref$1,Fragment:_Fragment$1,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,resolveComponent:_resolveComponent$1,withCtx:_withCtx$1,createBlock:_createBlock$1} = await importShared('vue');
 
 const _hoisted_1$1 = ["src"];
 const _hoisted_2$1 = { class: "avh-lb__bar" };
 const _hoisted_3$1 = ["disabled"];
 const _hoisted_4$1 = { class: "avh-lb__count" };
-const {computed: computed$1,onBeforeUnmount: onBeforeUnmount$1,onMounted: onMounted$1,ref: ref$1} = await importShared('vue');
+const {computed: computed$1,onBeforeUnmount: onBeforeUnmount$1,onMounted,ref: ref$1} = await importShared('vue');
 const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   __name: "Lightbox",
   emits: ["closed"],
@@ -243,11 +244,6 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     }
     function onKeydown(event) {
       if (!open.value) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-        return;
-      }
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         step(-1);
@@ -258,8 +254,12 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         step(1);
       }
     }
-    onMounted$1(() => document.addEventListener("keydown", onKeydown, true));
+    onMounted(() => document.addEventListener("keydown", onKeydown, true));
     onBeforeUnmount$1(() => document.removeEventListener("keydown", onKeydown, true));
+    useEscLayer(() => open.value, () => {
+      close();
+      return "consume";
+    });
     function onBackdrop(event) {
       if (ignoreBackdropClick) {
         ignoreBackdropClick = false;
@@ -275,8 +275,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         modelValue: open.value,
         "onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => open.value = $event),
         "z-index": 3e3,
-        class: "avh-lb-overlay",
-        onKeydown: _withKeys$1(close, ["esc"])
+        class: "avh-lb-overlay"
       }, {
         default: _withCtx$1(() => [
           open.value ? (_openBlock$1(), _createElementBlock$1("div", {
@@ -359,7 +358,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-12ffcba6"]]);
+const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-13539b34"]]);
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -531,7 +530,7 @@ const _hoisted_73 = {
 const _hoisted_74 = { class: "avh-kv" };
 const _hoisted_75 = { key: 0 };
 const _hoisted_76 = { key: 1 };
-const {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
+const {computed,nextTick,onBeforeUnmount,ref,watch} = await importShared('vue');
 const COPY_HINT_MS = 1600;
 const MAGNET_FILTER_MIN = 3;
 const MEMORY_ENDPOINT = "plugin/memory";
@@ -552,13 +551,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   setup(__props, { expose: __expose, emit: __emit }) {
     const props = __props;
     const emit = __emit;
-    function onKeydown(event) {
-      if (event.key !== "Escape" || !props.open) return;
-      if (lightbox.value?.isOpen?.()) return;
+    useEscLayer(() => props.open, () => {
+      if (lightbox.value?.isOpen?.() || memoryDialog.value) return "consume";
       emit("dismiss");
-    }
-    onMounted(() => document.addEventListener("keydown", onKeydown, true));
-    onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown, true));
+      return "consume";
+    });
     const t = hostToast(props.toast);
     const confirm = useHostConfirm();
     const { isRefreshing: isLibraryRefreshing, refreshItem: refreshLibraryItem } = createLibraryRefresher(
@@ -992,6 +989,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const markedDiscarded = computed(() => !memoryForgotten.value && currentSeen.value?.status === "discarded");
     const memoryBusy = ref(false);
     const memoryDialog = ref(false);
+    useEscLayer(() => memoryDialog.value, () => {
+      memoryDialog.value = false;
+      return "consume";
+    });
     const memoryNote = ref("");
     function openMemoryDialog() {
       if (!num.value) return;
@@ -2008,6 +2009,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9d24639d"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8ed14017"]]);
 
 export { DetailDrawer as default };

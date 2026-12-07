@@ -74,6 +74,27 @@ export const NOTIFY_DEFAULTS: NotifySettings = {
   notifyCron: '30 9,14,21 * * *',
 }
 
+/**
+ * CRON 归一：去首尾空白、把连续空白压成一个空格；**空串保持空串**。
+ *
+ * 为什么要单独一个函数（FND-007）：面板输入框允许"清空 → 重新输入"这个中间态，
+ * 旧实现一拿到空串就回填默认值，用户永远改不了这条表达式。
+ */
+export function normalizeCron(value: unknown): string {
+  const text = typeof value === 'string'
+    ? value
+    : value === null || value === undefined
+      ? ''
+      : String(value)
+  return text.trim().split(/\s+/).filter(Boolean).join(' ')
+}
+
+/** 是否是「可以提交」的 5 段 cron（只查段数；值域由后端 `pick_cron()` 兜底）。 */
+export function cronReady(value: unknown): boolean {
+  const text = normalizeCron(value)
+  return Boolean(text) && text.split(' ').length === 5
+}
+
 /** 内置渠道表（后端 `notify.CHANNELS` 的镜像；`GET /notify` 拿不到时面板用它先画）。 */
 export const NOTIFY_CHANNEL_FALLBACK: Array<{ name: string; label: string }> = [
   { name: 'Telegram', label: 'Telegram' },
