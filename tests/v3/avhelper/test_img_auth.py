@@ -254,15 +254,15 @@ class TestRateGate:
         monkeypatch.setattr(imgproxy_mod, "fetch", lambda url, proxy="": JPEG)
         gate = plugin.img_gate()
         gate.reconfigure(rate=1, concurrency=4)       # 突发 = 速率 × 6 秒 = 6 张
-        allowed = [plugin.api_img(ip_req("192.0.2.9"), url="https://tp.spfcas.com/a.jpg").status_code
+        allowed = [plugin.api_img(ip_req("203.0.113.9"), url="https://tp.spfcas.com/a.jpg").status_code
                    for _ in range(6)]
         assert allowed == [200] * 6
-        blocked = plugin.api_img(ip_req("192.0.2.9"), url="https://tp.spfcas.com/a.jpg")
+        blocked = plugin.api_img(ip_req("203.0.113.9"), url="https://tp.spfcas.com/a.jpg")
         assert blocked.status_code == 429
         assert int(blocked.headers.get("retry-after") or 0) >= 1
         assert blocked.headers.get("cache-control") == "no-store"
         # 换个来源不受影响（每 IP 独立）
-        assert plugin.api_img(ip_req("192.0.2.10"),
+        assert plugin.api_img(ip_req("203.0.113.10"),
                               url="https://tp.spfcas.com/a.jpg").status_code == 200
 
     def test_rate_limit_runs_before_the_etag_probe(self, plugin, api_mod, imgproxy_mod, monkeypatch):
@@ -272,11 +272,11 @@ class TestRateGate:
         plugin.img_gate().reconfigure(rate=1, concurrency=4)
         etag = ""
         for _ in range(6):
-            response = plugin.api_img(ip_req("192.0.2.7"), emby="12598", type="Primary",
+            response = plugin.api_img(ip_req("203.0.113.7"), emby="12598", type="Primary",
                                       **signed(api_mod, "12598"))
             etag = str(response.headers.get("etag") or "")
         assert etag
-        blocked = plugin.api_img(ip_req("192.0.2.7", if_none_match=etag), emby="12598",
+        blocked = plugin.api_img(ip_req("203.0.113.7", if_none_match=etag), emby="12598",
                                  type="Primary", **signed(api_mod, "12598"))
         assert blocked.status_code == 429
 
@@ -296,20 +296,20 @@ class TestRateGate:
         assert all(entry.__enter__() is True for entry in slots)
         try:
             # 缓存已落地 → 走 304 分支，不占槽
-            hit = plugin.api_img(ip_req("192.0.2.5", if_none_match=etag), emby="12598",
+            hit = plugin.api_img(ip_req("203.0.113.5", if_none_match=etag), emby="12598",
                                  type="Primary", **signed(api_mod, "12598"))
             assert hit.status_code == 304
             # 另一张没缓存的图 → 抢不到槽就 429（不排队等，别占住同步线程池）
-            busy = plugin.api_img(ip_req("192.0.2.5"), emby="12600", type="Primary",
+            busy = plugin.api_img(ip_req("203.0.113.5"), emby="12600", type="Primary",
                                   **signed(api_mod, "12600"))
             assert busy.status_code == 429
         finally:
             for entry in slots:
                 entry.__exit__(None, None, None)
-        after = plugin.api_img(ip_req("192.0.2.5"), emby="12600", type="Primary",
+        after = plugin.api_img(ip_req("203.0.113.5"), emby="12600", type="Primary",
                                **signed(api_mod, "12600"))
         assert after.status_code == 200
-        assert "192.0.2.5" in plugin.img_gate()._buckets
+        assert "203.0.113.5" in plugin.img_gate()._buckets
 
     def test_gate_values_are_clamped(self, api_mod):
         """设置台填 0 / 乱码 / 超大值都夹回区间（不能填 0 就把限流关掉）。"""
