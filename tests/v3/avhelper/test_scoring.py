@@ -228,6 +228,8 @@ class TestRanking:
         ranked = scoring.rank_candidates([good], rule())
         text = scoring.explain(ranked, rule())
         assert "观众" in text and "明细" in text
+        # 硬优先档之后首条合格候选不一定是分数最高那条，文案不能再说「最高分」
+        assert "推荐 PT 观众" in text and "最高分" not in text
 
     def test_explain_without_pass(self):
         bad = {"src": "PT", "site": "站", "res": "1080p", "cnsub": False, "pref": False,

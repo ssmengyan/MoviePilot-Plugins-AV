@@ -491,12 +491,14 @@ def explain(task_cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> str:
     rule_text = f"规则「{res_label}"
     if rule.get("mustCnsub"):
         rule_text += " / 必须中字"
+    if rule.get("preferAiUncensored"):
+        rule_text += " / AI破解优先"
     if rule.get("preferUncensored"):
         rule_text += " / 破解优先"
     rule_text += f" / 做种≥{int(rule.get('minSeeders') or 0)}」逐项打分；"
     if not best:
         return rule_text + "没有候选满足规则 → 不自动下载，等你自己判断"
     return (
-        f"{rule_text}最高分 {best.get('src')} {best.get('site')} {best.get('spec')}。"
+        f"{rule_text}推荐 {best.get('src')} {best.get('site')} {best.get('spec')}。"
         f"明细：{best.get('breakdown')}"
     )

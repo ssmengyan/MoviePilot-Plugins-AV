@@ -1315,7 +1315,8 @@ class TaskEngine:
 
         result: Optional[Dict[str, Any]] = None
         if auto and (verdict["pt"] == "hit" or verdict["bt"] == "hit"):
-            # `download()` 不传站点 = 取排序后 `picked` 的那条，也就是打分最高的合格候选
+            # `download()` 不传站点 = 取排序后 `picked` 的那条，也就是排序键下的第一条
+            # 合格候选（分辨率档 → 版本档 → PT/BT → 分数），不是单纯分数最高那条
             result = self.download(str(task.get("id") or ""), image_base=image_base)
 
         downloaded = bool(result and result.get("ok"))

@@ -7,7 +7,7 @@
 - `_after_task()` 旧写法：`best = 第一条 pass 的候选`；
 - `download()` 不传站点时：`picked` 优先，其次"第一条 pass 的候选"。
 
-PT 命中时 `scoring.rank_candidates()` 会给最高分那条打 `picked`，两边一致；
+PT 命中时 `scoring.rank_candidates()` 会给排序后第一条合格候选打 `picked`，两边一致；
 但 **PT 全被淘汰、只剩 BT 兜底行** 时，BT 行带 `pass=true` 却**不会**有 `picked`
 （`picked` 只在 PT 段里选）。于是 `_after_task()` 认为"有得下"、进去 `download()`，
 `download()` 回「该任务没有可下载的候选」，自动下载落空、任务停在「待确认」。
