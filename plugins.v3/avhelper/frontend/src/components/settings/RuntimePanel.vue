@@ -9,6 +9,10 @@
  *   与「清理缓存」按钮（破坏性操作，先过注入的宿主确认弹窗）。
  * - 订阅检查限流**只读展示**：今天已检查 n/上限、上次检查时间、下次可检查时间、间隔下限。
  *   限流参数是按用户明确要求定的（每天 ≤6 次、间隔 ≥240 分钟），界面不给编辑入口。
+ * - **图片代理的两道闸（M-4 方案 c，`img_rate_limit` / `img_concurrency`）**：每 IP 限速（次/秒，
+ *   突发 = 速率 × 6 秒）与全局同时回源上限。它们也是宿主配置字段（同 `cache_max_gb`），
+ *   归一/夹取在 `toImgRateText()` / `toImgConcurrencyText()`，后端 `imgproxy.rate_of()` /
+ *   `concurrency_of()` 还会再夹一道；填 0 或留空一律按默认值（**不是「不限制」**）。
  * - javdb 二进制状态后端暂时没有对应字段：不显示，也不编造。
  *
  * 口径提醒：输入框里的空/乱码/0 由 `toCacheGbText()`（前端）与 `paths.cache_limit_gb()`
@@ -21,6 +25,8 @@ import { computed } from 'vue'
 import {
   CACHE_MAX_GB_FALLBACK,
   CACHE_MAX_GB_MIN,
+  IMG_CONCURRENCY_FALLBACK,
+  IMG_RATE_FALLBACK,
   formatBytes,
   formatCheckTime,
   toCacheGb,
@@ -53,8 +59,7 @@ const cacheLabel = computed(() => (props.cacheText ? props.cacheText : DASH))
 /** 上限（归一后的数值）：输入框里是 0.05 也按 0.1 算，与保存后真正生效的一样。 */
 const limitGb = computed(() => toCacheGb(props.config.cache_max_gb))
 
-/** 「已用 180 MB / 上限 1 GB（18%）」：占比拿不到字节数就只报上限。 */
-const usageLabel = computed(() => {
+/** 「已用 180 MB / 上限 1 GB（18%）」：占比拿不到字节数就只报上限。 */const usageLabel = computed(() => {
   const limitText = `${limitGb.value} GB`
   const bytes = props.cacheBytes
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) {
@@ -146,6 +151,43 @@ const blockedLabel = computed(() => {
         clearable
         @update:model-value="(value: any) => emit('patch', { cache_max_gb: value ?? '' })"
       />
+
+      <v-row dense class="mt-2">
+        <v-col cols="12" sm="6">
+          <v-text-field
+            :model-value="props.config.img_rate_limit"
+            label="图片代理限速（次/秒）"
+            placeholder="留空 = 20"
+            type="number"
+            min="1"
+            max="200"
+            step="1"
+            :hint="`每 IP 一个令牌桶，突发额度 = 速率 × 6 秒（默认 ${IMG_RATE_FALLBACK} → 120 张）`"
+            persistent-hint
+            variant="outlined"
+            density="comfortable"
+            clearable
+            @update:model-value="(value: any) => emit('patch', { img_rate_limit: value ?? '' })"
+          />
+        </v-col>
+        <v-col cols="12" sm="6">
+          <v-text-field
+            :model-value="props.config.img_concurrency"
+            label="同时回源上限"
+            placeholder="留空 = 8"
+            type="number"
+            min="1"
+            max="32"
+            step="1"
+            :hint="`全局同时回源张数（默认 ${IMG_CONCURRENCY_FALLBACK}）；超限直接回 429，不排队等`"
+            persistent-hint
+            variant="outlined"
+            density="comfortable"
+            clearable
+            @update:model-value="(value: any) => emit('patch', { img_concurrency: value ?? '' })"
+          />
+        </v-col>
+      </v-row>
 
       <v-divider class="my-4" />
 

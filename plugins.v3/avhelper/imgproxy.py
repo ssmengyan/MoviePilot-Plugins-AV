@@ -7,6 +7,9 @@
    首字节为 key，其余逐字节异或后才是 JPEG（`unwrap()` 解包，解包后校验魔数再缓存）。
 2. `emby_image()` —— 局域网 Emby 原图直取（`?emby=<item_id>` / `?emby_person=<person_id>`）。
    封面写进 Emby 之后前端一律走这条，host/apikey 由调用方（`__init__.py`）传，本模块不读配置。
+   这条分支的 URL 带短期签名（`imgsign.py`，M-4 方案 c），本模块只管拿字节。
+3. `ImageGate` / `cache_write_ok()` —— 端点准入闸门（M-4 方案 c）：每 IP 令牌桶、全局回源
+   并发上限与磁盘写入预算。注：`?url=` 仍是匿名的，闸门就是它的全部节流手段。
 
 **白名单是按实测定的（2026-10-14，见 `_tmp/s5/REPORT-S5.md`）**，不是猜的：
 精确域 8 个 + 后缀域 2 个；每个 host 的 Referer 取值也都有实测依据（见 `REFERERS` 注释）。
@@ -17,13 +20,15 @@
 站点的 Referer 会被 projectjav 图床 403；直连失败才回落本模块的 `/img`）。
 """
 
+import contextlib
 import hashlib
 import os
 import re
 import threading
+import time
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterator, Optional, Tuple
 
 from . import paths
 
@@ -120,7 +125,8 @@ _IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 # `/img` 的入参边界（0.9.4 B1）
 #
 # 这条端点是**匿名**的（`<img>` 带不了 token），所以校验是唯一防线：
-#   - `emby` / `emby_person` 只收合法 id 形状，非法直接 404（连请求都不发）；
+#   - `?emby=` / `?emby_person=` 的 URL 带短期签名（`imgsign.py`），校验在端点里做；
+#   - `emby` / `emby_person` 只收合法 id 形状，非法直接 404（连请求都不发，先于签名）；
 #   - `type` 只认 Emby 的四种图片写法 —— 它会拼进回源 URL **和缓存键**，
 #     任意串既能拼路径，也能无限造缓存键把磁盘塞满；
 #   - 单张图最多 `MAX_IMAGE_BYTES`，超出就放弃（别让一个超大文件打满内存）。
@@ -140,6 +146,166 @@ IMAGE_TYPE_RE = re.compile(r"^(Primary|Thumb|Backdrop(?:/\d{1,3})?)$")
 #: 和缓存任意 GitHub 文件（B1 最后一项）。只放行 `Content/` 下的头像。
 GFRIENDS_RAW_PREFIX = "/gfriends/gfriends/master/Content/"
 _GFRIENDS_CDN_RE = re.compile(r"^/gh/gfriends/gfriends@[^/]+/Content/")
+
+# ---------------------------------------------------------------------------
+# `/img` 的准入闸门（M-4 方案 c）：每 IP 令牌桶 + 全局回源并发上限 + 缓存写入预算
+#
+# 端点匿名、无速率上限，而 `api_img` 是**同步**函数：FastAPI 把它丢进线程池，与全站同步端点
+# **共用同一个池**。所以两道闸缺一不可：
+#   - 每 IP 令牌桶挡「一个人刷」；
+#   - 全局并发上限挡「不管多少人来，同时在回源的只有 N 个」—— 恶意并发会把整个 MP 的同步接口
+#     拖住，而不是只慢图片。
+# 令牌桶只存在进程内存（重启即清）：这是防滥用闸门，不是计费台账，`/img` 是热路径（一次库页
+# 就是几十个请求），不值得为它每次读一次 SQLite。
+# ---------------------------------------------------------------------------
+
+#: 每 IP 持续速率（次/秒）。默认 20：库页一次会同时点 60 张封面，太紧会把正常首屏掐死。
+IMG_RATE_DEFAULT = 20.0
+#: 突发额度 = 持续速率 × 这个秒数（默认 6 秒 → 20/s 时 120 张），够一口气铺满一屏大图。
+IMG_RATE_BURST_SECONDS = 6.0
+IMG_RATE_MIN = 1.0
+IMG_RATE_MAX = 200.0
+
+#: 全局**同时回源**上限：只罩缓存未命中的那一段（磁盘缓存命中不占），请求线程不阻塞等槽。
+IMG_CONCURRENCY_DEFAULT = 8
+IMG_CONCURRENCY_MIN = 1
+IMG_CONCURRENCY_MAX = 32
+
+#: 令牌桶最多记多少个 IP（超过就按最久未用淘汰）：防止伪造来源把内存刷成字典。
+IMG_GATE_MAX_KEYS = 4096
+
+#: 匿名 `?url=` 回源的磁盘写入预算（字节/小时）。限流压得住请求数，压不住「每张最大 20MB ×
+#: 一小时」；用满后照常回图、只是不再落盘（当晚 04:00 的容量淘汰照旧）。
+#: 256MB/小时 ≫ 正常用量（首屏 30 张 × 150KB ≈ 4.5MB），也把「一天就把卷写满」变成不可能。
+IMG_CACHE_WRITE_BYTES_PER_HOUR = 256 * 1024 * 1024
+
+_BUDGET_LOCK = threading.Lock()
+#: `{"hour": 小时序号, "bytes": 本小时已写字节}`
+_BUDGET: Dict[str, int] = {"hour": -1, "bytes": 0}
+
+
+def _clamp(value: Any, low: float, high: float, default: float) -> float:
+    """把配置值夹到区间内；认不出来（空串/乱码/0）就用默认值。"""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return float(default)
+    if not number or number != number:          # 0 / NaN
+        return float(default)
+    return float(min(max(number, low), high))
+
+
+def rate_of(value: Any) -> float:
+    """`img_rate_limit` 的归一（次/秒）：空/乱码/0 → 默认，越界夹到区间。"""
+    return _clamp(value, IMG_RATE_MIN, IMG_RATE_MAX, IMG_RATE_DEFAULT)
+
+
+def concurrency_of(value: Any) -> int:
+    """`img_concurrency` 的归一（并发数）：空/乱码/0 → 默认，越界夹到区间。"""
+    return int(_clamp(value, IMG_CONCURRENCY_MIN, IMG_CONCURRENCY_MAX, IMG_CONCURRENCY_DEFAULT))
+
+
+def cache_write_ok(size: int) -> bool:
+    """本小时还能不能再往图片缓存里写 `size` 字节（进程内存计数，重启即清）。"""
+    hour = int(time.time() // 3600)
+    with _BUDGET_LOCK:
+        if _BUDGET["hour"] != hour:
+            _BUDGET["hour"] = hour
+            _BUDGET["bytes"] = 0
+        if _BUDGET["bytes"] + int(size) > IMG_CACHE_WRITE_BYTES_PER_HOUR:
+            return False
+        _BUDGET["bytes"] += int(size)
+        return True
+
+
+def budget_state() -> Dict[str, int]:
+    """当前小时的写入预算状态（排障/单测用）：`hour` / `bytes` / `limit`。"""
+    with _BUDGET_LOCK:
+        return {"hour": int(_BUDGET["hour"]), "bytes": int(_BUDGET["bytes"]),
+                "limit": int(IMG_CACHE_WRITE_BYTES_PER_HOUR)}
+
+
+class ImageGate:
+    """`/img` 的两道闸：每 IP 令牌桶 + 全局回源并发上限。
+
+    两个参数都来自设置台（`img_rate_limit` / `img_concurrency`），由 `AVHelper.init_plugin()` 重建、
+    `AVHelper.img_gate()` 懒建；本类只管计数，不读配置、不认 IP 归属（`request.client.host`
+    由调用方决定 —— 见 README「部署前提」：只认直连对端地址，不信 `X-Forwarded-For`）。
+    """
+
+    def __init__(self, rate: Any = IMG_RATE_DEFAULT, concurrency: Any = IMG_CONCURRENCY_DEFAULT,
+                 now: Optional[Any] = None) -> None:
+        # `now` 可注入（单测用假钟把「多久后补满」测成确定值）
+        self._now = now or time.monotonic
+        self._lock = threading.Lock()
+        #: `{ip: (tokens, stamp)}`
+        self._buckets: Dict[str, Tuple[float, float]] = {}
+        self._sem: Optional[threading.BoundedSemaphore] = None
+        self.rate = 0.0
+        self.concurrency = 0
+        self.reconfigure(rate=rate, concurrency=concurrency)
+
+    # ---------- 配置 ----------
+
+    def reconfigure(self, rate: Any = None, concurrency: Any = None) -> None:
+        """热更新两个参数（`None` = 不动这一项）；并发槽大小变了就换一个新的信号量。"""
+        with self._lock:
+            if rate is not None:
+                self.rate = rate_of(rate)
+                self._buckets.clear()          # 改了速率，旧令牌数不再有意义
+            size = concurrency_of(self.concurrency if concurrency is None else concurrency)
+            if self._sem is None or size != self.concurrency:
+                self.concurrency = size
+                self._sem = threading.BoundedSemaphore(size)
+
+    @property
+    def burst(self) -> float:
+        """突发额度（= 持续速率 × `IMG_RATE_BURST_SECONDS`）。"""
+        return self.rate * IMG_RATE_BURST_SECONDS
+
+    # ---------- 每 IP 令牌桶 ----------
+
+    def allow(self, ip: str = "") -> Tuple[bool, int]:
+        """这个来源现在还能不能再取一张图：`(放行?, 建议的 Retry-After 秒)`。"""
+        key = str(ip or "").strip() or "-"
+        now = self._now()
+        with self._lock:
+            tokens, stamp = self._buckets.get(key, (self.burst, now))
+            tokens = min(self.burst, tokens + max(0.0, now - stamp) * self.rate)
+            if tokens < 1.0:
+                self._buckets[key] = (tokens, now)
+                wait = 1 if self.rate <= 0 else int((1.0 - tokens) / self.rate) + 1
+                return False, max(1, min(wait, 60))
+            self._buckets[key] = (tokens - 1.0, now)
+            self._prune(now)
+        return True, 0
+
+    def _prune(self, now: float) -> None:
+        """表满了就按最久未用丢一半（调用方已持锁）。"""
+        if len(self._buckets) <= IMG_GATE_MAX_KEYS:
+            return
+        keep = sorted(self._buckets.items(), key=lambda item: item[1][1])[-IMG_GATE_MAX_KEYS // 2:]
+        self._buckets = dict(keep)
+
+    # ---------- 全局回源并发 ----------
+
+    @contextlib.contextmanager
+    def slot(self) -> Iterator[bool]:
+        """占一个回源槽；**不阻塞**（等槽会占住同步线程池的线程，那正是要防的事）。
+
+        拿不到就 `yield False`，由调用方回 429 —— 排队等只会把请求堆在 MP 的线程池里。
+        """
+        sem = self._sem
+        if sem is None or not sem.acquire(blocking=False):
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            try:
+                sem.release()
+            except ValueError:                 # pragma: no cover - 防御：多释放一次不该炸端点
+                pass
 
 
 
@@ -511,7 +677,9 @@ def fetch(url: str, proxy: str = PROXY) -> Optional[bytes]:
     data = unwrap(raw)
     if len(data) < 2 or not is_plain_image(data):
         return None
-    _store(path, data)
+    if cache_write_ok(len(data)):
+        _store(path, data)
+    # 预算用满时**照常回图、只是不落盘**：宁可多回一次源，也不让匿名刷图把卷写满
     return data
 
 

@@ -39,6 +39,8 @@ function draftOf(overrides: Partial<HostConfigDraft> = {}): HostConfigDraft {
     media_server_type: 'auto',
     media_library_filter: '',
     cache_max_gb: '1',
+    img_rate_limit: '20',
+    img_concurrency: '8',
     ...overrides,
   }
 }
@@ -146,5 +148,58 @@ describe('HostConfigDraft 的两个新字段', () => {
     expect(embyHalfFilled(draftOf({ emby_host: 'http://jellyfin.example.test:8096' })))
       .toContain('媒体服务器地址与 API 密钥要一起填')
     expect(embyHalfFilled(draftOf())).toBe('')
+  })
+})
+
+/**
+ * M-4 方案 c：`/img` 的两个闸门参数是**新增的宿主配置字段** —— 和媒体服务器那两个字段一样，
+ * 归一、脏检查、hydrate、保存载荷四处漏一处，用户就会"改了不生效"或"一保存把默认值覆盖成空"。
+ */
+describe('/img 闸门参数（img_rate_limit / img_concurrency）', () => {
+  it('sameHost 会把两个限流字段算进脏检查', () => {
+    const base = draftOf()
+    expect(sameHost(base, draftOf())).toBe(true)
+    expect(sameHost(draftOf({ img_rate_limit: '50' }), base)).toBe(false)
+    expect(sameHost(draftOf({ img_concurrency: '4' }), base)).toBe(false)
+  })
+
+  it('initialConfig 归一：空/乱码回落默认值', () => {
+    const draft = useSettingsDraft({
+      api: makeApi(),
+      initialConfig: { enabled: true, img_rate_limit: '', img_concurrency: '9999' } as any,
+      onSaveHost: vi.fn(),
+    })
+    expect(draft.hostConfig.img_rate_limit).toBe('20')
+    expect(draft.hostConfig.img_concurrency).toBe('32')
+    expect(draft.hostDirty.value).toBe(false)
+  })
+
+  it('hydrateHost 采纳两个字段，且能正确判定脏', () => {
+    const draft = useSettingsDraft({ api: makeApi(), onSaveHost: vi.fn() })
+    expect(draft.hostConfig.img_rate_limit).toBe('20')
+    draft.hydrateHost({ enabled: true, img_rate_limit: '40', img_concurrency: '16' } as any)
+    expect(draft.hostConfig.img_rate_limit).toBe('40')
+    expect(draft.hostConfig.img_concurrency).toBe('16')
+    expect(draft.hostDirty.value).toBe(false)
+
+    draft.hostConfig.img_concurrency = '4'
+    expect(draft.hostDirty.value).toBe(true)
+  })
+
+  it('save() 提交保存的是"真正生效的那个数"，不是空串', async () => {
+    const onSaveHost = vi.fn()
+    const draft = useSettingsDraft({
+      api: makeApi(),
+      initialConfig: { enabled: true } as any,
+      onSaveHost,
+    })
+    draft.hostConfig.img_rate_limit = '  '
+    draft.hostConfig.img_concurrency = '0'
+
+    expect(await draft.save()).toBe(true)
+    const saved = onSaveHost.mock.calls[0]![0] as HostConfigDraft
+    expect(saved.img_rate_limit).toBe('20')
+    expect(saved.img_concurrency).toBe('8')
+    expect(draft.hostDirty.value).toBe(false)
   })
 })

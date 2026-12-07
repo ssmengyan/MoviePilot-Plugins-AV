@@ -34,6 +34,10 @@ export interface PluginConfig {
   media_library_filter?: string
   /** 缓存上限（GB，0.6.3 加）：可能是数字（宿主 JSON 表单填的）也可能是字符串（本插件设置台填的）。 */
   cache_max_gb?: string | number
+  /** `/img` 的每 IP 限速（次/秒，M-4 方案 c）；留空 = 20。 */
+  img_rate_limit?: string | number
+  /** `/img` 的全局同时回源上限；留空 = 8。 */
+  img_concurrency?: string | number
   [key: string]: unknown
 }
 

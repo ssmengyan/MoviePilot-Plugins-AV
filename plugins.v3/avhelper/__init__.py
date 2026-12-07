@@ -29,7 +29,8 @@ from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
-from . import btsources, cache, emby, imgproxy, notify, paths, projection, ptsquare, recipevault, scoring
+from . import (btsources, cache, emby, imgsign, imgproxy, notify, paths, projection, ptsquare,
+               recipevault, scoring)
 from .client import JavdbClient, mask, reset as reset_javdb_state
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
 from .ratelimit import RateLimiter
@@ -146,6 +147,37 @@ def pick_cron(value: Any) -> str:
     return " ".join(text.split())
 
 
+#: `/img` 响应统一带的头（`nosniff`）：浏览器不嗅探内容类型，免得一份被篡改/被缓存的响应被当 HTML 执行
+#: （图片端点回的是任意字节，M-4 决策页的「低成本建议」之一）。
+IMG_RESPONSE_HEADERS = {"X-Content-Type-Options": "nosniff"}
+
+
+def _img_refusal(status: int, message: str, **headers: str) -> Response:
+    """`/img` 的拒绝响应：明确的 4xx + 一行纯文本。
+
+    `<img>` 会直接忽略正文（界面看到的是破图 / 占位），但 `curl -i` 与反代日志等一眼能看出
+    是「签名不对」还是「被限流」，而不是一个白白空空的状态码。
+    """
+    return Response(
+        content=message,
+        media_type="text/plain; charset=utf-8",
+        status_code=int(status),
+        headers={**IMG_RESPONSE_HEADERS, **headers},
+    )
+
+
+def _client_ip(request: Any) -> str:
+    """请求来源 IP（限流键）：**只认直连对端，不看 `X-Forwarded-For`**。
+
+    不信 XFF 的理由：客户端能自己伪造它，一伪造就绕开每 IP 限流；而反代后面所有请求都是同一个
+    代理地址 ⇒ 限流自然退化成「全站配额」，这是保守的一边（不会误伤、也不会被绕过）。
+    要真按客户端分桶，得先把反代与受信代理列表一起配置进来（见 README「部署前提」）。
+    """
+    client = getattr(request, "client", None)
+    host = str(getattr(client, "host", "") or "").strip()
+    return host or "-"
+
+
 def _etag_matches(request: Any, etag: str) -> bool:
     """请求的 `If-None-Match` 是否命中这个 ETag（支持 `W/` 弱校验前缀与逗号列表）。
 
@@ -194,6 +226,13 @@ class AVHelper(_PluginBase):
     #: `data_root` 配置被拒收时的原因（空串 = 配置可用）；`init_plugin()` 写日志 + 发通知
     _data_root_warning = ""
     _cache_max_gb = paths.DEFAULT_CACHE_MAX_GB
+    #: 图片代理的每 IP 限速（次/秒）与全局回源并发上限；`None` = 用默认值（`imgproxy` 里夹取）
+    _img_rate_limit: Optional[float] = None
+    _img_concurrency: Optional[int] = None
+    #: `/img` 准入闸门（懒建；`init_plugin()` 按配置重建）
+    _img_gate_obj: Optional[imgproxy.ImageGate] = None
+    #: 上次「签名无效」日志的时刻（monotonic，日志节流用）
+    _img_sign_warned = 0.0
     _client: Optional[JavdbClient] = None
     _store: Optional[Store] = None
     _limiter: Optional[RateLimiter] = None
@@ -233,6 +272,8 @@ class AVHelper(_PluginBase):
         self._data_root = ""
         self._data_root_warning = ""
         self._cache_max_gb = paths.DEFAULT_CACHE_MAX_GB
+        self._img_rate_limit = None
+        self._img_concurrency = None
         if config:
             self._enabled = bool(config.get("enabled"))
             self._proxy = str(config.get("proxy") or "")
@@ -243,6 +284,14 @@ class AVHelper(_PluginBase):
             self._media_server_type = emby.normalize_server_type(config.get("media_server_type"))
             self._media_library_filter = str(config.get("media_library_filter") or "").strip()
             self._cache_max_gb = paths.cache_limit_gb(config.get("cache_max_gb"))
+            # `/img` 的两道闸（M-4 方案 c）：每 IP 速率与全局回源并发；归一/夹取在 `imgproxy` 里
+            self._img_rate_limit = imgproxy.rate_of(config.get("img_rate_limit"))
+            self._img_concurrency = imgproxy.concurrency_of(config.get("img_concurrency"))
+            self._img_gate_obj = imgproxy.ImageGate(
+                rate=self._img_rate_limit, concurrency=self._img_concurrency,
+            )
+        else:
+            self._img_gate_obj = imgproxy.ImageGate()
         # 安全批次一 M-7：`data_root` 不再原样接受 —— 危险目录（`/config`、`/app`…）与被拒时
         # 静默回落都收在 `paths.root_issue()` / `paths.configure()` 一处，返回的原因要告警。
         self._data_root_warning = paths.configure(
@@ -252,6 +301,7 @@ class AVHelper(_PluginBase):
             protect=DEFAULT_MEDIA_ROOTS,
         )
         recipevault.reset()
+        imgsign.reset()
 
         self._store = Store()
         self._store.init()
@@ -602,6 +652,51 @@ class AVHelper(_PluginBase):
                         ],
                     },
                     {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "img_rate_limit",
+                                            "label": "图片代理每 IP 限速（次/秒，默认 20）",
+                                            "placeholder": "留空 = 20；突发额度 = 速率 × 6 秒",
+                                            "type": "number",
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "img_concurrency",
+                                            "label": "图片代理同时回源上限（默认 8）",
+                                            "placeholder": "留空 = 8；超限回 429，不排队",
+                                            "type": "number",
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VAlert",
+                        "props": {"type": "info", "variant": "tonal", "class": "mt-2"},
+                        "text": (
+                            "图片代理 `/img` 是匿名端点，但它仍是公开可访问的：每 IP 一个令牌桶"
+                            "（默认 20 次/秒、突发 = 速率 × 6 秒 = 120 张，够库页一次铺满一屏），"
+                            "另加全局同时回源上限（默认 8，超限直接 429）。放在反代后面时，所有"
+                            "请求都来自同一个代理地址 ⇒ 这两个值实际就是全站配额。"
+                        ),
+                    },
+                    {
                         "component": "VAlert",
                         "props": {"type": "info", "variant": "tonal", "class": "mt-2"},
                         "text": "完整界面在插件详情页内（内嵌应用）：榜单、演员、订阅、任务、通知与站点检索都在里面。",
@@ -636,6 +731,8 @@ class AVHelper(_PluginBase):
             "media_server_type": self._media_server_type,
             "media_library_filter": self._media_library_filter,
             "cache_max_gb": self._cache_max_gb,
+            "img_rate_limit": imgproxy.rate_of(self._img_rate_limit),
+            "img_concurrency": imgproxy.concurrency_of(self._img_concurrency),
         }
 
     def get_page(self) -> Optional[List[dict]]:
@@ -672,6 +769,10 @@ class AVHelper(_PluginBase):
 
     def get_api(self) -> List[Dict[str, Any]]:
         """返回插件 API 列表：只有 `/img` 匿名，其余一律 bear 鉴权。
+
+        `/img` 虽然匿名，但两条分支都有门：`?url=` 只取白名单公图 + 每 IP 限流 + 全局回源并发
+        上限（`imgproxy.ImageGate`），`?emby=` 的 URL 还带短期签名（`imgsign.py`）—— 这条分支能
+        取到媒体服务器里**任意条目**的原图，不能只靠 id 猜不出来。
 
         **返回体统一出口**（安全批次一 H-1）：注册时给每条端点的 endpoint 包一层
         `_public_response()`，返回体里任何 `task` / `tasks` 都先过 `projection.public_tasks()`。
@@ -719,7 +820,9 @@ class AVHelper(_PluginBase):
                 "methods": ["GET"],
                 "allow_anonymous": True,
                 "summary": "图片代理(XOR解包)",
-                "description": "白名单图床，匿名开放",
+                "description": (
+                    "白名单图床匿名开放（带每 IP 限速）；媒体服务器原图 `?emby=` 需短期签名"
+                ),
             },
             {
                 "path": "/bootstrap",
@@ -1129,14 +1232,19 @@ class AVHelper(_PluginBase):
         return f"/api/v1/plugin/{PLUGIN_ID}/img?url={quote(str(url), safe='')}"
 
     def emby_image_url(self, item_id: Any, img_type: str = "Primary") -> str:
-        """Emby 原图的插件代理地址。"""
+        """Emby 原图的插件代理地址（带短期签名，M-4 方案 c）。
+
+        `?emby=` 能取媒体服务器里**任意条目**的原图（不只 AV 库），所以这条 URL 必须自带签名：
+        `e` = 过期秒、`s` = HMAC（`imgsign.py`）。**前端从不自己拼这个地址**（都是后端下发），
+        所以加签名不影响前端；`?url=` 那条分支仍匿名（只能取白名单图床的公开图 + 限流）。
+        """
         target = str(item_id or "").strip()
         if not target:
             return ""
         kind = str(img_type or "Primary").strip() or "Primary"
         return (
             f"/api/v1/plugin/{PLUGIN_ID}/img?emby={quote(target, safe='')}"
-            f"&type={quote(kind, safe='')}"
+            f"&type={quote(kind, safe='')}{imgsign.query(target, kind)}"
         )
 
     def _raw_image(self, url: Any) -> str:
@@ -2216,10 +2324,12 @@ class AVHelper(_PluginBase):
         emby: str = "",
         emby_person: str = "",
         type: str = "Primary",
+        e: str = "",
+        s: str = "",
     ) -> Response:
         """图片代理：白名单内 URL（XOR 解包）与媒体服务器原图直取。
 
-        两条硬约束（性能与正确性各一条，都是实测痛点）：
+        三条硬约束（两条性能、一条安全）：
 
         1. **缓存命中时不读盘**：先拿一次 `imgproxy.cached_etag()`（内部只有一次 `os.stat()`），
            `If-None-Match` 命中就直接回 304 —— 0 字节文件读取、0 次 SHA1。以前每次都要把
@@ -2227,7 +2337,15 @@ class AVHelper(_PluginBase):
         2. **分级 `Cache-Control`**：图床 URL 图内容不可变（同一 URL 永远同一张图）→
            `max-age=86400`，浏览器 24 小时内本地直取、切栏 0 请求；媒体库原图会因
            「重刷元数据」换封面 → 保持 `no-cache`，靠轻量 stat ETag 做协商，
-           `imgproxy.forget_emby()` 删文件后 ETag 立刻变，绝不会把旧图当成新的。
+           `imgproxy.forget_emby()` 删文件后 ETag 立刻变，绝不会把旧图当成新的；
+        3. **`?emby=` 带短期签名**（M-4 方案 c，`imgsign.py`）：这条分支能取媒体服务器里
+           **任意条目**的原图（不只 AV 库），而端点匿名。校验顺序是
+           「id 形状 → type 白名单 → 签名 → 限流 → 304 探针 → 回源」：
+           非法 id/type 仍是 404、没签名一律 403，签名与限流都排在 304 探针**之前**，
+           否则 ETag 就成了「这张图存不存在」的无凭据预言机，浏览器缓存也会继续供图。
+
+        `e` / `s` 是签名参数（`e`=过期秒，`s`=签名），由 `emby_image_url()` 生成，
+        前端从不自己拼 `?emby=` 地址。
         """
         target = str(emby_person or emby or "").strip()
         kind = ""
@@ -2237,32 +2355,73 @@ class AVHelper(_PluginBase):
             kind = imgproxy.normalize_image_type(type)
             if not kind:
                 return Response(status_code=404)
+            if not imgsign.verify(target, kind, e, s):
+                self._note_img_sign_failure()
+                return _img_refusal(403, "image signature invalid or expired")
             cache_control = "public, no-cache"
         else:
             cache_control = "public, max-age=86400"
+        # 限流排在 304 探针之前：被限的请求一张图也不该拿到（既包括字节，也包括「缓存里有」这个事实）。
+        allowed, retry_after = self.img_gate().allow(_client_ip(request))
+        if not allowed:
+            return _img_refusal(429, "too many image requests",
+                                **{"Retry-After": str(retry_after), "Cache-Control": "no-store"})
         # 先做一次纯 stat 探针：命中就 304 收工，连图都不读（热路径的主体）。
         disk_etag = imgproxy.cached_etag(url="" if target else url, emby_id=target, img_type=kind)
         if disk_etag and _etag_matches(request, disk_etag):
             return Response(status_code=304, headers={
                 "Cache-Control": cache_control,
                 "ETag": disk_etag,
+                **IMG_RESPONSE_HEADERS,
             })
-        if target:
+
+        def _fetch() -> Optional[bytes]:
+            """真正的取图（缓存未命中时才会出网）。"""
+            if not target:
+                return imgproxy.fetch(url or "", proxy=self._proxy)
             server_type, host, apikey = self._media_conn()
-            blob = (imgproxy.emby_image(host, apikey, target, kind, server_type=server_type)
-                    if host and apikey else None)
+            if not (host and apikey):
+                return None
+            return imgproxy.emby_image(host, apikey, target, kind, server_type=server_type)
+
+        if disk_etag is None:
+            # 回源段才占并发槽（命中磁盘缓存的一律不占）；拿不到槽就 429，不排队等。
+            with self.img_gate().slot() as slot:
+                if not slot:
+                    return _img_refusal(429, "too many concurrent image fetches",
+                                        **{"Retry-After": "1", "Cache-Control": "no-store"})
+                blob = _fetch()
         else:
-            blob = imgproxy.fetch(url or "", proxy=self._proxy)
+            blob = _fetch()
         if blob is None:
             return Response(status_code=404)
         # 落盘之后再看一次 stat：命中缓存时它与上面的探针一致；首次抓取也能直接给出同口径 ETag。
         etag = imgproxy.cached_etag(
             url="" if target else url, emby_id=target, img_type=kind,
         ) or f'"{hashlib.sha1(blob).hexdigest()[:16]}"'
-        headers = {"Cache-Control": cache_control, "ETag": etag}
+        headers = {"Cache-Control": cache_control, "ETag": etag, **IMG_RESPONSE_HEADERS}
         if _etag_matches(request, etag):
             return Response(status_code=304, headers=headers)
         return Response(content=blob, media_type=imgproxy.media_type(blob), headers=headers)
+
+    def img_gate(self) -> imgproxy.ImageGate:
+        """`/img` 的准入闸门（懒建；`init_plugin()` 按配置重建，不跑 `init_plugin()` 的单测也能用）。"""
+        gate = getattr(self, "_img_gate_obj", None)
+        if not isinstance(gate, imgproxy.ImageGate):
+            gate = imgproxy.ImageGate()
+            self._img_gate_obj = gate
+        return gate
+
+    def _note_img_sign_failure(self) -> None:
+        """签名失败日志节流（每分钟至多一条）：没有它，封面变占位时根本无从排障。
+
+        **不打 IP、不打 id**：这条日志会进容器日志，而 item id 泄露正是签名要治的问题。
+        """
+        now = time.monotonic()
+        if now - float(getattr(self, "_img_sign_warned", 0.0) or 0.0) < 60:
+            return
+        self._img_sign_warned = now
+        logger.warning("AVHelper /img 的 ?emby= 签名无效或已过期（封面会显示占位，刷新页面即恢复）")
 
     # ---------- API：收藏 / 订阅 / 任务 / 通知 ----------
 

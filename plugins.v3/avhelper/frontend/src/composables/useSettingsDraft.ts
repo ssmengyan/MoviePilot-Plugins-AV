@@ -17,6 +17,8 @@ import {
   toCacheGbText,
   toCheckInfo,
   toDownloaderOptions,
+  toImgConcurrencyText,
+  toImgRateText,
   toMediaServerType,
   toRuleState,
   type BootstrapLike,
@@ -196,6 +198,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
     media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
     cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
+    img_rate_limit: toImgRateText(options.initialConfig?.img_rate_limit),
+    img_concurrency: toImgConcurrencyText(options.initialConfig?.img_concurrency),
   })
 
   const sites = ref<SiteOption[]>([])
@@ -256,6 +260,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
       media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
       cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
+      img_rate_limit: toImgRateText(options.initialConfig?.img_rate_limit),
+      img_concurrency: toImgConcurrencyText(options.initialConfig?.img_concurrency),
     }
   }
 
@@ -289,6 +295,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       media_server_type: toMediaServerType(conf.media_server_type),
       media_library_filter: str(conf.media_library_filter).trim(),
       cache_max_gb: toCacheGbText(conf.cache_max_gb),
+      img_rate_limit: toImgRateText(conf.img_rate_limit),
+      img_concurrency: toImgConcurrencyText(conf.img_concurrency),
     }
     hostHydrated = true
     Object.assign(hostConfig, next)
@@ -511,6 +519,9 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
           // 但存进去的应当是「真正生效的那个数」——否则整份 GET 回来是个空串，
           // 用户下次打开只看到一个空输入框，根本不知道现在按几 G 淘汰。
           cache_max_gb: toCacheGbText(str(hostConfig.cache_max_gb).trim()),
+          // 同理：限流参数也存「真正生效的那个数」，否则 GET 回来是空串，界面看不出当前口径。
+          img_rate_limit: toImgRateText(str(hostConfig.img_rate_limit).trim()),
+          img_concurrency: toImgConcurrencyText(str(hostConfig.img_concurrency).trim()),
         }
         await options.onSaveHost({ ...host })
         Object.assign(hostConfig, host)

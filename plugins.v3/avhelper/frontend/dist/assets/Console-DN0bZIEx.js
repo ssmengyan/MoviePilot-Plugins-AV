@@ -1,9 +1,9 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-Be3DQgVx.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-DgChm2tB.js","./settingsPolicy-DBiOCUov.js","./usePluginApi-BjaE5nzs.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-CjbmCec0.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-JWuNhUbN.js","./LibraryPanel-DndpMP5Q.css","./RuntimePanel-C1ccAdIy.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-DxPWxbNS.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DV58WDub.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-DQrnlQ3O.css","./SubsView-DLtfdYwv.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DCPZZ90J.css","./TasksView-C55R1N4X.js","./CandTable-l-y6w70_.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-cJSZQqYx.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-CxPU8VV2.js","./viewCache-BluNJayU.js","./DownloadsView-CW2zkbFF.css","./LibraryView-BuPYSPTg.js","./NumCard-DBHMAo96.js","./NumCard-fJ4He-R9.css","./libraryRefresh-D9H2rizj.js","./LibraryView-BxrEDSZX.css","./SiteSearchView-CXjVWC4O.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-IJktr146.css","./PtSquareView-DymXfvkx.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CSuwfH3i.js","./PtSquareView-BKYIG7ST.css","./DetailDrawer-DDlOJyNp.js","./discoverCache-DOMd7HnS.js","./DetailDrawer-BYIbDXwy.css","./NotifyDrawer-DGLlwWzL.js","./NotifyDrawer-CGTk4_RD.css","./SearchDialog-C02TGmQh.js","./SearchDialog-CQQt2Xll.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-CqhMSGAU.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-8A3pa8kZ.js","./settingsPolicy-DBiOCUov.js","./usePluginApi-BjaE5nzs.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-CjbmCec0.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-Bd-Yj3Lz.js","./noticesSeen-Bm-N8klj.js","./panels-BC690RoL.js","./NotifyPanel-Des2vAdJ.css","./LibraryPanel-vpbPrumx.js","./LibraryPanel-DndpMP5Q.css","./RuntimePanel-BKBYoejd.js","./RuntimePanel-BQgWdWrG.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-DxPWxbNS.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-CiUKlGnl.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DV58WDub.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-DQrnlQ3O.css","./SubsView-9EAMFjKe.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DCPZZ90J.css","./TasksView-C55R1N4X.js","./CandTable-l-y6w70_.js","./common-Dt36kS2U.js","./safeUrl-DQNyFKuT.js","./CandTable-cJSZQqYx.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Devq5_oO.js","./TasksView-DzaI1oAB.css","./DownloadsView-CxPU8VV2.js","./viewCache-BluNJayU.js","./DownloadsView-CW2zkbFF.css","./LibraryView-BuPYSPTg.js","./NumCard-DBHMAo96.js","./NumCard-fJ4He-R9.css","./libraryRefresh-D9H2rizj.js","./LibraryView-BxrEDSZX.css","./SiteSearchView-CXjVWC4O.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-IJktr146.css","./PtSquareView-DymXfvkx.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./ptSquareCache-CSuwfH3i.js","./PtSquareView-BKYIG7ST.css","./DetailDrawer-DDlOJyNp.js","./discoverCache-DOMd7HnS.js","./DetailDrawer-BYIbDXwy.css","./NotifyDrawer-DGLlwWzL.js","./NotifyDrawer-CGTk4_RD.css","./SearchDialog-C02TGmQh.js","./SearchDialog-CQQt2Xll.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BjaE5nzs.js';
 import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-DxHLbw8X.js';
-import { h as toCheckInfo, e as formatCheckTime, f as formatBytes, i as toCacheGbText, s as str, j as toMediaServerType, k as sameRule, m as sameHost, n as embyHalfFilled, o as toDownloaderOptions, g as toRuleState, R as RULE_FALLBACK, p as epochSecondsToMs, q as formatMoment } from './settingsModel-DgChm2tB.js';
+import { i as toCheckInfo, e as formatCheckTime, f as formatBytes, j as toImgConcurrencyText, k as toImgRateText, m as toCacheGbText, s as str, n as toMediaServerType, o as sameRule, p as sameHost, q as embyHalfFilled, r as toDownloaderOptions, h as toRuleState, R as RULE_FALLBACK, u as epochSecondsToMs, v as formatMoment } from './settingsModel-8A3pa8kZ.js';
 import { b as NOTIFY_DEFAULTS, t as toNotifySettings, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-BC690RoL.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-CiUKlGnl.js';
@@ -178,7 +178,9 @@ function useSettingsDraft(options) {
     emby_apikey: str(options.initialConfig?.emby_apikey),
     media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
     media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
-    cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb)
+    cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
+    img_rate_limit: toImgRateText(options.initialConfig?.img_rate_limit),
+    img_concurrency: toImgConcurrencyText(options.initialConfig?.img_concurrency)
   });
   const sites = ref$6([]);
   const sitesLoaded = ref$6(false);
@@ -216,7 +218,9 @@ function useSettingsDraft(options) {
       emby_apikey: str(options.initialConfig?.emby_apikey),
       media_server_type: toMediaServerType(options.initialConfig?.media_server_type),
       media_library_filter: str(options.initialConfig?.media_library_filter).trim(),
-      cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb)
+      cache_max_gb: toCacheGbText(options.initialConfig?.cache_max_gb),
+      img_rate_limit: toImgRateText(options.initialConfig?.img_rate_limit),
+      img_concurrency: toImgConcurrencyText(options.initialConfig?.img_concurrency)
     };
   }
   function hydrateHostFromProps() {
@@ -238,7 +242,9 @@ function useSettingsDraft(options) {
       emby_apikey: str(conf.emby_apikey),
       media_server_type: toMediaServerType(conf.media_server_type),
       media_library_filter: str(conf.media_library_filter).trim(),
-      cache_max_gb: toCacheGbText(conf.cache_max_gb)
+      cache_max_gb: toCacheGbText(conf.cache_max_gb),
+      img_rate_limit: toImgRateText(conf.img_rate_limit),
+      img_concurrency: toImgConcurrencyText(conf.img_concurrency)
     };
     hostHydrated = true;
     Object.assign(hostConfig, next);
@@ -409,7 +415,10 @@ function useSettingsDraft(options) {
           // 空/乱码/0 在**保存时**就归一成兜底值（1G）再提交：后端还会夹一道，
           // 但存进去的应当是「真正生效的那个数」——否则整份 GET 回来是个空串，
           // 用户下次打开只看到一个空输入框，根本不知道现在按几 G 淘汰。
-          cache_max_gb: toCacheGbText(str(hostConfig.cache_max_gb).trim())
+          cache_max_gb: toCacheGbText(str(hostConfig.cache_max_gb).trim()),
+          // 同理：限流参数也存「真正生效的那个数」，否则 GET 回来是空串，界面看不出当前口径。
+          img_rate_limit: toImgRateText(str(hostConfig.img_rate_limit).trim()),
+          img_concurrency: toImgConcurrencyText(str(hostConfig.img_concurrency).trim())
         };
         await options.onSaveHost({ ...host });
         Object.assign(hostConfig, host);
@@ -2155,14 +2164,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: CONSOLE_EMIT_NAMES,
   setup(__props, { emit: __emit }) {
-    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-Be3DQgVx.js'),true?__vite__mapDeps([0,1,2,3,4,5,6]):void 0,import.meta.url));
+    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-CqhMSGAU.js'),true?__vite__mapDeps([0,1,2,3,4,5,6]):void 0,import.meta.url));
     const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-CbwxvM2o.js'),true?__vite__mapDeps([7,1,3,5,8]):void 0,import.meta.url));
     const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-Bd-Yj3Lz.js'),true?__vite__mapDeps([9,1,10,11,5,12]):void 0,import.meta.url));
-    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-JWuNhUbN.js'),true?__vite__mapDeps([13,1,2,3,4,5,14]):void 0,import.meta.url));
-    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-C1ccAdIy.js'),true?__vite__mapDeps([15,1,2,3,5,16]):void 0,import.meta.url));
+    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-vpbPrumx.js'),true?__vite__mapDeps([13,1,2,3,4,5,14]):void 0,import.meta.url));
+    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-BKBYoejd.js'),true?__vite__mapDeps([15,1,2,3,5,16]):void 0,import.meta.url));
     const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([17,1,5,18]):void 0,import.meta.url));
     const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-DxPWxbNS.js'),true?__vite__mapDeps([19,1,20,21,22,5,23,24,25,26,27,28,29,30,31,32,4,33,34,35,36,37,38]):void 0,import.meta.url));
-    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-DLtfdYwv.js'),true?__vite__mapDeps([39,1,27,5,28,4,40,41,2,3,42,43]):void 0,import.meta.url));
+    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-9EAMFjKe.js'),true?__vite__mapDeps([39,1,27,5,28,4,40,41,2,3,42,43]):void 0,import.meta.url));
     const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-C55R1N4X.js'),true?__vite__mapDeps([44,1,45,22,5,23,46,47,37,48,27,28,49,4,50,40,42,51]):void 0,import.meta.url));
     const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-CxPU8VV2.js'),true?__vite__mapDeps([52,1,27,5,28,22,23,29,30,4,40,34,53,36,47,50,37,46,49,54]):void 0,import.meta.url));
     const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-BuPYSPTg.js'),true?__vite__mapDeps([55,1,27,5,28,29,30,56,22,23,47,37,57,31,32,35,4,58,34,53,36,59]):void 0,import.meta.url));

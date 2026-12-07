@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from test_api_scrape import FakeRequest, _load_entry
+from test_api_scrape import FakeRequest, _load_entry, signed
 
 PLUGIN_DIR = Path(__file__).resolve().parents[3] / "plugins.v3" / "avhelper"
 
@@ -273,7 +273,8 @@ class TestImageProxyConditional:
         monkeypatch.setattr("builtins.open", tracking_open)
 
         use_emby(plugin)
-        response = plugin.api_img(img_req(if_none_match=etag), emby="12598", type="Primary")
+        response = plugin.api_img(img_req(if_none_match=etag), emby="12598", type="Primary",
+                                  **signed(api_mod, "12598"))
         assert response.status_code == 304
         assert response.body in (b"", None)
         assert response.headers.get("etag") == etag
@@ -295,14 +296,16 @@ class TestImageProxyConditional:
             b"\xff\xd8\xff\xe0emby",
         )
         use_emby(plugin)
-        response = plugin.api_img(img_req(), emby="12598", type="Primary")
+        response = plugin.api_img(img_req(), emby="12598", type="Primary",
+                                  **signed(api_mod, "12598"))
         assert response.status_code == 200
         assert response.headers.get("cache-control") == "public, no-cache"
         etag = str(response.headers.get("etag") or "")
         assert etag
 
         # 协商：同一个 ETag 再来一次 → 304
-        again = plugin.api_img(img_req(if_none_match=etag), emby="12598", type="Primary")
+        again = plugin.api_img(img_req(if_none_match=etag), emby="12598", type="Primary",
+                               **signed(api_mod, "12598"))
         assert again.status_code == 304
 
         # 重刷元数据 → `forget_emby()` 删缓存 → 旧 ETag 绝不能换来 304（否则界面一直是旧封面）
@@ -312,7 +315,8 @@ class TestImageProxyConditional:
             lambda host, apikey, item_id, img_type="Primary", server_type="emby":
             b"\xff\xd8\xff\xe0new-cover-bytes",
         )
-        fresh = plugin.api_img(img_req(if_none_match=etag), emby="12598", type="Primary")
+        fresh = plugin.api_img(img_req(if_none_match=etag), emby="12598", type="Primary",
+                               **signed(api_mod, "12598"))
         assert fresh.status_code == 200, "换图后仍回了旧 304（缓存陈旧）"
         assert str(fresh.headers.get("etag") or "") != etag
 

@@ -389,6 +389,16 @@ def img_req(if_none_match: str = "") -> FakeRequest:
     return request
 
 
+def signed(api_mod, item_id, img_type: str = "Primary") -> dict:
+    """`?emby=` 端点的短期签名参数（M-4 方案 c）。
+
+    走生产代码的 `imgsign.params()`，测试不自己算 HMAC —— 这样“签名算法改了吗”和
+    “端点校验了吗”才是两件事，而不是同一条公式抄两遍的同义反复。
+    """
+    exp, sig = api_mod.imgsign.params(str(item_id), img_type)
+    return {"e": exp, "s": sig}
+
+
 class TestImageProxy:
     def test_url_branch_unchanged(self, plugin, api_mod, monkeypatch):
         seen = {}
@@ -414,7 +424,8 @@ class TestImageProxy:
             return b"\xff\xd8\xff\xe0emby"
 
         monkeypatch.setattr(api_mod.imgproxy, "emby_image", fake_emby_image)
-        response = plugin.api_img(img_req(), emby="12598", type="Primary")
+        response = plugin.api_img(img_req(), emby="12598", type="Primary",
+                                  **signed(api_mod, "12598"))
         assert response.status_code == 200
         assert response.body == b"\xff\xd8\xff\xe0emby"
         assert seen["item_id"] == "12598" and seen["img_type"] == "Primary"
@@ -432,7 +443,7 @@ class TestImageProxy:
             seen.update(item_id=item_id, img_type=img_type, server_type=server_type)
             or b"\xff\xd8\xff\xe0p",
         )
-        response = plugin.api_img(img_req(), emby_person="10775")
+        response = plugin.api_img(img_req(), emby_person="10775", **signed(api_mod, "10775"))
         assert response.status_code == 200
         assert seen == {"item_id": "10775", "img_type": "Primary", "server_type": "emby"}
 
@@ -445,7 +456,7 @@ class TestImageProxy:
             lambda host, apikey, item_id, img_type="Primary", server_type="emby":
             b"\xff\xd8\xff\xe0x",
         )
-        response = plugin.api_img(img_req(), emby="12598")
+        response = plugin.api_img(img_req(), emby="12598", **signed(api_mod, "12598"))
         assert secret not in str(dict(response.headers))
         assert secret.encode() not in response.body
 
@@ -457,7 +468,7 @@ class TestImageProxy:
             "emby_image",
             lambda *a, **k: called.append(a) or b"\xff\xd8\xff\xe0x",
         )
-        response = plugin.api_img(img_req(), emby="12598")
+        response = plugin.api_img(img_req(), emby="12598", **signed(api_mod, "12598"))
         assert response.status_code == 404
         assert called == []
 
@@ -487,7 +498,8 @@ class TestImageProxy:
             response = plugin.api_img(img_req(), emby="12598", type=bad)
             assert response.status_code == 404, bad
         assert called == []
-        assert plugin.api_img(img_req(), emby="12598", type="Backdrop/0").status_code == 200
+        assert plugin.api_img(img_req(), emby="12598", type="Backdrop/0",
+                              **signed(api_mod, "12598", "Backdrop/0")).status_code == 200
 
     def test_tasks_response_has_no_enclosure(self, plugin):
         task = {
@@ -611,7 +623,10 @@ class TestImageProxy:
         assert other.headers.get("etag") != etag
 
     def test_emby_image_url_helper_shape(self, plugin):
-        assert plugin.emby_image_url("12598") == "/api/v1/plugin/AVHelper/img?emby=12598&type=Primary"
+        # M-4 方案 c：地址尾上带短期签名（`e`=过期秒、`s`=签名），其余形状不变
+        assert plugin.emby_image_url("12598").startswith(
+            "/api/v1/plugin/AVHelper/img?emby=12598&type=Primary&e=")
+        assert "&s=" in plugin.emby_image_url("12598")
         assert plugin.emby_image_url("") == ""
 
 
@@ -711,7 +726,7 @@ class TestLibraryReadSide:
             assert key in row, key
         for key in ("key", "original_title", "actors", "cover", "version_tags", "states"):
             assert key in row, key
-        assert row["cover"] == "/api/v1/plugin/AVHelper/img?emby=12598&type=Primary"
+        assert row["cover"].startswith("/api/v1/plugin/AVHelper/img?emby=12598&type=Primary")
         assert row["states"]["library"] == "in_library"
         assert "scrape" not in row["states"]
         assert row["lib"]["id"] == "12598"
@@ -787,7 +802,7 @@ class TestTaskRowsCarryFilmFields:
         assert row["version_tags"] == ["中字", "流出"]
         assert row["badge"] == "中字/流出"
         assert row["states"]["library"] == "in_library"
-        assert row["poster"] == "/api/v1/plugin/AVHelper/img?emby=12598&type=Primary"
+        assert row["poster"].startswith("/api/v1/plugin/AVHelper/img?emby=12598&type=Primary")
         assert row["thumb"] == "/old.jpg"
         assert row["state"] == "down"
 
@@ -1063,7 +1078,7 @@ class TestTasksAndDetail:
         )
         result = plugin.api_tasks()
         task = result["tasks"][0]
-        assert task["poster"] == "/api/v1/plugin/AVHelper/img?emby=12598&type=Primary"
+        assert task["poster"].startswith("/api/v1/plugin/AVHelper/img?emby=12598&type=Primary")
         assert task["thumb"] == "/old-thumb"
         assert result["queue"][0]["poster"] == "/queue-thumb"
 
@@ -1086,7 +1101,7 @@ class TestTasksAndDetail:
         result = plugin.api_detail("SNOS-380")
         assert result["success"] is True
         assert result["emby_id"] == "12598"
-        assert result["cover"] == "/api/v1/plugin/AVHelper/img?emby=12598&type=Primary"
+        assert result["cover"].startswith("/api/v1/plugin/AVHelper/img?emby=12598&type=Primary")
         assert result["actors"][0]["zh"] == "上原"
         assert result["movie"]["cover"].startswith("/api/v1/plugin/AVHelper/img?url=")
         assert result["movie"]["number"] == "SNOS-380"
