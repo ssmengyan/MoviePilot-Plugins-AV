@@ -189,6 +189,39 @@ class TestAutoDownload:
         assert len(chain.calls) == 1
         assert "download/1" in str(chain.calls[0]["content"])
 
+    def test_ltx_hard_priority_drives_auto_download(self, tasks_mod, store_mod, tmp_path):
+        """ATID-712 回归（2026-12-07）：「AI 破解优先」开着时自动下载真的下 AI 破解那条。
+
+        四条候选来自用户截图（分数 76 / 60 / 44 / 40；开关：4K 优先、不要求中字、
+        破解优先关、AI 破解优先开）。用真实 `rank_candidates()` 打标，再走
+        `_after_task()` → `download()`：下载器收到的必须是 AI 破解那条的下载地址，
+        证明排序档与 `picked` 不是只改展示顺序。
+        """
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        ltx_rule = _rule(res="2160p", mustCnsub=False, preferUncensored=False,
+                         preferAiUncensored=True, allow4k=False)
+        rows = [
+            ("http://mteam/download/111", 111, {"cnsub": True}),
+            ("http://mteam/download/341", 341,
+             {"cnsub": False, "uncensored": True, "aiUncensored": True}),
+            ("http://mteam/download/52", 52, {"cnsub": False}),
+            ("http://mteam/download/23", 23, {"cnsub": False}),
+        ]
+        cands = []
+        for enclosure, seeders, flags in rows:
+            cand = _cand(site="馒头", score=0)
+            cand.update(seeders=seeders, _enclosure=enclosure, **flags)
+            cands.append(cand)
+        ranked = tasks_mod.scoring.rank_candidates(cands, ltx_rule)
+        assert [c["score"] for c in ranked] == [60, 76, 44, 40]
+        assert ranked[0]["aiUncensored"] is True
+        _stub(engine, ranked)
+        task = engine.build_task("ATID-712", rule=ltx_rule, source="sub")
+        engine._after_task(task, {}, ltx_rule)
+        assert len(chain.calls) == 1
+        assert "download/341" in str(chain.calls[0]["content"])
+        assert "download/111" not in str(chain.calls[0]["content"])
+
 
 # ---------- 2. 没得下时不瞎调 download ----------
 
