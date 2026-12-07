@@ -235,16 +235,16 @@ const _hoisted_30 = {
 };
 const _hoisted_31 = ["title"];
 const _hoisted_32 = {
-  key: 2,
+  key: 3,
   class: "avh-morebar"
 };
 const _hoisted_33 = {
-  key: 3,
+  key: 4,
   class: "avh-morebar"
 };
 const _hoisted_34 = { class: "avh-hint avh-morebar__tip" };
 const _hoisted_35 = {
-  key: 4,
+  key: 5,
   class: "avh-morebar"
 };
 const _hoisted_36 = { class: "avh-hint" };
@@ -1063,6 +1063,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 ], 40, _hoisted_25);
               }), 128))
             ])) : _createCommentVNode("", true),
+            !list.value.length ? (_openBlock(), _createBlock(EmptyState, {
+              key: 2,
+              text: filmsEmptyText.value
+            }, null, 8, ["text"])) : _createCommentVNode("", true),
             hasMore.value ? (_openBlock(), _createElementBlock("div", _hoisted_32, [
               _createVNode(_component_v_btn, {
                 variant: "outlined",
@@ -1093,11 +1097,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               _createElementVNode("span", _hoisted_34, " 已一次拉满 " + _toDisplayString(ALL_MAX_PAGES * ALL_LIMIT) + " 部， 再点一次「加载全部」可以接着往下拉。 ", 1)
             ])) : !hasMore.value && movies.value.length > FILM_PAGE ? (_openBlock(), _createElementBlock("div", _hoisted_35, [
               _createElementVNode("span", _hoisted_36, "已加载全部 " + _toDisplayString(movies.value.length) + " 部", 1)
-            ])) : _createCommentVNode("", true),
-            !list.value.length ? (_openBlock(), _createBlock(EmptyState, {
-              key: 5,
-              text: filmsEmptyText.value
-            }, null, 8, ["text"])) : _createCommentVNode("", true)
+            ])) : _createCommentVNode("", true)
           ], 64))
         ], 64)) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
           hasFavs.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -1344,6 +1344,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8ec0e2cc"]]);
+const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-389d7e62"]]);
 
 export { ActorsView as default };

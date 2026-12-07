@@ -1340,6 +1340,9 @@ watch(
           </div>
         </template>
 
+        <!-- 当前页被本地筛选清空时的说明（真没作品 / 已筛掉两种情况，文案在 `filmsEmptyText`） -->
+        <EmptyState v-if="!list.length" :text="filmsEmptyText" />
+
         <!--
           加载更多（老 `.morebar`）+ 加载全部（2026-10-13 加）：**只要站点还有下一页就画**。
           以前它长在 `v-if="list.length"` 里，本地筛选把当前页筛空时会和列表一起消失 ——
@@ -1375,8 +1378,6 @@ watch(
         <div v-else-if="!hasMore && movies.length > FILM_PAGE" class="avh-morebar">
           <span class="avh-hint">已加载全部 {{ movies.length }} 部</span>
         </div>
-
-        <EmptyState v-if="!list.length" :text="filmsEmptyText" />
       </template>
     </template>
 
