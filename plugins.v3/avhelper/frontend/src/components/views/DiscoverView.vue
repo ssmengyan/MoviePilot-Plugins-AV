@@ -200,6 +200,15 @@ const inflight = new Set<string>()
 const retrying = ref(false)
 
 /**
+ * 「↻ 重新抓取」在飞（FND-016）。
+ *
+ * 以前没有忙碌守卫：连点两下时第二下先把缓存删掉，`loadRank()` 又因 `inflight.has(key)`
+ * 立刻返回，于是随后的"看看结果如何"读到 `undefined`，误弹「重新抓取失败」。
+ * 现在同一时间只跑一次，按钮也转圈（用户看得见它已经在抓）。
+ */
+const reloading = ref(false)
+
+/**
  * 抓一次榜单（老 `loadDiscover(force)`）：`GET plugin/rankings?period=&kind=`。
  *
  * - 成功了只认 `movies`（老 `(r.data && r.data.movies) || []`，空数组就是空态）；
@@ -271,20 +280,26 @@ async function ensureRank(): Promise<void> {
 
 /** 「↻ 重新抓取」与错误态的非 boot 分支：老 `loadDiscoverForce(true)`。 */
 async function reloadRank(): Promise<void> {
+  if (reloading.value) return
+  reloading.value = true
   const p = period.value
   const k = kind.value
   const key = `rank:${p}:${k}`
-  rankCache.delete(key)
-  t.info('javdb-cli')
-  t.info('正在重新抓取榜单…')
-  await loadRank(p, k, true)
-  const done = rankCache.get(key)
-  if (done && !done.error) {
-    t.success('榜单已更新')
-    t.info(`${(done.data || []).length} 条`)
-  } else {
-    t.warning('重新抓取失败')
-    t.info((done && done.error) || '')
+  try {
+    rankCache.delete(key)
+    t.info('javdb-cli')
+    t.info('正在重新抓取榜单…')
+    await loadRank(p, k, true)
+    const done = rankCache.get(key)
+    if (done && !done.error) {
+      t.success('榜单已更新')
+      t.info(`${(done.data || []).length} 条`)
+    } else {
+      t.warning('重新抓取失败')
+      t.info((done && done.error) || '')
+    }
+  } finally {
+    reloading.value = false
   }
 }
 
@@ -363,9 +378,10 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
           >{{ item.name }}</button>
         </div>
 
-        <!-- 老实现：`entry && entry.data` 才画「n 部」（错误态与首屏都没有它） -->
+        <!-- 老实现：`entry && entry.data` 才画「n 部」（错误态与首屏都没有它）。
+             开了「隐藏已看/在库」时补一句筛选后计数，否则工具条显示的永远是未过滤总数（FND-016）。 -->
         <span v-if="!bootError && entry && entry.data" class="avh-discover__hint">
-          {{ entry.data.length }} 部
+          {{ visibleMovies.length }} 部<template v-if="hideSeen">（共 {{ entry.data.length }}）</template>
         </span>
 
         <div class="avh-discover__spacer" />
@@ -377,9 +393,14 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
         </label>
 
         <!-- 老实现：状态读取失败时不画「↻ 重新抓取」（那种情况下重试按钮在错误框里） -->
-        <v-btn v-if="!bootError" variant="outlined" size="small" @click="reloadRank">
-          ↻ 重新抓取
-        </v-btn>
+        <v-btn
+          v-if="!bootError"
+          variant="outlined"
+          size="small"
+          :loading="reloading"
+          :disabled="reloading"
+          @click="reloadRank"
+        >↻ 重新抓取</v-btn>
       </div>
 
       <ErrorState

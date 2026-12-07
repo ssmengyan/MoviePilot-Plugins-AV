@@ -216,7 +216,10 @@ const _hoisted_22 = {
   class: "avh-filmyears__hide",
   title: "隐藏已在库、曾下载或有影片记忆（看过 / 不收藏）的作品"
 };
-const _hoisted_23 = { class: "avh-films" };
+const _hoisted_23 = {
+  key: 1,
+  class: "avh-films"
+};
 const _hoisted_24 = ["title", "onClick", "onMouseenter"];
 const _hoisted_25 = { class: "avh-film__ft" };
 const _hoisted_26 = { class: "avh-film__fn" };
@@ -231,16 +234,16 @@ const _hoisted_29 = {
 };
 const _hoisted_30 = ["title"];
 const _hoisted_31 = {
-  key: 0,
+  key: 2,
   class: "avh-morebar"
 };
 const _hoisted_32 = {
-  key: 1,
+  key: 3,
   class: "avh-morebar"
 };
 const _hoisted_33 = { class: "avh-hint avh-morebar__tip" };
 const _hoisted_34 = {
-  key: 2,
+  key: 4,
   class: "avh-morebar"
 };
 const _hoisted_35 = { class: "avh-hint" };
@@ -481,7 +484,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const moreLabel = computed(
       () => year.value ? `继续加载 ${FILM_PAGE} 部（往更早的年份找）` : `加载更多（已显示 ${movies.value.length} / 共 ${totalCount.value} 部）`
     );
+    const filteredEmpty = computed(() => movies.value.length > 0 && list.value.length === 0);
     const filmsEmptyText = computed(() => {
+      if (filteredEmpty.value) {
+        return hasMore.value ? `已加载的 ${movies.value.length} 部都被「隐藏已看/在库」筛掉了，继续加载试试。` : "这个演员已加载的作品都已看过或在库（可关掉「隐藏已看/在库」查看）。";
+      }
       if (!year.value) return "这位演员暂无作品数据。";
       if (hasMore.value) {
         return `已加载的 ${movies.value.length} 部里没有 ${year.value} 年的作品，继续加载试试。`;
@@ -1006,82 +1013,81 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ]),
               _cache[20] || (_cache[20] = _createTextVNode(" 隐藏已看/在库 "))
             ]),
-            list.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-              _createElementVNode("div", _hoisted_23, [
-                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(list.value, (mv, index) => {
-                  return _openBlock(), _createElementBlock("div", {
-                    key: filmKey(mv, index),
-                    class: "avh-film",
-                    title: mv.title || mv.number || "",
-                    onClick: ($event) => openFilm(mv),
-                    onMouseenter: ($event) => prefetchFilm(mv)
+            list.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_23, [
+              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(list.value, (mv, index) => {
+                return _openBlock(), _createElementBlock("div", {
+                  key: filmKey(mv, index),
+                  class: "avh-film",
+                  title: mv.title || mv.number || "",
+                  onClick: ($event) => openFilm(mv),
+                  onMouseenter: ($event) => prefetchFilm(mv)
+                }, [
+                  _createElementVNode("div", {
+                    class: "avh-film__pic",
+                    style: _normalizeStyle(picStyle(mv))
                   }, [
-                    _createElementVNode("div", {
-                      class: "avh-film__pic",
-                      style: _normalizeStyle(picStyle(mv))
-                    }, [
-                      _createVNode(Thumb, {
-                        variant: "thumb",
-                        src: filmCover(mv),
-                        alt: mv.number || "",
-                        "plugin-id": _ctx.pluginId
-                      }, null, 8, ["src", "alt", "plugin-id"])
-                    ], 4),
-                    _createElementVNode("div", _hoisted_25, [
-                      _createElementVNode("div", _hoisted_26, _toDisplayString(mv.number || ""), 1),
-                      mv.title ? (_openBlock(), _createElementBlock("div", _hoisted_27, _toDisplayString(mv.title), 1)) : _createCommentVNode("", true),
-                      _createElementVNode("div", _hoisted_28, [
-                        _createElementVNode("span", null, _toDisplayString(mv.date || ""), 1),
-                        _createElementVNode("span", {
-                          class: _normalizeClass(["avh-tag", { "avh-tag--on": !!mv.cnsub }])
-                        }, _toDisplayString(mv.cnsub ? "中字" : "无中字"), 3),
-                        _createElementVNode("span", null, "🧲 " + _toDisplayString(mv.magnets || 0), 1),
-                        mv.lib ? (_openBlock(), _createElementBlock("span", _hoisted_29, "已入库")) : _createCommentVNode("", true),
-                        filmTag(mv) ? (_openBlock(), _createElementBlock("span", {
-                          key: 1,
-                          class: _normalizeClass(["avh-tag", filmTagClass(filmTag(mv)?.tone || "")]),
-                          title: filmTag(mv)?.tooltip || ""
-                        }, _toDisplayString(filmTag(mv)?.text || ""), 11, _hoisted_30)) : _createCommentVNode("", true)
-                      ])
+                    _createVNode(Thumb, {
+                      variant: "thumb",
+                      src: filmCover(mv),
+                      alt: mv.number || "",
+                      "plugin-id": _ctx.pluginId
+                    }, null, 8, ["src", "alt", "plugin-id"])
+                  ], 4),
+                  _createElementVNode("div", _hoisted_25, [
+                    _createElementVNode("div", _hoisted_26, _toDisplayString(mv.number || ""), 1),
+                    mv.title ? (_openBlock(), _createElementBlock("div", _hoisted_27, _toDisplayString(mv.title), 1)) : _createCommentVNode("", true),
+                    _createElementVNode("div", _hoisted_28, [
+                      _createElementVNode("span", null, _toDisplayString(mv.date || ""), 1),
+                      _createElementVNode("span", {
+                        class: _normalizeClass(["avh-tag", { "avh-tag--on": !!mv.cnsub }])
+                      }, _toDisplayString(mv.cnsub ? "中字" : "无中字"), 3),
+                      _createElementVNode("span", null, "🧲 " + _toDisplayString(mv.magnets || 0), 1),
+                      mv.lib ? (_openBlock(), _createElementBlock("span", _hoisted_29, "已入库")) : _createCommentVNode("", true),
+                      filmTag(mv) ? (_openBlock(), _createElementBlock("span", {
+                        key: 1,
+                        class: _normalizeClass(["avh-tag", filmTagClass(filmTag(mv)?.tone || "")]),
+                        title: filmTag(mv)?.tooltip || ""
+                      }, _toDisplayString(filmTag(mv)?.text || ""), 11, _hoisted_30)) : _createCommentVNode("", true)
                     ])
-                  ], 40, _hoisted_24);
-                }), 128))
-              ]),
-              hasMore.value ? (_openBlock(), _createElementBlock("div", _hoisted_31, [
-                _createVNode(_component_v_btn, {
-                  variant: "outlined",
-                  size: "small",
-                  loading: loadingMore.value,
-                  disabled: allLoading.value,
-                  onClick: loadMoreFilms
-                }, {
-                  default: _withCtx(() => [
-                    _createTextVNode(_toDisplayString(moreLabel.value), 1)
-                  ]),
-                  _: 1
-                }, 8, ["loading", "disabled"]),
-                _createVNode(_component_v_btn, {
-                  variant: allLoading.value ? "outlined" : "tonal",
-                  color: allLoading.value ? "warning" : "primary",
-                  size: "small",
-                  disabled: loadingMore.value,
-                  onClick: loadAllFilms
-                }, {
-                  default: _withCtx(() => [
-                    _createTextVNode(_toDisplayString(allLabel.value), 1)
-                  ]),
-                  _: 1
-                }, 8, ["variant", "color", "disabled"])
-              ])) : _createCommentVNode("", true),
-              allCapped.value ? (_openBlock(), _createElementBlock("div", _hoisted_32, [
-                _createElementVNode("span", _hoisted_33, " 已一次拉满 " + _toDisplayString(ALL_MAX_PAGES * ALL_LIMIT) + " 部， 再点一次「加载全部」可以接着往下拉。 ", 1)
-              ])) : !hasMore.value && movies.value.length > FILM_PAGE ? (_openBlock(), _createElementBlock("div", _hoisted_34, [
-                _createElementVNode("span", _hoisted_35, "已加载全部 " + _toDisplayString(movies.value.length) + " 部", 1)
-              ])) : _createCommentVNode("", true)
-            ], 64)) : (_openBlock(), _createBlock(EmptyState, {
-              key: 2,
+                  ])
+                ], 40, _hoisted_24);
+              }), 128))
+            ])) : _createCommentVNode("", true),
+            hasMore.value ? (_openBlock(), _createElementBlock("div", _hoisted_31, [
+              _createVNode(_component_v_btn, {
+                variant: "outlined",
+                size: "small",
+                loading: loadingMore.value,
+                disabled: allLoading.value,
+                onClick: loadMoreFilms
+              }, {
+                default: _withCtx(() => [
+                  _createTextVNode(_toDisplayString(moreLabel.value), 1)
+                ]),
+                _: 1
+              }, 8, ["loading", "disabled"]),
+              _createVNode(_component_v_btn, {
+                variant: allLoading.value ? "outlined" : "tonal",
+                color: allLoading.value ? "warning" : "primary",
+                size: "small",
+                disabled: loadingMore.value,
+                onClick: loadAllFilms
+              }, {
+                default: _withCtx(() => [
+                  _createTextVNode(_toDisplayString(allLabel.value), 1)
+                ]),
+                _: 1
+              }, 8, ["variant", "color", "disabled"])
+            ])) : _createCommentVNode("", true),
+            allCapped.value ? (_openBlock(), _createElementBlock("div", _hoisted_32, [
+              _createElementVNode("span", _hoisted_33, " 已一次拉满 " + _toDisplayString(ALL_MAX_PAGES * ALL_LIMIT) + " 部， 再点一次「加载全部」可以接着往下拉。 ", 1)
+            ])) : !hasMore.value && movies.value.length > FILM_PAGE ? (_openBlock(), _createElementBlock("div", _hoisted_34, [
+              _createElementVNode("span", _hoisted_35, "已加载全部 " + _toDisplayString(movies.value.length) + " 部", 1)
+            ])) : _createCommentVNode("", true),
+            !list.value.length ? (_openBlock(), _createBlock(EmptyState, {
+              key: 5,
               text: filmsEmptyText.value
-            }, null, 8, ["text"]))
+            }, null, 8, ["text"])) : _createCommentVNode("", true)
           ], 64))
         ], 64)) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
           hasFavs.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -1327,6 +1333,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f4c13a32"]]);
+const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-211f69a4"]]);
 
 export { ActorsView as default };

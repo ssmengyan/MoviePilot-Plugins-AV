@@ -9,7 +9,38 @@ import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-mpNguEGY.js';
+import { n as normKey } from './downloadHistory-Bm1WahWP.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+
+function matchLibraryItem(item, rawQuery) {
+  const text = String(rawQuery ?? "").trim().toLowerCase();
+  if (!text) return true;
+  if (!item || typeof item !== "object") return false;
+  const key = normKey(text);
+  if (key && normKey(item.number).includes(key)) return true;
+  const actors = Array.isArray(item.actors) ? item.actors : [];
+  const haystack = [
+    item.number,
+    item.title,
+    item.actor,
+    ...actors.map((actor) => [actor?.name, actor?.zh, actor?.jp].filter(Boolean).join(" "))
+  ].map((value) => String(value ?? "").toLowerCase()).join(" ");
+  return haystack.includes(text);
+}
+function filterLibraryItems(items, rawQuery) {
+  const list = Array.isArray(items) ? items : [];
+  const text = String(rawQuery ?? "").trim();
+  if (!text) return list;
+  return list.filter((item) => matchLibraryItem(item, text));
+}
+function libraryErrorState(hasItems, message) {
+  const text = String(message ?? "").trim() || "请稍后重试";
+  return hasItems ? { error: "", warning: text } : { error: text, warning: "" };
+}
+const LIBRARY_REFRESH_SETTLE_MS = 1200;
+function scheduleAfterRefresh(run, delay = LIBRARY_REFRESH_SETTLE_MS, setTimer = (fire, ms) => globalThis.setTimeout(fire, ms)) {
+  return setTimer(run, Math.max(0, Number(delay) || 0));
+}
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -45,6 +76,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const libraryReady = ref(true);
     const loading = ref(false);
     const error = ref("");
+    const warning = ref("");
     const loaded = ref(false);
     const query = ref("");
     const viewCache = sharedViewCache(
@@ -52,14 +84,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       void 0,
       props.pluginId
     );
-    const rows = computed(() => {
-      const keyword = String(query.value || "").trim().toLowerCase();
-      if (!keyword) return items.value;
-      return items.value.filter((item) => {
-        const haystack = [item.number, item.title, item.actor].map((value) => String(value || "").toLowerCase()).join(" ");
-        return haystack.includes(keyword);
-      });
-    });
+    const rows = computed(() => filterLibraryItems(items.value, query.value));
     const filtered = computed(() => !!String(query.value || "").trim());
     const {
       rows: pagedRows,
@@ -78,6 +103,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (loading.value) return;
       loading.value = true;
       error.value = "";
+      warning.value = "";
       if (notify) t.info("正在读取媒体库…");
       try {
         const client = props.api;
@@ -99,8 +125,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         });
         if (notify) t.success(`共 ${total.value} 部`);
       } catch (err) {
-        error.value = errorText(err);
-        if (notify) t.warning(`已入库列表读取失败：${error.value}`);
+        const decided = libraryErrorState(items.value.length > 0, errorText(err));
+        error.value = decided.error;
+        warning.value = decided.warning;
+        if (notify) t.warning(`已入库列表读取失败：${decided.error || decided.warning}`);
       } finally {
         loading.value = false;
       }
@@ -119,7 +147,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const ok = await refreshItem(itemId);
       if (!ok) return;
       viewCache.invalidate();
-      await load(false, false);
+      scheduleAfterRefresh(() => void load(false, false));
     }
     function cardKey(movie, index) {
       return `${movie.number || ""}#${index}`;
@@ -176,9 +204,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const _component_v_text_field = _resolveComponent("v-text-field");
       const _component_v_btn = _resolveComponent("v-btn");
       const _component_v_chip = _resolveComponent("v-chip");
+      const _component_v_alert = _resolveComponent("v-alert");
       return _openBlock(), _createElementBlock("div", _hoisted_1, [
         _createElementVNode("div", _hoisted_2, [
-          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "avh-library__spacer" }, null, -1)),
+          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "avh-library__spacer" }, null, -1)),
           _createVNode(_component_v_text_field, {
             modelValue: query.value,
             "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => query.value = $event),
@@ -198,7 +227,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             loading: loading.value,
             onClick: refreshNow
           }, {
-            default: _withCtx(() => _cache[2] || (_cache[2] = [
+            default: _withCtx(() => _cache[3] || (_cache[3] = [
               _createTextVNode("↻ 刷新")
             ])),
             _: 1
@@ -211,33 +240,47 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             color: "success",
             label: ""
           }, {
-            default: _withCtx(() => _cache[4] || (_cache[4] = [
+            default: _withCtx(() => _cache[5] || (_cache[5] = [
               _createTextVNode("已入库")
             ])),
             _: 1
           }),
           _createElementVNode("span", _hoisted_4, _toDisplayString(summary.value), 1)
         ])) : _createCommentVNode("", true),
-        error.value ? (_openBlock(), _createBlock(ErrorState, {
+        warning.value && !error.value ? (_openBlock(), _createBlock(_component_v_alert, {
           key: 1,
+          type: "warning",
+          variant: "tonal",
+          density: "compact",
+          class: "avh-library__warn",
+          closable: "",
+          "onClick:close": _cache[1] || (_cache[1] = ($event) => warning.value = "")
+        }, {
+          default: _withCtx(() => [
+            _createTextVNode("这次刷新失败：" + _toDisplayString(warning.value) + "（列表仍是上一次的结果）", 1)
+          ]),
+          _: 1
+        })) : _createCommentVNode("", true),
+        error.value ? (_openBlock(), _createBlock(ErrorState, {
+          key: 2,
           message: `已入库列表读取失败：${error.value}`,
           retrying: loading.value,
-          onRetry: _cache[1] || (_cache[1] = ($event) => load(false, false))
+          onRetry: _cache[2] || (_cache[2] = ($event) => load(false, false))
         }, null, 8, ["message", "retrying"])) : loading.value && !items.value.length ? (_openBlock(), _createBlock(PosterGridSkeleton, {
-          key: 2,
+          key: 3,
           count: 12
         })) : !libraryReady.value && !items.value.length ? (_openBlock(), _createBlock(EmptyState, {
-          key: 3,
+          key: 4,
           text: "没有连上 Emby 媒体库",
           hint: "插件默认复用 MoviePilot「设置 → 媒体服务器」里已启用的 Emby；也可以在「设置 → 媒体库」里单独填 host 与 api_key"
         })) : !items.value.length ? (_openBlock(), _createBlock(EmptyState, {
-          key: 4,
+          key: 5,
           text: "媒体库里还没有片子<br>下载并整理入库后，这里会按入库时间列出全部番号"
         })) : filtered.value && !rows.value.length ? (_openBlock(), _createBlock(EmptyState, {
-          key: 5,
+          key: 6,
           text: "没有匹配的番号",
           hint: "试试清空搜索词，或者换个番号 / 演员名"
-        })) : (_openBlock(), _createElementBlock(_Fragment, { key: 6 }, [
+        })) : (_openBlock(), _createElementBlock(_Fragment, { key: 7 }, [
           _createElementVNode("div", _hoisted_5, [
             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_unref(pagedRows), (movie, index) => {
               return _openBlock(), _createElementBlock("div", {
@@ -287,6 +330,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d0e49c88"]]);
+const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-3090db3c"]]);
 
 export { LibraryView as default };

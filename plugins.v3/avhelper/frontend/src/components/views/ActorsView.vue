@@ -546,8 +546,23 @@ const moreLabel = computed(() =>
     : `加载更多（已显示 ${movies.value.length} / 共 ${totalCount.value} 部）`,
 )
 
-/** 该年份没作品 / 这位演员没作品 / 已加载的部分里没有（还有下一页，老实现的三元四支）。 */
+/**
+ * 当前筛选把**已加载的作品全筛掉了**（不是"真的没作品"）。
+ *
+ * `list` 是年份 + 「隐藏已看/在库」两层本地过滤的结果，而「加载更多」看的是服务端的
+ * `hasMore`。以前只要 `list` 为空就进"这位演员暂无作品数据"那一支，连同底部的
+ * 加载更多/加载全部一起藏掉 —— 开启「隐藏已看」的用户在第 1 页被筛空后**永远翻不到第 2 页**
+ * （FND-016）。现在空态分两种说法，翻页条按 `hasMore` 单独判断、不跟着列表走。
+ */
+const filteredEmpty = computed(() => movies.value.length > 0 && list.value.length === 0)
+
+/** 该年份没作品 / 这位演员没作品 / 已加载的部分里没有（还有下一页，老实现的三元四支）+ 本地筛掉的分支。 */
 const filmsEmptyText = computed(() => {
+  if (filteredEmpty.value) {
+    return hasMore.value
+      ? `已加载的 ${movies.value.length} 部都被「隐藏已看/在库」筛掉了，继续加载试试。`
+      : '这个演员已加载的作品都已看过或在库（可关掉「隐藏已看/在库」查看）。'
+  }
   if (!year.value) return '这位演员暂无作品数据。'
   if (hasMore.value) {
     return `已加载的 ${movies.value.length} 部里没有 ${year.value} 年的作品，继续加载试试。`
@@ -1312,41 +1327,45 @@ watch(
               </div>
             </div>
           </div>
-
-          <!-- 加载更多（老 `.morebar`）+ 加载全部（2026-10-13 加）：还有下一页才画 -->
-          <div v-if="hasMore" class="avh-morebar">
-            <v-btn
-              variant="outlined"
-              size="small"
-              :loading="loadingMore"
-              :disabled="allLoading"
-              @click="loadMoreFilms"
-            >
-              {{ moreLabel }}
-            </v-btn>
-            <!-- 全量拉：一次 50/页、最多 20 页（1000 部）；在飞时这颗按钮就是「停止」 -->
-            <v-btn
-              :variant="allLoading ? 'outlined' : 'tonal'"
-              :color="allLoading ? 'warning' : 'primary'"
-              size="small"
-              :disabled="loadingMore"
-              @click="loadAllFilms"
-            >
-              {{ allLabel }}
-            </v-btn>
-          </div>
-          <div v-if="allCapped" class="avh-morebar">
-            <span class="avh-hint avh-morebar__tip">
-              已一次拉满 {{ ALL_MAX_PAGES * ALL_LIMIT }} 部，
-              再点一次「加载全部」可以接着往下拉。
-            </span>
-          </div>
-          <div v-else-if="!hasMore && movies.length > FILM_PAGE" class="avh-morebar">
-            <span class="avh-hint">已加载全部 {{ movies.length }} 部</span>
-          </div>
         </template>
 
-        <EmptyState v-else :text="filmsEmptyText" />
+        <!--
+          加载更多（老 `.morebar`）+ 加载全部（2026-10-13 加）：**只要站点还有下一页就画**。
+          以前它长在 `v-if="list.length"` 里，本地筛选把当前页筛空时会和列表一起消失 ——
+          用户既看到"暂无作品"，又没有任何入口去翻第 2 页（FND-016）。
+        -->
+        <div v-if="hasMore" class="avh-morebar">
+          <v-btn
+            variant="outlined"
+            size="small"
+            :loading="loadingMore"
+            :disabled="allLoading"
+            @click="loadMoreFilms"
+          >
+            {{ moreLabel }}
+          </v-btn>
+          <!-- 全量拉：一次 50/页、最多 20 页（1000 部）；在飞时这颗按钮就是「停止」 -->
+          <v-btn
+            :variant="allLoading ? 'outlined' : 'tonal'"
+            :color="allLoading ? 'warning' : 'primary'"
+            size="small"
+            :disabled="loadingMore"
+            @click="loadAllFilms"
+          >
+            {{ allLabel }}
+          </v-btn>
+        </div>
+        <div v-if="allCapped" class="avh-morebar">
+          <span class="avh-hint avh-morebar__tip">
+            已一次拉满 {{ ALL_MAX_PAGES * ALL_LIMIT }} 部，
+            再点一次「加载全部」可以接着往下拉。
+          </span>
+        </div>
+        <div v-else-if="!hasMore && movies.length > FILM_PAGE" class="avh-morebar">
+          <span class="avh-hint">已加载全部 {{ movies.length }} 部</span>
+        </div>
+
+        <EmptyState v-if="!list.length" :text="filmsEmptyText" />
       </template>
     </template>
 

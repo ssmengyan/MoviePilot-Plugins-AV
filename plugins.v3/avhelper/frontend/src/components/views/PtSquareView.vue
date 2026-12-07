@@ -202,6 +202,17 @@ function applyKeyword(): void {
   squareFilter.keyword = next
 }
 
+/**
+ * 点搜索框的「清除」图标（`clearable`）：Vuetify 只清 v-model（本地草稿），
+ * 已生效的筛选词不会跟着清 —— 以前清除后列表仍是按旧关键词过滤的（FND-016）。
+ * 这里把草稿与筛选状态一起清掉，并重新取第一页。
+ */
+function clearKeyword(): void {
+  keywordDraft.value = ''
+  if (!squareFilter.keyword) return
+  squareFilter.keyword = ''
+}
+
 // ---------- 取数 ----------
 
 /** 请求序号：只接受最后一次请求的结果，避免快速切换筛选时旧响应覆盖新列表。 */
@@ -303,6 +314,9 @@ function ensure(): void {
 /** 「↻ 刷新」与错误态重试：跳过后端页面缓存重读第一页。 */
 async function reload(): Promise<void> {
   if (busy.value) return
+  // 重新取列表 = 新的一屏结果：上一屏里「✅ 已提交」的记忆作废，否则那些番号永远点不动
+  // （FND-016；服务端也会过滤掉已提交的番号，只是本地这份 Set 以前从不重置）。
+  submitted.value = new Set()
   await fetchPage(1, true, false)
 }
 
@@ -594,6 +608,7 @@ watch(cards, list => {
         placeholder="关键词"
         aria-label="按站内关键词检索"
         @keydown.enter="applyKeyword"
+        @click:clear="clearKeyword"
       />
 
       <span v-if="cards.length" class="avh-pt__hint">{{ cards.length }} 部</span>

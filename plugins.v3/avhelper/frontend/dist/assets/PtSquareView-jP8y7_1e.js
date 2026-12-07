@@ -163,6 +163,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
       squareFilter.keyword = next;
     }
+    function clearKeyword() {
+      keywordDraft.value = "";
+      if (!squareFilter.keyword) return;
+      squareFilter.keyword = "";
+    }
     let seq = 0;
     function buildParams(page, fresh) {
       const params = { page };
@@ -251,6 +256,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     async function reload() {
       if (busy.value) return;
+      submitted.value = /* @__PURE__ */ new Set();
       await fetchPage(1, true, false);
     }
     async function loadMore() {
@@ -459,7 +465,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             "prepend-inner-icon": "mdi-magnify",
             placeholder: "关键词",
             "aria-label": "按站内关键词检索",
-            onKeydown: _withKeys(applyKeyword, ["enter"])
+            onKeydown: _withKeys(applyKeyword, ["enter"]),
+            "onClick:clear": clearKeyword
           }, null, 8, ["modelValue"]),
           cards.value.length ? (_openBlock(), _createElementBlock("span", _hoisted_11, _toDisplayString(cards.value.length) + " 部", 1)) : _createCommentVNode("", true),
           _createVNode(_component_v_btn, {
@@ -591,6 +598,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-a7296ef9"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-a9331c0d"]]);
 
 export { PtSquareView as default };

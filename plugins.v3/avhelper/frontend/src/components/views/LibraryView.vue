@@ -66,6 +66,11 @@ import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSee
 import { sharedViewCache } from '../../composables/viewCache'
 import { usePagedList } from '../../composables/usePagedList'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
+import {
+  filterLibraryItems,
+  libraryErrorState,
+  scheduleAfterRefresh,
+} from '../../composables/libraryFilter'
 
 const props = withDefaults(
   defineProps<{
@@ -110,8 +115,15 @@ const total = ref(0)
 const libraryReady = ref(true)
 /** 加载中（首屏与手动刷新都会置上；刷新时列表保留，只把按钮转起来）。 */
 const loading = ref(false)
-/** 读失败的原因（进 `ErrorState`）。 */
+/** 读失败、且**没有任何旧数据**时的原因（进 `ErrorState`）。 */
 const error = ref('')
+/**
+ * 后台刷新失败、但墙上已经有旧数据时的非破坏提示（FND-016）。
+ *
+ * 以前失败一律写 `error.value`，模板用 `ErrorState` 把整面卡片墙替掉 —— 一次网络抖动就
+ * 把用户正在看的库清成错误页，与"失败不清空已有列表"的纪律相反。现在只挂一条提示条。
+ */
+const warning = ref('')
 /** 是否已经成功读过一次。 */
 const loaded = ref(false)
 
@@ -137,17 +149,11 @@ const viewCache = sharedViewCache<{ items: CardMovie[]; total: number; libraryRe
   props.pluginId,
 )
 
-/** 过滤后的行。 */
-const rows = computed<CardMovie[]>(() => {
-  const keyword = String(query.value || '').trim().toLowerCase()
-  if (!keyword) return items.value
-  return items.value.filter((item) => {
-    const haystack = [item.number, item.title, item.actor]
-      .map(value => String(value || '').toLowerCase())
-      .join(' ')
-    return haystack.includes(keyword)
-  })
-})
+/**
+ * 过滤后的行（FND-016）：番号走 `normKey` 归一，演员名同时查 `actors[]`
+ * （卡片展示用它，`item.actor` 常为空 —— 以前搜中文演员名搜不到已入库的片）。
+ */
+const rows = computed<CardMovie[]>(() => filterLibraryItems(items.value, query.value))
 
 /** 是否带过滤条件 —— 决定空态说"库里没有片子"还是"没匹配到"。 */
 const filtered = computed(() => !!String(query.value || '').trim())
@@ -199,6 +205,7 @@ async function load(fresh = false, notify = false): Promise<void> {
   if (loading.value) return
   loading.value = true
   error.value = ''
+  warning.value = ''
   if (notify) t.info('正在读取媒体库…')
   try {
     const client = props.api
@@ -222,8 +229,11 @@ async function load(fresh = false, notify = false): Promise<void> {
     })
     if (notify) t.success(`共 ${total.value} 部`)
   } catch (err) {
-    error.value = errorText(err)
-    if (notify) t.warning(`已入库列表读取失败：${error.value}`)
+    // 有旧数据就只是"这次没刷新成功"：保留卡片墙，挂一条提示；没有旧数据才进错误态。
+    const decided = libraryErrorState(items.value.length > 0, errorText(err))
+    error.value = decided.error
+    warning.value = decided.warning
+    if (notify) t.warning(`已入库列表读取失败：${decided.error || decided.warning}`)
   } finally {
     loading.value = false
   }
@@ -254,7 +264,9 @@ async function refreshCard(itemId: string): Promise<void> {
   const ok = await refreshItem(itemId)
   if (!ok) return
   viewCache.invalidate()
-  await load(false, false)
+  // Emby 收下重刷请求只是入队：立刻重读拿回来的还是旧元数据，还会把旧值写回切栏快照。
+  // 等它扫完一个短窗口再读（FND-016）。
+  scheduleAfterRefresh(() => void load(false, false))
 }
 
 /** 卡片 key：番号 + 下标（同一番号理论上不会重复，防后端异常数据把 key 撞了）。 */
@@ -366,6 +378,17 @@ if (restoreFromCache() && viewCache.isFresh()) {
       <span class="avh-library__hint">{{ summary }}</span>
     </div>
 
+    <!-- 后台刷新失败但有旧数据：只挂一条提示，卡片墙留着（FND-016） -->
+    <v-alert
+      v-if="warning && !error"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="avh-library__warn"
+      closable
+      @click:close="warning = ''"
+    >这次刷新失败：{{ warning }}（列表仍是上一次的结果）</v-alert>
+
     <ErrorState
       v-if="error"
       :message="`已入库列表读取失败：${error}`"
@@ -475,6 +498,10 @@ if (restoreFromCache() && viewCache.isFresh()) {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.avh-library__warn {
   margin-bottom: 10px;
 }
 
