@@ -19,6 +19,8 @@
  * 本模块只管"这份数据有多旧"。
  */
 
+import { CACHE_LIMITS, registerCache, scopedKey, setBounded } from './cacheScope'
+
 /** 默认 TTL：30 秒（切栏来回的典型间隔；再长就有"看到旧数据"的风险）。 */
 export const VIEW_CACHE_TTL = 30_000
 
@@ -39,25 +41,44 @@ export interface ViewCache<T> {
 const REGISTRY = new Map<string, ViewCache<any>>()
 
 /**
- * 造一份**跨卸载共享**的视图缓存。
+ * 造一份**跨卸载共享**的视图缓存，并按插件实例隔离（FND-012）。
  *
  * 为什么不能直接在 `<script setup>` 顶层写 `createViewCache()`：那段代码**每个组件实例**
  * 都跑一次，切栏重挂就得到一份全新（空的）缓存 —— 白忙。视图必须拿**模块级**的那一份，
- * 所以这里用一个进程级登记表按名字复用（同一个名字永远是同一个实例）。
+ * 所以这里用一个进程级登记表按名字复用（同一个名字 + 同一个实例 id 永远是同一个实例）。
  *
- * :param key: 缓存名（视图自己起，如 `library` / `history.downloads`）
+ * 为什么要 `pluginId`：分身场景下同一个联邦产物会被两个插件实例各挂一份，只按栏目名
+ * 复用会让两个实例共用同一份快照（A 实例的库列表出现在 B 实例里）。以前只能靠"同时只开
+ * 一个弹窗"兜着，现在键里带上实例 id 就不必依赖那个前提。
+ *
+ * 容量：登记表也有上限（`CACHE_LIMITS.views`），分身实例多、或栏目改名留下的旧键
+ * 会按最旧淘汰，不会随会话无限增长。
  */
-export function sharedViewCache<T>(key: string, ttlMs: number = VIEW_CACHE_TTL): ViewCache<T> {
-  const existing = REGISTRY.get(key)
+export function sharedViewCache<T>(
+  key: string,
+  ttlMs: number = VIEW_CACHE_TTL,
+  pluginId: string = '',
+): ViewCache<T> {
+  const name = scopedKey(key, pluginId)
+  const existing = REGISTRY.get(name)
   if (existing) return existing as ViewCache<T>
   const created = createViewCache<T>(ttlMs)
-  REGISTRY.set(key, created)
+  setBounded(REGISTRY, name, created, CACHE_LIMITS.views)
   return created
 }
 
-/** 清空共享登记表（单测用；生产代码不需要调）。 */
-export function __resetSharedViewCaches(): void {
+/** 清空共享登记表（设置台「清理缓存」与单测共用；返回前把每个快照也丢掉）。 */
+export function clearSharedViewCaches(): void {
+  REGISTRY.forEach(cache => cache.invalidate())
   REGISTRY.clear()
+}
+
+// 清缓存清干净（FND-012）：设置台那颗按钮走 `clearAllCaches()`，这里在 import 时登记。
+registerCache('views', clearSharedViewCaches)
+
+/** 清空共享登记表（单测用；生产代码走 `clearSharedViewCaches()`）。 */
+export function __resetSharedViewCaches(): void {
+  clearSharedViewCaches()
 }
 
 /**

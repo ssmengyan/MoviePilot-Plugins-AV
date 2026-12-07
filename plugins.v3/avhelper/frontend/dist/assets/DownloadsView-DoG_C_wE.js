@@ -5,13 +5,13 @@ import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { u as unwrap, a as apiMessage, h as hostToast, e as errorText } from './usePluginApi-mpNguEGY.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
-import { s as sharedViewCache } from './viewCache-BluNJayU.js';
+import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, w as withinGrace, p as parseDownloadList, r as recordKey, n as normKey } from './downloadHistory-Bm1WahWP.js';
 import { m as memoryMatches, b as memoryQueryHit, c as memoryStatusText, e as memoryStatusTone, f as memoryResponse, p as parseMemoryList } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
-import { q as queueMissingThumbs, f as filledThumbs } from './common-Dt36kS2U.js';
+import { q as queueMissingThumbs, f as filledThumbs } from './common-tkkMhRAt.js';
 import { p as pushBottomToast } from './bottomToast-BaSx_bbH.js';
 
 class ApiBusinessError extends Error {
@@ -145,8 +145,16 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     const query = ref$1("");
     const onlyMissing = ref$1(false);
     const deletingKey = ref$1("");
-    const downloadsCache = sharedViewCache("history.downloads");
-    const memoryCache = sharedViewCache("history.memory");
+    const downloadsCache = sharedViewCache(
+      "history.downloads",
+      void 0,
+      props.pluginId
+    );
+    const memoryCache = sharedViewCache(
+      "history.memory",
+      void 0,
+      props.pluginId
+    );
     const rows = computed$1(
       () => filterRecords(items.value, query.value, onlyMissing.value)
     );
@@ -1166,7 +1174,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-fe954940"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-1e879304"]]);
 
 const defaultScheduler = {
   set: (fire, ms) => globalThis.setTimeout(fire, ms),

@@ -1,5 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, u as unwrap } from './usePluginApi-mpNguEGY.js';
+import { u as unscopedKey, s as scopedKey, a as setBounded, C as CACHE_LIMITS, r as registerCache } from './cacheScope-Clc5Ia5R.js';
 
 const {reactive,ref} = await importShared('vue');
 const squareFilter = reactive({
@@ -12,9 +13,65 @@ const squareFilter = reactive({
   libFilter: "all",
   keyword: ""
 });
-const squareCache = reactive(/* @__PURE__ */ new Map());
+const pageStore = reactive(/* @__PURE__ */ new Map());
+const squareCache = {
+  get(key) {
+    return pageStore.get(scopedKey(key));
+  },
+  set(key, page) {
+    setBounded(pageStore, scopedKey(key), page, CACHE_LIMITS.square);
+  },
+  has(key) {
+    return pageStore.has(scopedKey(key));
+  },
+  delete(key) {
+    pageStore.delete(scopedKey(key));
+  },
+  clear() {
+    pageStore.clear();
+  },
+  forEach(callback) {
+    pageStore.forEach((page, key) => callback(page, unscopedKey(key)));
+  },
+  get size() {
+    return pageStore.size;
+  }
+};
 const squareSites = ref([]);
-const squareTable = reactive(/* @__PURE__ */ new Map());
+const tableStore = reactive(/* @__PURE__ */ new Map());
+const squareTable = {
+  get(number) {
+    const key = scopedKey(number);
+    return key ? tableStore.get(key) : void 0;
+  },
+  set(number, snapshot) {
+    const key = scopedKey(number);
+    if (!key) return;
+    setBounded(tableStore, key, snapshot, CACHE_LIMITS.squareTable);
+  },
+  has(number) {
+    const key = scopedKey(number);
+    return !!key && tableStore.has(key);
+  },
+  delete(number) {
+    const key = scopedKey(number);
+    if (key) tableStore.delete(key);
+  },
+  clear() {
+    tableStore.clear();
+  },
+  forEach(callback) {
+    tableStore.forEach((snapshot, key) => callback(snapshot, unscopedKey(key)));
+  },
+  get size() {
+    return tableStore.size;
+  }
+};
+function clearPtSquareCaches() {
+  pageStore.clear();
+  tableStore.clear();
+}
+registerCache("pt-square", clearPtSquareCaches);
 function normalizeKind(value) {
   const raw = String(value ?? "");
   if (raw === "censored" || raw === "uncensored") return raw;

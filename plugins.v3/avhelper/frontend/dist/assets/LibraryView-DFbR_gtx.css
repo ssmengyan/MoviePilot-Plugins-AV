@@ -1,26 +1,26 @@
 
 /* 工具条：与下载页 / 历史页同款（`.toolbar` + `.hint` + `.spacer`） */
-.avh-library__toolbar[data-v-d2f8eb32] {
+.avh-library__toolbar[data-v-d0e49c88] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
-.avh-library__hint[data-v-d2f8eb32] {
+.avh-library__hint[data-v-d0e49c88] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-library__spacer[data-v-d2f8eb32] {
+.avh-library__spacer[data-v-d0e49c88] {
   flex: 1;
 }
 
 /* 搜索框宽度固定：不跟着输入内容长短伸缩，工具条高度就不会跳（照历史页） */
-.avh-library__q[data-v-d2f8eb32] {
+.avh-library__q[data-v-d0e49c88] {
   width: 220px;
   flex: none;
 }
-.avh-library__stats[data-v-d2f8eb32] {
+.avh-library__stats[data-v-d0e49c88] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -29,25 +29,25 @@
 }
 
 /* 对齐 `.grid`：`repeat(auto-fill,minmax(172px,1fr))`，卡片本体是 `NumCard`（库模式） */
-.avh-library__grid[data-v-d2f8eb32] {
+.avh-library__grid[data-v-d0e49c88] {
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
 }
 
 /* 卡片定位盒子（版本角标要贴在卡片右上角）：`flex` 列让卡片撑满同一行的高度，观感与原来一致 */
-.avh-library__cell[data-v-d2f8eb32] {
+.avh-library__cell[data-v-d0e49c88] {
   position: relative;
   display: flex;
   flex-direction: column;
 }
 
 /* 末尾哨兵（`usePagedList` 的 `sentinel`）：只画一行进度提示；滚动到底自动追加靠它定位滚动层 */
-.avh-library__more[data-v-d2f8eb32] {
+.avh-library__more[data-v-d0e49c88] {
   padding: 14px 4px 2px;
   text-align: center;
 }
-.avh-library__cell[data-v-d2f8eb32] .avh-card {
+.avh-library__cell[data-v-d0e49c88] .avh-card {
   flex: 1 1 auto;
 }
 
@@ -58,7 +58,7 @@
  * `@media (hover: none)` 下常驻半透明）；本视图只负责按钮外观与"正在刷新时常显"。
  * `!important` 用于覆盖 Vuetify `variant="text"` 的透明底色。
  */
-.avh-library__refresh[data-v-d2f8eb32] {
+.avh-library__refresh[data-v-d0e49c88] {
   color: rgb(var(--v-theme-on-surface)) !important;
   background: rgba(var(--v-theme-surface), 0.62) !important;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.18);
@@ -67,13 +67,13 @@
   -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
 }
-.avh-library__refresh[data-v-d2f8eb32]:hover {
+.avh-library__refresh[data-v-d0e49c88]:hover {
   background: rgba(var(--v-theme-surface), 0.85) !important;
   border-color: rgba(var(--v-theme-primary), 0.55);
 }
 
 /* 正在刷新：不依赖悬停，始终显示按钮与转圈态 */
-.avh-library__cell--busy[data-v-d2f8eb32] .avh-card__overlay {
+.avh-library__cell--busy[data-v-d0e49c88] .avh-card__overlay {
   opacity: 1;
   transform: none;
 }

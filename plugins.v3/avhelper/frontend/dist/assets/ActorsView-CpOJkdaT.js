@@ -9,7 +9,8 @@ import { h as hostToast, e as errorText } from './usePluginApi-mpNguEGY.js';
 import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
-import { w as warmImage, c as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-BBGcfGsK.js';
+import { w as warmImage, c as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-Dml8RdtG.js';
+import { n as normalizeCacheScope, a as setBounded, C as CACHE_LIMITS, r as registerCache } from './cacheScope-Clc5Ia5R.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { i as isSeenOrOwned, a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
@@ -125,6 +126,37 @@ async function fetchPagesConcurrently(fetchPage, options = {}) {
   };
 }
 
+const {reactive} = await importShared('vue');
+const scopes = reactive(/* @__PURE__ */ new Map());
+function stateOf(pluginId) {
+  const scope = normalizeCacheScope(pluginId);
+  const hit = scopes.get(scope);
+  if (hit) return hit;
+  const created = {
+    page: reactive(/* @__PURE__ */ new Map()),
+    // `reactive` 与 `page` 同一理由：`scopes` 是 `reactive(Map)`，取值时会对深层对象再包一层代理；
+    // 创建时就包好才能保证每次 `actorRankCache()` 拿到的是**同一个**引用（组件卸载重挂也认它）。
+    rank: reactive({ error: "", data: null })
+  };
+  setBounded(scopes, scope, created, CACHE_LIMITS.scopes);
+  return created;
+}
+function actorPageCache(pluginId = "") {
+  return stateOf(pluginId).page;
+}
+function putActorPage(pluginId, key, entry) {
+  const name = String(key || "");
+  if (!name) return;
+  setBounded(actorPageCache(pluginId), name, entry, CACHE_LIMITS.actorPages);
+}
+function actorRankCache(pluginId = "") {
+  return stateOf(pluginId).rank;
+}
+function clearActorsCaches() {
+  scopes.clear();
+}
+registerCache("actors", clearActorsCaches);
+
 const {defineComponent:_defineComponent} = await importShared('vue');
 
 const {createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,renderList:_renderList,Fragment:_Fragment,vModelCheckbox:_vModelCheckbox,withDirectives:_withDirectives,normalizeStyle:_normalizeStyle,unref:_unref} = await importShared('vue');
@@ -238,7 +270,7 @@ const _hoisted_46 = {
   key: 1,
   class: "avh-hint"
 };
-const {computed,nextTick,onUnmounted,reactive,ref,watch} = await importShared('vue');
+const {computed,nextTick,onUnmounted,ref,watch} = await importShared('vue');
 const FILM_PAGE = 30;
 const FAVS_PAGE_SIZE = 60;
 const ALL_LIMIT = 50;
@@ -268,8 +300,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (tone === "emby_deleted") return "avh-tag--del";
       return "avh-tag--seen";
     }
-    const pageCache = reactive(/* @__PURE__ */ new Map());
-    const rankCache = { error: "", data: null };
+    const pageCache = actorPageCache(props.pluginId);
+    const rankCache = actorRankCache(props.pluginId);
     async function apiGet(path, params) {
       const api = props.api;
       if (!api || typeof api.get !== "function") return { ok: false, message: "宿主请求器不可用" };
@@ -461,12 +493,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (!force && pageCache.has(key)) return;
       const res = await apiGet("actor", { name, page: 1, limit: FILM_PAGE });
       if (!res.ok) {
-        pageCache.set(key, { error: res.message || "抓取失败，请稍后重试", data: {} });
+        putActorPage(props.pluginId, key, { error: res.message || "抓取失败，请稍后重试", data: {} });
         t.warning("演员抓取失败");
         t.info(res.message || "抓取失败，请稍后重试");
         return;
       }
-      pageCache.set(key, { error: "", data: res.payload || {} });
+      putActorPage(props.pluginId, key, { error: "", data: res.payload || {} });
     }
     function openActor(name) {
       const target = String(name || "");
@@ -1295,6 +1327,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-c3b769af"]]);
+const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f4c13a32"]]);
 
 export { ActorsView as default };

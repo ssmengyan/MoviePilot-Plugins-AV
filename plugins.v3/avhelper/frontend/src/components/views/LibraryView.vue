@@ -131,7 +131,11 @@ const query = ref('')
  * 手动「刷新」与「重刷元数据」都会 `invalidate()`：那是用户明确要求看最新的两条路径，
  * 绝不能让快照冒充结果。
  */
-const viewCache = sharedViewCache<{ items: CardMovie[]; total: number; libraryReady: boolean }>('library')
+const viewCache = sharedViewCache<{ items: CardMovie[]; total: number; libraryReady: boolean }>(
+  'library',
+  undefined,
+  props.pluginId,
+)
 
 /** 过滤后的行。 */
 const rows = computed<CardMovie[]>(() => {

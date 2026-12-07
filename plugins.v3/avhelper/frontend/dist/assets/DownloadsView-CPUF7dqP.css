@@ -1,6 +1,6 @@
 
 /* 工具条：与下载页/演员页同款（`.toolbar` + `.hint` + `.spacer`） */
-.avh-history__toolbar[data-v-fe954940] {
+.avh-history__toolbar[data-v-1e879304] {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -9,7 +9,7 @@
 }
 
 /* 范围切换胶囊（影片记忆 §5.4）：与发现页 `.avh-tabs` 同一套语汇 */
-.avh-history__scopes[data-v-fe954940] {
+.avh-history__scopes[data-v-1e879304] {
   display: flex;
   gap: 4px;
   flex: none;
@@ -18,8 +18,8 @@
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
-.avh-history__scopes button[data-v-fe954940],
-.avh-history__filter[data-v-fe954940] {
+.avh-history__scopes button[data-v-1e879304],
+.avh-history__filter[data-v-1e879304] {
   padding: 4px 12px;
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
@@ -29,58 +29,58 @@
   cursor: pointer;
   transition: color 0.18s var(--avh-ease), background 0.18s var(--avh-ease);
 }
-.avh-history__scopes button[data-v-fe954940]:hover,
-.avh-history__filter[data-v-fe954940]:hover {
+.avh-history__scopes button[data-v-1e879304]:hover,
+.avh-history__filter[data-v-1e879304]:hover {
   color: rgba(var(--v-theme-on-surface), 0.87);
 }
-.avh-history__scope--on[data-v-fe954940],
-.avh-history__filter--on[data-v-fe954940] {
+.avh-history__scope--on[data-v-1e879304],
+.avh-history__filter--on[data-v-1e879304] {
   color: rgb(var(--v-theme-on-primary)) !important;
   background: rgb(var(--v-theme-primary)) !important;
 }
 
 /* 记忆档的状态筛选胶囊：单独一行，圆角更大一号（999px），与年份胶囊同款 */
-.avh-history__filters[data-v-fe954940] {
+.avh-history__filters[data-v-1e879304] {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.avh-history__filter[data-v-fe954940] {
+.avh-history__filter[data-v-1e879304] {
   padding: 3px 11px;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.06);
 }
-.avh-history__filter--on[data-v-fe954940] {
+.avh-history__filter--on[data-v-1e879304] {
   border-color: rgb(var(--v-theme-primary)) !important;
 }
-.avh-history__hint[data-v-fe954940] {
+.avh-history__hint[data-v-1e879304] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-history__spacer[data-v-fe954940] {
+.avh-history__spacer[data-v-1e879304] {
   flex: 1;
 }
 
 /* 搜索框宽度固定：不跟着输入内容长短伸缩，工具条高度就不会跳 */
-.avh-history__q[data-v-fe954940] {
+.avh-history__q[data-v-1e879304] {
   width: 220px;
   flex: none;
 }
 
 /* 记忆档的搜索框宽一点：占位符多了「备注」两个字 */
-.avh-history__q--wide[data-v-fe954940] {
+.avh-history__q--wide[data-v-1e879304] {
   width: 240px;
 }
 
 /* 开关自带上下留白，压掉一部分，让它和按钮在同一条基线上 */
-.avh-history__switch[data-v-fe954940] {
+.avh-history__switch[data-v-1e879304] {
   flex: none;
   margin: 0;
 }
-.avh-history__stats[data-v-fe954940] {
+.avh-history__stats[data-v-1e879304] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -89,7 +89,7 @@
 }
 
 /* 骨架表格顶上那句说明：与演员页 `.avh-loading` 同一号字，但居中留白小一些 */
-.avh-history__loading[data-v-fe954940] {
+.avh-history__loading[data-v-1e879304] {
   padding: 14px 8px 4px;
   text-align: center;
   font-size: 13px;
@@ -97,7 +97,7 @@
 }
 
 /* 表格外框：与候选表 `.avh-cand` 同一套底色/描边/圆角 */
-.avh-history__tablewrap[data-v-fe954940] {
+.avh-history__tablewrap[data-v-1e879304] {
   overflow: hidden;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
   border-radius: 10px;
@@ -111,60 +111,60 @@
  * 必须自己 `overflow:hidden` + 省略号，否则内容会溢到相邻列上。
  * 唯一的弹性列是「标题」（唯一 `<col>` 不带 class 的那条）。
  */
-.avh-history__table[data-v-fe954940] {
+.avh-history__table[data-v-1e879304] {
   table-layout: fixed;
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
 }
-.avh-history__col-pic[data-v-fe954940] {
+.avh-history__col-pic[data-v-1e879304] {
   width: 60px;
 }
-.avh-history__col-no[data-v-fe954940] {
+.avh-history__col-no[data-v-1e879304] {
   width: 108px;
 }
-.avh-history__col-actor[data-v-fe954940] {
+.avh-history__col-actor[data-v-1e879304] {
   width: 110px;
 }
-.avh-history__col-size[data-v-fe954940] {
+.avh-history__col-size[data-v-1e879304] {
   width: 84px;
 }
 
 /* 完整时间戳「YYYY-MM-DD HH:MM:SS」不截断（表格里时间排成一列才好扫） */
-.avh-history__col-time[data-v-fe954940] {
+.avh-history__col-time[data-v-1e879304] {
   width: 152px;
 }
 
 /* 「不在库（可能已删除）」是这一页最长的一格文案，给足宽度免得被省略号吃掉；
    0.7.4 起这一格还要塞下在库行的「打开 ↗」，所以加宽 20px。 */
-.avh-history__col-lib[data-v-fe954940] {
+.avh-history__col-lib[data-v-1e879304] {
   width: 190px;
 }
-.avh-history__col-act[data-v-fe954940] {
+.avh-history__col-act[data-v-1e879304] {
   width: 100px;
 }
 
 /* 记忆档的「上次版本」列（`4K · AI破解 · 中字`）与三颗按钮的操作列 */
-.avh-history__col-ver[data-v-fe954940] {
+.avh-history__col-ver[data-v-1e879304] {
   width: 150px;
 }
-.avh-history__col-memact[data-v-fe954940] {
+.avh-history__col-memact[data-v-1e879304] {
   width: 252px;
 }
-.avh-history__table th[data-v-fe954940],
-.avh-history__table td[data-v-fe954940] {
+.avh-history__table th[data-v-1e879304],
+.avh-history__table td[data-v-1e879304] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.avh-history__table th[data-v-fe954940] {
+.avh-history__table th[data-v-1e879304] {
   padding: 8px;
   text-align: left;
   font-weight: 500;
   color: rgba(var(--v-theme-on-surface), 0.5);
   border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-history__table td[data-v-fe954940] {
+.avh-history__table td[data-v-1e879304] {
   /* 单行定高（正文行约 19px + 上下 9px），矮一行就能多塞几部 */
   height: 38px;
   padding: 9px 8px;
@@ -173,12 +173,12 @@
 }
 
 /* 封面列：整行被 64px 的竖图撑起（唯一不自设高度的一格） */
-.avh-history__table td.avh-history__pic[data-v-fe954940] {
+.avh-history__table td.avh-history__pic[data-v-1e879304] {
   height: auto;
   padding: 6px 8px;
   vertical-align: middle;
 }
-.avh-history__thumb[data-v-fe954940] {
+.avh-history__thumb[data-v-1e879304] {
   width: 48px;
   height: 64px;
   border-radius: 6px;
@@ -186,68 +186,68 @@
 }
 
 /* 番号是扫表的锚点，给它一行里最重的字重（照候选表的`.avh-cand__no`口径） */
-.avh-history__no[data-v-fe954940] {
+.avh-history__no[data-v-1e879304] {
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 /* 小封面与番号是打开详情抽屉的入口：指针与悬停主色过渡 */
-.avh-history__open[data-v-fe954940] {
+.avh-history__open[data-v-1e879304] {
   cursor: pointer;
   transition: color 0.18s var(--avh-ease), border-color 0.18s var(--avh-ease);
 }
-.avh-history__thumb.avh-history__open[data-v-fe954940]:hover {
+.avh-history__thumb.avh-history__open[data-v-1e879304]:hover {
   border-color: var(--avh-border-hover);
 }
-.avh-history__no.avh-history__open[data-v-fe954940]:hover {
+.avh-history__no.avh-history__open[data-v-1e879304]:hover {
   color: rgb(var(--v-theme-primary));
 }
 
 /* 标题列是唯一的弹性列（`<colgroup>` 里那条不带 class 的 `<col>`）：
    表格剩余宽度都给它，长标题靠下面那条省略号规则兜 */
-.avh-history__title[data-v-fe954940] {
+.avh-history__title[data-v-1e879304] {
   color: rgba(var(--v-theme-on-surface), 0.87);
 }
-.avh-history__act[data-v-fe954940] {
+.avh-history__act[data-v-1e879304] {
   text-align: right;
   white-space: nowrap;
 }
 
 /* 记忆档操作列：三颗按钮之间不挤 */
-.avh-history__act--mem .v-btn[data-v-fe954940] {
+.avh-history__act--mem .v-btn[data-v-1e879304] {
   margin-left: 4px;
 }
-.avh-history__forget[data-v-fe954940] {
+.avh-history__forget[data-v-1e879304] {
   color: rgba(var(--v-theme-error), 0.85);
 }
 
 /* 备注另起一行：小一号、弱化色；这一格允许两行高，所以取消表格的单行省略号 */
-.avh-history__note[data-v-fe954940] {
+.avh-history__note[data-v-1e879304] {
   margin-top: 1px;
   font-size: 11.5px;
   color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
 /* 备注小弹窗 */
-.avh-memnote__title[data-v-fe954940] {
+.avh-memnote__title[data-v-1e879304] {
   font-size: 15px;
   font-weight: 600;
 }
-.avh-memnote__body[data-v-fe954940] {
+.avh-memnote__body[data-v-1e879304] {
   padding-top: 4px;
 }
-.avh-memnote__hint[data-v-fe954940] {
+.avh-memnote__hint[data-v-1e879304] {
   margin-bottom: 10px;
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
-.avh-memnote__acts[data-v-fe954940] {
+.avh-memnote__acts[data-v-1e879304] {
   padding: 0 16px 12px;
 }
 
 /* 库状态标签：跟表格同一号字（`v-chip` 默认字比表格大一点，会显得突兀） */
-.avh-history__lib[data-v-fe954940] {
+.avh-history__lib[data-v-1e879304] {
   font-size: 11.5px;
 }
 
@@ -256,31 +256,31 @@
  * 在库那一格本来就是这一行最长的内容（170px 列宽），所以按钮必须能跟着 chip 挤在同一行
  * —— `nowrap` 交给 `td` 的既有规则，这里只控字号与颜色。
  */
-.avh-history__embylink[data-v-fe954940] {
+.avh-history__embylink[data-v-1e879304] {
   margin-left: 6px;
   font-size: 11.5px;
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
   white-space: nowrap;
 }
-.avh-history__embylink[data-v-fe954940]:hover {
+.avh-history__embylink[data-v-1e879304]:hover {
   text-decoration: underline;
 }
 
 /* 骨架格：主题前景色 8% 铺一条，按文字高度给高（不引入动画，避免抢注意力） */
-.avh-history__sk[data-v-fe954940] {
+.avh-history__sk[data-v-1e879304] {
   height: 12px;
   border-radius: 3px;
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
-.avh-history__sk--pic[data-v-fe954940] {
+.avh-history__sk--pic[data-v-1e879304] {
   width: 48px;
   height: 64px;
   border-radius: 6px;
 }
 
 /* 末尾哨兵（`usePagedList` 的 `sentinel`）：只画一行进度提示；滚动到底自动追加靠它定位滚动层 */
-.avh-history__more[data-v-fe954940] {
+.avh-history__more[data-v-1e879304] {
   padding: 14px 4px 2px;
   text-align: center;
 }

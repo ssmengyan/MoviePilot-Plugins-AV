@@ -3,10 +3,10 @@ import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { N as NumCard } from './NumCard-DBHMAo96.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-COfMu03l.js';
-import { c as createDetailPrefetcher } from './prefetchDetail-BBGcfGsK.js';
+import { c as createDetailPrefetcher } from './prefetchDetail-Dml8RdtG.js';
 import { c as createLibraryRefresher } from './libraryRefresh-BtpMZ6or.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
-import { s as sharedViewCache } from './viewCache-BluNJayU.js';
+import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-mpNguEGY.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
@@ -47,7 +47,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const error = ref("");
     const loaded = ref(false);
     const query = ref("");
-    const viewCache = sharedViewCache("library");
+    const viewCache = sharedViewCache(
+      "library",
+      void 0,
+      props.pluginId
+    );
     const rows = computed(() => {
       const keyword = String(query.value || "").trim().toLowerCase();
       if (!keyword) return items.value;
@@ -283,6 +287,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d2f8eb32"]]);
+const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d0e49c88"]]);
 
 export { LibraryView as default };

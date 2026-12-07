@@ -17,6 +17,7 @@
 import { reactive, ref } from 'vue'
 import type { PluginApi } from './usePluginApi'
 import { PREFETCH_N, createDetailPrefetcher } from './prefetchDetail'
+import { CACHE_LIMITS, registerCache, scopedKey, setBounded, unscopedKey } from './cacheScope'
 
 /**
  * 每屏后台预热前几张：老 `PREFETCH_N = 6`（调大 = 点开更快、后台开销更多）。
@@ -63,8 +64,60 @@ export interface RankEntry {
   data?: RankMovie[]
 }
 
-/** 榜单缓存：键 `rank:<period>:<kind>`，跨栏目切换存活（老 `CACHE`）。 */
-export const rankCache = reactive(new Map<string, RankEntry>())
+/**
+ * 榜单缓存：键 `rank:<period>:<kind>`，跨栏目切换存活（老 `CACHE`）。
+ *
+ * 实际存储键额外带插件实例作用域（`<实例id>\u0000rank:<period>:<kind>`，FND-012）：
+ * 下面这层门面保持原来的调用形状（`get/set/has/delete/forEach`），调用方一字不改，
+ * 拿到的却已经是本实例的那一条。`forEach` 回传的是**去作用域**的业务键，
+ * 详情抽屉据遍历同号卡片时不必知道键的组成。
+ */
+const rankStore = reactive(new Map<string, RankEntry>())
+
+export interface RankCacheLike {
+  get(key: string): RankEntry | undefined
+  set(key: string, entry: RankEntry): void
+  has(key: string): boolean
+  delete(key: string): void
+  clear(): void
+  forEach(callback: (entry: RankEntry, key: string) => void): void
+  values(): RankEntry[]
+  readonly size: number
+}
+
+export const rankCache: RankCacheLike = {
+  get(key: string): RankEntry | undefined {
+    return rankStore.get(scopedKey(key))
+  },
+  set(key: string, entry: RankEntry): void {
+    setBounded(rankStore, scopedKey(key), entry, CACHE_LIMITS.rank)
+  },
+  has(key: string): boolean {
+    return rankStore.has(scopedKey(key))
+  },
+  delete(key: string): void {
+    rankStore.delete(scopedKey(key))
+  },
+  clear(): void {
+    rankStore.clear()
+  },
+  forEach(callback: (entry: RankEntry, key: string) => void): void {
+    rankStore.forEach((entry, key) => callback(entry, unscopedKey(key)))
+  },
+  values(): RankEntry[] {
+    return [...rankStore.values()]
+  },
+  get size(): number {
+    return rankStore.size
+  },
+}
+
+/** 清空榜单缓存（设置台「清理缓存」走 `clearAllCaches()`，这里在 import 时登记）。 */
+export function clearRankCache(): void {
+  rankStore.clear()
+}
+
+registerCache('rank', clearRankCache)
 
 /**
  * 当前榜单周期：老 `S.period`（默认 `week`，全局存活，切栏目回来不变）。

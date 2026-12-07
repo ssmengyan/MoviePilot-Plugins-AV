@@ -66,7 +66,7 @@
  * **S6-7 收口**：`openFilm()` 已从"一句 t.info"换成 `emit('openMovie', {number, id})`
  * （壳接详情抽屉），并新增 `focusActor` prop 承接"详情/搜索里点演员 → 打开作品史"。
  */
-import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import ActorRow from '../common/ActorRow.vue'
 import BackToTop from '../common/BackToTop.vue'
 import EmptyState from '../common/EmptyState.vue'
@@ -84,6 +84,8 @@ import {
 } from '../../composables/concurrentPages'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { PREFETCH_N, createDetailPrefetcher, warmImage } from '../../composables/prefetchDetail'
+import { actorPageCache, actorRankCache, putActorPage } from '../../composables/actorsCache'
+import type { Cached } from '../../composables/actorsCache'
 import { usePagedList } from '../../composables/usePagedList'
 import type { PluginStore } from '../../composables/usePluginStore'
 import type { FavActor } from '../../composables/storeTypes'
@@ -205,22 +207,17 @@ interface ActorPageData {
   hasMore?: boolean
 }
 
-/** 页内缓存条目（老 `put(key, {data})` / `put(key, {error})` 的同形状）。 */
-interface Cached<T> {
-  error: string
-  data: T
-}
-
 /**
  * 演员页缓存：`page:actor:<name>`（老 `CACHE['page:actor:'+name]`）。
  *
- * 放模块级、用 `reactive(new Map())`：老 `CACHE` 是全局对象，切栏目/重挂组件都不掉，
- * 来回看同一个演员不重抓；`reactive` 保证晚到的响应能触发重绘（老实现靠再次 `render()`）。
+ * ⚠️ 真身在 `composables/actorsCache.ts`（**模块作用域**）。以前写在 `<script setup>` 顶层，
+ * 注释写着"放模块级"，但那段代码会被编译进 `setup()` —— 每次切栏卸载重挂都得到一份空缓存，
+ * 来回看同一个演员其实每次都在重抓（FND-012）。现在按插件实例取同一份，并带容量上限。
  */
-const pageCache = reactive(new Map<string, Cached<ActorPageData>>())
+const pageCache = actorPageCache<ActorPageData>(props.pluginId)
 
-/** 演员榜缓存（老 `CACHE['actors']`）；`error` 非空表示上次抓失败过。 */
-const rankCache: Cached<FavActor[] | null> = { error: '', data: null }
+/** 演员榜缓存（老 `CACHE['actors']`）；`error` 非空表示上次抓失败过。同样按实例隔离。 */
+const rankCache = actorRankCache(props.pluginId)
 
 /** 老 `apiGet` 的等价：宿主 axios 抛错与业务 `success:false` 都折成一句话。 */
 async function apiGet(
@@ -571,12 +568,12 @@ async function loadPage(name: string, force = false): Promise<void> {
   if (!force && pageCache.has(key)) return
   const res = await apiGet('actor', { name, page: 1, limit: FILM_PAGE })
   if (!res.ok) {
-    pageCache.set(key, { error: res.message || '抓取失败，请稍后重试', data: {} })
+    putActorPage(props.pluginId, key, { error: res.message || '抓取失败，请稍后重试', data: {} })
     t.warning('演员抓取失败')
     t.info(res.message || '抓取失败，请稍后重试')
     return
   }
-  pageCache.set(key, { error: '', data: (res.payload || {}) as ActorPageData })
+  putActorPage(props.pluginId, key, { error: '', data: (res.payload || {}) as ActorPageData })
 }
 
 /** 点演员卡片：老 `openActor(name)`（重置年份，页面滚回顶部）。 */

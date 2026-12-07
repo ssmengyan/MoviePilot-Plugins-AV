@@ -1,31 +1,45 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { r as registerCache, s as scopedKey, a as setBounded, C as CACHE_LIMITS } from './cacheScope-Clc5Ia5R.js';
 import { u as unwrap } from './usePluginApi-mpNguEGY.js';
 
 const {reactive} = await importShared('vue');
-
 const detailCache = reactive(/* @__PURE__ */ new Map());
 const longState = reactive(/* @__PURE__ */ new Map());
 function cachedDetail(number) {
-  const key = String(number ?? "");
+  const key = scopedKey(number);
   return key ? detailCache.get(key) : void 0;
 }
 function putDetail(number, data) {
-  const key = String(number ?? "");
+  const key = scopedKey(number);
   if (!key) return;
-  detailCache.set(key, { data: data || {}, t: Date.now(), error: "" });
+  setBounded(detailCache, key, { data: data || {}, t: Date.now(), error: "" }, CACHE_LIMITS.detail);
 }
 function putDetailError(number, error) {
-  const key = String(number ?? "");
+  const key = scopedKey(number);
   if (!key) return;
-  detailCache.set(key, { data: {}, t: Date.now(), error });
+  setBounded(detailCache, key, { data: {}, t: Date.now(), error }, CACHE_LIMITS.detail);
 }
 function dropDetail(number) {
-  const key = String(number ?? "");
+  const key = scopedKey(number);
   if (key) detailCache.delete(key);
 }
 function clearDetailCache() {
   detailCache.clear();
   longState.clear();
+}
+registerCache("detail", clearDetailCache);
+function longStateOf(number) {
+  const key = scopedKey(number);
+  return key && longState.get(key) || null;
+}
+function putLongState(number, state) {
+  const key = scopedKey(number);
+  if (!key) return;
+  setBounded(longState, key, state, CACHE_LIMITS.long);
+}
+function dropLong(number) {
+  const key = scopedKey(number);
+  if (key) longState.delete(key);
 }
 function setLongUrl(number, url) {
   const entry = cachedDetail(number);
@@ -138,4 +152,4 @@ function createDetailPrefetcher(api) {
   };
 }
 
-export { PREFETCH_N as P, cachedDetail as a, putDetail as b, createDetailPrefetcher as c, dropDetail as d, clearDetailCache as e, fetchLongUrl as f, longState as l, putDetailError as p, setLongUrl as s, warmImage as w };
+export { PREFETCH_N as P, cachedDetail as a, putDetail as b, createDetailPrefetcher as c, dropLong as d, putLongState as e, fetchLongUrl as f, dropDetail as g, clearDetailCache as h, longStateOf as l, putDetailError as p, setLongUrl as s, warmImage as w };

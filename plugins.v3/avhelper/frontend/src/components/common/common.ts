@@ -6,6 +6,7 @@
  */
 import { ref } from 'vue'
 import type { ActionResult, PluginApi } from '../../composables/storeTypes'
+import { registerCache } from '../../composables/cacheScope'
 
 /** 匹配分档位（老 `candTable`：≥80 hi、≥55 mid、其余 lo）。 */
 export type ScoreLevel = 'hi' | 'mid' | 'lo'
@@ -81,6 +82,10 @@ export function resetThumbFill(): void {
   fillTried.clear()
   filledThumbs.value = {}
 }
+
+// 补图缓存也是缓存（FND-012）：设置台「清理缓存」要把已回填的封面一起忘掉，
+// 否则清完之后列表里还挂着旧地址、不会按新索引重补。
+registerCache('thumbs', resetThumbFill)
 
 /** 动作结果 → 老实现那套 toast 语义（`kind` 决定提示级别，文案逐字沿用后端/老实现的）。 */
 export function toastKindOf(result: ActionResult): 'success' | 'info' | 'warning' | 'error' {

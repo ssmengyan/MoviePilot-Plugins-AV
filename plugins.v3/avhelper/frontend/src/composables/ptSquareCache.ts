@@ -17,6 +17,7 @@
 import { reactive, ref } from 'vue'
 import { errorText, unwrap, type PluginApi } from './usePluginApi'
 import type { DeliveryOverride } from './settingsModel'
+import { CACHE_LIMITS, registerCache, scopedKey, setBounded, unscopedKey } from './cacheScope'
 
 /** 站点分类：全部 / 有码 / 无码。 */
 export type PtKind = 'all' | 'censored' | 'uncensored'
@@ -148,14 +149,82 @@ export const squareFilter = reactive<PtSquareFilter>({
   keyword: '',
 })
 
-/** 页面缓存：键 = `filterKey()`（站点本身也是筛选键的一部分）。 */
-export const squareCache = reactive(new Map<string, PtSquarePage>())
+/** 页面缓存存储（真实键带实例作用域；对外仍按 `filterKey()` 存取，FND-012）。 */
+const pageStore = reactive(new Map<string, PtSquarePage>())
+
+/**
+ * 页面缓存：键 = `filterKey()`（站点本身也是筛选键的一部分）。
+ *
+ * 门面与榜单缓存同构：调用方写业务键，存取时自动带插件实例作用域；
+ * 超出 `CACHE_LIMITS.square` 时淘汰最旧那一组筛选。
+ */
+export const squareCache = {
+  get(key: string): PtSquarePage | undefined {
+    return pageStore.get(scopedKey(key))
+  },
+  set(key: string, page: PtSquarePage): void {
+    setBounded(pageStore, scopedKey(key), page, CACHE_LIMITS.square)
+  },
+  has(key: string): boolean {
+    return pageStore.has(scopedKey(key))
+  },
+  delete(key: string): void {
+    pageStore.delete(scopedKey(key))
+  },
+  clear(): void {
+    pageStore.clear()
+  },
+  forEach(callback: (page: PtSquarePage, key: string) => void): void {
+    pageStore.forEach((page, key) => callback(page, unscopedKey(key)))
+  },
+  get size(): number {
+    return pageStore.size
+  },
+}
 
 /** 可用成人区站点（后端每次响应都会带，供筛选栏画站点页签）。 */
 export const squareSites = ref<PtSquareSite[]>([])
 
-/** 番号 → 现货快照（模块级，详情抽屉与 PT 广场共用）。 */
-export const squareTable = reactive(new Map<string, PtSquareSnapshot>())
+/** 番号 → 现货快照（模块级，详情抽屉与 PT 广场共用；键带实例作用域）。 */
+const tableStore = reactive(new Map<string, PtSquareSnapshot>())
+
+/** 现货快照门面：与 `squareCache` 同一套（业务键 = 番号）。 */
+export const squareTable = {
+  get(number: unknown): PtSquareSnapshot | undefined {
+    const key = scopedKey(number)
+    return key ? tableStore.get(key) : undefined
+  },
+  set(number: unknown, snapshot: PtSquareSnapshot): void {
+    const key = scopedKey(number)
+    if (!key) return
+    setBounded(tableStore, key, snapshot, CACHE_LIMITS.squareTable)
+  },
+  has(number: unknown): boolean {
+    const key = scopedKey(number)
+    return !!key && tableStore.has(key)
+  },
+  delete(number: unknown): void {
+    const key = scopedKey(number)
+    if (key) tableStore.delete(key)
+  },
+  clear(): void {
+    tableStore.clear()
+  },
+  forEach(callback: (snapshot: PtSquareSnapshot, key: string) => void): void {
+    tableStore.forEach((snapshot, key) => callback(snapshot, unscopedKey(key)))
+  },
+  get size(): number {
+    return tableStore.size
+  },
+}
+
+/** 清空 PT 广场的两份缓存（设置台「清理缓存」走 `clearAllCaches()`，这里在 import 时登记）。 */
+export function clearPtSquareCaches(): void {
+  pageStore.clear()
+  tableStore.clear()
+}
+
+registerCache('pt-square', clearPtSquareCaches)
 
 /** 分类归一：认不出的一律按「全部」处理。 */
 export function normalizeKind(value: unknown): PtKind {

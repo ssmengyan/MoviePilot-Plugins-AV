@@ -20,10 +20,11 @@ import GeneralPanel from './settings/GeneralPanel.vue'
 import DiscoverView from './views/DiscoverView.vue'
 import BottomToast from './common/BottomToast.vue'
 import { usePluginStore } from '../composables/usePluginStore'
-import { countUnread } from '../composables/noticesSeen'
+import { configureNoticesScope, countUnread } from '../composables/noticesSeen'
 import { takePendingSettingsSection } from '../composables/settingsJump'
 import { toMovieSiteSearch, type MovieSiteSearch } from '../composables/movieSiteSearch'
 import { createDetailDrawerState } from '../composables/detailDrawerState'
+import { clearAllCaches, setCacheScope } from '../composables/cacheScope'
 import { clearDetailCache } from '../composables/detailCache'
 import { confirmHostConfigSaved } from '../composables/hostConfigSync'
 import { btDirty as btSourcesDirty, resetBtSourcesDraft } from '../composables/btSourcesDraft'
@@ -353,6 +354,18 @@ function currentApi(): PluginApi {
  * ⚠️ 必须**先**建 store 再建 `useRuntimeInfo`：轮询要拿 `store.gate` 取票（FND-003），
  * 否则晚到的 `/bootstrap` 会绕过序号闸把写操作结果回滚。
  */
+/**
+ * 模块级缓存的作用域（FND-012）：详情 / 长图 / 榜单 / PT 广场 / 通知已读位点这些
+ * 「被模块级预热器与多个弹层共用」的缓存按**当前挂载实例**分键。`pluginId` 是 props，
+ * 分身场景下会变，所以先在 setup 写一次、再用 watch 跟住。
+ */
+setCacheScope(pluginId.value)
+configureNoticesScope(pluginId.value)
+watch(pluginId, value => {
+  setCacheScope(value)
+  configureNoticesScope(value)
+})
+
 const store = usePluginStore(currentApi())
 
 /**
@@ -696,6 +709,11 @@ async function cleanCache(): Promise<void> {
   if (!ok) return
   const done = await cleanCacheDraft()
   if (!done) return
+  // 清缓存要清干净（FND-012）：以前只清详情与长图，榜单 / PT 广场 / 历史 / 记忆 /
+  // 已入库 / 补图缓存都留着，用户看到"点了清理还是旧数据"。现在各缓存模块在 import 时
+  // 登记清理函数，这里一次全清（后端缓存目录由 `cleanCacheDraft()` 负责）。
+  clearAllCaches()
+  // 详情/长图是唯一被「详情预热」越权写入的缓存，这里再显式清一次（不依赖模块加载顺序）。
   clearDetailCache()
   await refreshRuntime(true)
 }

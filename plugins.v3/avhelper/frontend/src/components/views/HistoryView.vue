@@ -133,8 +133,16 @@ const SKELETON_ROWS = 6
  * 用户能明确要求"看最新"的四条路径全部 `invalidate()`：手动刷新、移除记录、
  * 标记记忆、忘掉记录 —— 删掉的行绝不允许从快照里诈尸。
  */
-const downloadsCache = sharedViewCache<{ items: DownloadRecord[]; counts: DownloadCounts | null }>('history.downloads')
-const memoryCache = sharedViewCache<{ items: MemoryRecord[]; counts: MemoryCounts | null }>('history.memory')
+const downloadsCache = sharedViewCache<{ items: DownloadRecord[]; counts: DownloadCounts | null }>(
+  'history.downloads',
+  undefined,
+  props.pluginId,
+)
+const memoryCache = sharedViewCache<{ items: MemoryRecord[]; counts: MemoryCounts | null }>(
+  'history.memory',
+  undefined,
+  props.pluginId,
+)
 
 /** 过滤后的行（搜索 + 只看不在库）。 */
 const rows = computed<DownloadRecord[]>(() =>

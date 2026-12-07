@@ -24,22 +24,51 @@ import { ref, type Ref } from 'vue'
 /** 已读位点用的 localStorage 键（顶栏角标与设置台共用；**不要再加第二个键**）。 */
 export const NOTICES_SEEN_KEY = 'avhnext.settings.noticesSeen'
 
+/**
+ * 当前插件实例 id 的作用域后缀（FND-012）。
+ *
+ * 分身场景下两个实例的收件箱不同，「读到哪」不能共用同一个位点（否则一个实例打开
+ * 通知抽屉就把另一个的角标也清了）。有实例 id 时键变成
+ * `avhnext.settings.noticesSeen.<实例id>`；**读**时若新键不存在则回落到旧的无后缀键，
+ * 老用户升级后不会突然看到一堆"未读"。
+ */
+let scopeSuffix = ''
+
+function storageKey(): string {
+  return scopeSuffix ? `${NOTICES_SEEN_KEY}.${scopeSuffix}` : NOTICES_SEEN_KEY
+}
+
 /** 当前已读位点（`''` = 没读过，全部算未读）。 */
 export const seenAt: Ref<string> = ref(readSeen())
 
 function readSeen(): string {
   try {
-    return localStorage.getItem(NOTICES_SEEN_KEY) || ''
+    const scoped = localStorage.getItem(storageKey())
+    if (scoped) return scoped
+    // 迁移：老的全局位点仍然算数（只读；下一次 markSeen 会写到带作用域的新键）。
+    return scopeSuffix ? localStorage.getItem(NOTICES_SEEN_KEY) || '' : scoped || ''
   } catch {
     // 隐私模式等取不到 localStorage：只用内存位点，界面照常。
     return ''
   }
 }
 
+/**
+ * 绑定插件实例作用域（`Console.vue` 在挂载与 `pluginId` 变化时调用）。
+ *
+ * 同一个实例重复调用是空操作；换了实例会立刻按新键重读位点（角标跟着切）。
+ */
+export function configureNoticesScope(pluginId: unknown): void {
+  const next = String(pluginId ?? '').trim()
+  if (next === scopeSuffix) return
+  scopeSuffix = next
+  seenAt.value = readSeen()
+}
+
 /** 位点落盘（写不了就只留内存位点，与老实现同一套降级）。 */
 export function saveSeen(): void {
   try {
-    localStorage.setItem(NOTICES_SEEN_KEY, seenAt.value)
+    localStorage.setItem(storageKey(), seenAt.value)
   } catch {
     /* 写不了就只保留内存位点 */
   }

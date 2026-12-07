@@ -10,12 +10,12 @@ import { c as createLibraryRefresher } from './libraryRefresh-BtpMZ6or.js';
 import { p as pushBottomToast, a as playBottomToasts } from './bottomToast-BaSx_bbH.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
-import { a as cachedDetail, l as longState, p as putDetailError, b as putDetail, f as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-BBGcfGsK.js';
-import { r as rankCache } from './discoverCache-CfumIvfR.js';
+import { a as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, d as dropLong, e as putLongState, f as fetchLongUrl, s as setLongUrl, g as dropDetail } from './prefetchDetail-Dml8RdtG.js';
+import { r as rankCache } from './discoverCache-DPiq6B4i.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
 import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
-import { e as squareOf, l as loadWashMode, c as saveWashMode, d as submitPtDownload } from './ptSquareCache-BYgGoUV7.js';
+import { e as squareOf, l as loadWashMode, c as saveWashMode, d as submitPtDownload } from './ptSquareCache-D5iAS9A6.js';
 
 const LIGHTBOX_SCALE_MIN = 1;
 const LIGHTBOX_SCALE_MAX = 8;
@@ -1204,7 +1204,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function openCover() {
       lightbox.value?.openAt(lightboxImages.value, 0);
     }
-    const long = computed(() => longState.get(activeNumber.value) || null);
+    const long = computed(() => longStateOf(activeNumber.value));
     const longSrc = ref("");
     const longUseProxy = ref(false);
     const longError = ref(null);
@@ -1294,10 +1294,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     async function loadLong(force = false) {
       const number = activeNumber.value;
       if (!number) return;
-      if (force) longState.delete(number);
+      if (force) dropLong(number);
       const known = String(detail.value.longimage || "");
-      if (known) longState.set(number, { url: known });
-      const state = longState.get(number);
+      if (known) putLongState(number, { url: known });
+      const state = longStateOf(number);
       if (state && state.url) {
         paintLong(state.url);
         return;
@@ -1309,18 +1309,18 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       longError.value = null;
       longSrc.value = "";
       if (state && state.loading) return;
-      longState.set(number, { loading: true });
+      putLongState(number, { loading: true });
       const res = await fetchLongUrl(props.api, number, force);
       const url = res.ok ? String(res.url || "") : "";
       if (res.ok) {
-        longState.set(number, url ? { url } : { err: "该番号在 projectjav / javfree 里都没找到长图。" });
+        putLongState(number, url ? { url } : { err: "该番号在 projectjav / javfree 里都没找到长图。" });
       } else {
-        longState.set(number, { err: `长图地址查询失败：${res.message || "请稍后重试"}` });
+        putLongState(number, { err: `长图地址查询失败：${res.message || "请稍后重试"}` });
       }
       if (url) setLongUrl(number, url);
       if (number === activeNumber.value) {
         if (url) paintLong(url);
-        else longFail(String((longState.get(number) || {}).err || "长图地址查询失败"));
+        else longFail(String((longStateOf(number) || {}).err || "长图地址查询失败"));
       }
     }
     function onLongLoad() {
@@ -1380,7 +1380,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           return;
         }
         putDetail(number, res.data);
-        longState.delete(number);
+        dropLong(number);
         if (number === activeNumber.value) {
           resetLongLoad();
           void loadLong(false);
@@ -2009,6 +2009,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8ed14017"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-84239817"]]);
 
 export { DetailDrawer as default };

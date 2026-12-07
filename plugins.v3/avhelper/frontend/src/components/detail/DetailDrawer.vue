@@ -57,10 +57,12 @@ import { safeUrl } from '../../composables/safeUrl'
 import {
   cachedDetail,
   dropDetail,
+  dropLong,
   fetchLongUrl,
-  longState,
+  longStateOf,
   putDetail,
   putDetailError,
+  putLongState,
   setLongUrl,
 } from '../../composables/detailCache'
 import { rankCache } from '../../composables/discoverCache'
@@ -1199,8 +1201,8 @@ function openCover(): void {
 
 // ---------- 长缩略图（老 `loadLong` / `paintLong` / `longFail`） ----------
 
-/** 当前番号的长图状态（老 `LONG_STATE[number]`）。 */
-const long = computed(() => longState.get(activeNumber.value) || null)
+/** 当前番号的长图状态（老 `LONG_STATE[number]`；按插件实例隔离，FND-012）。 */
+const long = computed(() => longStateOf(activeNumber.value))
 /** 已画出来的长图地址（`null` = 还在解析/加载）。 */
 const longSrc = ref('')
 /** 长图直连失败、已切到插件代理。 */
@@ -1389,10 +1391,10 @@ function currentLongToken(): number {
 async function loadLong(force = false): Promise<void> {
   const number = activeNumber.value
   if (!number) return
-  if (force) longState.delete(number)
+  if (force) dropLong(number)
   const known = String(detail.value.longimage || '')
-  if (known) longState.set(number, { url: known })
-  const state = longState.get(number)
+  if (known) putLongState(number, { url: known })
+  const state = longStateOf(number)
   if (state && state.url) {
     paintLong(state.url)
     return
@@ -1405,19 +1407,19 @@ async function loadLong(force = false): Promise<void> {
   longError.value = null
   longSrc.value = ''
   if (state && state.loading) return // 已有请求在飞：等它回来统一重绘
-  longState.set(number, { loading: true })
+  putLongState(number, { loading: true })
   const res = await fetchLongUrl(props.api, number, force)
   const url = res.ok ? String(res.url || '') : ''
   if (res.ok) {
-    longState.set(number, url ? { url } : { err: '该番号在 projectjav / javfree 里都没找到长图。' })
+    putLongState(number, url ? { url } : { err: '该番号在 projectjav / javfree 里都没找到长图。' })
   } else {
-    longState.set(number, { err: `长图地址查询失败：${res.message || '请稍后重试'}` })
+    putLongState(number, { err: `长图地址查询失败：${res.message || '请稍后重试'}` })
   }
   if (url) setLongUrl(number, url)
   // 回来后若还停在这一部，按新状态重画（老实现 `if ($('#drawer').classList.contains('on') && CURSOR.number === number) loadLong(number)`）。
   if (number === activeNumber.value) {
     if (url) paintLong(url)
-    else longFail(String((longState.get(number) || {}).err || '长图地址查询失败'))
+    else longFail(String((longStateOf(number) || {}).err || '长图地址查询失败'))
   }
 }
 
@@ -1516,7 +1518,7 @@ async function refreshDetail(): Promise<void> {
     }
     putDetail(number, res.data)
     // 重抓成功后长图地址可能变了：清掉这一部解析出来的地址与"加载中"，让新详情重新驱动。
-    longState.delete(number)
+    dropLong(number)
     if (number === activeNumber.value) {
       resetLongLoad()
       void loadLong(false)

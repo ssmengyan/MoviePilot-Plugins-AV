@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { r as registerCache } from './cacheScope-Clc5Ia5R.js';
 
 const {ref} = await importShared('vue');
-
 function scoreLevel(score, pass) {
   if (!pass) return "lo";
   const value = Number(score);
@@ -42,5 +42,11 @@ async function pumpThumbFill(api) {
     void pumpThumbFill(api);
   }
 }
+function resetThumbFill() {
+  fillQueue.length = 0;
+  fillTried.clear();
+  filledThumbs.value = {};
+}
+registerCache("thumbs", resetThumbFill);
 
 export { queueThumb as a, filledThumbs as f, queueMissingThumbs as q, scoreLevel as s };

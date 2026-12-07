@@ -17,6 +17,7 @@
  */
 import { reactive } from 'vue'
 import type { PluginApi } from './usePluginApi'
+import { CACHE_LIMITS, registerCache, scopedKey, setBounded } from './cacheScope'
 
 /** 详情条目：`error` 非空 = 上次抓失败过（老 `{error}` 条目）；否则 `data` 是 `GET plugin/detail` 的载荷。 */
 export interface DetailEntry {
@@ -32,35 +33,35 @@ export interface LongState {
   loading?: boolean
 }
 
-/** `CACHE['detail:'+number]`：键 = 番号。`reactive(Map)` 保证晚到的响应能触发重绘。 */
+/** `CACHE['detail:'+number]`：键 = 番号（带插件实例作用域，见 `cacheScope.ts`）。`reactive(Map)` 保证晚到的响应能触发重绘。 */
 export const detailCache = reactive(new Map<string, DetailEntry>())
 
-/** `LONG_STATE`：键 = 番号。 */
+/** `LONG_STATE`：键 = 番号（同样带实例作用域）。 */
 export const longState = reactive(new Map<string, LongState>())
 
 /** 读详情缓存（老 `cached('detail:' + number)`）。 */
 export function cachedDetail(number: unknown): DetailEntry | undefined {
-  const key = String(number ?? '')
+  const key = scopedKey(number)
   return key ? detailCache.get(key) : undefined
 }
 
 /** 写详情缓存（老 `put('detail:'+number, {data, t})`）。 */
 export function putDetail(number: unknown, data: Record<string, any>): void {
-  const key = String(number ?? '')
+  const key = scopedKey(number)
   if (!key) return
-  detailCache.set(key, { data: data || {}, t: Date.now(), error: '' })
+  setBounded(detailCache, key, { data: data || {}, t: Date.now(), error: '' }, CACHE_LIMITS.detail)
 }
 
 /** 写失败条目（老 `put('detail:'+number, {error})`）。 */
 export function putDetailError(number: unknown, error: string): void {
-  const key = String(number ?? '')
+  const key = scopedKey(number)
   if (!key) return
-  detailCache.set(key, { data: {}, t: Date.now(), error })
+  setBounded(detailCache, key, { data: {}, t: Date.now(), error }, CACHE_LIMITS.detail)
 }
 
 /** 删一条（老 `delete CACHE['detail:'+number]`，抽屉上的「重新抓取」与 `detail-retry` 都用它）。 */
 export function dropDetail(number: unknown): void {
-  const key = String(number ?? '')
+  const key = scopedKey(number)
   if (key) detailCache.delete(key)
 }
 
@@ -70,15 +71,35 @@ export function clearDetailCache(): void {
   longState.clear()
 }
 
+// 清缓存清干净（FND-012）：设置台那颗按钮走 `clearAllCaches()`，这里在 import 时登记。
+registerCache('detail', clearDetailCache)
+
 /**
- * 删掉某个番号的长图状态。
+ * 读某个番号的长图状态（带实例作用域）；没有时返回 `null`。
+ *
+ * 为什么要包一层：模板与 `loadLong()` 以前直接 `longState.get(number)`，键没带实例作用域，
+ * 分身场景下两个实例会读到对方的“正在解析 / 已失败”状态（FND-012）。
+ */
+export function longStateOf(number: unknown): LongState | null {
+  const key = scopedKey(number)
+  return (key && longState.get(key)) || null
+}
+
+/** 写某个番号的长图状态（带实例作用域 + 容量上限）。 */
+export function putLongState(number: unknown, state: LongState): void {
+  const key = scopedKey(number)
+  if (!key) return
+  setBounded(longState, key, state, CACHE_LIMITS.long)
+}
+
+/** 删掉某个番号的长图状态。
  *
  * 老实现的「重新抓取」**不**动 `LONG_STATE`（`loadLong` 命中 `{url}` 就直接重画，
  * 这也是"重绘不该重新解析长图"的那条纪律）；这里保持同样的语义，
  * 只在确实要重新解析时才删（`loadLong(force)` 内部那段，以及验收工装换片子时）。
  */
 export function dropLong(number: unknown): void {
-  const key = String(number ?? '')
+  const key = scopedKey(number)
   if (key) longState.delete(key)
 }
 

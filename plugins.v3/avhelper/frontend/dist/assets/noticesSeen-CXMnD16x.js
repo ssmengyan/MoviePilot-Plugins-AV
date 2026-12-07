@@ -3,17 +3,29 @@ import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 const {ref} = await importShared('vue');
 
 const NOTICES_SEEN_KEY = "avhnext.settings.noticesSeen";
+let scopeSuffix = "";
+function storageKey() {
+  return scopeSuffix ? `${NOTICES_SEEN_KEY}.${scopeSuffix}` : NOTICES_SEEN_KEY;
+}
 const seenAt = ref(readSeen());
 function readSeen() {
   try {
-    return localStorage.getItem(NOTICES_SEEN_KEY) || "";
+    const scoped = localStorage.getItem(storageKey());
+    if (scoped) return scoped;
+    return scopeSuffix ? localStorage.getItem(NOTICES_SEEN_KEY) || "" : scoped || "";
   } catch {
     return "";
   }
 }
+function configureNoticesScope(pluginId) {
+  const next = String(pluginId ?? "").trim();
+  if (next === scopeSuffix) return;
+  scopeSuffix = next;
+  seenAt.value = readSeen();
+}
 function saveSeen() {
   try {
-    localStorage.setItem(NOTICES_SEEN_KEY, seenAt.value);
+    localStorage.setItem(storageKey(), seenAt.value);
   } catch {
   }
 }
@@ -33,4 +45,4 @@ function markNoticesSeen(notices) {
   saveSeen();
 }
 
-export { countUnread as c, markNoticesSeen as m, seenAt as s };
+export { countUnread as a, configureNoticesScope as c, markNoticesSeen as m, seenAt as s };
