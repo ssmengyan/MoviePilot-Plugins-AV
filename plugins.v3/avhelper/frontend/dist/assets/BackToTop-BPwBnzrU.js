@@ -26,20 +26,44 @@ function saveSectionScroll(key, start) {
   if (top > 0) saved.set(name, top);
   else saved.delete(name);
 }
+let pendingRaf = 0;
+let restoreToken = 0;
+function cancelSectionScrollRestore() {
+  restoreToken += 1;
+  if (pendingRaf) {
+    window.cancelAnimationFrame(pendingRaf);
+    pendingRaf = 0;
+  }
+}
+function writeScrollTop(start, top) {
+  const { el } = activeScrollTarget(findScroller(start));
+  if (el === window) window.scrollTo(0, top);
+  else el.scrollTop = top;
+  return el === window ? window.scrollY : el.scrollTop;
+}
 function restoreSectionScroll(key, start, frames = 4) {
   const name = String(key || "");
-  const target = saved.get(name);
-  if (!target || target <= 0) return;
+  cancelSectionScrollRestore();
+  const token = restoreToken;
+  const target = Math.max(0, saved.get(name) || 0);
   const apply = (left) => {
-    const { el } = activeScrollTarget(findScroller(start));
-    if (el === window) window.scrollTo(0, target);
-    else el.scrollTop = target;
-    const now = el === window ? window.scrollY : el.scrollTop;
+    if (token !== restoreToken) return;
+    const now = writeScrollTop(start, target);
     if (Math.abs(now - target) > 2 && left > 1) {
-      window.requestAnimationFrame(() => apply(left - 1));
+      pendingRaf = window.requestAnimationFrame(() => {
+        pendingRaf = 0;
+        apply(left - 1);
+      });
     }
   };
-  window.requestAnimationFrame(() => apply(frames));
+  if (target <= 0) {
+    apply(1);
+    return;
+  }
+  pendingRaf = window.requestAnimationFrame(() => {
+    pendingRaf = 0;
+    apply(frames);
+  });
 }
 
 const {defineComponent:_defineComponent} = await importShared('vue');
