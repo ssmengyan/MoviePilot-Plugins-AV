@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
-from . import paths
+from . import paths, recipevault
 
 try:                                        # store.py 必须能被**独立加载**（单测就是这么用的）：
     from app.sdk.logging import logger      # 拿不到宿主 logger 就退回标准库，绝不因此 ImportError
@@ -172,6 +172,8 @@ CREATE TABLE IF NOT EXISTS cache_idx(
   key TEXT PRIMARY KEY, path TEXT, expires_at TEXT);
 CREATE TABLE IF NOT EXISTS kv(
   key TEXT PRIMARY KEY, val TEXT, expires_at TEXT);
+CREATE TABLE IF NOT EXISTS task_secret(
+  task_id TEXT PRIMARY KEY, data TEXT, updated_at TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS schema_meta(
   key TEXT PRIMARY KEY, val TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS downloads(
@@ -836,7 +838,49 @@ class Store:
         #   索引引用一个还不存在的列，init() 直接 `no such column: run_id`、插件起不来。
         #   本机测试没抓到是因为造老库时只造了"缺列的 downloads"，没造"缺列的 scrape_log"。
         _ensure_indexes(conn)
+        # 数据面（安全批次一 H-1）：老库的 `task.cands` 里还躺着**明文**换票配方 ——
+        # 挪进 `task_secret` 再重写那一行。幂等：第二遍已经没东西可挪了。
+        self._seal_legacy_task_recipes(conn)
         conn.commit()
+
+    def _seal_legacy_task_recipes(self, conn: sqlite3.Connection) -> int:
+        """把老库里 `task.cands[*]._enclosure` 挪进 `task_secret`，返回处理的任务数。
+
+        升级前存下的任务体带着明文配方（base64 只是编码）；不迁移的话，这些行会一直
+        在库与库备份里裸着。迁移后 `cands` 里没有配方、`task_secret` 里是密文，
+        下载路径不受影响（`TaskEngine._with_enclosure()` 会读回来）。
+        """
+        try:
+            rows = conn.execute("SELECT id, cands FROM task").fetchall()
+        except sqlite3.OperationalError:            # pragma: no cover - 极端老库
+            return 0
+        moved = 0
+        for tid, raw in rows:
+            try:
+                cands = json.loads(raw or "[]")
+            except ValueError:
+                continue
+            if not isinstance(cands, list):
+                continue
+            secrets: Dict[str, str] = {}
+            clean: List[Any] = []
+            for index, cand in enumerate(cands):
+                if isinstance(cand, dict) and str(cand.get("_enclosure") or ""):
+                    secrets[f"i{index}"] = str(cand["_enclosure"])
+                    cand = {k: v for k, v in cand.items() if k != "_enclosure"}
+                clean.append(cand)
+            if not secrets:
+                continue
+            conn.execute(
+                "INSERT OR REPLACE INTO task_secret(task_id, data, updated_at) VALUES(?,?,?)",
+                (str(tid), recipevault.seal(json.dumps(secrets, ensure_ascii=False)), _now()),
+            )
+            conn.execute("UPDATE task SET cands=? WHERE id=?",
+                         (json.dumps(clean, ensure_ascii=False), str(tid)))
+            moved += 1
+        if moved:
+            logger.info(f"AVHelper 已把 {moved} 条老任务的换票配方移进 task_secret（密文）")
+        return moved
 
     def schema_info(self) -> Dict[str, Any]:
         """schema 版本与最近一次迁移记录（排障用）。
@@ -1126,18 +1170,71 @@ class Store:
         return None
 
     def task_add(self, task: Dict[str, Any]) -> None:
-        """写入一条搜索任务（含生成它的订阅规则与任务来源，供后续下载沿用）。"""
+        """写入一条搜索任务（含生成它的订阅规则与任务来源，供后续下载沿用）。
+
+        **换票配方不随任务体落库**（安全批次一 H-1）：`cands[*]._enclosure` 里是站点 API
+        Key / Passkey，落进 `task.cands` 后任何一个把任务序列化的地方（接口响应、日志、库
+        备份）都会带出去。这里先把它摘出来交给 `_task_secret_write()` 单独加密存放，
+        `TaskEngine.download()` 提交前再经 `task_secrets()` 取回 —— 全仓只有这两处碰得到配方。
+        """
+        clean: List[Any] = []
+        secrets: Dict[str, str] = {}
+        for index, cand in enumerate(task.get("cands") or []):
+            if isinstance(cand, dict):
+                enclosure = str(cand.get("_enclosure") or "")
+                if enclosure:
+                    secrets[f"i{index}"] = enclosure
+                    cand = {k: v for k, v in cand.items() if k != "_enclosure"}
+            clean.append(cand)
         self._exec(
             "INSERT OR REPLACE INTO task(id, number, actor, cands, reason, state, thumb, auto, created_at, rule, source, pending) "
             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (task["id"], task["number"], task.get("actor", ""),
-             json.dumps(task.get("cands", []), ensure_ascii=False),
+             json.dumps(clean, ensure_ascii=False),
              task.get("reason", ""), task.get("state", "await"),
              task.get("thumb", ""), 1 if task.get("auto") else 0, _now(),
              json.dumps(task.get("rule") or {}, ensure_ascii=False),
              str(task.get("source") or "manual"),
              str(task.get("pending") or "")),
         )
+        self._task_secret_write(str(task["id"]), secrets)
+
+    def _task_secret_write(self, tid: str, secrets: Dict[str, str]) -> None:
+        """把一条任务的换票配方写进 `task_secret`（按候选下标索引）；空表就删行。"""
+        if not secrets:
+            self.task_secret_clear(tid)
+            return
+        self._exec(
+            "INSERT OR REPLACE INTO task_secret(task_id, data, updated_at) VALUES(?,?,?)",
+            (str(tid or ""),
+             recipevault.seal(json.dumps(secrets, ensure_ascii=False)),
+             _now()),
+        )
+
+    def task_secrets(self, tid: str) -> Dict[str, str]:
+        """取回一条任务的换票配方（`{"i<下标>": enclosure}`）；没有 / 解不开回空字典。
+
+        只给 `TaskEngine.download()` 用：配方**绝不进**任务体、也绝不进任何接口响应。
+        """
+        rows = self._exec(
+            "SELECT data FROM task_secret WHERE task_id=?", (str(tid or ""),), fetch=True,
+        ) or []
+        if not rows:
+            return {}
+        raw = recipevault.unseal(str(rows[0][0] or ""))
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {str(k): str(v) for k, v in data.items() if str(v or "")}
+
+    def task_secret_clear(self, tid: str) -> None:
+        """删掉一条任务的换票配方（任务被删、或新任务体没有配方时清掉旧行）。"""
+        self._exec("DELETE FROM task_secret WHERE task_id=?", (str(tid or ""),))
 
     def task_set_state(self, tid: str, state: str, *, only_from: Any = None) -> bool:
         """更新任务状态；`only_from` 给了就**条件写**（P1-7 / 0.8.0），返回是否真的改到了。

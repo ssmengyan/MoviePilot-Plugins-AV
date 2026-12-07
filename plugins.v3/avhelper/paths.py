@@ -20,13 +20,14 @@ from __future__ import annotations
 import math
 import os
 import platform
+import re
 import shutil
 import tarfile
 import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Any, Optional, Tuple
+from typing import Any, Iterable, Optional, Tuple
 
 # 缓存容量预算（GB）：**默认 1G**（2026-10-14 用户要求，从写死的 60G 改成可配置）。
 # 依据是实测：线上数据根长期占用 180 MB 左右（图片 + JSON 缓存 + SQLite 一起），
@@ -66,14 +67,89 @@ def _fallback_root() -> Path:
     return LEGACY_DATA_ROOT
 
 
-def _resolve_root(configured: str, fallback: Optional[Path]) -> Path:
-    """按「配置 → 历史卷 → 宿主插件数据目录」的顺序定出数据根。"""
+#: 绝不允许当插件数据根的目录：宿主/系统的公共路径。每晚 04:00 的容量淘汰曾在 `data_root`
+#: **全根递归**删文件（安全审查 M-7），配成这些目录就是把宿主数据一起卷进来。
+#: 比对键见 `_root_key()`（小写、去盘符、去尾斜杠），所以 `C:\config` 与 `/config` 同一个键。
+DANGEROUS_ROOTS = (
+    "/", "/config", "/app", "/media", "/mnt", "/data", "/moviepilot",
+    "/usr", "/etc", "/var", "/bin", "/sbin", "/lib", "/lib64", "/boot",
+    "/root", "/home", "/opt", "/srv", "/tmp", "/proc", "/sys", "/dev", "/run",
+    "/vol1", "/vol2", "/vol3", "/volume1", "/volume2", "/volume3",
+)
+
+
+def _root_key(path: Any) -> str:
+    """路径的比对键：统一分隔符 + 小写 + 去 Windows 盘符 + 去尾斜杠（`C:\\` → `/`）。"""
+    text = str(path or "").strip().replace("\\", "/")
+    text = re.sub(r"^[A-Za-z]:", "", text)
+    text = re.sub(r"/+", "/", text)
+    return text.rstrip("/") or "/"
+
+
+def _protected_roots(fallback: Optional[Path], protect: Iterable[Any]) -> list:
+    """不许当数据根的位置：宿主插件数据目录（SQLite 就在它下面）与传入的媒体/资源根。"""
+    out = []
+    for item in (fallback, *protect):
+        if item is None or not str(item).strip():
+            continue
+        out.append(Path(str(item)).expanduser())
+    return out
+
+
+def root_issue(candidate: Any, fallback: Optional[Path] = None,
+               protect: Iterable[Any] = ()) -> str:
+    """检查一个配置值能不能当数据根：空串 = 可以，否则返回中文原因（给日志与通知用）。
+
+    三条拒收口径（安全审查 M-7）：
+
+    1. 必须是**绝对路径**（相对路径会跟着进程工作目录跑，说不清会删到哪）；
+    2. 不能是 `/`、`/config`、`/app`、`/media` 这类宿主/系统公共目录（`DANGEROUS_ROOTS`）；
+    3. 不能是**当前 SQLite 所在目录与媒体根的上级**：`data_root=/config/plugins` 会把
+       其它插件的数据一起变成「缓存」，`data_root=/media/9kg` 会把媒体库当缓存扫。
+
+    只在路径字符串层面判断，**不解析软链**：数据根本身可能就是挂载点/软链（老部署就是），
+    `resolve()` 反而会把合法的卷路径改写成宿主机视角。
+    """
+    text = str(candidate or "").strip()
+    if not text:
+        return ""
+    path = Path(text).expanduser()
+    key = _root_key(path)
+    # 先认目录（Windows 上 `Path("/config").is_absolute()` 是 False —— 没有盘符，
+    # 按绝对路径先判会把「危险目录」报成「必须是绝对路径」，与真实运行时的口径对不上）
+    if key == "/":
+        return "不能是文件系统根目录"
+    if key in DANGEROUS_ROOTS:
+        return f"{key} 是宿主/系统公共目录，不能当插件数据根"
+    if not path.is_absolute():
+        return "必须是绝对路径"
+    for item in _protected_roots(fallback, protect):
+        protected = _root_key(item)
+        if protected in ("/", key) or not protected.startswith(key + "/"):
+            continue
+        return f"它是 {protected} 的上级目录，会把别人的数据一起卷进来"
+    return ""
+
+
+def _resolve_root(configured: str, fallback: Optional[Path],
+                  protect: Iterable[Any] = ()) -> Tuple[Path, str]:
+    """按「配置 → 历史卷 → 宿主插件数据目录」定出数据根，返回（根目录, 告警文本）。
+
+    配置被 `root_issue()` 拒收时**回落默认链**并回一条告警（调用方负责写日志/通知）——
+    静默改用默认值比删错目录更难排查。
+    """
     text = str(configured or "").strip()
+    issue = root_issue(text, fallback=fallback, protect=protect)
+    if issue:
+        default = (LEGACY_DATA_ROOT if LEGACY_ROOT.is_dir()
+                   else Path(fallback) if fallback else _fallback_root())
+        return default, (f"配置的数据目录 {text} 已被拒绝（{issue}），"
+                         f"本次回落到默认目录 {default}")
     if text:
-        return Path(text).expanduser()
+        return Path(text).expanduser(), ""
     if LEGACY_ROOT.is_dir():
-        return LEGACY_DATA_ROOT
-    return Path(fallback) if fallback else _fallback_root()
+        return LEGACY_DATA_ROOT, ""
+    return Path(fallback) if fallback else _fallback_root(), ""
 
 
 def _resolve_bin(configured: str) -> str:
@@ -90,16 +166,28 @@ def _resolve_bin(configured: str) -> str:
 
 
 def configure(data_root: str = "", javdb_bin: str = "",
-              fallback_root: Optional[Path] = None) -> None:
+              fallback_root: Optional[Path] = None,
+              protect: Iterable[Any] = ()) -> str:
     """锁定本次运行的数据根与 javdb 路径；由 `init_plugin()` 调用。
 
     :param data_root: 插件配置里的 `data_root`，留空按默认顺序解析
     :param javdb_bin: 插件配置里的 `javdb_bin`，留空按默认顺序解析
     :param fallback_root: 宿主插件数据目录（`_PluginBase.get_data_path()`），最后的回落
+    :param protect: 不许被当成数据根「上级」的目录（媒体根等，见 `root_issue()`）
+    :return: 告警文本（空串 = 配置可用）；调不动配置时也返回原因，调用方负责写日志/通知
     """
     global _DATA_ROOT, _JAVDB_BIN
-    _DATA_ROOT = _resolve_root(data_root, fallback_root)
+    root, warning = _resolve_root(data_root, fallback_root, protect)
+    _DATA_ROOT = root
     _JAVDB_BIN = _resolve_bin(javdb_bin)
+    if warning:
+        try:
+            from app.sdk.logging import logger
+
+            logger.warning(f"AVHelper {warning}")
+        except Exception:                             # pragma: no cover - 独立加载分支
+            pass
+    return warning
 
 
 def data_root() -> Path:

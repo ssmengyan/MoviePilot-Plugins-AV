@@ -49,6 +49,38 @@ def size_text(size: Any) -> str:
     return f"{value / 1024:.1f} GB"
 
 
+#: 容量淘汰的**白名单目录**：`data_root` 下只承认这三个 ——
+#: `images/` 图片缓存、`meta/` JSON 缓存与 SQLite、`cache/` 早期版本留下的分类缓存。
+#: `bin/`（javdb 二进制）、`resources/`（用户覆盖的资源）及其它任何东西一件都不碰：
+#: 旧实现 `rglob(data_root)` 除了 `avhelper.db*` 什么都不保，`data_root` 配错（如 `/config`）
+#: 就会连同宿主库与其它插件的数据一起删（安全审查 M-7）。
+CACHE_SUBDIRS = ("images", "meta", "cache")
+
+
+def cache_roots() -> List[Path]:
+    """容量淘汰的白名单目录（`data_root/{images,meta,cache}`，只回真实存在的）。"""
+    root = paths.data_root()
+    return [root / name for name in CACHE_SUBDIRS if (root / name).is_dir()]
+
+
+def files_outside_cache() -> List[Path]:
+    """`data_root` 下**不在白名单目录里**的文件（只用来记日志，绝不删）。"""
+    root = paths.data_root()
+    allowed = cache_roots()
+    out: List[Path] = []
+    try:
+        candidates = list(root.rglob("*"))
+    except OSError:
+        return out
+    for path in candidates:
+        if not path.is_file():
+            continue
+        if any(path == folder or folder in path.parents for folder in allowed):
+            continue
+        out.append(path)
+    return out
+
+
 def is_keep_file(path: Path) -> bool:
     """缓存清理必须保留的文件：SQLite 库、事务副产物与迁移前备份。"""
     if path.name.startswith("avhelper.db"):
@@ -331,7 +363,13 @@ def job_cacheclean(plugin: Any) -> int:
                     pass
 
     limit = int(plugin._cache_max_gb * 1024 ** 3)
-    files = [p for p in paths.data_root().rglob("*") if p.is_file() and not is_keep_file(p)]
+    # 只统计白名单目录：`bin/javdb` 这类不能因为超配额就被当缓存删掉（M-7）
+    files = [p for folder in cache_roots() for p in folder.rglob("*")
+             if p.is_file() and not is_keep_file(p)]
+    outside = files_outside_cache()
+    if outside:
+        logger.info(f"AVHelper 缓存清理：数据根下有 {len(outside)} 个文件不在白名单"
+                    f"（{'/'.join(CACHE_SUBDIRS)}），按口径不删")
     total = unique_size(files)
     if total > limit:
         counted: Set[Tuple[int, int]] = set()
@@ -570,7 +608,8 @@ def long_url(plugin: Any, number: str, force: bool = False) -> str:
             return str(cached_val or "")
 
     def fetcher(url: str, referer: str) -> Any:
-        return RequestUtils().get(
+        # 安全批次一 M-3：宿主 `RequestUtils` 默认 `verify=False`，出站 HTTP 必须显式 verify
+        return RequestUtils(verify=True).get(
             url,
             headers={"User-Agent": longshot.UA, "Referer": referer},
             proxies=plugin.proxy_kwargs,

@@ -84,9 +84,72 @@ class TestResolveBin:
         assert paths_mod.javdb_ready() is False
 
 
+class TestDataRootGuard:
+    """M-7：`data_root` 不能是宿主/系统公共目录，也不能是 SQLite 与媒体根的上级。
+
+    旧实现原样接受配置，而每晚 04:00 的容量淘汰会在 `data_root` 下**全根递归**删文件
+    （只保 `avhelper.db*`）—— 填 `/config` 就是把宿主的 `user.db` 与其它插件数据当缓存清掉。
+    """
+
+    @staticmethod
+    def _isolate(paths_mod, monkeypatch, tmp_path):
+        """探针路口径：没有 `/avhelper` 历史卷，全部走传入的 fallback。"""
+        monkeypatch.setattr(paths_mod, "LEGACY_ROOT", tmp_path / "no-legacy-volume")
+
+    def test_dangerous_directories_are_rejected_and_fall_back(self, paths_mod, tmp_path,
+                                                             monkeypatch):
+        self._isolate(paths_mod, monkeypatch, tmp_path)
+        fallback = tmp_path / "plugin-data"
+        for bad in ("/", "/config", "/app", "/media", "/media/9kg"):
+            warning = paths_mod.configure(data_root=bad, javdb_bin="", fallback_root=fallback)
+            assert paths_mod.data_root() == fallback, bad
+            assert "已被拒绝" in warning and bad in warning, bad
+
+    def test_ancestor_of_plugin_data_dir_is_rejected(self, paths_mod, tmp_path, monkeypatch):
+        """`/config/plugins` 是 SQLite 所在目录的上级：会把其它插件的数据一起卷进来。"""
+        self._isolate(paths_mod, monkeypatch, tmp_path)
+        fallback = tmp_path / "config" / "plugins" / "AVHelper"
+        warning = paths_mod.configure(data_root=str(fallback.parent), javdb_bin="",
+                                      fallback_root=fallback)
+        assert paths_mod.data_root() == fallback
+        assert "上级目录" in warning
+
+    def test_media_root_parent_is_rejected(self, paths_mod, tmp_path, monkeypatch):
+        self._isolate(paths_mod, monkeypatch, tmp_path)
+        media_root = tmp_path / "media" / "9kg" / "avi"
+        warning = paths_mod.configure(data_root=str(tmp_path / "media"), javdb_bin="",
+                                      fallback_root=tmp_path / "plugin-data",
+                                      protect=[media_root])
+        assert paths_mod.data_root() == tmp_path / "plugin-data"
+        assert "上级目录" in warning
+
+    def test_relative_path_is_rejected(self, paths_mod, tmp_path, monkeypatch):
+        self._isolate(paths_mod, monkeypatch, tmp_path)
+        warning = paths_mod.configure(data_root="relative/data", javdb_bin="",
+                                      fallback_root=tmp_path / "plugin-data")
+        assert paths_mod.data_root() == tmp_path / "plugin-data"
+        assert warning
+
+    def test_a_dedicated_directory_is_accepted_silently(self, paths_mod, tmp_path, monkeypatch):
+        self._isolate(paths_mod, monkeypatch, tmp_path)
+        dedicated = tmp_path / "avhelper-data"
+        warning = paths_mod.configure(data_root=str(dedicated), javdb_bin="",
+                                      fallback_root=tmp_path / "plugin-data")
+        assert paths_mod.data_root() == dedicated
+        assert warning == ""
+        assert paths_mod.root_issue(str(dedicated)) == ""
+
+    def test_root_issue_is_pure_and_does_not_change_state(self, paths_mod, tmp_path,
+                                                        monkeypatch):
+        self._isolate(paths_mod, monkeypatch, tmp_path)
+        before = paths_mod.data_root()
+        assert paths_mod.root_issue("/config")
+        assert paths_mod.root_issue("") == ""
+        assert paths_mod.data_root() == before
+
+
 class TestPlatformAsset:
     """Release 资源名按 GOOS/GOARCH 口径拼装。"""
-
     def test_linux_amd64_uses_tar_gz(self, paths_mod, monkeypatch):
         monkeypatch.setattr(paths_mod.platform, "system", lambda: "Linux")
         monkeypatch.setattr(paths_mod.platform, "machine", lambda: "x86_64")

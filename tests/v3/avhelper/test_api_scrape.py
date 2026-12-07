@@ -10,6 +10,8 @@
 
 import asyncio
 import importlib.util
+import inspect
+import json
 import sys
 import types
 from pathlib import Path
@@ -320,12 +322,16 @@ class TestRouteTable:
             assert callable(route.get("endpoint")), route.get("path")
 
     def test_media_libraries_route_is_bear(self, plugin):
-        """媒体库探测要拿密钥去连服务器：一律 bear，不许匿名。"""
+        """媒体库探测要拿密钥去连服务器：一律 bear，不许匿名。
+
+        安全批次一 M-2：只注册 POST —— 旧前端用 `GET ?apikey=…` 会被宿主回 405，
+        那条把密钥写进访问日志的链路就此断掉（不再是「静默兼容」）。
+        """
         routes = {route["path"]: route for route in plugin.get_api()}
         route = routes.get("/media-libraries")
         assert route is not None
         assert route.get("auth") == "bear"
-        assert route.get("methods") == ["GET"]
+        assert route.get("methods") == ["POST"]
         assert str(route.get("summary") or "").strip()
         assert callable(route.get("endpoint"))
 
@@ -522,6 +528,75 @@ class TestImageProxy:
         assert "_enclosure" not in result["task"]["cands"][0]
         assert "SECRET" not in str(result)
 
+    def test_task_search_response_has_no_enclosure(self, plugin):
+        """H-1：`/tasks/search` 曾直接 `return {"task": task}`，把换票配方发给浏览器。
+
+        用真形状的 M-Team 配方（base64 里的 `x-api-key`）做回归：响应的**任何位置**
+        都不许出现配方原文、密钥原文或 `_enclosure` 这个键。
+        """
+        recipe = (
+            "[eyJtZXRob2QiOiJwb3N0IiwiaGVhZGVyIjp7IngtYXBpLWtleSI6XCJNRVRFQU1fU0VDUkVUX0tFWVwifX1d"
+            "https://api.m-team.cc/api/torrent/genDlToken"
+        )
+        task = {
+            "id": "t3",
+            "number": "SONE-565",
+            "cands": [
+                {"site": "馒头", "spec": "1080p", "pass": True, "picked": True,
+                 "_enclosure": recipe, "_page_url": "https://kp.m-team.cc/detail/1"},
+                {"site": "BT 公网", "spec": "1080p", "pass": False,
+                 "_enclosure": "magnet:?xt=urn:btih:abc&passkey=MAGNET_SECRET", "hash": "abc"},
+            ],
+        }
+        calls = []
+
+        def fake_build_task(*args, **kwargs):
+            calls.append((args, kwargs))
+            return task
+
+        plugin._engine.build_task = fake_build_task
+        result = call(plugin.api_task_search(FakeRequest({"keyword": "SONE-565"})))
+        text = json.dumps(result, ensure_ascii=False)
+        assert calls, "没有真的走到 engine.build_task，用例本身失效"
+        assert result["success"] is True and result["task"]["id"] == "t3"
+        assert "_enclosure" not in text
+        assert "METEAM_SECRET_KEY" not in text and recipe not in text
+        assert "MAGNET_SECRET" not in text
+        # 展示字段仍要给：发布页链接要能画在候选行上（只该剥密钥那一个键）
+        assert result["task"]["cands"][0]["_page_url"] == "https://kp.m-team.cc/detail/1"
+        # 服务端自己留着配方（下载还要用），剥的是返回体那一份
+        assert task["cands"][0]["_enclosure"] == recipe
+
+    def test_every_endpoint_goes_through_public_response(self, plugin):
+        """H-1 的统一出口：所有端点都在 `get_api()` 里被包了一层剥离，新增端点自动覆盖。"""
+        routes = plugin.get_api()
+        assert routes
+        for route in routes:
+            endpoint = route["endpoint"]
+            assert getattr(endpoint, "__avh_public__", False) is True, route["path"]
+            # 包一层不能改签名：FastAPI 靠 `inspect.signature()` 决定要不要注 `Request`
+            original = getattr(endpoint, "__wrapped__", None)
+            assert callable(original), route["path"]
+            assert inspect.signature(endpoint) == inspect.signature(original), route["path"]
+
+    def test_public_response_wrapper_strips_nested_tasks(self, plugin):
+        secret = "[c2VjcmV0]https://api.example/genDlToken"
+
+        def handler(_request=None):
+            nested = {"task": {"id": "t1", "cands": [{"_enclosure": secret}]},
+                      "tasks": [{"id": "t2", "cands": [{"_enclosure": secret}]}],
+                      "queue": [{"id": "q1"}]}
+            return {"success": True, "result": nested}
+
+        wrapped = plugin._public_response(handler)
+        payload = wrapped(FakeRequest())
+        assert secret not in json.dumps(payload)
+        assert payload["result"]["task"]["cands"] == [{}]
+        assert payload["result"]["tasks"][0]["cands"] == [{}]
+        assert payload["result"]["queue"] == [{"id": "q1"}]
+        # 幂等：重复装饰不会多包一层（否则每重载一次就多剥一遍、还多一层调用开销）
+        assert plugin._public_response(wrapped) is wrapped
+
     def test_img_sets_etag_and_revalidates(self, plugin, api_mod, monkeypatch):
         monkeypatch.setattr(api_mod.imgproxy, "fetch", lambda url, proxy="": b"\xff\xd8\xff\xe0jpeg")
         first = plugin.api_img(img_req(), url="https://tp.spfcas.com/x.jpg")
@@ -554,6 +629,29 @@ class TestCacheCleanSurvivesBackup:
         plugin.job_cacheclean()
         assert backup.exists()
         assert not junk.exists()
+
+    def test_capacity_sweep_only_touches_whitelisted_subdirs(self, plugin, sandbox_paths):
+        """M-7：容量淘汰只在 `images/` / `meta/` / `cache/` 里删，`bin/javdb` 一律不碰。
+
+        旧实现是 `paths.data_root().rglob("*")`（除 `avhelper.db*` 全删）：`data_root` 一旦
+        配成 `/config` 或媒体库父目录，宿主库与媒体文件就会当成缓存被淘汰，连自动下载的
+        `bin/javdb` 也不例外。
+        """
+        for name in ("images", "meta", "bin", "cache"):
+            (sandbox_paths / name).mkdir(parents=True, exist_ok=True)
+        image = sandbox_paths / "images" / "cover.jpg"
+        image.write_bytes(b"i" * 4096)
+        meta_json = sandbox_paths / "meta" / "rank-week.json"
+        meta_json.write_bytes(b"m" * 4096)
+        binary = sandbox_paths / "bin" / "javdb"
+        binary.write_bytes(b"b" * 4096)
+        loose = sandbox_paths / "notes.txt"
+        loose.write_bytes(b"n" * 4096)
+        plugin._cache_max_gb = 0.000001          # 上限极小：任何文件都超配额
+        plugin.job_cacheclean()
+        assert not image.exists() and not meta_json.exists()
+        assert binary.exists() and loose.exists()
+        assert (sandbox_paths / "bin").is_dir()
 
 
 class TestCacheSizeAccounting:

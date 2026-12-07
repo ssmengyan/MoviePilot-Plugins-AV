@@ -90,6 +90,71 @@ class TestTasks:
         assert store.task_get("t1")["state"] == "pushed"
 
 
+class TestTaskRecipeSealing:
+    """H-1：换票配方（`_enclosure`）不随任务体落库，只以密文单独存在 `task_secret`。"""
+
+    RECIPE = "[c2VjcmV0\ncg==]https://api.m-team.cc/api/torrent/genDlToken"
+
+    def _task(self):
+        return {
+            "id": "t9", "number": "SONE-565", "state": "await", "rule": {},
+            "cands": [
+                {"site": "馒头", "pass": True, "hash": "", "_enclosure": self.RECIPE},
+                {"site": "BT 公网", "pass": False, "hash": "a" * 40},
+            ],
+        }
+
+    def test_task_row_has_no_recipe_and_secret_table_has_it(self, store_mod, tmp_path):
+        store = make_store(store_mod, tmp_path)
+        store.task_add(self._task())
+        cands = store.task_get("t9")["cands"]
+        assert all("_enclosure" not in c for c in cands)
+        assert self.RECIPE not in str(cands)
+        # 按候选下标存：只有带配方的那一条有值
+        assert store.task_secrets("t9") == {"i0": self.RECIPE}
+
+    def test_secret_column_is_not_plaintext(self, store_mod, tmp_path):
+        """库里那一列是密文（拿不到宿主密钥时至少也有 `plain:` 前缀，不是裸配方）。"""
+        store = make_store(store_mod, tmp_path)
+        store.task_add(self._task())
+        rows = store._exec("SELECT data FROM task_secret WHERE task_id=?",
+                           ("t9",), fetch=True) or []
+        assert rows and rows[0][0]
+        assert self.RECIPE not in str(rows[0][0])
+
+    def test_replacing_a_task_updates_or_clears_its_secret(self, store_mod, tmp_path):
+        store = make_store(store_mod, tmp_path)
+        store.task_add(self._task())
+        replaced = self._task()
+        replaced["cands"] = [{"site": "BT 公网", "pass": True, "hash": "b" * 40}]
+        store.task_add(replaced)
+        assert store.task_secrets("t9") == {}
+        assert store._exec("SELECT task_id FROM task_secret WHERE task_id=?",
+                           ("t9",), fetch=True) == []
+
+    def test_legacy_plaintext_recipes_are_migrated_on_init(self, store_mod, tmp_path):
+        """升级前落库的任务体带着明文配方：`init()` 必须把它们挪进 `task_secret`。"""
+        path = tmp_path / "legacy.db"
+        store = store_mod.Store(db_path=path)
+        store.init()
+        # 绕过 `task_add()` 直接写一行「老版本写下的任务」（cands 里带明文配方）
+        store._exec(
+            "INSERT INTO task(id, number, cands, state, rule, created_at) VALUES(?,?,?,?,?,?)",
+            ("t-old", "SONE-565",
+             '[{"site": "馒头", "pass": true, "_enclosure": "[eA==]https://api.m-team.cc/x"}]',
+             "await", "{}", "2026-01-01 00:00:00"),
+        )
+        reopened = store_mod.Store(db_path=path)
+        reopened.init()
+        cands = reopened.task_get("t-old")["cands"]
+        assert "_enclosure" not in cands[0]
+        assert reopened.task_secrets("t-old") == {
+            "i0": "[eA==]https://api.m-team.cc/x"}
+        # 第二遍（同一个库再 init 一次）不该再动任何东西
+        reopened.init()
+        assert reopened.task_get("t-old")["cands"][0]["site"] == "馒头"
+
+
 class TestDownloadLedger:
     """下载台账（「下载历史」的数据源）与**来源过滤**。
 

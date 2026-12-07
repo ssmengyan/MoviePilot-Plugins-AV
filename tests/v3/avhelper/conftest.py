@@ -149,6 +149,18 @@ def longshot_mod():
 
 
 @pytest.fixture(scope="session")
+def cache_mod():
+    """cache 模块（缓存治理、容量淘汰、长图 URL 缓存）。"""
+    return _load("cache")
+
+
+@pytest.fixture(scope="session")
+def recipevault_mod():
+    """recipevault 模块（换票配方的服务端密封）。"""
+    return _load("recipevault")
+
+
+@pytest.fixture(scope="session")
 def ratelimit_mod():
     """ratelimit 模块。"""
     return _load("ratelimit")

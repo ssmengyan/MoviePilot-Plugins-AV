@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
@@ -30,13 +31,16 @@ MAX_ITEMS = 20000     # 单库索引上限，防异常大库吃内存
 
 #: 异常文本里的密钥痕迹（B2，0.9.4）：`requests` 的连接异常常把**完整 URL** 带进消息里，
 #: 而老实现把 `error` 原文写了日志。查询串这一路已经改走请求头，这里的脱敏是给
-#: 「401 回退」与历史日志留的安全网。
-_SECRET_QUERY_RE = re.compile(r"(api_key=)[^&\s'\"<>]+")
+#: 「401 回退」、历史日志与例外情况留的安全网。
+#: 安全批次一 M-2：`apikey` / `token` 这两个写法也要抹（旧 `/media-libraries` 就是
+#: `GET ?apikey=…`），大小写不敏感；`X-Emby-Token: …` 这种头文本一起盖。
+_SECRET_QUERY_RE = re.compile(
+    r"(?i)\b(api_key|apikey|access_token|token|passkey|x-emby-token)(\"?\s*[=:]\s*\"?)([^&\s'\"<>]+)")
 
 
 def _scrub(error: Any) -> str:
-    """把要进日志的异常文本里的 `api_key=…` 抹成 `api_key=***`。"""
-    return _SECRET_QUERY_RE.sub(r"\1***", str(error))
+    """把要进日志的异常文本里的密钥抹成 `***`（`api_key=` / `apikey=` / `X-Emby-Token:` …）。"""
+    return _SECRET_QUERY_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}***", str(error))
 
 
 # ---------- 媒体服务器协议适配（Emby / Jellyfin）----------
@@ -96,6 +100,62 @@ def auth_headers(apikey: Any, server_type: Any = "emby") -> Dict[str, str]:
     if resolve_server_type(server_type) == "jellyfin":
         headers["Authorization"] = f'MediaBrowser Token="{token}"'
     return headers
+
+
+#: 媒体服务器地址允许的 scheme（`file:` / `ftp:` / `gopher:` 这类一律拒绝）
+HOST_SCHEMES = ("http", "https")
+#: 地址里不允许出现的字符（空白与控制字符会被 `requests` 当成别的语义）
+_HOST_BAD_CHARS = re.compile(r"[\s\x00-\x1f\x7f]")
+
+
+def host_issue(value: Any) -> str:
+    """媒体服务器地址的**形状**检查：空串 = 可以拿去发请求，否则返回中文原因。
+
+    安全批次一 H-2：`/media-libraries` 以前原样接受请求里的 `host`，`http://169.254.169.254/`、
+    `host@attacker/`、`http://127.0.0.1:3001/api/v1/x?` 都能让插件带着**已保存的** Emby 密钥
+    发出去（内网 SSRF + 密钥外泄）。这里只认「一台主机 + 可选的 Jellyfin 反代子路径」：
+    scheme 只许 http/https，不许 userinfo / 查询串 / 锚点 / 空白与控制字符。
+    「是不是已保存的那台」由调用方用 `same_host()` 比对 —— 形状合规不等于可信目标。
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if _HOST_BAD_CHARS.search(text):
+        return "地址里不能有空白或控制字符"
+    if "?" in text or "#" in text:
+        return "地址里不能带查询串或锚点"
+    candidate = text if "://" in text else "http://" + text
+    try:
+        parts = urlsplit(candidate)
+    except ValueError:
+        return "地址解析失败"
+    scheme = parts.scheme.lower()
+    if scheme not in HOST_SCHEMES:
+        return f"只支持 http / https（收到 {scheme or '空'}）"
+    if "@" in parts.netloc or parts.username or parts.password:
+        return "地址里不能带账号信息"
+    if not parts.hostname:
+        return "地址缺少主机名"
+    try:
+        port = parts.port
+    except ValueError:
+        return "端口不是数字或超出范围"
+    if port is not None and not 0 < port < 65536:
+        return "端口超出范围"
+    if ".." in parts.path.split("/"):
+        return "路径里不能有 .."
+    return ""
+
+
+def same_host(left: Any, right: Any, server_type: Any = "emby") -> bool:
+    """两个地址是不是同一台服务器（归一后逐字比对 scheme + host + port + 子路径）。
+
+    归一走 `normalize_host()`（补 scheme、去尾斜杠、Emby 额外剥 `/emby`），不解析 DNS、
+    不比对 IP：已保存的地址写的是域名还是内网 IP，请求就用那个原文。
+    """
+    a = normalize_host(left, server_type).lower()
+    b = normalize_host(right, server_type).lower()
+    return bool(a) and a == b
 
 
 # 认库依据：库名或库路径里出现 jav / 9kg / avi（常见命名习惯）。
@@ -1529,7 +1589,10 @@ class EmbyLibrary:
         """
         if not self.ready():
             return None
-        res = RequestUtils(timeout=TIMEOUT).get_res(
+        # 安全批次一 M-3：**显式 `verify=True`**。宿主 `RequestUtils` 的默认值是 `verify=False`，
+        # 不写就是关着 TLS 校验 —— HTTPS 反代下的 `X-Emby-Token` 可被中间人直接取走。
+        # 自签证书的部署请在反代换成受信任证书（或直接走内网 http），**不要**把这里改回 False。
+        res = RequestUtils(timeout=TIMEOUT, verify=True).get_res(
             f"{self._host}{path}", params=params, headers=self._headers())
         if not res or res.status_code != 200:
             return None
@@ -1657,7 +1720,8 @@ class EmbyClient:
         headers = dict(self._auth_headers())
         headers.update(dict(kwargs.pop("headers", {}) or {}))
         try:
-            util = RequestUtils(timeout=self._timeout)
+            # 同 `EmbyLibrary._api()`：显式 verify=True（宿主默认关 TLS 校验，M-3）
+            util = RequestUtils(timeout=self._timeout, verify=True)
             fn = getattr(util, f"{method}_res")
             return fn(url, params=params, headers=headers, **kwargs)
         except Exception as error:

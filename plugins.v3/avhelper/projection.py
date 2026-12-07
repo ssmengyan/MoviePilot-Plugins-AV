@@ -195,8 +195,19 @@ def big_cover(url: Any) -> str:
     return ""
 
 
+#: 只该留在服务端的候选字段：`_enclosure` 是站点换票配方（M-Team `x-api-key` /
+#: 肉丝 `Bearer` / NexusPHP `passkey`，base64 只是编码不是加密），下发前端等于泄露账号密钥。
+PRIVATE_CAND_KEYS = ("_enclosure",)
+
+
+def public_task(task: Any) -> Dict[str, Any]:
+    """单个任务过 `public_tasks()`；不是字典时回空字典（调用方不必再判类型）。"""
+    rows = public_tasks([task] if isinstance(task, dict) else [])
+    return rows[0] if rows else {}
+
+
 def public_tasks(tasks: Any) -> List[Dict[str, Any]]:
-    """剥掉只该留在服务端的候选字段（`_enclosure`）。"""
+    """剥掉只该留在服务端的候选字段（`PRIVATE_CAND_KEYS`）。"""
     out: List[Dict[str, Any]] = []
     for task in tasks or []:
         if not isinstance(task, dict):
@@ -205,12 +216,40 @@ def public_tasks(tasks: Any) -> List[Dict[str, Any]]:
         if isinstance(cands, list):
             task = dict(task)
             task["cands"] = [
-                {k: v for k, v in cand.items() if k != "_enclosure"}
+                {k: v for k, v in cand.items() if k not in PRIVATE_CAND_KEYS}
                 if isinstance(cand, dict)
                 else cand
                 for cand in cands
             ]
         out.append(task)
+    return out
+
+
+def sanitize_payload(payload: Any, depth: int = 0) -> Any:
+    """把返回体里所有 `task` / `tasks` 过一道 `public_tasks()`（**唯一出口**）。
+
+    安全批次一 H-1：`/tasks/search` 曾经直接 `return {"task": task}`，于是省下来的那一个
+    端点把换票配方原样下发（`/tasks`、`/bootstrap`、`/tasks/acquire` 都过了 `public_tasks`）。
+    与其在每个处理器里各记一次，不如在 `get_api()` 注册时给**所有**端点包一层这个函数 ——
+    新增端点自动覆盖，漏写就地失效。
+
+    只认这两个键（任务体在接口里的两种叫法）并逐层下钻到 4 层，其余键原样保留；非 dict/list
+    的返回（`/img` 的 `Response`、字符串、`None`）直接透传，不复制图片字节。
+    """
+    if depth > 4:
+        return payload
+    if isinstance(payload, list):
+        return [sanitize_payload(item, depth + 1) for item in payload]
+    if not isinstance(payload, dict):
+        return payload
+    out: Dict[str, Any] = {}
+    for key, value in payload.items():
+        if key == "task" and isinstance(value, dict):
+            out[key] = public_task(value)
+        elif key == "tasks" and isinstance(value, list):
+            out[key] = public_tasks(value)
+        else:
+            out[key] = sanitize_payload(value, depth + 1)
     return out
 
 

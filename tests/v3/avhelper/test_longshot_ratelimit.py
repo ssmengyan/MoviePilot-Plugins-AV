@@ -180,3 +180,51 @@ class TestRateLimit:
         state = limiter.state()
         assert state["checked_today"] == 1
         assert state["site_hourly_max"] == ratelimit_mod.SITE_HOURLY_MAX
+
+
+class TestLongUrlTlsVerification:
+    """M-3：长图抓取也必须显式 `verify=True`（宿主 `RequestUtils` 默认把 TLS 校验关掉）。"""
+
+    class _Store:
+        """只提供 `kv_get` / `kv_set` 的最小存储替身。"""
+
+        def __init__(self):
+            self.values = {}
+
+        def kv_get(self, key, default=None):
+            return self.values.get(key, default)
+
+        def kv_set(self, key, value, ttl=None):
+            self.values[key] = value
+
+    class _Plugin:
+        proxy_kwargs = {"http": "http://proxy.test:7890"}
+
+        def __init__(self):
+            self.store = TestLongUrlTlsVerification._Store()
+
+    def test_fetcher_uses_verify_true(self, cache_mod, longshot_mod, monkeypatch):
+        seen = {}
+
+        class FakeRequestUtils:
+            def __init__(self, *args, **kwargs):
+                seen.update(kwargs)
+
+            def get(self, url, headers=None, proxies=None, **kwargs):
+                seen["url"] = url
+                seen["headers"] = dict(headers or {})
+                seen["proxies"] = dict(proxies or {})
+                return "<html>ok</html>"
+
+        monkeypatch.setattr(cache_mod, "RequestUtils", FakeRequestUtils)
+        monkeypatch.setattr(
+            longshot_mod, "resolve_long",
+            lambda number, fetcher: (fetcher("https://projectjav.test/x", "https://projectjav.test/")
+                                     and "https://images.projectjav.com/x.jpg"),
+        )
+        plugin = self._Plugin()
+        url = cache_mod.long_url(plugin, "IPZZ-961")
+        assert url == "https://images.projectjav.com/x.jpg"
+        assert seen["verify"] is True
+        assert seen["proxies"] == {"http": "http://proxy.test:7890"}
+        assert plugin.store.kv_get("long:IPZZ-961") == url

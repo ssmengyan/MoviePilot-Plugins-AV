@@ -94,20 +94,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     async function probe() {
       if (probing.value) return;
       const client = props.api;
-      if (!client || typeof client.get !== "function") {
+      if (!client || typeof client.post !== "function") {
         t.warning("宿主请求器不可用");
         return;
       }
       probing.value = true;
       probeError.value = "";
       try {
-        const params = {
+        const body = {
           server_type: props.config.media_server_type,
           host: str(props.config.emby_host).trim(),
-          apikey: str(props.config.emby_apikey).trim(),
           library_filter: str(props.config.media_library_filter).trim()
         };
-        const res = await client.get("plugin/media-libraries", { params });
+        const res = await client.post("plugin/media-libraries", body);
         const payload = unwrap(res) || {};
         if (payload.success === false) {
           libraries.value = [];
@@ -260,6 +259,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _: 1
                 }, 8, ["loading"])
               ]),
+              _cache[11] || (_cache[11] = _createElementVNode("div", { class: "text-caption text-medium-emphasis mt-1" }, [
+                _createTextVNode(" 读取用的是 "),
+                _createElementVNode("strong", null, "已保存"),
+                _createTextVNode(" 的地址与密钥；改了地址或密钥请先点「保存修改」。 ")
+              ], -1)),
               probeError.value ? (_openBlock(), _createElementBlock("div", _hoisted_3, _toDisplayString(probeError.value), 1)) : _createCommentVNode("", true),
               libraries.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
                 _createElementVNode("div", _hoisted_5, [
@@ -293,6 +297,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const LibraryPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-615cbf76"]]);
+const LibraryPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5eb4d3b6"]]);
 
 export { LibraryPanel as default };

@@ -402,3 +402,45 @@ class TestCollectCarriesRowFacts:
                   "seeders": 20, "free": False}
         scoring_mod.score_candidate(four_k, rule(res="1080p", allow4k=True))
         assert "4K 择优 +16" in four_k["breakdown"]
+
+
+class TestRecipeRehydration:
+    """H-1：配方落库时被摘走，`download()` 提交前必须从 `task_secret` 贴回来。
+
+    这两条一起看才成立：① 提交给下载器的仍是**原配方**（功能没被安全修复弄坏）；
+    ② 配方丢了（宿主换密钥 / 旧库）时要在提交前就说清楚，不能静默变成「没有候选」。
+    """
+
+    def _task(self, cand_row):
+        return {
+            "id": "t-r1", "number": "SONE-565", "actor": "", "cands": [cand_row],
+            "state": "await", "reason": "", "thumb": "", "auto": False,
+            "rule": rule(), "source": "manual", "pending": "",
+        }
+
+    def test_download_rehydrates_the_stored_recipe(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain = make_engine(tasks_mod, store_mod, tmp_path)
+        store.task_add(self._task(cand()))
+        # 落库后的任务体里已经没有任何配方（下载这条路只能读 `task_secret`）
+        assert "_enclosure" not in store.task_get("t-r1")["cands"][0]
+        result = engine.download("t-r1")
+        assert result["ok"] is True, result
+        assert chain.calls[0]["content"] == "http://site/download/1"
+
+    def test_missing_recipe_fails_before_touching_the_downloader(self, tasks_mod, store_mod,
+                                                                  tmp_path):
+        engine, store, chain = make_engine(tasks_mod, store_mod, tmp_path)
+        store.task_add(self._task(cand()))
+        store.task_secret_clear("t-r1")
+        result = engine.download("t-r1")
+        assert result["ok"] is False
+        assert "缺少下载地址" in result["message"]
+        assert chain.calls == []
+
+    def test_bt_candidate_still_downloads_without_a_recipe(self, tasks_mod, store_mod, tmp_path):
+        """BT 候本就没有配方（只有 40 位 hash）：摘除后照样能拼出磁力。"""
+        engine, store, chain = make_engine(tasks_mod, store_mod, tmp_path)
+        store.task_add(self._task(bt_cand()))
+        result = engine.download("t-r1")
+        assert result["ok"] is True, result
+        assert chain.calls[0]["content"] == "magnet:?xt=urn:btih:" + "a" * 40

@@ -1026,7 +1026,8 @@ class TaskEngine:
             return {"ok": False, "message": "该任务没有可下载的候选", "notice": None}
 
         rule = merge_rule(task.get("rule"))
-        pushed = self._resolve_and_download(cand, rule, delivery=delivery)
+        pushed = self._resolve_and_download(self._with_enclosure(task, cand), rule,
+                                           delivery=delivery)
         if not pushed.get("ok"):
             return pushed
 
@@ -1053,6 +1054,27 @@ class TaskEngine:
             image_base=image_base,
             delivery=delivery,
         )
+
+    def _with_enclosure(self, task: Dict[str, Any], cand: Dict[str, Any]) -> Dict[str, Any]:
+        """把服务端私存的换票配方贴回选中的候选（落库时被摘掉了，见 `store.task_add()`）。
+
+        配方在 `task_secret` 里按**候选下标**索引（`i0`、`i1`…）：`task.cands` 的顺序就是
+        落库时的顺序，任务写入后不再重排，所以下标是稳定主键。取不到（宿主 SECRET_KEY 换过、
+        或老库没有这一行）就按原样返回 —— BT 候选还能靠 `hash` 拼磁力，站点候选会得到
+        「候选缺少下载地址」这条明确失败。
+        """
+        if str(cand.get("_enclosure") or ""):
+            return cand
+        secrets: Dict[str, str] = {}
+        try:
+            secrets = self.store.task_secrets(str(task.get("id") or ""))
+        except Exception as error:
+            logger.error(f"AVHelper 读取换票配方失败（按无配方继续）：{error}")
+        for index, row in enumerate(task.get("cands") or []):
+            if row is cand:
+                enclosure = str(secrets.get(f"i{index}") or "")
+                return {**cand, "_enclosure": enclosure} if enclosure else cand
+        return cand
 
     def _resolve_and_download(self, cand: Dict[str, Any], rule: Dict[str, Any],
                               delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

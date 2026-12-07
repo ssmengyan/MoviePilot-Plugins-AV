@@ -13,6 +13,7 @@ README 的「安装」一节）。
 """
 
 import asyncio
+import functools
 import hashlib
 import json
 import threading
@@ -22,18 +23,19 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import quote
 
 from fastapi import Request, Response
+from fastapi.responses import JSONResponse
 
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
-from . import btsources, cache, emby, imgproxy, notify, paths, projection, ptsquare, scoring
+from . import btsources, cache, emby, imgproxy, notify, paths, projection, ptsquare, recipevault, scoring
 from .client import JavdbClient, mask, reset as reset_javdb_state
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
 from .ratelimit import RateLimiter
 from .schedule import host_kwargs
 from .store import Store
-from .tasks import TaskEngine, merge_rule, wash_mode_of
+from .tasks import DEFAULT_MEDIA_ROOTS, TaskEngine, merge_rule, wash_mode_of
 
 PLUGIN_ID = "AVHelper"
 DEFAULT_PROXY = ""
@@ -81,6 +83,7 @@ size_text = cache.size_text
 is_keep_file = cache.is_keep_file
 _unique_size = cache.unique_size
 public_tasks = projection.public_tasks
+public_task = projection.public_task
 _big_cover = projection.big_cover
 
 _NAMEMAP_TRIED = False
@@ -188,6 +191,8 @@ class AVHelper(_PluginBase):
     _proxy = DEFAULT_PROXY
     _javdb_bin = ""
     _data_root = ""
+    #: `data_root` 配置被拒收时的原因（空串 = 配置可用）；`init_plugin()` 写日志 + 发通知
+    _data_root_warning = ""
     _cache_max_gb = paths.DEFAULT_CACHE_MAX_GB
     _client: Optional[JavdbClient] = None
     _store: Optional[Store] = None
@@ -226,6 +231,7 @@ class AVHelper(_PluginBase):
         self._media_server_type = "auto"
         self._media_library_filter = ""
         self._data_root = ""
+        self._data_root_warning = ""
         self._cache_max_gb = paths.DEFAULT_CACHE_MAX_GB
         if config:
             self._enabled = bool(config.get("enabled"))
@@ -237,11 +243,15 @@ class AVHelper(_PluginBase):
             self._media_server_type = emby.normalize_server_type(config.get("media_server_type"))
             self._media_library_filter = str(config.get("media_library_filter") or "").strip()
             self._cache_max_gb = paths.cache_limit_gb(config.get("cache_max_gb"))
-        paths.configure(
+        # 安全批次一 M-7：`data_root` 不再原样接受 —— 危险目录（`/config`、`/app`…）与被拒时
+        # 静默回落都收在 `paths.root_issue()` / `paths.configure()` 一处，返回的原因要告警。
+        self._data_root_warning = paths.configure(
             data_root=self._data_root,
             javdb_bin=self._javdb_bin,
             fallback_root=self.get_data_path(),
+            protect=DEFAULT_MEDIA_ROOTS,
         )
+        recipevault.reset()
 
         self._store = Store()
         self._store.init()
@@ -264,6 +274,12 @@ class AVHelper(_PluginBase):
             f"代理 {mask(self._proxy) if self._proxy else '未配置（直连）'}"
         )
         self.drop_fail_cache()
+        if self._data_root_warning:
+            # 只写日志不够：用户看不到容器日志。设置台「通知」抽屉里的这条记录就是告警落点。
+            try:
+                self._notifier.info("数据目录配置被拒绝", self._data_root_warning)
+            except Exception as error:
+                logger.warning(f"AVHelper 数据目录告警推送失败：{error}")
         try:
             self.namemap_module()
         except Exception as error:
@@ -655,7 +671,47 @@ class AVHelper(_PluginBase):
     # ---------- API 注册 ----------
 
     def get_api(self) -> List[Dict[str, Any]]:
-        """返回插件 API 列表：只有 `/img` 匿名，其余一律 bear 鉴权。"""
+        """返回插件 API 列表：只有 `/img` 匿名，其余一律 bear 鉴权。
+
+        **返回体统一出口**（安全批次一 H-1）：注册时给每条端点的 endpoint 包一层
+        `_public_response()`，返回体里任何 `task` / `tasks` 都先过 `projection.public_tasks()`。
+        换票配方（`_enclosure`）只该留在服务端；新增端点自动覆盖，不必再记一次。
+        """
+        return [
+            {**api, "endpoint": self._public_response(api.get("endpoint"))}
+            for api in self._routes()
+        ]
+
+    @staticmethod
+    def _public_response(endpoint: Any) -> Any:
+        """把端点包成「返回体剥掉服务端字段」的版本（幂等，已包过就原样返回）。
+
+        `functools.wraps` 不只为了名字：FastAPI 用 `inspect.signature(endpoint)` 定参数表，
+        它认 `__wrapped__`，所以包一层不会把 `request: Request` 变成查询参数；同步端点包同步、
+        异步端点包异步，`/img` 这类直接返回 `Response` 的端点由 `sanitize_payload()` 透传。
+        """
+        if not callable(endpoint):
+            return endpoint
+        if getattr(endpoint, "__avh_public__", False):
+            return endpoint
+        sanitize = projection.sanitize_payload
+        if asyncio.iscoroutinefunction(endpoint):
+            @functools.wraps(endpoint)
+            async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+                return sanitize(await endpoint(*args, **kwargs))
+
+            wrapper: Any = async_wrapper
+        else:
+            @functools.wraps(endpoint)
+            def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+                return sanitize(endpoint(*args, **kwargs))
+
+            wrapper = sync_wrapper
+        wrapper.__avh_public__ = True
+        return wrapper
+
+    def _routes(self) -> List[Dict[str, Any]]:
+        """端点定义清单（`get_api()` 会再给每条包上统一响应出口）。"""
         return [
             {
                 "path": "/img",
@@ -842,10 +898,11 @@ class AVHelper(_PluginBase):
             {
                 "path": "/media-libraries",
                 "endpoint": self.api_media_libraries,
-                "methods": ["GET"],
+                "methods": ["POST"],
                 "auth": "bear",
                 "summary": "媒体服务器库列表探测",
-                "description": "?server_type=&host=&apikey=&library_filter=：可用草稿参数先试一次",
+                "description": "POST {server_type?, host?, library_filter?}：host 必须是已保存的地址；"
+                               "密钥一律用已保存的（不接受客户端传入，也不进查询串）",
             },
             {
                 "path": "/magnet-download",
@@ -1864,34 +1921,70 @@ class AVHelper(_PluginBase):
             return {"success": False, "id": item_id, "message": "item_id 无效"}
         return await asyncio.to_thread(self._refresh_library_item, item_id, replace)
 
-    async def api_media_libraries(self, request: Request) -> Dict[str, Any]:
-        """`GET /media-libraries`：探测媒体服务器上的库列表（Emby / Jellyfin 通用）。
+    async def api_media_libraries(self, request: Request) -> Any:
+        """`POST /media-libraries`：探测媒体服务器上的库列表（Emby / Jellyfin 通用）。
 
-        支持四个可选查询参数 `server_type` / `host` / `apikey` / `library_filter`：
-        用户可以在设置台**保存之前**先用草稿里的连接参数点一下「读取媒体库」实测；
-        没传的项回落当前已生效的配置。内部网络调用一律 `to_thread`。
+        安全批次一（H-2 / M-2）之后的请求契约：
+
+        * **只接受 POST + 请求体**。以前是 `GET ?apikey=…`，媒体服务器密钥会跟着 uvicorn /
+          反代的访问日志、浏览器历史一起落盘（旧前端打 GET 会得到 405，不会再写出密钥）；
+        * **不从请求里读密钥**，一律用已保存的那一份 —— 客户端因此不需要（也不允许）预填；
+        * `host` 只能是与已保存配置一致的那个地址（或留空）：以前任意 host 都可以，插件会
+          带着已保存的 Emby 密钥去访问它（内网 SSRF + 密钥外泄）。
+
+        请求体 `{server_type?, host?, library_filter?}`，缺的项回落当前已生效的配置；
+        内部网络调用一律 `to_thread`。
         """
-        query = getattr(request, "query_params", {}) or {}
-
-        def opt(name: str) -> Optional[str]:
-            return str(query.get(name)) if name in query else None
-
-        return await asyncio.to_thread(
+        payload = await self._json_body(request)
+        result = await asyncio.to_thread(
             self._probe_media_libraries,
-            opt("server_type"), opt("host"), opt("apikey"), opt("library_filter"),
+            str(payload.get("server_type") or "") or None,
+            str(payload.get("host") or "") or None,
+            None,
+            (str(payload.get("library_filter")) if "library_filter" in payload
+             and payload.get("library_filter") is not None else None),
         )
+        status = int(result.pop("_status", 200) or 200)
+        if status != 200:
+            # 明确的 4xx：旧前端 / 手工调用能看懂原因，不需要去看日志
+            return JSONResponse(status_code=status, content=result)
+        return result
 
     def _probe_media_libraries(self, server_type: Optional[str] = None,
                                host: Optional[str] = None, apikey: Optional[str] = None,
                                library_filter: Optional[str] = None) -> Dict[str, Any]:
-        """同步探测媒体库清单（`/media-libraries` 的实现；不碰索引缓存）。"""
+        """同步探测媒体库清单（`/media-libraries` 的实现；不碰索引缓存）。
+
+        `apikey` 参数**保留但不再使用**：接口层不传客户端给的值（见 `api_media_libraries()`
+        的说明），旧调用方也传不进来 —— 这里只为了不破坏信号与既有单测的调用形状。
+        校验失败时在返回体里带 `_status`，由接口层转成真 4xx。
+        """
         kind, cur_host, cur_key = self._media_conn()
         want = emby.normalize_server_type(server_type) if str(server_type or "").strip() else kind
-        use_host = str(host or "").strip() or cur_host
-        use_key = str(apikey or "").strip() or cur_key
+        resolved = emby.resolve_server_type(want)
+        raw_host = str(host or "").strip()
+        issue = emby.host_issue(raw_host)
+        if issue:
+            return {
+                "success": False, "ready": False, "serverType": resolved, "libraries": [],
+                "_status": 400,
+                "message": f"媒体服务器地址不合规（{issue}）：请填形如 http://emby.example:8096 的地址",
+            }
+        if raw_host and not emby.same_host(raw_host, cur_host, want):
+            # 已保存的 host 是唯一可信目标：对不上就不发请求，已保存的密钥一步都不出网
+            return {
+                "success": False, "ready": False, "serverType": resolved, "libraries": [],
+                "_status": 400,
+                "message": ("还没有可用的已保存地址：请先保存媒体服务器地址与密钥，"
+                            "「读取媒体库」不会带着密钥去探测未保存的主机"
+                            if not str(cur_host or "").strip() else
+                            "地址与已保存的配置不一致：请先点「保存修改」，"
+                            "「读取媒体库」只会用已保存的地址与密钥"),
+            }
+        use_host = cur_host or raw_host
+        use_key = cur_key
         use_filter = (str(library_filter).strip() if library_filter is not None
                       else self._media_library_filter)
-        resolved = emby.resolve_server_type(want)
         if not use_host or not use_key:
             return {
                 "success": False,
@@ -1901,8 +1994,8 @@ class AVHelper(_PluginBase):
                 "message": "媒体服务器未配置：请填地址与 API 密钥，或复用 MoviePilot 媒体服务器",
             }
         try:
-            library = emby.EmbyLibrary(use_host, use_key, server_type=want,
-                                       library_filter=use_filter)
+            library = emby.EmbyLibrary(emby.normalize_host(use_host, want), use_key,
+                                       server_type=want, library_filter=use_filter)
             rows = library.list_libraries()
         except Exception as error:
             logger.error(f"AVHelper 探测媒体库失败：{error}")
@@ -2283,7 +2376,7 @@ class AVHelper(_PluginBase):
         )
         return {
             "success": True,
-            "task": task,
+            "task": public_task(task),
             "message": f"搜到 {len(task.get('cands') or [])} 个候选",
         }
 

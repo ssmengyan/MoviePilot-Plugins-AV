@@ -518,11 +518,13 @@ class TestMediaLibrariesApi:
         routes = {route["path"]: route for route in api_mod.AVHelper().get_api()}
         route = routes.get("/media-libraries")
         assert route is not None
-        assert route["methods"] == ["GET"]
+        # M-2：只认 POST，旧 GET 由宿主回 405（不再把密钥写进访问日志）
+        assert route["methods"] == ["POST"]
         assert route["auth"] == "bear"
         assert str(route["summary"]).strip()
 
-    def test_endpoint_uses_draft_params(self, api_mod, store, monkeypatch):
+    def test_endpoint_uses_saved_connection_not_draft_key(self, api_mod, store, monkeypatch):
+        """H-2 / M-2：请求只能指向**已保存**的服务器，密钥一律用已保存的那份。"""
         seen = {}
 
         class FakeLibrary:
@@ -540,10 +542,14 @@ class TestMediaLibrariesApi:
         plugin = api_mod.AVHelper()
         plugin._enabled = True
         plugin._store = store
-        request = FakeRequest(method="GET", query={
+        plugin._emby_host = "http://jellyfin.example.test:8096"
+        plugin._emby_apikey = KEY
+        plugin._media_server_type = "jellyfin"
+        request = FakeRequest(method="POST", body={
             "server_type": "jellyfin",
-            "host": "http://jellyfin.example.test:8096",
-            "apikey": KEY,
+            # 与已保存的一致（只差尾斜杠）：归一后同一台，应当放行
+            "host": "http://jellyfin.example.test:8096/",
+            "apikey": "attacker-supplied-key",
             "library_filter": "自建库",
         })
         result = call(plugin.api_media_libraries(request))
@@ -552,10 +558,67 @@ class TestMediaLibrariesApi:
         assert result["libraries"][0]["name"] == "自建库"
         assert seen == {
             "host": "http://jellyfin.example.test:8096",
+            # 请求体里的 apikey 不认：只用已保存的密钥（否则就是把它送给调用方指定的主机）
             "apikey": KEY,
             "server_type": "jellyfin",
             "library_filter": "自建库",
         }
+
+    def test_foreign_host_is_rejected_without_network(self, api_mod, store, monkeypatch):
+        """H-2：伪造 host（含内网/元数据/userinfo/带查询串）一律 4xx 且不发请求。"""
+        calls = []
+
+        class FakeLibrary:
+            def __init__(self, *args, **kwargs):
+                calls.append((args, kwargs))
+
+            def list_libraries(self):
+                return []
+
+        monkeypatch.setattr(api_mod.emby, "EmbyLibrary", FakeLibrary)
+        plugin = api_mod.AVHelper()
+        plugin._enabled = True
+        plugin._store = store
+        plugin._emby_host = "http://jellyfin.example.test:8096"
+        plugin._emby_apikey = KEY
+        plugin._media_server_type = "jellyfin"
+        bad_hosts = (
+            "http://169.254.169.254",
+            "http://jellyfin.example.test@evil.example:8096",
+            "http://jellyfin.example.test:8096/?apikey=leak",
+            "http://jellyfin.example.test:8096/#frag",
+            "http://jellyfin.example.test:8096\nX-Injected: 1",
+            "file:///etc/passwd",
+            "http://127.0.0.1:3001/api/v1/plugin/AVHelper/bootstrap",
+        )
+        for host in bad_hosts:
+            response = call(plugin.api_media_libraries(
+                FakeRequest(method="POST", body={"host": host})))
+            assert getattr(response, "status_code", None) == 400, host
+            assert calls == [], host
+
+    def test_query_apikey_is_ignored(self, api_mod, store, monkeypatch):
+        """M-2：查询串里的 `apikey` 不再被读取（旧链接/反代日志里的密钥不会再生效）。"""
+        seen = {}
+
+        class FakeLibrary:
+            def __init__(self, host="", apikey="", **kwargs):
+                seen.update(host=host, apikey=apikey)
+                self.server_type = "emby"
+
+            def list_libraries(self):
+                return []
+
+        monkeypatch.setattr(api_mod.emby, "EmbyLibrary", FakeLibrary)
+        plugin = api_mod.AVHelper()
+        plugin._enabled = True
+        plugin._store = store
+        plugin._emby_host = "http://198.51.100.10:8096"
+        plugin._emby_apikey = KEY
+        result = call(plugin.api_media_libraries(
+            FakeRequest(method="POST", query={"apikey": "from-query"}, body={})))
+        assert result["success"] is True
+        assert seen == {"host": "http://198.51.100.10:8096", "apikey": KEY}
 
     def test_endpoint_without_config_returns_message(self, api_mod, store, monkeypatch):
         monkeypatch.setattr(api_mod.emby, "mp_media_server_conf",
@@ -565,7 +628,7 @@ class TestMediaLibrariesApi:
         plugin._store = store
         plugin._emby_host = ""
         plugin._emby_apikey = ""
-        result = call(plugin.api_media_libraries(FakeRequest(method="GET", query={})))
+        result = call(plugin.api_media_libraries(FakeRequest(method="POST", body={})))
         assert result["success"] is False
         assert result["ready"] is False
         assert result["libraries"] == []

@@ -24,6 +24,8 @@ class FakeRequestUtils:
 
     def __init__(self, *args, **kwargs):
         self.timeout = kwargs.get("timeout")
+        # M-3：`RequestUtils(...)` 的构造参数（主要是 `verify`）要能被用例读到
+        self.verify = kwargs.get("verify")
         self.calls = []
         self.routes = {}
         self.hits = {}
@@ -71,6 +73,8 @@ def fake_http(emby_mod, monkeypatch):
     inst = FakeRequestUtils()
 
     def factory(*args, **kwargs):
+        # 每次构造都把 kwargs 记下来（`verify` 就靠这条路断言）
+        inst.verify = kwargs.get("verify")
         return inst
 
     monkeypatch.setattr(emby_mod, "RequestUtils", factory)
@@ -96,6 +100,46 @@ def boom_http(emby_mod, monkeypatch):
 
 def _client(emby_mod, host="http://emby.test:8096", apikey="KEY"):
     return emby_mod.EmbyClient(host, apikey)
+
+
+class TestTlsVerification:
+    """M-3：媒体服务器请求必须显式 `verify=True`。
+
+    宿主 `RequestUtils` 的构造参数默认是 `verify=False`（MP v3 源码），不写就是关 TLS 校验；
+    这里的假 HTTP 层把 kwargs 记下来，盯住两处调用点（读写两侧）都不会退回去。
+    """
+
+    def test_library_reader_requests_with_verify(self, emby_mod, fake_http):
+        lib = emby_mod.EmbyLibrary("http://emby.test:8096", "KEY", server_type="emby")
+        fake_http.on("get", "/emby/Library/VirtualFolders", FakeReply(200, payload=[
+            {"ItemId": "11311", "Name": "JAV", "CollectionType": "movies",
+             "Locations": ["/media/9kg/avi"]},
+        ]))
+        rows = lib.list_libraries()
+        assert [row["name"] for row in rows] == ["JAV"]
+        assert fake_http.verify is True
+
+    def test_write_client_requests_with_verify(self, emby_mod, fake_http):
+        client = _client(emby_mod)
+        fake_http.on("post", "/emby/Library/Refresh", FakeReply(204))
+        assert client.refresh_library() is True
+        assert fake_http.verify is True
+
+
+class TestLogScrubbing:
+    """M-2：进日志的异常文本里的 `apikey=` / `token=` / `X-Emby-Token:` 一律抹成 `***`。"""
+
+    def test_query_and_header_forms_are_redacted(self, emby_mod):
+        text = emby_mod._scrub(
+            'HTTP 401 for url: http://emby/Items?apikey=SECRETKEY&api_key=OTHER '
+            'headers {"X-Emby-Token": "TOPSECRET"} Authorization: MediaBrowser Token="abc"'
+        )
+        for leaked in ("SECRETKEY", "OTHER", "TOPSECRET", "abc"):
+            assert leaked not in text, leaked
+        assert "apikey=***" in text and "X-Emby-Token\": \"***" in text
+
+    def test_plain_text_is_untouched(self, emby_mod):
+        assert emby_mod._scrub("connection reset by peer") == "connection reset by peer"
 
 
 class TestEmbyClientRefreshItem:

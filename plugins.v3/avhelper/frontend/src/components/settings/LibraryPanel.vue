@@ -7,8 +7,10 @@
  * 2. **地址与 API 密钥**：两栏都空 = 复用 MoviePilot「设置 → 媒体服务器」里已启用的一台；
  * 3. **目标媒体库筛选**：库名 / 库 ID / 路径前缀（逗号分隔）。留空 = 按库名与路径自动认专用库。
  *
- * 「读取媒体库」按钮拿**当前草稿**的连接参数调 `GET plugin/media-libraries`，因此用户不必先保存
- * 就能验证参数对不对；返回的库清单渲染成可点的芯片，点一下把库名写进筛选（再点取消）。
+ * 「读取媒体库」按钮拿**已保存**的连接参数调 `POST plugin/media-libraries`（安全批次一 M-2：
+ * 密钥不进查询串，也不再由前端传 —— 后端只用已保存的那一份，且只允许探测已保存的地址）。
+ * 因此用户改了地址或密钥后要先「保存修改」再点读取；返回的库清单渲染成可点的芯片，
+ * 点一下把库名写进筛选（再点取消）。
  *
  * 数据归属：宿主配置，点「保存修改」时走 `onSaveHost`（宿主接 `save` 就由宿主 PUT）。
  */
@@ -42,7 +44,7 @@ const showKey = ref(false)
 const probing = ref(false)
 const probeError = ref('')
 
-/** 一次探测回来的库清单（`GET /media-libraries` 的 `libraries`）。 */
+/** 一次探测回来的库清单（`POST /media-libraries` 的 `libraries`）。 */
 interface LibraryRow {
   id?: string
   name?: string
@@ -115,24 +117,28 @@ function locationText(row: LibraryRow): string {
   return list.length > 1 ? `${list[0]} +${list.length - 1}` : list[0]!
 }
 
-/** 「读取媒体库」：用**草稿里的**参数实测一次（不必先保存）。 */
+/** 「读取媒体库」：用**已保存**的地址与密钥实测一次（改完地址要先保存）。
+ *
+ * 请求体只带 `server_type` / `host` / `library_filter` —— **不传密钥**（后端只用已保存的
+ * 那一份，否则就是把 Emby/Jellyfin 的 Key 交给调用方指定的主机）。`host` 是草稿值，
+ * 后端会比对已保存的地址：不一致时回 400，界面把原因原样显示出来。
+ */
 async function probe(): Promise<void> {
   if (probing.value) return
   const client = props.api
-  if (!client || typeof client.get !== 'function') {
+  if (!client || typeof client.post !== 'function') {
     t.warning('宿主请求器不可用')
     return
   }
   probing.value = true
   probeError.value = ''
   try {
-    const params = {
+    const body = {
       server_type: props.config.media_server_type,
       host: str(props.config.emby_host).trim(),
-      apikey: str(props.config.emby_apikey).trim(),
       library_filter: str(props.config.media_library_filter).trim(),
     }
-    const res: any = await client.get('plugin/media-libraries', { params })
+    const res: any = await client.post('plugin/media-libraries', body)
     const payload: any = unwrap<any>(res) || {}
     if (payload.success === false) {
       libraries.value = []
@@ -243,6 +249,10 @@ async function probe(): Promise<void> {
           :loading="probing"
           @click="probe"
         >读取媒体库</v-btn>
+      </div>
+
+      <div class="text-caption text-medium-emphasis mt-1">
+        读取用的是 <strong>已保存</strong> 的地址与密钥；改了地址或密钥请先点「保存修改」。
       </div>
 
       <div v-if="probeError" class="text-caption text-warning mt-2">{{ probeError }}</div>
