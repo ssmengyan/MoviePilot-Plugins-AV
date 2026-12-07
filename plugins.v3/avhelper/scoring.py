@@ -420,8 +420,8 @@ def _version_tier(cand: Dict[str, Any], rule: Dict[str, Any]) -> int:
     """排序用的版本档（数字越小档位越高）：AI 破解 > 无码/破解 > 普通。
 
     镜像 `score_candidate` 的 `if ai... elif uncensored...` 口径：`preferAiUncensored`
-    关掉时 AI 破解候选落到无码档、按 `preferUncensored` 判定；两个开关都关时所有候选
-    同档，排序与旧版完全一致（可回退）。
+    关掉时 AI 破解候选落到无码档、按 `preferUncensored` 判定（默认关）；两个开关都关时
+    所有候选同档，排序退回没有版本档时的口径（可回退）。
     """
     if cand.get("aiUncensored") and rule.get("preferAiUncensored", True):
         return 0
@@ -431,20 +431,22 @@ def _version_tier(cand: Dict[str, Any], rule: Dict[str, Any]) -> int:
 
 
 def rank_candidates(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """给全部候选打分并排序：通过优先，其次分辨率档、版本档（AI 破解 / 无码）、
-    多源优先级 + 分数，首个通过的标记为推荐。
+    """给全部候选打分并排序：通过优先，其次分辨率档、PT/BT 与源优先级、版本档
+    （AI 破解 / 无码）与分数，首个通过的标记为推荐。
 
     排序口径（v1.1.0 阶段三，Issue #5；「优先」开关的硬优先档）：
 
     * 合格（`pass`）永远排在前面；
     * **分辨率档**：由 `rule.res` 与候选 `res` 决定，口径与打分一致（策略首选档 >
       次选档 > 其余），保证「4K 优先」不被 AI 破解层压过；
-    * **版本档**：`preferAiUncensored` 开启时，AI 破解候选排在同分辨率档内所有
-      非 AI 破解候选之前；`preferUncensored` 同层次之（AI 破解档高于无码/破解档），
+    * **PT/BT 与源优先级**（仅 `rule.preferPtOverBt` 开，默认开）：同分辨率档内
+      **PT 先于 BT**，外部 BT 源之间按 `sourcePriority` 升序；这一层在版本档之前，
+      所以 PT 普通种压过 BT 的 AI 破解磁力。关掉它则该层不生效，同分辨率档内改按
+      版本档 → 分数 → 外部源优先级混排；
+    * **版本档**：`preferAiUncensored` 开启时，AI 破解候选排在同分辨率同 PT/BT 档内
+      所有非 AI 破解候选之前；`preferUncensored` 同层次之（AI 破解档高于无码/破解档），
       两个开关都关时该层全等；
-    * `rule.preferPtOverBt`（默认开）：同分辨率同版本档内 **PT 先于 BT**，外部 BT
-      源之间按 `sourcePriority` 升序，同优先级按分数降序；
-    * 关掉它则同档内纯按分数与源优先级混排（用户想“只看哪条更好”时用）。
+    * 最后按匹配分降序（相同时 PT 略优）。
 
     分数本身不动：`score_candidate` 仍是 0-100 的可解释明细，档位只加在排序上，
     界面展示的匹配分不会因此跳变。
@@ -468,8 +470,8 @@ def rank_candidates(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> List[D
         is_pt = cand.get("src") == "PT"
         if prefer_pt:
             if is_pt:
-                return (passed, res_tier, ver_tier, 0, 0, score, priority)
-            return (passed, res_tier, ver_tier, 1, priority, score, 0)
+                return (passed, res_tier, 0, 0, ver_tier, score, 0)
+            return (passed, res_tier, 1, priority, ver_tier, score, 0)
         return (passed, res_tier, ver_tier, score, priority, 0 if is_pt else 1)
 
     cands.sort(key=sort_key)

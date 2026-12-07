@@ -107,7 +107,7 @@ function toggleLibraryFilter(value, term) {
 const RULE_FALLBACK = {
   res: "1080p",
   mustCnsub: false,
-  preferUncensored: true,
+  preferUncensored: false,
   preferAiUncensored: true,
   allow4k: true,
   minSeeders: 3,
@@ -167,7 +167,7 @@ function toRuleState(raw) {
   return {
     res: res === "2160p" || res === "only4k" || res === "1080p" ? res : RULE_FALLBACK.res,
     mustCnsub: bool(src.mustCnsub, RULE_FALLBACK.mustCnsub),
-    preferUncensored: bool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
+    preferUncensored: pickBool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
     // 缺键回落 `true`（后端 `DEFAULT_RULE` 同值）；`false` / `'0'` / `'off'` 这类字符串布尔
     // 也必须归到关闭，否则老配置里存成 `"0"` 的开关会在界面上显示成打开。
     preferAiUncensored: pickBool(src.preferAiUncensored, RULE_FALLBACK.preferAiUncensored),

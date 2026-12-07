@@ -41,7 +41,9 @@ DEFAULT_RULE: Dict[str, Any] = {
     # 中字默认只加分不淘汰：AV 站上中字是少数（实测馒头成人区 240 条里仅 39 条带中字标记），
     # 默认「必须中字」会让绝大多数番号直接变成「没有合格候选」。想要硬门槛可在订阅规则里打开。
     "mustCnsub": False,
-    "preferUncensored": True,
+    # 破解 / 无码版优先默认关（2026-12-07）：开了它是版本档里的硬优先层，会压过分更高
+    # 的中字种；只影响缺键的规则（新装），已保存的显式值不迁移。
+    "preferUncensored": False,
     # AI 破解（`-LTX` / `-LXT` 模型破解）优先：默认开 —— 同番号的 AI 破解版通常画质与观感都更好，
     # 且与「破解 / 无码版优先」互斥计分（见 `scoring.score_candidate`）。
     "preferAiUncensored": True,
@@ -298,7 +300,7 @@ def merge_rule(rule: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     # 布尔字段要归一化：前端与 kv 里存的可能是 `"false"` / `"0"` / `"off"`，
     # 直接 `bool()` 会把它们全判成真（`preferAiUncensored` 缺省为真，写错值就是白开关）。
     merged["preferAiUncensored"] = pick_bool(merged.get("preferAiUncensored"), True)
-    merged["preferUncensored"] = pick_bool(merged.get("preferUncensored"), True)
+    merged["preferUncensored"] = pick_bool(merged.get("preferUncensored"), False)
     merged["maxPerDay"] = min(max(_int_or(merged.get("maxPerDay"), POLICY_MAX_PER_DAY), 1),
                               POLICY_MAX_PER_DAY)
     merged["minIntervalMin"] = max(_int_or(merged.get("minIntervalMin"), POLICY_MIN_INTERVAL_MIN),
@@ -1316,7 +1318,7 @@ class TaskEngine:
         result: Optional[Dict[str, Any]] = None
         if auto and (verdict["pt"] == "hit" or verdict["bt"] == "hit"):
             # `download()` 不传站点 = 取排序后 `picked` 的那条，也就是排序键下的第一条
-            # 合格候选（分辨率档 → 版本档 → PT/BT → 分数），不是单纯分数最高那条
+            # 合格候选（分辨率档 → PT/BT 与源优先级 → 版本档 → 分数），不是单纯分数最高那条
             result = self.download(str(task.get("id") or ""), image_base=image_base)
 
         downloaded = bool(result and result.get("ok"))

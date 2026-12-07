@@ -87,6 +87,31 @@ describe('toRuleState', () => {
   })
 })
 
+describe('preferUncensored（破解 / 无码版优先）', () => {
+  it('缺键回落 false，与后端 DEFAULT_RULE 同值（2026-12-07 默认改关）', () => {
+    expect(RULE_FALLBACK.preferUncensored).toBe(false)
+    expect(toRuleState({}).preferUncensored).toBe(false)
+    expect(toRuleState(null).preferUncensored).toBe(false)
+    expect(toRuleState({ preferUncensored: null }).preferUncensored).toBe(false)
+  })
+
+  it('已保存的显式值不迁移：true / "1" / "on" 仍为开', () => {
+    for (const value of [true, '1', 'on', 'yes']) {
+      expect(toRuleState({ preferUncensored: value }).preferUncensored).toBe(true)
+    }
+  })
+
+  it('关闭取值：false / "0" / "off"（含大小写）', () => {
+    for (const value of [false, '0', 'off', 'OFF', 'no', 'none']) {
+      expect(toRuleState({ preferUncensored: value }).preferUncensored).toBe(false)
+    }
+  })
+
+  it('无法识别的文本回落 false，不把开关误判成开启', () => {
+    expect(toRuleState({ preferUncensored: 'maybe' }).preferUncensored).toBe(false)
+  })
+})
+
 describe('preferAiUncensored（AI 破解优先）', () => {
   it('缺键回落 true，与后端 DEFAULT_RULE 同值', () => {
     expect(RULE_FALLBACK.preferAiUncensored).toBe(true)

@@ -12,10 +12,11 @@ export interface RuleState {
   /** 分辨率策略：`1080p` | `2160p`（4K 优先）| `only4k`（仅 4K）。 */
   res: string
   mustCnsub: boolean
-  /** 破解 / 无码版优先：同分辨率档内，破解 / 无码版排在普通版之前（后端 `scoring.py` 版本档）。 */
+  /** 破解 / 无码版优先（默认关）：同分辨率、同 PT/BT 档内，破解 / 无码版排在普通版之前
+   * （后端 `scoring.py` 版本档）。 */
   preferUncensored: boolean
-  /** AI 破解（`-LTX` / `-LXT` 等）优先：同分辨率档内的硬优先层，排在非 AI 破解候选之前；
-   * 与 `preferUncensored` 互斥取一（后端 `scoring.py`）。 */
+  /** AI 破解（`-LTX` / `-LXT` 等）优先（默认开）：同分辨率、同 PT/BT 档内的硬优先层，
+   * 排在非 AI 破解候选之前；与 `preferUncensored` 互斥取一（后端 `scoring.py`）。 */
   preferAiUncensored: boolean
   allow4k: boolean
   minSeeders: number
@@ -296,7 +297,7 @@ export interface CheckInfo {
 export const RULE_FALLBACK: RuleState = {
   res: '1080p',
   mustCnsub: false,
-  preferUncensored: true,
+  preferUncensored: false,
   preferAiUncensored: true,
   allow4k: true,
   minSeeders: 3,
@@ -386,7 +387,7 @@ export function toRuleState(raw: unknown): RuleState {
   return {
     res: res === '2160p' || res === 'only4k' || res === '1080p' ? res : RULE_FALLBACK.res,
     mustCnsub: bool(src.mustCnsub, RULE_FALLBACK.mustCnsub),
-    preferUncensored: bool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
+    preferUncensored: pickBool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
     // 缺键回落 `true`（后端 `DEFAULT_RULE` 同值）；`false` / `'0'` / `'off'` 这类字符串布尔
     // 也必须归到关闭，否则老配置里存成 `"0"` 的开关会在界面上显示成打开。
     preferAiUncensored: pickBool(src.preferAiUncensored, RULE_FALLBACK.preferAiUncensored),

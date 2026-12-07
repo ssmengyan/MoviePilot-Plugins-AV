@@ -300,6 +300,31 @@ class TestPolicyLimits:
         assert "≥240 分钟" in why
 
 
+# ---------- 4.1 规则默认值（2026-12-07：破解 / 无码版优先改关） ----------
+
+
+class TestRuleDefaults:
+    """只改缺键默认值，已保存的显式值不迁移（主人自己的配置照旧）。"""
+
+    def test_uncensored_preference_defaults_off(self, tasks_mod):
+        assert tasks_mod.DEFAULT_RULE["preferUncensored"] is False
+        assert tasks_mod.merge_rule({})["preferUncensored"] is False
+        assert tasks_mod.merge_rule(None)["preferUncensored"] is False
+        assert tasks_mod.merge_rule({"preferUncensored": "maybe"})["preferUncensored"] is False
+
+    def test_saved_uncensored_preference_wins(self, tasks_mod):
+        for value in (True, 1, "1", "on", "yes"):
+            assert tasks_mod.merge_rule({"preferUncensored": value})["preferUncensored"] is True
+
+    def test_saved_off_values_normalized(self, tasks_mod):
+        for value in (False, 0, "0", "off", "no", "none"):
+            assert tasks_mod.merge_rule({"preferUncensored": value})["preferUncensored"] is False
+
+    def test_ai_preference_default_stays_true(self, tasks_mod):
+        assert tasks_mod.DEFAULT_RULE["preferAiUncensored"] is True
+        assert tasks_mod.merge_rule({})["preferAiUncensored"] is True
+
+
 # ---------- 5. 分辨率策略真正生效（0.6.0 顺带修） ----------
 
 

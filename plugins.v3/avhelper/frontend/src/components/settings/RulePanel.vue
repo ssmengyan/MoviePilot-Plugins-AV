@@ -192,7 +192,7 @@ function pickConfirm(): void {
         color="primary"
         inset
         label="破解 / 无码版优先"
-        hint="同分辨率档内硬优先：破解 / 无码版排在普通版之前（匹配分不变，只影响排序）"
+        hint="同分辨率、同 PT/BT 档内硬优先：破解 / 无码版排在普通版之前（匹配分不变，只影响排序）"
         persistent-hint
         class="mb-1"
         @update:model-value="(value: any) => patch('preferUncensored', value === true)"
@@ -203,7 +203,7 @@ function pickConfirm(): void {
         color="primary"
         inset
         label="AI 破解（LTX）优先"
-        hint="同分辨率档内硬优先：AI 破解版排在所有非 AI 破解版之前（匹配分不变，只影响排序）"
+        hint="同分辨率、同 PT/BT 档内硬优先：AI 破解版排在所有非 AI 破解版之前（匹配分不变，只影响排序）"
         persistent-hint
         class="mb-3"
         @update:model-value="(value: any) => patch('preferAiUncensored', value === true)"
@@ -284,7 +284,7 @@ function pickConfirm(): void {
         hide-details
         inset
         label="合格候选 PT 优先于 BT"
-        hint="关闭后同档内按总分与外部源优先级混排（分辨率档、版本档仍生效）"
+        hint="开启时 PT 候选排在 BT 之前（BT 的 AI 破解种也不例外）；关闭后同分辨率档内按版本档、分数与外部源优先级混排"
         persistent-hint
         class="mb-3"
         @update:model-value="(value: any) => patch('preferPtOverBt', value === true)"

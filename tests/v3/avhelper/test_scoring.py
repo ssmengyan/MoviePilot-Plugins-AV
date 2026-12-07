@@ -239,11 +239,12 @@ class TestRanking:
 
 
 class TestRankTiers:
-    """排序硬优先档：通过与否 → 分辨率档 → 版本档（AI 破解 > 无码/破解）→ PT/BT 与源优先级 → 分数。
+    """排序硬优先档：通过与否 → 分辨率档 → PT/BT 与源优先级 → 版本档（AI 破解 > 无码/破解）→ 分数。
 
     回归来源：用户反馈「AI 破解（LTX）优先」不生效 —— 旧实现里它只是 +16 的加分，
     任何中字种（+32）都能把它压过去（ATID-712：中字 76 分 vs AI 破解 60 分，被推荐的
-    却是中字那条）。修复后版本档是同分辨率档内的硬优先层，**分数本身不动**。
+    却是中字那条）。修复后版本档是同分辨率、同 PT/BT 档内的硬优先层，**分数本身不动**；
+    2026-12-07 主人拍板：PT/BT 层提到版本档之前（PT 普通种压过 BT 的 AI 破解磁力）。
     """
 
     @staticmethod
@@ -313,15 +314,13 @@ class TestRankTiers:
         assert k4k["picked"] is True
         assert ltx_1080["picked"] is False
 
-    def test_version_tier_ahead_of_pt_bt(self):
-        """PT 非 LTX vs BT LTX（`preferPtOverBt` 开）：BT LTX 那条被推荐。
+    def test_pt_tier_ahead_of_version_tier(self):
+        """PT 普通 vs BT LTX（`preferPtOverBt` 开）：PT 那条被推荐。
 
-        选定行为与理由：**版本档高于 PT/BT 层**。用户明确开了「AI 破解优先」，硬档
-        表达的是「同分辨率档内只要有 AI 破解版就先选它」；`preferPtOverBt` 只是版本
-        档相同时的次级排序。若反过来把 PT/BT 放在版本档之前，这个开关又会退化成
-        能被 PT + 中字压过的小额加分（本次反馈的缺陷）。BT 侧用做种数未知的磁力
-        候选（不因此淘汰），其分数（43）仍低于 PT 侧（80）—— 决定先后的是档位，
-        不是分数。
+        2026-12-07 主人口径：**PT/BT 层排在版本档之前** ——「合格候选 PT 优先于 BT」
+        开着时，PT 的普通种压过 BT 的 AI 破解磁力；版本档只在同分辨率、同 PT/BT 档
+        内生效。BT 侧用做种数未知的磁力候选（不因此淘汰），它分数 43 低于 PT 的 80，
+        但决定先后的是 PT/BT 层，不是分数或版本档。
         """
         pt = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": True,
               "uncensored": False, "aiUncensored": False, "pref": False,
@@ -333,12 +332,28 @@ class TestRankTiers:
                                          rule(mustCnsub=False, preferUncensored=False,
                                               preferAiUncensored=True,
                                               preferPtOverBt=True))
-        assert ranked[0] is bt
-        assert bt["picked"] is True
-        assert pt["picked"] is False
+        assert ranked[0] is pt
+        assert pt["picked"] is True
+        assert bt["picked"] is False
         # 分数本身不动：PT 80（1080P30+中字32+PT8+做种10）、BT 43（1080P30+AI16+BT-6+免费3）
         assert pt["score"] == 80
         assert bt["score"] == 43
+
+    def test_version_tier_applies_when_prefer_pt_off(self):
+        """关掉 `preferPtOverBt`：同分辨率档内版本档仍生效（BT LTX 压过 PT 普通）。"""
+        pt = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": True,
+              "uncensored": False, "aiUncensored": False, "pref": False,
+              "seeders": 100, "free": False}
+        bt = scoring.candidate_from_magnet({"hash": "d" * 40,
+                                            "name": "SNIS-896-LTX 1080p",
+                                            "size": 5000, "seeders": 0})
+        ranked = scoring.rank_candidates([pt, bt],
+                                         rule(mustCnsub=False, preferUncensored=False,
+                                              preferAiUncensored=True,
+                                              preferPtOverBt=False))
+        assert ranked[0] is bt
+        assert bt["picked"] is True
+        assert pt["picked"] is False
 
     def test_version_tier_ai_ahead_of_uncensored(self):
         """同分辨率档内的版本档次序：AI 破解（0）> 无码/破解（1）> 普通（2）。"""

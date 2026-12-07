@@ -2,7 +2,7 @@ const PENDING_TASK_STATE = "await";
 const RULE_FALLBACK = {
   res: "1080p",
   mustCnsub: false,
-  preferUncensored: true,
+  preferUncensored: false,
   allow4k: true,
   minSeeders: 3,
   sites: [],
