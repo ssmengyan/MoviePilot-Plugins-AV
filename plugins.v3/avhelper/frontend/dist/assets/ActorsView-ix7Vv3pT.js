@@ -9,7 +9,7 @@ import { h as hostToast, e as errorText } from './usePluginApi-mpNguEGY.js';
 import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
-import { w as warmImage, c as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-Dml8RdtG.js';
+import { w as warmImage, a as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-BsylgYkz.js';
 import { n as normalizeCacheScope, a as setBounded, C as CACHE_LIMITS, r as registerCache } from './cacheScope-Clc5Ia5R.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { i as isSeenOrOwned, a as seenBadge } from './filmMemory-bAgBG8op.js';

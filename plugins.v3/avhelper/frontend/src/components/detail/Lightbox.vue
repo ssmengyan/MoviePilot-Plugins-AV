@@ -323,13 +323,17 @@ defineExpose({ openAt, step, close, isOpen })
       @wheel.prevent="onWheel"
       @pointerdown="onBackdropPointerDown"
     >
+      <!-- `referrerpolicy="no-referrer"`：灯箱里既可能是插件 /img 代理地址，也可能是外链长图；
+           带 Referer 时图床直接 403（FND-013）。与详情里的 `<img>` 保持同一条纪律。 -->
       <img
         ref="imgEl"
         class="avh-lb__img"
         :src="list[idx] || ''"
         :style="imgStyle"
         alt=""
+        referrerpolicy="no-referrer"
         draggable="false"
+        decoding="async"
         @error="onImgError"
         @load="onImgLoad"
         @dblclick.stop="onDblclick"

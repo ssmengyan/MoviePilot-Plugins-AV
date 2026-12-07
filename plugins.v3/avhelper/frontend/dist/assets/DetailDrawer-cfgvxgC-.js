@@ -10,8 +10,10 @@ import { c as createLibraryRefresher } from './libraryRefresh-BtpMZ6or.js';
 import { p as pushBottomToast, a as playBottomToasts } from './bottomToast-BaSx_bbH.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
-import { a as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, d as dropLong, e as putLongState, f as fetchLongUrl, s as setLongUrl, g as dropDetail } from './prefetchDetail-Dml8RdtG.js';
-import { r as rankCache } from './discoverCache-DPiq6B4i.js';
+import { c as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, d as dropLong, e as putLongState, f as fetchLongUrl, s as setLongUrl, g as dropDetail } from './prefetchDetail-BsylgYkz.js';
+import { r as rankCache } from './discoverCache-D7SPHcqM.js';
+import { n as normKey } from './downloadHistory-Bm1WahWP.js';
+import { s as syncMemoryAcrossCaches } from './memorySync-J-GQYLG2.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
 import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
@@ -95,21 +97,21 @@ const _hoisted_1$1 = ["src"];
 const _hoisted_2$1 = { class: "avh-lb__bar" };
 const _hoisted_3$1 = ["disabled"];
 const _hoisted_4$1 = { class: "avh-lb__count" };
-const {computed: computed$1,onBeforeUnmount: onBeforeUnmount$1,onMounted,ref: ref$1} = await importShared('vue');
+const {computed: computed$1,onBeforeUnmount: onBeforeUnmount$1,onMounted,ref: ref$2} = await importShared('vue');
 const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   __name: "Lightbox",
   emits: ["closed"],
   setup(__props, { expose: __expose, emit: __emit }) {
-    const open = ref$1(false);
-    const list = ref$1([]);
-    const idx = ref$1(0);
-    const failed = ref$1(false);
-    const imgEl = ref$1(null);
-    const scale = ref$1(1);
-    const panX = ref$1(0);
-    const panY = ref$1(0);
-    const dragging = ref$1(false);
-    const isTallImage = ref$1(false);
+    const open = ref$2(false);
+    const list = ref$2([]);
+    const idx = ref$2(0);
+    const failed = ref$2(false);
+    const imgEl = ref$2(null);
+    const scale = ref$2(1);
+    const panX = ref$2(0);
+    const panY = ref$2(0);
+    const dragging = ref$2(false);
+    const isTallImage = ref$2(false);
     const emit = __emit;
     function show(index) {
       idx.value = index;
@@ -292,7 +294,9 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               src: list.value[idx.value] || "",
               style: _normalizeStyle$1(imgStyle.value),
               alt: "",
+              referrerpolicy: "no-referrer",
               draggable: "false",
+              decoding: "async",
               onError: onImgError,
               onLoad: onImgLoad,
               onDblclick: _withModifiers(onDblclick, ["stop"]),
@@ -358,7 +362,66 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-13539b34"]]);
+const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-4fb63f06"]]);
+
+const defaultSchedule = (fire) => {
+  if (typeof queueMicrotask === "function") queueMicrotask(fire);
+  else void Promise.resolve().then(fire);
+};
+function createLongProbeGate(schedule = defaultSchedule) {
+  let current = "";
+  function clearWhenDone(number) {
+    schedule(() => {
+      if (current === number) current = "";
+    });
+  }
+  return {
+    enter(number) {
+      const key = String(number || "");
+      if (!key) return false;
+      if (current === key) return false;
+      current = key;
+      clearWhenDone(key);
+      return true;
+    },
+    reset() {
+      current = "";
+    }
+  };
+}
+
+const {ref: ref$1} = await importShared('vue');
+function memoryKeyOf(number) {
+  return normKey(number) || String(number ?? "").trim();
+}
+function createMemoryOverride() {
+  const values = ref$1({});
+  function keyOf(number) {
+    return memoryKeyOf(number);
+  }
+  function has(number) {
+    const key = keyOf(number);
+    return !!key && Object.prototype.hasOwnProperty.call(values.value, key);
+  }
+  return {
+    values,
+    keyOf,
+    has,
+    get(number) {
+      const key = keyOf(number);
+      if (!key || !Object.prototype.hasOwnProperty.call(values.value, key)) return void 0;
+      return values.value[key];
+    },
+    isForgotten(number) {
+      return has(number) && values.value[keyOf(number)] === null;
+    },
+    apply(number, seen) {
+      const key = keyOf(number);
+      if (!key) return;
+      values.value = { ...values.value, [key]: seen };
+    }
+  };
+}
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -972,13 +1035,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       pushBottomToast("success", res.message || "已提交下载");
       emit("refreshSide");
     }
-    const seenOverride = ref({});
+    const memoryOverride = createMemoryOverride();
+    const seenKey = computed(() => memoryOverride.keyOf(num.value || activeNumber.value));
     const currentSeen = computed(() => {
-      const key = activeNumber.value;
-      if (key && key in seenOverride.value) return seenOverride.value[key];
+      if (!seenKey.value) return movie.value.seen;
+      const overridden = memoryOverride.get(seenKey.value);
+      if (overridden !== void 0) return overridden;
       return movie.value.seen;
     });
-    const memoryForgotten = computed(() => activeNumber.value in seenOverride.value && seenOverride.value[activeNumber.value] === null);
+    const memoryForgotten = computed(() => !!seenKey.value && memoryOverride.isForgotten(seenKey.value));
     const memoryBadge = computed(() => seenBadge({
       lib: movie.value.lib,
       downloaded: memoryForgotten.value ? false : !!movie.value.downloaded,
@@ -1019,7 +1084,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           return;
         }
         const seen = res.seen || null;
-        seenOverride.value = { ...seenOverride.value, [number]: seen };
+        memoryOverride.apply(number, seen);
         syncDetailMemory(number, seen);
         memoryDialog.value = false;
         pushBottomToast("success", String(res.message || (status === "discarded" ? "已标记为不收藏" : "已标记为看过")));
@@ -1032,28 +1097,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
     }
     function syncDetailMemory(number, seen) {
-      const entry2 = cachedDetail(number);
-      const mv = entry2 && entry2.data ? entry2.data.movie : null;
-      if (mv && typeof mv === "object") {
-        if (seen) mv.seen = seen;
-        else {
-          delete mv.seen;
-          mv.downloaded = false;
-        }
-      }
-      try {
-        rankCache.forEach((item) => {
-          (item.data || []).forEach((card) => {
-            if (String(card.number || "") !== number) return;
-            if (seen) card.seen = seen;
-            else {
-              delete card.seen;
-              card.downloaded = false;
-            }
-          });
-        });
-      } catch {
-      }
+      syncMemoryAcrossCaches(number, seen, props.pluginId);
     }
     async function forgetMemory() {
       const number = num.value;
@@ -1077,7 +1121,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           pushBottomToast("info", String(res.message || "请稍后重试"));
           return;
         }
-        seenOverride.value = { ...seenOverride.value, [number]: null };
+        memoryOverride.apply(number, null);
         syncDetailMemory(number, null);
         memoryDialog.value = false;
         pushBottomToast("success", String(res.message || "已忘掉记录"));
@@ -1212,6 +1256,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     let longLoadId = 0;
     const longNaturalW = ref(0);
     const longNaturalH = ref(0);
+    const longProbe = createLongProbeGate();
+    const longFailedUrl = ref("");
     function resetLongLoad() {
       longLoadId++;
       longLoading.value = false;
@@ -1220,6 +1266,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       longUseProxy.value = false;
       longNaturalW.value = 0;
       longNaturalH.value = 0;
+      longFailedUrl.value = "";
+      longProbe.reset();
     }
     function proxySrcOf(raw) {
       const url = String(raw || "");
@@ -1236,6 +1284,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (!raw) return;
       const token = ++longLoadId;
       const target = useProxy ? proxySrcOf(raw) : raw;
+      longFailedUrl.value = raw;
       longSrc.value = "";
       longUseProxy.value = useProxy;
       longError.value = null;
@@ -1255,6 +1304,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         longNaturalW.value = probe.naturalWidth;
         longNaturalH.value = probe.naturalHeight;
         longLoading.value = false;
+        longFailedUrl.value = "";
         longSrc.value = raw;
       };
       probe.onerror = () => {
@@ -1270,6 +1320,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     function longFail(text) {
       longError.value = text;
+      if (!longFailedUrl.value) longFailedUrl.value = String(longSrc.value || long.value?.url || "");
       longSrc.value = "";
     }
     const longHint = computed(() => {
@@ -1294,6 +1345,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     async function loadLong(force = false) {
       const number = activeNumber.value;
       if (!number) return;
+      if (force) longProbe.reset();
+      else if (!longProbe.enter(number)) return;
       if (force) dropLong(number);
       const known = String(detail.value.longimage || "");
       if (known) putLongState(number, { url: known });
@@ -1308,6 +1361,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
       longError.value = null;
       longSrc.value = "";
+      longFailedUrl.value = "";
       if (state && state.loading) return;
       putLongState(number, { loading: true });
       const res = await fetchLongUrl(props.api, number, force);
@@ -1490,10 +1544,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               icon: "mdi-refresh",
               variant: "text",
               size: "small",
+              loading: refreshing.value,
+              disabled: refreshing.value,
               title: "重新抓取详情",
               "aria-label": "重新抓取详情",
               onClick: reloadDetail
-            })) : _createCommentVNode("", true),
+            }, null, 8, ["loading", "disabled"])) : _createCommentVNode("", true),
             _createVNode(_component_v_btn, {
               icon: "mdi-close",
               variant: "text",
@@ -1671,7 +1727,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       ]),
                       _: 1
                     }, 8, ["color", "loading", "disabled", "title"]),
-                    movie.value.actor ? (_openBlock(), _createBlock(_component_v_btn, {
+                    primaryActor.value ? (_openBlock(), _createBlock(_component_v_btn, {
                       key: 0,
                       variant: "outlined",
                       size: "small",
@@ -1833,7 +1889,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               _createElementVNode("div", _hoisted_61, [
                 longError.value ? (_openBlock(), _createElementBlock("div", _hoisted_62, [
                   _createTextVNode(_toDisplayString(longError.value) + " ", 1),
-                  longSrc.value ? (_openBlock(), _createElementBlock("div", _hoisted_63, _toDisplayString(longSrcAttr.value || longSrc.value), 1)) : _createCommentVNode("", true),
+                  longFailedUrl.value ? (_openBlock(), _createElementBlock("div", _hoisted_63, _toDisplayString(longFailedUrl.value), 1)) : _createCommentVNode("", true),
                   _createElementVNode("div", _hoisted_64, [
                     _createVNode(_component_v_btn, {
                       variant: "outlined",
@@ -2009,6 +2065,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-84239817"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f4e2d042"]]);
 
 export { DetailDrawer as default };

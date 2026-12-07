@@ -6,6 +6,7 @@ import { u as unwrap, a as apiMessage, h as hostToast, e as errorText } from './
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
+import { H as HISTORY_DOWNLOADS_CACHE_KEY, a as HISTORY_MEMORY_CACHE_KEY } from './memorySync-J-GQYLG2.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, w as withinGrace, p as parseDownloadList, r as recordKey, n as normKey } from './downloadHistory-Bm1WahWP.js';
@@ -146,12 +147,12 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     const onlyMissing = ref$1(false);
     const deletingKey = ref$1("");
     const downloadsCache = sharedViewCache(
-      "history.downloads",
+      HISTORY_DOWNLOADS_CACHE_KEY,
       void 0,
       props.pluginId
     );
     const memoryCache = sharedViewCache(
-      "history.memory",
+      HISTORY_MEMORY_CACHE_KEY,
       void 0,
       props.pluginId
     );
@@ -1174,7 +1175,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-1e879304"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-2bfcd3b8"]]);
 
 const defaultScheduler = {
   set: (fire, ms) => globalThis.setTimeout(fire, ms),

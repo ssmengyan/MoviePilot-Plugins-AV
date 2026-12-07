@@ -41,6 +41,10 @@ import { runListRequest } from '../../composables/envelopeRequest'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { sharedViewCache } from '../../composables/viewCache'
+import {
+  HISTORY_DOWNLOADS_CACHE_KEY,
+  HISTORY_MEMORY_CACHE_KEY,
+} from '../../composables/memorySync'
 import { usePagedList } from '../../composables/usePagedList'
 import { safeUrl } from '../../composables/safeUrl'
 import {
@@ -134,12 +138,12 @@ const SKELETON_ROWS = 6
  * 标记记忆、忘掉记录 —— 删掉的行绝不允许从快照里诈尸。
  */
 const downloadsCache = sharedViewCache<{ items: DownloadRecord[]; counts: DownloadCounts | null }>(
-  'history.downloads',
+  HISTORY_DOWNLOADS_CACHE_KEY,
   undefined,
   props.pluginId,
 )
 const memoryCache = sharedViewCache<{ items: MemoryRecord[]; counts: MemoryCounts | null }>(
-  'history.memory',
+  HISTORY_MEMORY_CACHE_KEY,
   undefined,
   props.pluginId,
 )

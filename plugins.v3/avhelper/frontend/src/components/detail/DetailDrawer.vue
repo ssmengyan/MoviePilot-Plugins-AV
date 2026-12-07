@@ -66,6 +66,9 @@ import {
   setLongUrl,
 } from '../../composables/detailCache'
 import { rankCache } from '../../composables/discoverCache'
+import { createLongProbeGate } from '../../composables/longProbe'
+import { createMemoryOverride } from '../../composables/memoryOverride'
+import { syncMemoryAcrossCaches } from '../../composables/memorySync'
 import { mergeSeed, type DetailSeed } from '../../composables/detailSeed'
 import { duplicateConfirmMessage, memoryResponse, seenBadge, seenTooltip, type SeenInfo } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
@@ -881,17 +884,25 @@ async function downloadSpot(torrent: PtTorrent): Promise<void> {
  * 值为 `null` 表示「已忘掉记录」—— 此时详情载荷里老的 `downloaded: true` 也要一并按没有处理，
  * 否则徽标会立刻弹回「✔曾下载」。换一部片 key 不同，互不影响。
  */
-const seenOverride = ref<Record<string, SeenInfo | null>>({})
+const memoryOverride = createMemoryOverride()
+
+/**
+ * 覆盖表的查询号：`num`（详情载荷的番号）与 `activeNumber`（打开抽屉时传的番号）可能是
+ * 同一个番号的两种写法，统一走 `normKey` 归一 —— 以前写用 `num`、读用 `activeNumber`，
+ * 写法不同就永远读不到刚写进去的那条（FND-013）。`num` 已自带 `movie.number || activeNumber` 的兜底。
+ */
+const seenKey = computed(() => memoryOverride.keyOf(num.value || activeNumber.value))
 
 /** 当前片的 `seen`：就地覆盖优先，其次详情载荷。 */
 const currentSeen = computed<SeenInfo | null | undefined>(() => {
-  const key = activeNumber.value
-  if (key && key in seenOverride.value) return seenOverride.value[key]
+  if (!seenKey.value) return movie.value.seen as SeenInfo | undefined
+  const overridden = memoryOverride.get(seenKey.value)
+  if (overridden !== undefined) return overridden
   return movie.value.seen as SeenInfo | undefined
 })
 
 /** 「已忘掉」：覆盖键存在且值为 `null`。 */
-const memoryForgotten = computed(() => activeNumber.value in seenOverride.value && seenOverride.value[activeNumber.value] === null)
+const memoryForgotten = computed(() => !!seenKey.value && memoryOverride.isForgotten(seenKey.value))
 
 /** 顶部信息条与徽标：在库不画；文案 / 语义色 / 悬停详情由 `filmMemory.seenBadge()` 给。 */
 const memoryBadge = computed(() => seenBadge({
@@ -955,7 +966,7 @@ async function submitMemory(status: 'discarded' | 'seen'): Promise<void> {
       return
     }
     const seen = (res.seen || null) as SeenInfo | null
-    seenOverride.value = { ...seenOverride.value, [number]: seen }
+    memoryOverride.apply(number, seen)
     syncDetailMemory(number, seen)
     memoryDialog.value = false
     pushBottomToast('success', String(res.message || (status === 'discarded' ? '已标记为不收藏' : '已标记为看过')))
@@ -974,29 +985,9 @@ async function submitMemory(status: 'discarded' | 'seen'): Promise<void> {
  * `seen=null` 表示「已忘掉」：删掉 `seen` 并把老的 `downloaded` 一并清掉，否则徽标会弹回「✔曾下载」。
  */
 function syncDetailMemory(number: string, seen: SeenInfo | null): void {
-  const entry = cachedDetail(number)
-  const mv = entry && entry.data ? entry.data.movie : null
-  if (mv && typeof mv === 'object') {
-    if (seen) mv.seen = seen
-    else {
-      delete mv.seen
-      mv.downloaded = false
-    }
-  }
-  try {
-    rankCache.forEach(item => {
-      (item.data || []).forEach(card => {
-        if (String((card as any).number || '') !== number) return
-        if (seen) (card as any).seen = seen
-        else {
-          delete (card as any).seen
-          ;(card as any).downloaded = false
-        }
-      })
-    })
-  } catch {
-    /* 榜单缓存是旁路，改不动也不影响抽屉 */
-  }
+  // 真身在 `composables/memorySync.ts`：详情 + 榜单 + PT 广场就地改，历史 / 记忆切栏快照作废
+  // （以前这里漏了 PT 广场与历史/记忆缓存，标完不收藏回去还能看到旧徽标 —— FND-013）。
+  syncMemoryAcrossCaches(number, seen, props.pluginId)
 }
 
 /**
@@ -1025,7 +1016,7 @@ async function forgetMemory(): Promise<void> {
       pushBottomToast('info', String(res.message || '请稍后重试'))
       return
     }
-    seenOverride.value = { ...seenOverride.value, [number]: null }
+    memoryOverride.apply(number, null)
     syncDetailMemory(number, null)
     memoryDialog.value = false
     pushBottomToast('success', String(res.message || '已忘掉记录'))
@@ -1235,6 +1226,12 @@ let longLoadId = 0
 const longNaturalW = ref(0)
 const longNaturalH = ref(0)
 
+/** 长图探针的「同一拍去重」闸（两个 watch 都会调 `loadLong`，FND-013）。 */
+const longProbe = createLongProbeGate()
+
+/** 最近一次失败时尝试过的地址（失败态里那行可复制的原链；以前 `longFail` 清空了 `longSrc`，模板那行成了死代码）。 */
+const longFailedUrl = ref('')
+
 /** 清掉"这一次加载"的全部状态（换片 / 重抓 / 地址变化时调）。 */
 function resetLongLoad(): void {
   longLoadId++
@@ -1244,6 +1241,8 @@ function resetLongLoad(): void {
   longUseProxy.value = false
   longNaturalW.value = 0
   longNaturalH.value = 0
+  longFailedUrl.value = ''
+  longProbe.reset()
 }
 
 /**
@@ -1307,6 +1306,8 @@ function paintLong(url: string, useProxy = false): void {
   if (!raw) return
   const token = ++longLoadId
   const target = useProxy ? proxySrcOf(raw) : raw
+  // 先记下"这一次试的是哪张"：直连 → 代理两跳都失败时，错误块要能显示原链（不是死代码）。
+  longFailedUrl.value = raw
   longSrc.value = ''
   longUseProxy.value = useProxy
   longError.value = null
@@ -1327,6 +1328,7 @@ function paintLong(url: string, useProxy = false): void {
     longNaturalW.value = probe.naturalWidth
     longNaturalH.value = probe.naturalHeight
     longLoading.value = false
+    longFailedUrl.value = ''                  // 拿到像素了：失败地址作废
     longSrc.value = raw                       // 渲染时由 `longUseProxy` 决定直连还是代理
   }
   probe.onerror = () => {
@@ -1345,7 +1347,9 @@ function paintLong(url: string, useProxy = false): void {
 /** 老 `longFail(text, url)`。 */
 function longFail(text: string): void {
   longError.value = text
-  // 失败态不画 `<img>`（模板里是 `v-if="longError"` 那一支），所以清掉地址更不容易误判。
+  // 失败态不画 `<img>`（模板里是 `v-if="longError"` 那一支），所以清掉地址更不容易误判；
+  // 但**把试过的地址单独留一份**，错误块里那行原链才不是死代码（FND-013）。优先留预载过的那张。
+  if (!longFailedUrl.value) longFailedUrl.value = String(longSrc.value || long.value?.url || '')
   longSrc.value = ''
 }
 
@@ -1391,6 +1395,9 @@ function currentLongToken(): number {
 async function loadLong(force = false): Promise<void> {
   const number = activeNumber.value
   if (!number) return
+  // 两个 watch 在同一拍里各调一次（命中缓存打开时）：只放行第一次，第二次直接合并（FND-013）。
+  if (force) longProbe.reset()
+  else if (!longProbe.enter(number)) return
   if (force) dropLong(number)
   const known = String(detail.value.longimage || '')
   if (known) putLongState(number, { url: known })
@@ -1406,6 +1413,7 @@ async function loadLong(force = false): Promise<void> {
   // 已知没有长图（详情里的 longimage 是空串）时才需要问后端；老实现同样先显示这句。
   longError.value = null
   longSrc.value = ''
+  longFailedUrl.value = ''            // 还没拿到地址：失败时也没有可展示的原链
   if (state && state.loading) return // 已有请求在飞：等它回来统一重绘
   putLongState(number, { loading: true })
   const res = await fetchLongUrl(props.api, number, force)
@@ -1647,6 +1655,8 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
         icon="mdi-refresh"
         variant="text"
         size="small"
+        :loading="refreshing"
+        :disabled="refreshing"
         title="重新抓取详情"
         aria-label="重新抓取详情"
         @click="reloadDetail"
@@ -1787,8 +1797,10 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
                 :title="markedDiscarded ? '已标记为不收藏：点开可改回已看过或忘掉记录' : '标记为已看过 / 不收藏，可附一句备注'"
                 @click="openMemoryDialog"
               >{{ markedDiscarded ? '✓ 已标不收藏' : '标记已看/不收藏' }}</v-btn>
+              <!-- 收藏对象是 `primaryActor`（详情缺失时退到演员行第一位），与 `faved`/`toggleFav` 同一口径；
+                   以前判 `movie.actor`，演员信息只在 `actors[]` 里时按钮整颗不画（FND-013）。 -->
               <v-btn
-                v-if="movie.actor"
+                v-if="primaryActor"
                 variant="outlined"
                 size="small"
                 :loading="favBusy"
@@ -1937,7 +1949,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
         <div class="avh-longwrap">
           <div v-if="longError" class="avh-longerr">
             {{ longError }}
-            <div v-if="longSrc" class="avh-longerr__url">{{ longSrcAttr || longSrc }}</div>
+            <div v-if="longFailedUrl" class="avh-longerr__url">{{ longFailedUrl }}</div>
             <div class="avh-longerr__act">
               <v-btn variant="outlined" size="small" @click="retryLong">重试</v-btn>
             </div>

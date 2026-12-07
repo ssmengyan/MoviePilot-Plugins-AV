@@ -152,4 +152,4 @@ function createDetailPrefetcher(api) {
   };
 }
 
-export { PREFETCH_N as P, cachedDetail as a, putDetail as b, createDetailPrefetcher as c, dropLong as d, putLongState as e, fetchLongUrl as f, dropDetail as g, clearDetailCache as h, longStateOf as l, putDetailError as p, setLongUrl as s, warmImage as w };
+export { PREFETCH_N as P, createDetailPrefetcher as a, putDetail as b, cachedDetail as c, dropLong as d, putLongState as e, fetchLongUrl as f, dropDetail as g, clearDetailCache as h, longStateOf as l, putDetailError as p, setLongUrl as s, warmImage as w };
