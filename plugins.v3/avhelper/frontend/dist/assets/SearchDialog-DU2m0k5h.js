@@ -8,9 +8,68 @@ import { a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
+const {ref} = await importShared('vue');
+
+function normalizeSearchPayload(raw) {
+  const payload = raw && typeof raw === "object" && "data" in raw ? raw.data : raw;
+  if (payload && typeof payload === "object" && payload.success === false) {
+    throw new Error(String(payload.message || payload.detail || "搜索失败，请稍后重试"));
+  }
+  const movies = Array.isArray(payload?.movies) ? payload.movies.filter((item) => item && typeof item === "object") : [];
+  const actors = Array.isArray(payload?.actors) ? payload.actors.filter((item) => item && typeof item === "object" && item.name).map((item) => ({
+    name: String(item.name || ""),
+    zh: String(item.zh || ""),
+    avatar: String(item.avatar || "")
+  })) : [];
+  return { movies, actors };
+}
+function defaultErrorText(err) {
+  const message = err?.message;
+  return typeof message === "string" && message.trim() ? message.trim() : String(err ?? "请稍后重试");
+}
+function createSearchSession(options) {
+  const keyword = ref("");
+  const loading = ref(false);
+  const error = ref("");
+  const movies = ref([]);
+  const actors = ref([]);
+  const searched = ref(false);
+  let seq = 0;
+  async function run(raw) {
+    const target = String(raw ?? "").trim();
+    if (!target) return;
+    const token = ++seq;
+    keyword.value = target;
+    loading.value = true;
+    error.value = "";
+    try {
+      const payload = (options.parse || normalizeSearchPayload)(await options.load(target));
+      if (token !== seq) return;
+      movies.value = payload.movies;
+      actors.value = payload.actors;
+      searched.value = true;
+      options.onResult?.(payload);
+    } catch (err) {
+      if (token !== seq) return;
+      error.value = (options.describeError || defaultErrorText)(err);
+    } finally {
+      if (token === seq) loading.value = false;
+    }
+  }
+  function reset() {
+    seq += 1;
+    loading.value = false;
+    error.value = "";
+    movies.value = [];
+    actors.value = [];
+    searched.value = false;
+  }
+  return { keyword, loading, error, movies, actors, searched, run, reset };
+}
+
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {toDisplayString:_toDisplayString,createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,withCtx:_withCtx,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass,createTextVNode:_createTextVNode} = await importShared('vue');
+const {toDisplayString:_toDisplayString,createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,withCtx:_withCtx,unref:_unref,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass,createTextVNode:_createTextVNode} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-search__title" };
 const _hoisted_2 = {
@@ -45,7 +104,7 @@ const _hoisted_15 = {
   key: 2,
   class: "avh-hint"
 };
-const {computed,ref,watch} = await importShared('vue');
+const {computed,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "SearchDialog",
   props: {
@@ -60,6 +119,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   setup(__props, { expose: __expose, emit: __emit }) {
     const props = __props;
     const emit = __emit;
+    function describeError(err) {
+      const status = Number(err?.response?.status || err?.status || 0);
+      if (status) return `请求失败（HTTP ${status}）`;
+      return errorText(err);
+    }
     function stateTag(movie) {
       return seenBadge(movie);
     }
@@ -70,12 +134,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (tone === "emby_deleted") return "avh-tag--del";
       return "avh-tag--seen";
     }
-    const activeKeyword = ref("");
-    const loading = ref(false);
-    const error = ref("");
-    const movies = ref([]);
-    const actors = ref([]);
-    const searched = ref(false);
+    const session = createSearchSession({
+      load: (keyword) => {
+        const api = props.api;
+        if (!api || typeof api.get !== "function") throw new Error("宿主请求器不可用");
+        return api.get("plugin/search", { params: { keyword } });
+      },
+      parse: normalizeSearchPayload,
+      describeError,
+      onResult: (payload) => preload(payload.movies)
+    });
+    const activeKeyword = session.keyword;
+    const loading = session.loading;
+    const error = session.error;
+    const movies = computed(() => session.movies.value);
+    const actors = computed(() => session.actors.value);
+    const searched = session.searched;
     function isFavorited(name) {
       const target = String(name || "");
       const list = props.store?.favs?.value;
@@ -106,46 +180,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       });
     }
     async function search(raw) {
-      const kw = String(raw || "").trim();
-      if (!kw) return;
-      activeKeyword.value = kw;
-      loading.value = true;
-      error.value = "";
-      try {
-        const api = props.api;
-        if (!api || typeof api.get !== "function") {
-          error.value = "宿主请求器不可用";
-          return;
-        }
-        const res = await api.get("plugin/search", { params: { keyword: kw } });
-        const payload = res && typeof res === "object" && "data" in res ? res.data : res;
-        if (payload && typeof payload === "object" && payload.success === false) {
-          error.value = String(payload.message || payload.detail || "搜索失败，请稍后重试");
-          return;
-        }
-        const rawMovies = Array.isArray(payload?.movies) ? payload.movies : [];
-        const rawActors = Array.isArray(payload?.actors) ? payload.actors : [];
-        movies.value = rawMovies.filter((item) => item && typeof item === "object");
-        actors.value = rawActors.filter((item) => item && typeof item === "object" && item.name).map((item) => ({
-          name: String(item.name || ""),
-          zh: String(item.zh || ""),
-          avatar: String(item.avatar || "")
-        }));
-        searched.value = true;
-        preload(movies.value);
-      } catch (err) {
-        const status = Number(err?.response?.status || err?.status || 0);
-        error.value = status ? `请求失败（HTTP ${status}）` : errorText(err);
-      } finally {
-        loading.value = false;
-      }
+      await session.run(raw);
     }
     function reset() {
-      loading.value = false;
-      error.value = "";
-      movies.value = [];
-      actors.value = [];
-      searched.value = false;
+      session.reset();
     }
     watch(
       () => [props.open, props.keyword, props.searchNonce],
@@ -202,10 +240,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }),
               _createVNode(_component_v_card_text, null, {
                 default: _withCtx(() => [
-                  loading.value ? (_openBlock(), _createElementBlock("div", _hoisted_2, "正在搜索…")) : error.value ? (_openBlock(), _createBlock(ErrorState, {
+                  _unref(loading) ? (_openBlock(), _createElementBlock("div", _hoisted_2, "正在搜索…")) : _unref(error) ? (_openBlock(), _createBlock(ErrorState, {
                     key: 1,
-                    message: error.value,
-                    retrying: loading.value,
+                    message: _unref(error),
+                    retrying: _unref(loading),
                     onRetry: retry
                   }, null, 8, ["message", "retrying"])) : (_openBlock(), _createElementBlock(_Fragment, { key: 2 }, [
                     actors.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -225,7 +263,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         }), 128))
                       ])
                     ], 64)) : _createCommentVNode("", true),
-                    searched.value ? (_openBlock(), _createElementBlock("div", _hoisted_4, "影片")) : _createCommentVNode("", true),
+                    _unref(searched) ? (_openBlock(), _createElementBlock("div", _hoisted_4, "影片")) : _createCommentVNode("", true),
                     (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(movies.value, (movie, index) => {
                       return _openBlock(), _createElementBlock("div", {
                         key: `${movie.number}#${index}`,
@@ -259,8 +297,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         _cache[3] || (_cache[3] = _createElementVNode("span", { class: "avh-hint" }, "查看 ›", -1))
                       ], 8, _hoisted_5);
                     }), 128)),
-                    searched.value && !movies.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_15, "没有匹配的影片")) : _createCommentVNode("", true),
-                    !searched.value ? (_openBlock(), _createBlock(EmptyState, {
+                    _unref(searched) && !movies.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_15, "没有匹配的影片")) : _createCommentVNode("", true),
+                    !_unref(searched) ? (_openBlock(), _createBlock(EmptyState, {
                       key: 3,
                       text: "输入番号或演员名后点「搜索」"
                     })) : _createCommentVNode("", true)
@@ -294,6 +332,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-58ce9061"]]);
+const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f5b54929"]]);
 
 export { SearchDialog as default };

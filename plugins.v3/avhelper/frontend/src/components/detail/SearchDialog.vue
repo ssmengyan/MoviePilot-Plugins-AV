@@ -29,6 +29,7 @@ import type { FavActor } from '../../composables/storeTypes'
 import type { PluginStore } from '../../composables/usePluginStore'
 import { seenBadge, type SeenInfo } from '../../composables/filmMemory'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
+import { createSearchSession, normalizeSearchPayload } from '../../composables/searchSession'
 
 const props = withDefaults(
   defineProps<{
@@ -79,6 +80,13 @@ interface SearchMovie {
   seen?: SeenInfo | null
 }
 
+/** 请求失败 → 一句人话（老 `apiGet` 的两种文案）。 */
+function describeError(err: unknown): string {
+  const status = Number((err as any)?.response?.status || (err as any)?.status || 0)
+  if (status) return `请求失败（HTTP ${status}）`
+  return errorText(err)
+}
+
 /** 结果行的状态标签（`!lib` 才有）：`{text, tone, tooltip}`，兼容老载荷。 */
 function stateTag(movie: SearchMovie) {
   return seenBadge(movie)
@@ -93,15 +101,33 @@ function tagClass(tone: string): string {
   return 'avh-tag--seen'
 }
 
+/**
+ * 搜索会话（FND-014）：状态与请求序号绑在一起，只认最后一次查询。
+ *
+ * 以前的 `search()` 直接写下面这些 ref：连续换关键词、或关掉弹窗再用新词打开时，
+ * 旧的慢响应回来会覆盖新结果（甚至提前把 `loading` 关掉），用户看到的搜索结果与
+ * 输入框里的词对不上。现在放在 `composables/searchSession.ts`，关闭即作废在飞响应。
+ */
+const session = createSearchSession({
+  load: (keyword) => {
+    const api = props.api
+    if (!api || typeof api.get !== 'function') throw new Error('宿主请求器不可用')
+    return api.get('plugin/search', { params: { keyword } })
+  },
+  parse: normalizeSearchPayload,
+  describeError,
+  onResult: payload => preload(payload.movies as SearchMovie[]),
+})
+
 /** 搜索关键词（老实现每次进函数时 `kw.trim()`）。 */
-const activeKeyword = ref('')
-const loading = ref(false)
+const activeKeyword = session.keyword
+const loading = session.loading
 /** 失败文案（老 `errHtml(r.message || '搜索失败，请稍后重试', …)`）。 */
-const error = ref('')
-const movies = ref<SearchMovie[]>([])
-const actors = ref<FavActor[]>([])
+const error = session.error
+const movies = computed<SearchMovie[]>(() => session.movies.value as SearchMovie[])
+const actors = computed<FavActor[]>(() => session.actors.value as unknown as FavActor[])
 /** 有没有搜过（老实现靠 `#modalBody` 的内容判断；这里显式记一笔，好区分"没搜过"与"搜到 0 部"）。 */
-const searched = ref(false)
+const searched = session.searched
 
 /**
  * 演员是否已收藏：按原名精确匹配 `store.favs`，与 `ActorsView.vue::findFav` 同一口径。
@@ -149,54 +175,16 @@ function preload(list: SearchMovie[]): void {
  * 搜一次（老 `doSearch(kw)`）：
  * `GET plugin/search?keyword=` → `{movies, actors}`。
  *
- * 业务失败与传输失败折成同一句提示（老实现那两条分支的最后落点都是 `errHtml`）。
+ * 业务失败与传输失败折成同一句提示（老实现那两条分支的最后落点都是 `errHtml`）；
+ * 乱序返回由会话里的请求序号拦住（只认最后一次，FND-014）。
  */
 async function search(raw: string): Promise<void> {
-  const kw = String(raw || '').trim()
-  if (!kw) return
-  activeKeyword.value = kw
-  loading.value = true
-  error.value = ''
-  try {
-    const api = props.api
-    if (!api || typeof api.get !== 'function') {
-      error.value = '宿主请求器不可用'
-      return
-    }
-    const res: any = await api.get('plugin/search', { params: { keyword: kw } })
-    const payload = res && typeof res === 'object' && 'data' in res ? res.data : res
-    if (payload && typeof payload === 'object' && payload.success === false) {
-      error.value = String(payload.message || payload.detail || '搜索失败，请稍后重试')
-      return
-    }
-    const rawMovies = Array.isArray(payload?.movies) ? payload.movies : []
-    const rawActors = Array.isArray(payload?.actors) ? payload.actors : []
-    movies.value = rawMovies.filter((item: any) => item && typeof item === 'object')
-    actors.value = rawActors
-      .filter((item: any) => item && typeof item === 'object' && item.name)
-      .map((item: any) => ({
-        name: String(item.name || ''),
-        zh: String(item.zh || ''),
-        avatar: String(item.avatar || ''),
-      }))
-    searched.value = true
-    preload(movies.value)
-  } catch (err) {
-    // 老 `apiGet` 把传输失败折成一句返回值 → 照样进 errHtml；这里同一落点。
-    const status = Number((err as any)?.response?.status || (err as any)?.status || 0)
-    error.value = status ? `请求失败（HTTP ${status}）` : errorText(err)
-  } finally {
-    loading.value = false
-  }
+  await session.run(raw)
 }
 
 /** 弹窗关闭：老 `closeAll()` 会把 `#modal` 的 wide 与内容一起收起；这里把结果清掉，下次重搜。 */
 function reset(): void {
-  loading.value = false
-  error.value = ''
-  movies.value = []
-  actors.value = []
-  searched.value = false
+  session.reset()
 }
 
 watch(
