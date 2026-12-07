@@ -71,6 +71,56 @@ export function defaultPageKey(item: any): string {
   return `${item.id ?? ''}|${item.number ?? ''}`
 }
 
+/**
+ * 「加载全部」每次进度回调的合并：`base`（点按钮那一刻已经画出来的条目）+ 当次累计数组。
+ *
+ * `onProgress` 传进来的 `items` 是**从第 1 页到当前页的累计数组**（工具保证顺序、保证每页只
+ * 推进一次），所以这里每次都从 `base` 重新合并。去重表**必须是当次局部的 Set**：把它提到回调
+ * 外面跨调用复用，第 2 页回调时第 1 页的条目已经全在表里、会被当重复项丢掉 —— 4 页最后只剩
+ * 第 4 页（FND-001，用户点「加载全部」静默丢掉 95% 的作品）。
+ *
+ * :param base: 基准列表（通常是"现在画出来的那一份"，先放它，保证重来时不闪短）
+ * :param items: 当次回调收到的累计数组
+ * :param keyOf: 去重键（与 `fetchPagesConcurrently` 的 `keyOf` 用同一个函数）
+ */
+export function mergePageProgress<T>(
+  base: readonly T[],
+  items: readonly T[],
+  keyOf: (item: T) => string,
+): T[] {
+  const out: T[] = []
+  const seen = new Set<string>()
+  for (const item of base) {
+    const key = keyOf(item)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  for (const item of items) {
+    const key = keyOf(item)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
+}
+
+/**
+ * 并发翻页收尾后 `hasMore` 的落定口径。
+ *
+ * 只有**站点说没有下一页**（`exhausted`）才是 `false`；触顶（`capped`，还有 1000 部之外的
+ * 页没拉）、用户点了停止（`stopped`）、半途失败（`error`）都还有没拉完的页，保留 `true`
+ * 才有"再点一次继续"的入口。
+ *
+ * 为什么不能在 `fetchPage` 里并发直写 `data.hasMore`（老写法）：三页同时在飞，慢的
+ * 第 2 页晚于末页返回，会把已经到底的 `false` 覆写回 `true`（FND-001 的第二半）。
+ */
+export function hasMoreAfterFetch(
+  result: Pick<FetchPagesResult<unknown>, 'exhausted'> | null | undefined,
+): boolean {
+  return !(result && result.exhausted)
+}
+
 /** 一个回执是不是失败。 */
 function isFailure(value: unknown): value is PageFailure {
   return !!value && typeof value === 'object' && (value as PageFailure).ok === false

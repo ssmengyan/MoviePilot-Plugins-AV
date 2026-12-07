@@ -380,6 +380,35 @@ def split_segments(cands: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], L
     return pt, bt
 
 
+def candidate_key(cand: Dict[str, Any], index: int) -> str:
+    """候选的稳定唯一键：`c0` / `c1` / …（就是它在任务 `cands` 数组里的下标）。
+
+    为什么需要它（FND-002）：同一个站点常有多条候选（同名不同版本 / 4K / 字幕 / 被淘汰的那几条），
+    前端原来只把 `site` 发回来，`download()` 按 `site` 取第一条合格项 —— 点第 2 条永远下第 1 条。
+
+    新任务在 `build_task()` 里显式打上 `cid`；这次改版之前落库的**老任务没有该字段**，
+    按它在 `cands` 里的当前下标回落成同一个形状。这个回落是可靠的：任务落库后候选顺序不再重排
+    —— `_with_enclosure()` 用同一个下标索引服务端私存的换票配方（`i0` / `i1`…）。
+
+    :param cand: 候选字典（可以是 `None` / 缺键的老数据）
+    :param index: 它在 `task['cands']` 里的下标
+    """
+    explicit = str((cand or {}).get("cid") or "").strip()
+    return explicit or f"c{index}"
+
+
+def stamp_candidate_keys(cands: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """给每条候选补上 `cid`（已有就保留），返回同一个列表（就地改）。
+
+    只补缺失项：`/tasks/search` 重新搜一次会建**新**任务，但调用方（含单测）可能传进带 `cid`
+    的候选，再按新下标重打会把键串位。
+    """
+    for index, cand in enumerate(cands or []):
+        if isinstance(cand, dict) and not str(cand.get("cid") or "").strip():
+            cand["cid"] = candidate_key(cand, index)
+    return cands
+
+
 def rule_verdict(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> Dict[str, Any]:
     """按候选与规则判定「PT 中没中、BT 兜底试没试/中没中」，并给出待确认标记。
 
@@ -941,6 +970,9 @@ class TaskEngine:
         if thumb:
             self.plugin.remember_thumbs({"number": number, "cover_url": thumb})
         cands, notes = self.search_candidates(number, rule, only_sites)
+        # 每条候选一个稳定唯一键（FND-002）：前端按 `任务id|cid` 记行锁、把 `cid` 发回来，
+        # `download()` 据此精准命中用户点的那一条（老前端只发 `site` 时仍走旧回退）。
+        stamp_candidate_keys(cands)
         reason = scoring.explain(cands, rule)
         if notes:
             reason = reason + "｜" + "；".join(notes)
@@ -966,7 +998,8 @@ class TaskEngine:
 
     def download(self, tid: str, site_name: str = "", image_base: str = "",
                  force: bool = False, wash_mode: str = "",
-                 delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                 delivery: Optional[Dict[str, Any]] = None,
+                 cid: str = "") -> Dict[str, Any]:
         """按任务 id 提交下载（用户点“下载”或自动订阅命中后调用）。
 
         **一单只下一次**（0.9.2 A1）：进来先用 `task_set_state(only_from=…)` 做原子认领 ——
@@ -983,6 +1016,9 @@ class TaskEngine:
             空串 = 已入库时默认 `merge`、未入库不洗版（见 `_wash_snapshot()`）
         :param delivery: 单次投递覆盖（`downloader` / `savePath` / `category`），`None` = 按规则；
             只影响这一次投递，**不改写**任何已存的规则（见 `resolve_delivery()`）
+        :param cid: 用户点的那一行候选的稳定唯一键（`candidate_key()`，如 `c2`）。
+            传了就**只**下这一条（同站多候选不再错下第一条）；不传 = 老前端 / 老任务，按
+            `site` 回退（`force` 语义不变）。传了但对不上（任务被重搜过）= 失败，绝不拿别的行顶替。
         """
         task = self.store.task_get(tid)
         if not task:
@@ -996,7 +1032,7 @@ class TaskEngine:
         try:
             try:
                 result = self._submit_download(task, site_name, image_base, force, wash_mode,
-                                               delivery=delivery)
+                                               delivery=delivery, cid=cid)
             except Exception as error:      # 提交链上的意外也不能把任务永久卡在 submitting
                 logger.error(f"AVHelper 提交下载异常：{error}")
                 result = {"ok": False, "message": f"提交下载失败：{str(error)[:160]}",
@@ -1010,18 +1046,32 @@ class TaskEngine:
 
     def _submit_download(self, task: Dict[str, Any], site_name: str, image_base: str,
                          force: bool, wash_mode: str = "",
-                         delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """认领成功之后的真正提交（状态收口在 `download()`，这里只管把种子推进下载器）。"""
+                         delivery: Optional[Dict[str, Any]] = None,
+                         cid: str = "") -> Dict[str, Any]:
+        """认领成功之后的真正提交（状态收口在 `download()`，这里只管把种子推进下载器）。
+
+        挑种优先级（FND-002）：`cid`（用户点的那一行）→ `site`（老前端 / 老任务）→
+        `picked` → 第一条合格项。`cid` 给了却对不上时直接失败，不再退回 `site`
+        —— 那正是「点第 2 条下了第 1 条」这个 bug 的形态。
+        """
         tid = str(task.get("id") or "")
         cands = task.get("cands") or []
         cand = None
-        if site_name:
+        wanted = str(cid or "").strip()
+        if wanted:
+            cand = next((row for index, row in enumerate(cands)
+                         if candidate_key(row, index) == wanted), None)
+            if cand is None:
+                return {"ok": False, "message": "候选已变化（任务可能被重新搜过），请刷新任务后重试",
+                        "notice": None}
+        if cand is None and site_name:
             cand = next((c for c in cands
                          if c.get("site") == site_name and (force or c.get("pass"))), None)
         if not cand and force and site_name:
             cand = next((c for c in cands if c.get("site") == site_name), None)
-        cand = cand or next((c for c in cands if c.get("picked")), None) \
-            or next((c for c in cands if c.get("pass")), None)
+        if not cand:
+            cand = next((c for c in cands if c.get("picked")), None) \
+                or next((c for c in cands if c.get("pass")), None)
         if not cand:
             return {"ok": False, "message": "该任务没有可下载的候选", "notice": None}
 

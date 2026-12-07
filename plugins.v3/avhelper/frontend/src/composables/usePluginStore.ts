@@ -713,23 +713,29 @@ export function usePluginStore(api: PluginApi) {
   }
 
   /**
-   * `POST plugin/tasks/download`：提交下载（按任务 id + 站点）。
+   * `POST plugin/tasks/download`：提交下载（按任务 id + **候选键**）。
    *
-   * 闸门是**按行**的（`download:<任务id>|<站点>`）：连点不同任务的下载互不阻塞，
+   * 闸门是**按行**的（`download:<任务id>|<候选键>`）：连点不同任务的下载互不阻塞，
    * 各自等各自的结论；只有同一行（同一候选）被重复触发时才合并掉，防重复下单。
+   * 同一站点的不同候选是**不同行**（FND-002：以前按站点记，整站一起锁、还永远下第一条）。
    * 行的转圈由 `CandTable` 自己持有，成功随卡片消失、失败才由视图调 `clearRow()` 解下来。
    *
    * :param force: `true` = 「仍要下载」（允许下载被规则淘汰的候选）。
+   * :param cid: 用户点的那一行候选的唯一键（`c0` / `c1`…，见 `composables/candKey.ts`）。
+   *   空串 = 老调用方，只发站点，后端按 `site` 回退。
    */
   function startDownload(
     taskId: string | number,
     site: string,
     force = false,
+    cid = '',
   ): Promise<ActionResult<TaskDownloadResult>> {
     const id = String(taskId ?? '').trim()
-    return guarded(`download:${id}|${String(site ?? '')}`, async () => {
+    const mine = String(cid ?? '').trim()
+    return guarded(`download:${id}|${mine || String(site ?? '')}`, async () => {
       if (!id) return { ok: false, kind: 'error' as ActionResultKind, message: '缺少任务 id' }
       const body: Record<string, unknown> = { id, site: site || '' }
+      if (mine) body.cid = mine
       if (force) body.force = true
       const outcome = await send('post', 'tasks/download', body)
       if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }

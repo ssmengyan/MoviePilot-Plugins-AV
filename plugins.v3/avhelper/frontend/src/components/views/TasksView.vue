@@ -14,11 +14,11 @@
  * | 右侧 `↻ 刷新任务` → `loadTasks(true)`（**非静默**：失败 toast「任务读取失败」）+ `toast('任务','正在刷新…')` | `store.refreshTasks(false)` + `t.info('正在刷新…')`；失败 `t.warning('任务读取失败：{原因}')`（写法照 S6-2 下载页对同一条 toast 的处理） |
  * | `'<div class="secttl">待确认（' + pend.length + '）</div>'` | 同一句文案的小标题（`.avh-tasks__secttl` 对齐 `app.css` 的 `.secttl`） |
  * | 每个待确认任务一块 `candTable(t, i)`；`bindDownloadButtons(m)` 事件委托 | `common/CandTable.vue`（`v-for`）+ `@download`；行内转圈由它自持，**只由这一行自己的结论结束**（见下） |
- * | `startDownload` 失败 `toast('下载失败', r.message || '请稍后重试', 'warn')`，并把按钮 `disabled = false` | 底部提示条「{站点} 下载失败：{原因}」+ `clearRow(taskId, site)`（只解这一行） |
+ * | `startDownload` 失败 `toast('下载失败', r.message || '请稍后重试', 'warn')`，并把按钮 `disabled = false` | 底部提示条「{站点} 下载失败：{原因}」+ `clearRow(taskId, cid)`（只解这一行） |
  * | `startDownload` 成功 `toast('已提交下载', site + ' · 进度见「下载」页', 'ok')` + `loadTasks(true)` | 底部提示条「已提交下载：{站点} · 进度见「下载」页」+ 静默 `refreshTasks`；**不清转圈** —— store 已把该任务标成 `pushed`，卡片连同按钮一起消失 |
  *
  * **并发点击（2026-10-14 用户要求，别改回去）**：同一时间连点两三个任务的下载是高频正常操作，
- * 不允许被拦。三条口径：① 闸门按行分（`usePluginStore.startDownload` 的 key 带任务 id + 站点）；
+ * 不允许被拦。三条口径：① 闸门按行分（`usePluginStore.startDownload` 的 key 带任务 id + 候选键 `cid`）；
  * ② 行内转圈只由这一行的结论结束（成功 = 卡片消失、失败 = `clearRow`），别的行完成、
  * 手动「↻ 刷新任务」、5 秒轮询都不碰它；③ 结果提示走插件自带底部提示条（可叠 4 条），
  * 一次结果一条 —— 宿主 toast 在右下角，并发时容易被看漏（用户原来那个"提示被吞掉"）。
@@ -60,6 +60,7 @@ import type { PluginStore } from '../../composables/usePluginStore'
 import { duplicateConfirmMessage, shouldConfirmDuplicate } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { PENDING_TASK_STATE, type SearchTask } from '../../composables/storeTypes'
+import type { CandDownloadPayload, CandTimeoutPayload } from '../../composables/candKey'
 
 const props = withDefaults(
   defineProps<{
@@ -146,13 +147,13 @@ function subscribeStateOf(task: SearchTask): 'hidden' | 'ready' | 'done' {
 }
 
 /**
- * 只清被点的那一行（表内 key 是 `任务id|站点`，跨卡也不会误伤同站点的别的行）。
+ * 只清被点的那一行（表内 key 是 `任务id|候选键`，跨卡也不会误伤同站点的别的行）。
  *
  * 成功**不调**它：成功时卡片会随任务转 `pushed` 消失，转圈跟着没；
  * 只有失败（和超时安全阀）才需要把那一行的转圈解下来。
  */
-function clearRow(taskId: string, site: string): void {
-  tables.value.forEach(table => table?.clearRow(taskId, site))
+function clearRow(taskId: string, cid: string): void {
+  tables.value.forEach(table => table?.clearRow(taskId, cid))
 }
 
 /** 行内提示的站点前缀（并发时一眼分得清是哪一行；站点为空就不带前缀）。 */
@@ -184,7 +185,7 @@ async function refreshTasks(): Promise<void> {
  * 并发口径（2026-10-14）：每行各发各的请求、各转各的圈，互不阻塞也不互相清；
  * 结果提示走插件自带底部提示条，一次结果一条，两条同时回来也都在。
  */
-async function onDownload(payload: { taskId: string; site: string; force: boolean }): Promise<void> {
+async function onDownload(payload: CandDownloadPayload): Promise<void> {
   // 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆的番号先弹确认框；取消就解掉这一行的转圈
   const target = pending.value.find(item => String(item.id ?? '') === payload.taskId)
   if (target && shouldConfirmDuplicate(target)) {
@@ -197,16 +198,17 @@ async function onDownload(payload: { taskId: string; site: string; force: boolea
       cancelText: '先不下',
     })
     if (!ok) {
-      clearRow(payload.taskId, payload.site)
+      clearRow(payload.taskId, payload.cid)
       return
     }
   }
-  const res = await props.store.startDownload(payload.taskId, payload.site, payload.force)
+  // `cid` 一起发：同站多候选各下一行，不再"按站点取第一条"（FND-002）
+  const res = await props.store.startDownload(payload.taskId, payload.site, payload.force, payload.cid)
   // 同一行重复触发被 store 合并掉（正常点不出来）：静默，绝不能动那一行的转圈 ——
   // 它属于还在飞的那一次请求。
   if (res.kind === 'busy') return
   if (!res.ok) {
-    clearRow(payload.taskId, payload.site)
+    clearRow(payload.taskId, payload.cid)
     pushBottomToast('warning', `${sitePrefix(payload.site)}下载失败：${res.message || '请稍后重试'}`)
     return
   }
@@ -216,7 +218,7 @@ async function onDownload(payload: { taskId: string; site: string; force: boolea
 }
 
 /** 某一行等太久还没结论（`CandTable` 的安全阀）：只提示，不碰别的行、不取消请求。 */
-function onDownloadTimeout(payload: { taskId: string; site: string }): void {
+function onDownloadTimeout(payload: CandTimeoutPayload): void {
   pushBottomToast('warning', `${sitePrefix(payload.site)}下载提交超时：请刷新任务后重试`)
 }
 

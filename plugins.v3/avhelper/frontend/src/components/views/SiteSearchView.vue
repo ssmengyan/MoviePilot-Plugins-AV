@@ -33,6 +33,7 @@ import type { SearchTask, SiteOption } from '../../composables/storeTypes'
 import { duplicateConfirmMessage, shouldConfirmDuplicate } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { siteSearchResultKey, type MovieSiteSearch } from '../../composables/movieSiteSearch'
+import type { CandDownloadPayload } from '../../composables/candKey'
 
 const props = withDefaults(
   defineProps<{
@@ -301,7 +302,7 @@ async function retry(): Promise<void> {
  * 那一行的转圈解下来（否则那一行会一直转到卡片被换掉）。转圈仍然只由**这一行**的结论结束：
  * 别的行完成、重搜之外的任何动作都不碰它。
  */
-async function onDownload(payload: { taskId: string; site: string; force: boolean }): Promise<void> {
+async function onDownload(payload: CandDownloadPayload): Promise<void> {
   // 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆的番号先弹确认框；取消就把这一行的转圈解下来
   const target = task.value
   if (target && shouldConfirmDuplicate(target)) {
@@ -314,15 +315,16 @@ async function onDownload(payload: { taskId: string; site: string; force: boolea
       cancelText: '先不下',
     })
     if (!ok) {
-      clearRow(payload.taskId, payload.site)
+      clearRow(payload.taskId, payload.cid)
       return
     }
   }
-  const res = await props.store.startDownload(payload.taskId, payload.site, payload.force)
+  // `cid` 一起发：同站多候选各下一行，不再"按站点取第一条"（FND-002）
+  const res = await props.store.startDownload(payload.taskId, payload.site, payload.force, payload.cid)
   // 同一行重复触发被 store 合并（正常点不出来）：静默，别动在飞那一次的转圈。
   if (res.kind === 'busy') return
   const site = String(payload.site || '').trim()
-  clearRow(payload.taskId, payload.site)
+  clearRow(payload.taskId, payload.cid)
   if (!res.ok) {
     pushBottomToast('warning', `${site ? site + ' · ' : ''}下载失败：${res.message || '请稍后重试'}`)
     return
@@ -331,9 +333,9 @@ async function onDownload(payload: { taskId: string; site: string; force: boolea
   void props.store.refreshTasks(false)
 }
 
-/** 只解这一行（`任务id|站点`），同站点的别的行不受影响。 */
-function clearRow(taskId: string, site: string): void {
-  candTableRef.value?.clearRow(taskId, site)
+/** 只解这一行（`任务id|候选键`），同站点的别的行不受影响。 */
+function clearRow(taskId: string, cid: string): void {
+  candTableRef.value?.clearRow(taskId, cid)
 }
 
 /**

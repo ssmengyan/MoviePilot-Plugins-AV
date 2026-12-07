@@ -2409,7 +2409,11 @@ class AVHelper(_PluginBase):
         }
 
     async def api_task_download(self, request: Request) -> Dict[str, Any]:
-        """提交下载（`washMode` 为洗版方式：`merge` 合并保留多版本 / `replace` 下完删旧文件）。"""
+        """提交下载（`washMode` 为洗版方式：`merge` 合并保留多版本 / `replace` 下完删旧文件）。
+
+        `cid` 是用户点的那一行候选的唯一键（`c2` 这种，见 `tasks.candidate_key()`）；
+        缺省 = 老前端 / 老任务，按 `site` 回退。
+        """
         payload = await self._json_body(request)
         tid = str(payload.get("id") or "").strip()
         if not tid:
@@ -2422,6 +2426,7 @@ class AVHelper(_PluginBase):
             bool(payload.get("force")),
             wash_mode_of(payload.get("washMode")),
             delivery=delivery_override(payload),
+            cid=str(payload.get("cid") or "").strip(),
         )
         message = str(result.get("message") or "")
         if result.get("ok"):

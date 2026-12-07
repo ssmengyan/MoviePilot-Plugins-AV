@@ -125,6 +125,53 @@ export function normKey(value: unknown): string {
   return raw.replace(/0*(\d+)/g, (_, digits: string) => String(parseInt(digits, 10)))
 }
 
+/** 「待入库」宽限期（小时）：Emby 实时监控通常几分钟到几小时入库，48 小时覆盖"片子大、扫描慢"。 */
+export const IMPORT_GRACE_H = 48
+
+/**
+ * 台账 / 记忆里的时间串 → 毫秒时间戳；解析不出来返回 `NaN`（调用方按"不在宽限期"处理）。
+ *
+ * 后端给的是 ISO-8601（`store._now()` 是 `datetime.now().isoformat()` → `2026-12-07T14:00:00`），
+ * 也可能带毫秒（`.123456`）、带时区（`+08:00` / `Z`），老数据里还有空格分隔的写法。
+ *
+ * **老实现是 `Date.parse(text.replace(/-/g, '/'))`，对标准 ISO-8601 直接回 `NaN`**
+ * （`2026/12/07T14:00:00` 不是合法日期）：于是 48 小时内刚下完的片子被判成
+ * 「不在库（可能已删除）」（FND-017）。现在的顺序：
+ *
+ * 1. 原生 `Date.parse(text)` —— ISO-8601 带 `T` / 带时区 / 带毫秒都由规范负责；
+ * 2. 空格分隔的旧写法（`YYYY-MM-DD HH:MM:SS`）→ 把**第一个空格**换成 `T` 再解析
+ *    （不换成 `/`：那个形态在部分引擎里按本地时区解析，换成 `T` 后行为一致）；
+ * 3. 都不认 → `NaN`。
+ *
+ * 不带时区的串按**浏览器本地时区**解析（`Date.parse('2026-12-07T14:00:00')` 的规范行为），
+ * 结果只用来判"48 小时内"，时区差几个小时不影响这个判断。
+ */
+export function parseTimeMs(text: unknown): number {
+  const value = String(text ?? '').trim()
+  if (!value) return NaN
+  const direct = Date.parse(value)
+  if (!Number.isNaN(direct)) return direct
+  const spaced = Date.parse(value.replace(' ', 'T'))
+  return Number.isNaN(spaced) ? NaN : spaced
+}
+
+/**
+ * 完成时间是否还在「待入库」宽限期内。
+ *
+ * :param completedAt: 台账的 `completedAt`（缺失时调用方传 `createdAt`）
+ * :param now: 当前时间戳（单测注入假时钟；默认 `Date.now()`）
+ * :param graceHours: 宽限期小时数（默认 48）
+ */
+export function withinGrace(
+  completedAt: unknown,
+  now: number = Date.now(),
+  graceHours: number = IMPORT_GRACE_H,
+): boolean {
+  const stamp = parseTimeMs(completedAt)
+  if (Number.isNaN(stamp)) return false
+  return now - stamp < graceHours * 3600 * 1000
+}
+
 /** 一行是否有对应的 Emby 记录（`lib` 是 `null` = 不在库，见设计文档 §4）。 */
 export function inLibrary(item: DownloadRecord): boolean {
   const lib = item?.lib

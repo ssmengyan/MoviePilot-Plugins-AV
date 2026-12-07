@@ -391,14 +391,14 @@ class TestDownloadChains:
 
 
 class _RecordingEngine:
-    """接口层替身：只记下三个下载端点收到的参数（含 `delivery`）。"""
+    """接口层替身：只记下三个下载端点收到的参数（含 `delivery` / `cid`）。"""
 
     def __init__(self):
         self.calls = []
 
     def download(self, tid, site_name="", image_base="", force=False, wash_mode="",
-                 delivery=None):
-        self.calls.append(("download", tid, delivery))
+                 delivery=None, cid=""):
+        self.calls.append(("download", tid, delivery, cid))
         return {"ok": True, "message": "已提交下载", "hash": "f" * 40, "number": NUM,
                 "notice": None}
 
@@ -440,9 +440,17 @@ class TestApiDeliveryOverride:
         body = {"id": "t1", "downloader": "qb-main", "savePath": " /data/other ",
                 "category": ""}
         call(_api.api_task_download(FakeRequest(body)))
-        name, tid, delivery = _api.engine.calls[-1]
+        name, tid, delivery, _cid = _api.engine.calls[-1]
         assert (name, tid) == ("download", "t1")
         assert delivery == {"downloader": "qb-main", "savePath": " /data/other ", "category": ""}
+
+    def test_task_download_forwards_candidate_key(self, _api):
+        """FND-002 契约：`cid`（用户点的那一行）必须走到引擎，不能只发站点。"""
+        call(_api.api_task_download(FakeRequest({"id": "t1", "site": "馒头", "cid": "c2"})))
+        assert _api.engine.calls[-1][3] == "c2"
+        # 老前端不带该键：原样传空串，引擎走 `site` 回退
+        call(_api.api_task_download(FakeRequest({"id": "t1", "site": "馒头"})))
+        assert _api.engine.calls[-1][3] == ""
 
     def test_task_download_without_override_keeps_none(self, _api):
         call(_api.api_task_download(FakeRequest({"id": "t1"})))

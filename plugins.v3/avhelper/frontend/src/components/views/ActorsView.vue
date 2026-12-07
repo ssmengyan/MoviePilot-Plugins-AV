@@ -76,7 +76,12 @@ import Thumb from '../common/Thumb.vue'
 import { errorText, hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { splitActorName } from '../../composables/actorName'
 import { cssUrl } from '../../composables/cssUrl'
-import { fetchPagesConcurrently } from '../../composables/concurrentPages'
+import {
+  fetchPagesConcurrently,
+  hasMoreAfterFetch,
+  mergePageProgress,
+  type FetchPagesResult,
+} from '../../composables/concurrentPages'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { PREFETCH_N, createDetailPrefetcher, warmImage } from '../../composables/prefetchDetail'
 import { usePagedList } from '../../composables/usePagedList'
@@ -761,30 +766,34 @@ async function loadAllFilms(): Promise<void> {
   // 基准一律取"现在画出来的那一份"（重来时也一样）：新拉的页与它按 `id|番号` 求并集，
   // 于是**重来的那一瞬间列表不会变短**（先用 30/页拉到 60 部再点全量，头 50 部落地时仍是 60 部）。
   const base: ActorMovie[] = movies.value.slice()
-  const seen: Record<string, boolean> = {}
-  base.forEach(mv => {
-    seen[`${mv.id || ''}|${mv.number || ''}`] = true
-  })
-  /** 累积结果：先放“现在画出来的那一份”，每推进一页再按顺序追加新页。 */
-  const acc: ActorMovie[] = base.slice()
+  /** 去重键：与 `fetchPagesConcurrently` 的 `keyOf` 同一个函数（口径不许分叉）。 */
+  const keyOf = (mv: ActorMovie): string => `${mv.id || ''}|${mv.number || ''}`
+  /**
+   * 累积结果（每推进一页重算一次）。
+   *
+   * **去重表不许提到回调外面**：`onProgress` 每次收到的 `items` 都是"第 1 页到当前页"的累计
+   * 数组，跨调用共享的 `seen` 会让第 2 页回调把第 1 页全当重复项丢掉（FND-001）。
+   * 合并口径收在 `mergePageProgress()`（每次调用自带局部 Set），这里只接结果。
+   */
+  let merged: ActorMovie[] = base
 
   allLoading.value = true
   allStop.value = false
   allCapped.value = false
   allPages.value = 0
-  let result
+  let result: FetchPagesResult<ActorMovie> | undefined
   try {
     result = await fetchPagesConcurrently<ActorMovie>(
       async (page: number) => {
         const res = await apiGet('actor', { name, page, limit: ALL_LIMIT })
         if (!res.ok) return { ok: false as const, message: res.message || '请稍后重试' }
         const next = (res.payload || {}) as ActorPageData
-        // 页级元信息（总数 / 档案 / 还有没有下一页）当场写回缓存：
-        // 这样即使某一页失败中断，已拿到的分页状态也是自洽的。
+        // 页级元信息（总数 / 档案）当场写回缓存：即使某一页失败中断，已拿到的分页状态也自洽。
+        // **`hasMore` 不在这里写**：三页并发时，慢的第 2 页晚回来会把末页的"到底"覆写成 true
+        // （FND-001）。它在整轮结束后按汇总结果落定（见下面 `hasMoreAfterFetch()`）。
         data.limit = ALL_LIMIT
         data.total = Number(next.total || 0) || data.total
         data.entity = next.entity || data.entity
-        data.hasMore = !!next.hasMore
         return {
           items: Array.isArray(next.movies) ? next.movies : [],
           hasMore: !!next.hasMore,
@@ -795,20 +804,13 @@ async function loadAllFilms(): Promise<void> {
         startPage,
         maxPages: ALL_MAX_PAGES,
         concurrency: ALL_CONCURRENCY,
-        keyOf: (mv: ActorMovie) => `${mv.id || ''}|${mv.number || ''}`,
+        keyOf,
         // 切走演员 / 返回列表：立刻停发新页（已在飞的照常收，不会留悬挂 Promise）
         shouldStop: () => allStop.value || actor.value !== name,
         // 边抓边显示：每推进一页就写回缓存 → 列表当场变长，且**顺序严格不乱**
         onProgress: (items, page, pages) => {
-          acc.length = 0
-          acc.push(...base)
-          for (const mv of items) {
-            const key = `${mv.id || ''}|${mv.number || ''}`
-            if (seen[key]) continue
-            seen[key] = true
-            acc.push(mv)
-          }
-          data.movies = acc.slice()
+          merged = mergePageProgress(base, items, keyOf)
+          data.movies = merged
           data.page = page
           allPages.value = pages
         },
@@ -819,10 +821,11 @@ async function loadAllFilms(): Promise<void> {
     allStop.value = false
   }
 
-  // 缓存里的“已拉到的页码”要跟最终结果对齐（触顶 / 停止时也要能接着拉）：
+  // 缓存里的“已拉到的页码”与分页标志都要跟最终结果对齐（触顶 / 停止时也要能接着拉）：
   // `onProgress` 已经逐页写过一次，这里再写一遍是为了让“一页都没推进”的收尾
   // （第 1 页就报错）也不会把 `data.movies` 写成一个半成品。
-  data.movies = acc.slice()
+  data.movies = merged
+  data.hasMore = hasMoreAfterFetch(result)
   allCapped.value = !!result?.capped
 
   if (result?.error) {
@@ -830,7 +833,7 @@ async function loadAllFilms(): Promise<void> {
     t.info(result.error)
   }
   if (actor.value !== name) return
-  if (result?.stopped) t.info(`已停止，共加载 ${acc.length} 部`)
+  if (result?.stopped) t.info(`已停止，共加载 ${merged.length} 部`)
   if (allCapped.value) {
     t.info(`已一次拉满 ${ALL_MAX_PAGES * ALL_LIMIT} 部，再点「加载全部」可以继续`)
   }

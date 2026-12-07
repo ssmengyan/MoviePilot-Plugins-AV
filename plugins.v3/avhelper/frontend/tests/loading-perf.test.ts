@@ -11,8 +11,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { createViewCache, sharedViewCache, __resetSharedViewCaches } from '../src/composables/viewCache'
 import {
   fetchPagesConcurrently,
+  hasMoreAfterFetch,
+  mergePageProgress,
   type PageResult,
 } from '../src/composables/concurrentPages'
+import actorsViewSrc from '../src/components/views/ActorsView.vue?raw'
 
 // ---------------------------------------------------------------------------
 // A. viewCache
@@ -278,5 +281,79 @@ describe('fetchPagesConcurrently（受控并发翻页）', () => {
     )
     const result = await fetchPagesConcurrently(fetchPage, { maxPages: 5, concurrency: 1 })
     expect(result.items.map(x => x.id)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// C. 「加载全部」的合并与分页标志（FND-001）
+// ---------------------------------------------------------------------------
+
+describe('「加载全部」合并口径（FND-001）', () => {
+  type Movie = { id: string; number: string }
+  const keyOf = (mv: Movie): string => `${mv.id}|${mv.number}`
+
+  it('4 页乱序返回：base + 第 1..4 页全部唯一项都留下，hasMore 落定为 false', async () => {
+    // 用户症状：`onProgress` 里跨调用复用同一个 `seen`，第 2 页回调时第 1 页已被标记 →
+    // 第 1..N-1 页全丢，4 页只剩最后一页。这里用生产代码的 `mergePageProgress()` 接
+    // `fetchPagesConcurrently().onProgress`（与 `ActorsView` 同一条路），复现 4 页乱序。
+    const base: Movie[] = [{ id: 'base', number: 'BASE' }]
+    const gates = new Map<number, ReturnType<typeof deferred<PageResult<Movie>>>>()
+    for (const page of [1, 2, 3, 4]) gates.set(page, deferred<PageResult<Movie>>())
+    const fetchPage = vi.fn((page: number) => gates.get(page)!.promise)
+
+    let merged: Movie[] = base
+    const snapshots: string[][] = []
+    const task = fetchPagesConcurrently<Movie>(fetchPage, {
+      maxPages: 4,
+      concurrency: 3,
+      keyOf,
+      onProgress: (items) => {
+        merged = mergePageProgress(base, items, keyOf)
+        snapshots.push(merged.map(keyOf))
+      },
+    })
+
+    // 乱序：第 3 页先回 → 派发第 4 页 → 第 4 页回（说没有下一页）→ 第 2 页 → 第 1 页
+    await Promise.resolve()
+    gates.get(3)!.resolve({ items: [{ id: '3', number: 'N3' }], hasMore: true })
+    await Promise.resolve()
+    gates.get(4)!.resolve({ items: [{ id: '4', number: 'N4' }], hasMore: false })
+    await Promise.resolve()
+    gates.get(2)!.resolve({ items: [{ id: '2', number: 'N2' }], hasMore: true })
+    await Promise.resolve()
+    gates.get(1)!.resolve({ items: [{ id: '1', number: 'N1' }], hasMore: true })
+    const result = await task
+
+    // 每一次回调都只追加当前页（不是把前面几页当重复项扔掉）
+    expect(snapshots).toEqual([
+      ['base|BASE', '1|N1'],
+      ['base|BASE', '1|N1', '2|N2'],
+      ['base|BASE', '1|N1', '2|N2', '3|N3'],
+      ['base|BASE', '1|N1', '2|N2', '3|N3', '4|N4'],
+    ])
+    expect(merged.map(keyOf)).toEqual(['base|BASE', '1|N1', '2|N2', '3|N3', '4|N4'])
+    // 站点说没有下一页 → hasMore 落定为 false（慢页不许再把它覆写回 true）
+    expect(result.exhausted).toBe(true)
+    expect(hasMoreAfterFetch(result)).toBe(false)
+  })
+
+  it('hasMore 只在"站点说没有了"时为假：触顶 / 停止 / 半途失败都要保留继续拉扯的入口', () => {
+    expect(hasMoreAfterFetch({ exhausted: true })).toBe(false)
+    expect(hasMoreAfterFetch({ exhausted: false })).toBe(true)
+    // 没拿到结果（极端情况）也当"还有"：宁可按一下继续，也别谎称已经拉全
+    expect(hasMoreAfterFetch(undefined)).toBe(true)
+    expect(hasMoreAfterFetch(null)).toBe(true)
+  })
+
+  it('ActorsView 不再并发直写 data.hasMore，合并交给 mergePageProgress()', () => {
+    const script = actorsViewSrc.slice(actorsViewSrc.indexOf('<script setup'))
+    const allFn = script.slice(script.indexOf('async function loadAllFilms'))
+    const body = allFn.slice(0, allFn.indexOf('// ---------- 收藏动作'))
+    // 老写法在 fetchPage 回调里直写 `data.hasMore`（慢页覆写末页结论）
+    expect(body).not.toContain('data.hasMore = !!next.hasMore')
+    expect(body).toContain('hasMoreAfterFetch(result)')
+    expect(body).toContain('mergePageProgress(base, items, keyOf)')
+    // 去重表不许跨回调复用（老 bug 的根）
+    expect(body).not.toMatch(/const seen: Record<string, boolean>/)
   })
 })

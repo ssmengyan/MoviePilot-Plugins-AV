@@ -57,21 +57,34 @@
  *
  * 行为差异：老实现用 `data-dl` / `data-task` / `data-force` 属性 + `bindDownloadButtons()`
  * 事件委托，并在点击时把按钮 `disabled`；Vue 里改成 `download` 事件 + 组件内
- * 按站点记 in-flight（按钮转圈禁用），点击语义（含「仍要下载」的 `force`）不变。
+ * 按行（任务 + 候选键）记 in-flight（按钮转圈禁用），点击语义（含「仍要下载」的 `force`）不变。
  *
  * **行内转圈的生死（2026-10-14 修，用户要求）**：转圈从点击起一直转到**这一行自己的结论**——
  * - 成功：卡片随任务转 `pushed` 从「待确认」里消失，组件卸载，转圈跟着没了（父组件**不**出手清）；
- * - 失败：父组件调 `clearRow(taskId, site)`，**只**解这一行；
+ * - 失败：父组件调 `clearRow(taskId, cid)`（`cid` 就是载荷里那个候选键），**只**解这一行；
  * - 别的行完成 / 手动「刷新任务」/ 5 秒轮询：一律不碰它；
  * - 兜底：超过 `WATCHDOG_MS` 还没有结论（宿主那条请求挂了又没超时）只解这一行并发 `timeout`，
  *   免得那颗按钮永久点不动。
- * `clearRow` 只认 `任务id|站点` 这一个 key；老写法按站点名在**整页**清，点第二张卡的「馒头」
- * 会把第一张卡正在飞的「馒头」一起解掉（用户报的"只转几秒就停止"）。
+ * `clearRow` 只认 `任务id|候选键` 这一个 key（候选键见下）；老写法按站点名在**整页**清，
+ * 点第二张卡的「馒头」会把第一张卡正在飞的「馒头」一起解掉（用户报的"只转几秒就停止"）。
+ *
+ * **行 / 载荷的唯一键（2026-12，FND-002）**：行锁与请求载荷都用**候选键**，不再用站点名。
+ * 同一站点常有多条候选（同名不同版本 / 4K / 字幕 / 被淘汰的那几条），按站点记锁会让整站
+ * 一起转圈、只发 `site` 又让后端永远下该站第一条。候选键是后端给的 `cid`（落库时的候选下标
+ * `c0`/`c1`…，`tasks.candidate_key()`）；老任务没有该字段时按数组下标回落成同一个形状
+ * （`composables/candKey.ts`）。`任务id|站点` 只剩提示文案用。
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
 import Thumb from './Thumb.vue'
 import { filledThumbs, scoreLevel } from './common'
 import type { Candidate, SearchTask } from '../../composables/storeTypes'
+import {
+  candDownloadPayload,
+  candidateKey,
+  rowLockKey,
+  type CandDownloadPayload,
+  type CandTimeoutPayload,
+} from '../../composables/candKey'
 import { safeUrl } from '../../composables/safeUrl'
 import { seenBadge } from '../../composables/filmMemory'
 
@@ -93,10 +106,13 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  /** 点「下载」/「仍要下载」：`force=true` 表示下载被规则淘汰的候选。 */
-  (event: 'download', payload: { taskId: string; site: string; force: boolean }): void
+  /**
+   * 点「下载」/「仍要下载」：`cid` 是**被点的那一行**的唯一键（后端优先按它挑种），
+   * `force=true` 表示下载被规则淘汰的候选。
+   */
+  (event: 'download', payload: CandDownloadPayload): void
   /** 某一行等太久还没有结论（`WATCHDOG_MS`）：父组件提示一句，别的行不受影响。 */
-  (event: 'timeout', payload: { taskId: string; site: string }): void
+  (event: 'timeout', payload: CandTimeoutPayload): void
   /** 点「取消任务」：把这条待确认任务从任务页与角标里去掉。 */
   (event: 'cancel', payload: { taskId: string }): void
   /** 点「📌 订阅该影片」：由任务页去建一条番号订阅（组件自己不碰 store）。 */
@@ -117,10 +133,12 @@ const emit = defineEmits<{
 interface Row {
   kind: 'cand' | 'btnote'
   key: string
+  /** 它在 `task.cands` 里的下标（算候选键用；老任务没有 `cid` 时靠它回落）。 */
+  index: number
   cand: Candidate
 }
 
-/** 正在提交的站点：老实现只禁用被点的那个按钮，这里按"任务+站点"记，别锁整表。 */
+/** 正在提交的行：老实现只禁用被点的那个按钮，这里按"任务+候选键"记，别锁整表、也别锁整站。 */
 const pending = ref<Record<string, boolean>>({})
 
 const cands = computed<Candidate[]>(() => (Array.isArray(props.task.cands) ? props.task.cands : []))
@@ -143,16 +161,22 @@ function openMovie(): void {
  * 说明行只在真有 BT 候选时出现。
  */
 const rows = computed<Row[]>(() => {
-  const pt = cands.value.filter(item => item.src !== 'BT')
-  const bt = cands.value.filter(item => item.src === 'BT')
-  const out: Row[] = pt.map((cand, index) => ({ kind: 'cand', key: `pt-${index}`, cand }))
+  // 下标必须是**在 `task.cands` 里的下标**（候选键 = 后端落库时的下标），不能按分段各数各的
+  const pt: Row[] = []
+  const bt: Row[] = []
+  cands.value.forEach((cand, index) => {
+    const row: Row = { kind: 'cand', key: candidateKey(cand, index), index, cand }
+    if (cand.src === 'BT') bt.push(row)
+    else pt.push(row)
+  })
+  const out: Row[] = pt.slice()
   if (bt.length) {
     // 说明行只在「PT 没有合格候选」时才有意义：`btMode=always` 下 BT 行与 PT 行并列展示，
     // 这时再画一句「以下为 BT 兜底」就是假的（v1.1.0 阶段三）。
-    if (!pt.some(item => isPass(item))) {
-      out.push({ kind: 'btnote', key: 'bt-note', cand: {} })
+    if (!pt.some(row => isPass(row.cand))) {
+      out.push({ kind: 'btnote', key: 'bt-note', index: -1, cand: {} as Candidate })
     }
-    bt.forEach((cand, index) => out.push({ kind: 'cand', key: `bt-${index}`, cand }))
+    out.push(...bt)
   }
   return out
 })
@@ -258,8 +282,12 @@ function scoreText(cand: Candidate): string {
   return String(cand.score === null || cand.score === undefined ? '—' : cand.score)
 }
 
-function siteKey(cand: Candidate): string {
-  return `${taskId.value}|${String(cand.site || '')}`
+/**
+ * 行锁 key（`任务id|候选键`）：同站多候选各有各的锁，点一行只转那一行。
+ * 候选键的算法与后端 `tasks.candidate_key()` 一致（`composables/candKey.ts`）。
+ */
+function lockKey(cand: Candidate, index: number): string {
+  return rowLockKey(taskId.value, candidateKey(cand, index))
 }
 
 /**
@@ -280,7 +308,7 @@ function disarmWatchdog(key: string): void {
   watchdogs.delete(key)
 }
 
-function armWatchdog(key: string, payload: { taskId: string; site: string }): void {
+function armWatchdog(key: string, payload: CandTimeoutPayload): void {
   disarmWatchdog(key)
   watchdogs.set(
     key,
@@ -295,13 +323,14 @@ function armWatchdog(key: string, payload: { taskId: string; site: string }): vo
   )
 }
 
-function onDownload(cand: Candidate): void {
-  const key = siteKey(cand)
+function onDownload(cand: Candidate, index: number): void {
+  const key = lockKey(cand, index)
   // 同一行重复点击（连点/`loading` 期间按钮仍可点）合并掉：一次点击只发一个请求。
   if (pending.value[key]) return
   pending.value = { ...pending.value, [key]: true }
-  const payload = { taskId: taskId.value, site: String(cand.site || ''), force: !isPass(cand) }
-  armWatchdog(key, { taskId: payload.taskId, site: payload.site })
+  // 载荷带 `cid`：后端按它精准挑种，不再"按站点取第一条"（FND-002）
+  const payload = candDownloadPayload(taskId.value, cand, index, !isPass(cand))
+  armWatchdog(key, { taskId: payload.taskId, site: payload.site, cid: payload.cid })
   emit('download', payload)
 }
 
@@ -384,10 +413,12 @@ function clearSubscribing(id?: string): void {
 /**
  * 解除**指定那一行**的进行中态（失败时由父组件调；成功不用调 —— 卡片会随任务消失）。
  *
- * 只认 `任务id|站点` 这一个 key：别的行（哪怕站点名一模一样）不受影响。
+ * 只认 `任务id|候选键` 这一个 key：别的行（哪怕站点名一模一样）不受影响。
+ * 老调用方若还按站点名传（历史代码 / 外部宿主），把站点名当候选键传就**解不到**那一行 ——
+ * 所以两个视图都改成直接透传 `CandTable` 给的 `payload.cid`。
  */
-function clearRow(id: string, site: string): void {
-  const key = `${String(id ?? '')}|${String(site ?? '')}`
+function clearRow(id: string, cid: string): void {
+  const key = rowLockKey(String(id ?? ''), String(cid ?? ''))
   disarmWatchdog(key)
   if (!pending.value[key]) return
   const next = { ...pending.value }
@@ -579,8 +610,8 @@ const poster = computed(() => {
                   class="avh-cand__dl"
                   variant="outlined"
                   size="small"
-                  :loading="!!pending[siteKey(row.cand)]"
-                  @click.stop="onDownload(row.cand)"
+                  :loading="!!pending[lockKey(row.cand, row.index)]"
+                  @click.stop="onDownload(row.cand, row.index)"
                 >下载</v-btn>
                 <v-btn
                   v-else
@@ -588,8 +619,8 @@ const poster = computed(() => {
                   variant="outlined"
                   size="small"
                   :title="row.cand.breakdown || ''"
-                  :loading="!!pending[siteKey(row.cand)]"
-                  @click.stop="onDownload(row.cand)"
+                  :loading="!!pending[lockKey(row.cand, row.index)]"
+                  @click.stop="onDownload(row.cand, row.index)"
                 >仍要下载</v-btn>
               </td>
             </tr>

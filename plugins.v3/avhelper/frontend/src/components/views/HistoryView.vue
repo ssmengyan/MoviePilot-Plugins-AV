@@ -36,7 +36,8 @@ import { computed, onMounted, ref } from 'vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
 import Thumb from '../common/Thumb.vue'
-import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
+import { errorText, hostToast, type PluginApi } from '../../composables/usePluginApi'
+import { runListRequest } from '../../composables/envelopeRequest'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { sharedViewCache } from '../../composables/viewCache'
@@ -51,6 +52,7 @@ import {
   parseDownloadList,
   recordKey,
   sizeLabel,
+  withinGrace,
   type DownloadCounts,
   type DownloadRecord,
 } from '../../composables/downloadHistory'
@@ -208,19 +210,12 @@ const counts = computed<Required<DownloadCounts>>(() => {
  * 宽限期取 48 小时（方案 §4.2 的取值）：Emby 实时监控通常几分钟到几小时入库，
  * 48 小时足够覆盖"片子大、扫描慢、刮削排队"的正常情况。**注意它不等于"一定会入库"** ——
  * 站点收录有缺口（本库实测 4 条永远刮不到），所以文案里说"可能"，不承诺。
+ *
+ * 时间解析与宽限期判定在 `composables/downloadHistory.ts`（`parseTimeMs()` /
+ * `withinGrace()`，带边界单测）：后端给的是 ISO-8601（`2026-12-07T14:00:00`），
+ * 老实现把 `-` 换成 `/` 再 `Date.parse` → `NaN`，48 小时内刚下完的片会被误判成「可能已删除」（FND-017）。
  */
-const IMPORT_GRACE_H = 48
-
 type LibTier = 'in' | 'pending' | 'gone'
-
-/** 完成时间是否还在宽限期内（解析不出来按"不在宽限期"处理，宁可说"可能已删"也不谎称"待入库"）。 */
-function withinGrace(completedAt: unknown): boolean {
-  const text = String(completedAt || '').trim()
-  if (!text) return false
-  const stamp = Date.parse(text.replace(/-/g, '/'))
-  if (Number.isNaN(stamp)) return false
-  return Date.now() - stamp < IMPORT_GRACE_H * 3600 * 1000
-}
 
 /** 一条记录的入库档位。 */
 function libTier(item: DownloadRecord): LibTier {
@@ -276,13 +271,21 @@ function actorText(item: DownloadRecord): string {
 }
 
 /**
- * 从任意响应里取出列表。
+ * 把成功回执写进下载台账的响应式状态（**只有成功路径会调它**，见 `runListRequest`）。
  *
- * `unwrap` 先过一道（宿主 axios 可能给整份信封也可能给裸数据），再交给
- * `parseDownloadList` 认契约写法与"套了 data"的写法 —— 两条容错链子都不猜。
+ * 落定顺序是硬约束：解包失败时连这一行都不执行，旧表原样留在界面上。
  */
-function readList(response: unknown): ReturnType<typeof parseDownloadList> {
-  return parseDownloadList(unwrap<any>(response))
+function applyDownloads(parsed: ReturnType<typeof parseDownloadList>): void {
+  items.value = parsed.items
+  serverCounts.value = parsed.counts
+  loaded.value = true
+}
+
+/** 同一份落定给记忆档（`memoryLoaded` 置位放在这里，失败时保持原值）。 */
+function applyMemoryParsed(parsed: ReturnType<typeof parseMemoryList>): void {
+  memoryItems.value = parsed.items
+  memoryServerCounts.value = parsed.counts
+  memoryLoaded.value = true
 }
 
 /**
@@ -293,6 +296,8 @@ function readList(response: unknown): ReturnType<typeof parseDownloadList> {
  *   页面刚打开就弹 toast 反而吵。
  *
  * 失败时**不清空**已有列表：网络抖一下不该把用户正在看的表清成空白（静默重试的常见纪律）。
+ * 表里已经有行时连 `ErrorState` 都不画（否则"保留旧表"只是状态里留着、界面却换成错误页），
+ * 只弹一句 warning；只有一行都没有时（首屏 / 重试）才落进 `ErrorState` 的重试按钮。
  */
 async function load(notify = false): Promise<void> {
   if (loading.value) return
@@ -302,16 +307,24 @@ async function load(notify = false): Promise<void> {
   try {
     const client = props.api
     if (!client || typeof client.get !== 'function') throw new Error('宿主 api 不可用')
-    const response = await client.get(ENDPOINT)
-    const parsed = readList(response)
-    items.value = parsed.items
-    serverCounts.value = parsed.counts
-    loaded.value = true
-    // 写回模块级快照：下次切回本栏 0ms 出表格
-    downloadsCache.set({ items: items.value, counts: serverCounts.value })
+    // 统一信封解包（FND-004）：`success:false` 在这里抛，`applyDownloads` 与快照都**不会**被执行
+    // —— 业务失败不清表、不写空缓存，只弹一条 warning。
+    await runListRequest(() => client.get(ENDPOINT), {
+      parse: parseDownloadList,
+      apply: applyDownloads,
+      cache: downloadsCache,
+    })
   } catch (err) {
-    error.value = errorText(err)
-    if (notify) t.warning(`下载历史读取失败：${error.value}`)
+    const message = errorText(err)
+    // 表里已经有内容（含切栏快照恢复的那一份）：**保留旧表**，只给一句提示 ——
+    // 业务失败/网络抖动都不该把用户正在看的历史换成一整屏错误（FND-004 的"不丢表"）。
+    // 真的什么都没有（首屏 / 重试）才落进 ErrorState 的「重试」按钮。
+    if (items.value.length) {
+      t.warning(`下载历史刷新失败：${message}`)
+    } else {
+      error.value = message
+      if (notify) t.warning(`下载历史读取失败：${message}`)
+    }
   } finally {
     loading.value = false
   }
@@ -353,15 +366,14 @@ async function removeRecord(item: DownloadRecord): Promise<void> {
   }
   deletingKey.value = key
   try {
-    const response = await client.delete(ENDPOINT, { params: { key } })
-    const parsed = readList(response)
-    items.value = parsed.items
-    serverCounts.value = parsed.counts
-    // 删掉的行不允许从切栏快照里诈尸：先失效，再把新结果写回快照
-    downloadsCache.invalidate()
-    downloadsCache.set({ items: items.value, counts: serverCounts.value })
-    // 要看记录条目的数量变化，右栏「运行概况」不涉及台账，所以本视图只给自己刷新。
-    loaded.value = true
+    // 删掉的行不允许从切栏快照里诈尸：`refresh: true` = 先失效、成功后再写回新结果。
+    // 失败（`success:false`）时快照与旧表都不动，只弹 warning —— 不再假报「已移除记录」。
+    await runListRequest(() => client.delete!(ENDPOINT, { params: { key } }), {
+      parse: parseDownloadList,
+      apply: applyDownloads,
+      cache: downloadsCache,
+      refresh: true,
+    })
     t.success('已移除记录')
     t.info(label)
   } catch (err) {
@@ -500,14 +512,23 @@ const noteDialog = ref(false)
 const noteTarget = ref<MemoryRecord | null>(null)
 const noteDraft = ref('')
 
-/** 把一份 `/memory` 回执写回本地状态（GET / POST / DELETE 三条路都回整份列表）。 */
-function applyMemoryList(response: unknown): void {
-  const parsed = parseMemoryList(response)
-  memoryItems.value = parsed.items
-  memoryServerCounts.value = parsed.counts
-  memoryLoaded.value = true
-  // 写回快照：下次进记忆档 / 切栏回来 0ms 出表格
-  memoryCache.set({ items: memoryItems.value, counts: memoryServerCounts.value })
+/**
+ * 记忆档的一次读 / 删请求（`GET / DELETE` 都回整份列表）。
+ *
+ * 统一信封解包（FND-004）：`success:false` 抛出，状态与快照都不动。
+ * `refresh: true`（删记录）先失效快照再写回；`after` 只在成功后才跑。
+ */
+async function runMemoryRequest(
+  request: () => Promise<unknown>,
+  options: { refresh?: boolean; after?: () => void } = {},
+): Promise<void> {
+  await runListRequest(request, {
+    parse: parseMemoryList,
+    apply: applyMemoryParsed,
+    cache: memoryCache,
+    refresh: !!options.refresh,
+    after: options.after,
+  })
 }
 
 /** 读记忆（首进记忆档懒加载；`notify=true` 是手动刷新）。 */
@@ -519,10 +540,16 @@ async function loadMemory(notify = false): Promise<void> {
   try {
     const client = props.api
     if (!client || typeof client.get !== 'function') throw new Error('宿主 api 不可用')
-    applyMemoryList(await client.get(MEMORY_ENDPOINT))
+    await runMemoryRequest(() => client.get(MEMORY_ENDPOINT))
   } catch (err) {
-    memoryError.value = errorText(err)
-    if (notify) t.warning(`记忆足迹读取失败：${memoryError.value}`)
+    const message = errorText(err)
+    // 同下载台账：有旧表就留着（记忆档的「忘掉记录」失败也不许清表），只提示一句
+    if (memoryItems.value.length) {
+      t.warning(`记忆足迹刷新失败：${message}`)
+    } else {
+      memoryError.value = message
+      if (notify) t.warning(`记忆足迹读取失败：${message}`)
+    }
   } finally {
     memoryLoading.value = false
   }
@@ -601,8 +628,10 @@ async function saveMemory(row: MemoryRecord, status: 'discarded' | 'seen', withN
       return
     }
     // 标记后记录状态变了：先失效快照，再用回执写回最新一份（绝不让旧状态诈尸）
+    const parsed = parseMemoryList(res)
+    applyMemoryParsed(parsed)
     memoryCache.invalidate()
-    applyMemoryList(res)
+    memoryCache.set({ items: parsed.items, counts: parsed.counts })
     noteDialog.value = false
     t.success(String(res.message || (status === 'discarded' ? '已标记为不收藏' : '已改回已看过')))
     if (withNote) t.info(displayNumber(row as unknown as DownloadRecord) || key)
@@ -637,8 +666,12 @@ async function forgetMemory(row: MemoryRecord): Promise<void> {
   }
   memoryBusyKey.value = key
   try {
-    memoryCache.invalidate()
-    applyMemoryList(await client.delete(MEMORY_ENDPOINT, { params: { key, clear_download: 1 } }))
+    // `clear_download:1` 后端已同步删掉台账行 → 成功后**两个**快照都要失效：
+    // 只失效记忆档，切回「本插件下载」还会在 TTL 内看到那条已删除的记录（FND-004）。
+    await runMemoryRequest(
+      () => client.delete!(MEMORY_ENDPOINT, { params: { key, clear_download: 1 } }),
+      { refresh: true, after: () => downloadsCache.invalidate() },
+    )
     noteDialog.value = false
     t.success('已忘掉记录')
     t.info(label)

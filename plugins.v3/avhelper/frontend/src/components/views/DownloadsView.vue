@@ -62,6 +62,7 @@ import Thumb from '../common/Thumb.vue'
 import HistoryView from './HistoryView.vue'
 import { filledThumbs, queueMissingThumbs } from '../common/common'
 import { pushBottomToast } from '../../composables/bottomToast'
+import { createRowWatchdogs } from '../../composables/rowWatchdog'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
@@ -126,18 +127,31 @@ function isPending(action: string, item: QueueItem): boolean {
   return !!pending.value[pendingKey(action, item)]
 }
 
+/** 解掉一行的转圈（幂等；只动这一行）。 */
+function clearPending(key: string): void {
+  if (!pending.value[key]) return
+  const next = { ...pending.value }
+  delete next[key]
+  pending.value = next
+}
+
+/**
+ * 行内看门狗（FND-017）：句柄必须留着 —— 请求一结算就 `disarm()`，组件卸载 `disarmAll()`。
+ * 老实现只 `window.setTimeout(clear, …)` 不存句柄：请求早回来了定时器还挂着，
+ * 切走栏目（本视图被卸载）也没有任何清理。
+ */
+const watchdogs = createRowWatchdogs(WATCHDOG_MS, key => clearPending(key))
+
 /** 起一个行内动作：置转圈 + 看门狗；`run` 返回后按需自动解下来（成功由数据变化带走）。 */
 function withRowPending(action: string, item: QueueItem, run: () => Promise<boolean>): void {
   const key = pendingKey(action, item)
   if (pending.value[key]) return
   pending.value = { ...pending.value, [key]: true }
   const clear = () => {
-    if (!pending.value[key]) return
-    const next = { ...pending.value }
-    delete next[key]
-    pending.value = next
+    watchdogs.disarm(key)
+    clearPending(key)
   }
-  window.setTimeout(clear, WATCHDOG_MS)
+  watchdogs.arm(key, clear)
   void run().finally(clear)
 }
 
@@ -526,6 +540,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   // 卸载即停：切到别的栏目（原生视图或 iframe）都不该再打 `/tasks`。
   stopPolling()
+  // 行内看门狗也一条不留（FND-017）：卸载后那些定时器不该再碰已销毁组件的状态。
+  watchdogs.disarmAll()
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
