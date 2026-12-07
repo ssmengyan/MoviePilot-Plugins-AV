@@ -830,13 +830,24 @@ const poster = computed(() => {
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
-/* 行语义：best 绿底、dead 淡化、bt 深一档（老 `tr.best/tr.dead/tr.bt`） */
+/* 行语义：best 绿底、dead 弱化文字、bt 深一档（老 `tr.best/tr.dead/tr.bt`） */
 .avh-cand__table tr.best td {
   background: rgba(var(--v-theme-success), 0.14);
 }
 
+/*
+ * 淘汰行（FND-010）：以前整行 `opacity: 0.42`，连同「仍要下载」按钮与所有标签一起压暗，
+ * 对比度远低于可读线。现在**只弱化说明性文字**（72% on-surface，仍在 AA 之上），
+ * 操作列与行内按钮保持全对比度 —— 用户要能看见并点到那颗「仍要下载」。
+ */
 .avh-cand__table tr.dead td {
-  opacity: 0.42;
+  color: rgba(var(--v-theme-on-surface), 0.72);
+}
+
+.avh-cand__table tr.dead td.avh-cand__act,
+.avh-cand__table tr.dead td.avh-cand__act :deep(.v-btn) {
+  color: rgb(var(--v-theme-on-surface));
+  opacity: 1;
 }
 
 .avh-cand__table tr.bt td {

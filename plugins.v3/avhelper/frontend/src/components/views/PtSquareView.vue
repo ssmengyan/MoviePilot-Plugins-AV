@@ -926,9 +926,16 @@ watch(cards, list => {
 }
 
 /* 影片记忆的三颗（影片记忆 §5.2）：与 `NumCard` 徽标同一套语义色 */
+/*
+ * 「✔已看过」（FND-010）：前景与底色必须来自**不同通道**。
+ * 以前 fg = `on-surface`、bg = `rgba(on-surface, .55)` —— 同一通道叠色，徽标几乎读不出来
+ * （深色主题是深字上深底，浅色主题是浅字上浅底）。现在底色用 `surface`、字用 `on-surface`，
+ * 与卡片底图形成明确对比；再加一圈实线描边把边界画出来。
+ */
 .avh-pt__badge--seen {
   color: rgb(var(--v-theme-on-surface));
-  background: rgba(var(--v-theme-on-surface), 0.55);
+  background: rgba(var(--v-theme-surface), 0.92);
+  border-color: rgba(var(--v-theme-on-surface), 0.36);
 }
 
 .avh-pt__badge--del {

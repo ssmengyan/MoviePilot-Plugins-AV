@@ -505,6 +505,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const CandTable = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-24d0d4d5"]]);
+const CandTable = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-42471e87"]]);
 
 export { CandTable as C };

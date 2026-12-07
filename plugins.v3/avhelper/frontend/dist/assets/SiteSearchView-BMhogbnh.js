@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { C as CandTable } from './CandTable-BX1BU2lk.js';
+import { C as CandTable } from './CandTable-Ch-tG_TH.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { a as queueThumb } from './common-C2AaNZCh.js';
