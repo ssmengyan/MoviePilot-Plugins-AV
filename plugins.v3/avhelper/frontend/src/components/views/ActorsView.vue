@@ -1062,10 +1062,14 @@ onUnmounted(() => prefetcher.flush())
  * 实测备注（`?mode=real`，2026-10-10）：真机 8 位收藏的 `favs[].avatar` **都非空**
  * （各 ~97–98 字符的代理地址），所以这一条在真机上是真的有事可做：
  * 8 条 `new Image()`、8 个头像地址各被请求 1 次（与 `<Thumb>` 的取图去重，没有重复请求）。
+ *
+ * ⚠️ 2026-12 修（FND-018）：**只预热当前已渲染的那一批**（`pagedRows`，首屏 60 位），
+ * 不再是全量 `favs` —— 几百位收藏会在首屏立刻打出几百条头像请求，`usePagedList` 的
+ * 60 条分页节流等于白做，还会把代理与宿主连接池一起挤爆。滚到下一批时自动为新的一批预热。
  */
 watch(
-  () => favs.value.map(item => favAvatar(item)).join('\n'),
-  () => favs.value.forEach(item => warmImage(favAvatar(item))),
+  () => pagedRows.value.map(item => favAvatar(item)).join('\n'),
+  () => pagedRows.value.forEach(item => warmImage(favAvatar(item))),
   { immediate: true },
 )
 

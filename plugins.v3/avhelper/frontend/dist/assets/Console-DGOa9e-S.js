@@ -1,11 +1,11 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-CZSiyA26.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-B1OP95K8.js","./settingsPolicy-DBiOCUov.js","./btSourcesDraft-CRdOe_Ya.js","./usePluginApi-mpNguEGY.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-Bf7gCtfd.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-CMf0_Vit.js","./noticesSeen-CXMnD16x.js","./panels-308ClkY-.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-vYEWqyVv.js","./LibraryPanel-DndpMP5Q.css","./RuntimePanel-C4S9yud6.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-cUMAIzOP.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-BPwBnzrU.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-BsylgYkz.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-dfN0OXO4.css","./SubsView-Bgs05EcW.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DCPZZ90J.css","./TasksView-CtMqvMx6.js","./CandTable-CIeRXuFd.js","./common-tkkMhRAt.js","./safeUrl-DQNyFKuT.js","./CandTable-CUu7QaRI.css","./bottomToast-BaSx_bbH.js","./downloadHistory-Bm1WahWP.js","./TasksView-c0T8V50t.css","./DownloadsView-CoNZiAk1.js","./viewCache-J_mr2x5m.js","./memorySync-J-GQYLG2.js","./discoverCache-D7SPHcqM.js","./ptSquareCache-D5iAS9A6.js","./DownloadsView-DNYHdlEf.css","./LibraryView-BRjcevHw.js","./NumCard-DBHMAo96.js","./NumCard-fJ4He-R9.css","./libraryRefresh-BtpMZ6or.js","./LibraryView-CeAfmXgw.css","./SiteSearchView-CA96tHaO.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-DbwEMsm4.css","./PtSquareView-jP8y7_1e.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-y0zaLS4b.css","./DetailDrawer-cfgvxgC-.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-B-sgQf72.css","./NotifyDrawer-BnaTD33n.js","./NotifyDrawer-C1bNwYv8.css","./SearchDialog-DU2m0k5h.js","./SearchDialog-BZGo2S53.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-CZjM9KSA.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-B1OP95K8.js","./settingsPolicy-DBiOCUov.js","./btSourcesDraft-BnJ5Tk-M.js","./usePluginApi-BloxvG9w.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-Bf7gCtfd.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-CMf0_Vit.js","./noticesSeen-CXMnD16x.js","./panels-308ClkY-.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel--cq9WIWX.js","./LibraryPanel-DndpMP5Q.css","./RuntimePanel-C4S9yud6.js","./RuntimePanel-BUgm2ZO-.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BTiCSWlb.js","./ActorRow-gFzorbWQ.js","./actorName-Dwo9_xIK.js","./Thumb-CEMrOs3I.js","./Thumb-Dh70Qc6j.css","./ActorRow-Blm64uo8.css","./BackToTop-BPwBnzrU.js","./BackToTop-5BndrciS.css","./EmptyState-v-gSJQvE.js","./EmptyState-BcveE4nG.css","./ErrorState-ClfMNbBd.js","./ErrorState-scCaE3Ri.css","./PosterGridSkeleton-COfMu03l.js","./PosterGridSkeleton-CdB_QZfA.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DW8O6dPH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BZYDxjTG.css","./SubsView-Cy5kpONx.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DCPZZ90J.css","./TasksView-CacmBQsO.js","./CandTable-DSakEd8N.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-CUu7QaRI.css","./bottomToast-C087uttk.js","./downloadHistory-Bm1WahWP.js","./TasksView-c0T8V50t.css","./DownloadsView-BucuOZg4.js","./viewCache-J_mr2x5m.js","./memorySync-D40Rn2MO.js","./discoverCache-mytJEKlS.js","./ptSquareCache-DQbMnkYe.js","./DownloadsView-DNYHdlEf.css","./LibraryView-DYZEINEX.js","./NumCard-DBHMAo96.js","./NumCard-fJ4He-R9.css","./libraryRefresh-3K6Ka3Tp.js","./LibraryView-CeAfmXgw.css","./SiteSearchView-D_7ESk0k.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-DbwEMsm4.css","./PtSquareView-CfDqT2Za.js","./asyncComponent-BGVM6hS5.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-y0zaLS4b.css","./DetailDrawer-CB_UuMxc.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-B-sgQf72.css","./NotifyDrawer-BnaTD33n.js","./NotifyDrawer-C1bNwYv8.css","./SearchDialog-C6aD0S8j.js","./SearchDialog-BZGo2S53.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { e as errorText, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-mpNguEGY.js';
+import { e as errorText, r as resolveApi, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BloxvG9w.js';
 import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-DxHLbw8X.js';
 import { i as toCheckInfo, g as formatCheckTime, f as formatBytes, n as normalizeHostConfig, j as sameRule, k as sameHost, m as embyHalfFilled, s as str, h as toRuleState, o as toDownloaderOptions, R as RULE_FALLBACK, p as toCacheGbText, q as toMediaServerType, r as epochSecondsToMs, u as formatMoment } from './settingsModel-B1OP95K8.js';
 import { N as NOTIFY_DEFAULTS, t as toNotifySettings, d as NOTIFY_KEYS, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-308ClkY-.js';
-import { c as btDirty, j as resetBtSourcesDraft } from './btSourcesDraft-CRdOe_Ya.js';
+import { c as btDirty, j as resetBtSourcesDraft } from './btSourcesDraft-BnJ5Tk-M.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-BPwBnzrU.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
@@ -13,14 +13,14 @@ import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { N as NumCard } from './NumCard-DBHMAo96.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-COfMu03l.js';
-import { p as periodState, k as kindState, r as rankCache, a as prefetchCards, b as prefetchDetail } from './discoverCache-D7SPHcqM.js';
+import { p as periodState, k as kindState, r as rankCache, a as prefetchCards, b as prefetchDetail } from './discoverCache-mytJEKlS.js';
 import { i as isSeenOrOwned } from './filmMemory-bAgBG8op.js';
-import { b as bottomToasts, d as dismissBottomToast } from './bottomToast-BaSx_bbH.js';
+import { c as clearBottomToasts, b as bottomToasts, d as dismissBottomToast } from './bottomToast-C087uttk.js';
 import { c as configureNoticesScope, a as countUnread } from './noticesSeen-CXMnD16x.js';
 import { t as takePendingSettingsSection } from './settingsJump-CctRPjh8.js';
 import { t as toMovieSiteSearch } from './movieSiteSearch-DamJtNsS.js';
 import { b as setCacheScope, c as clearAllCaches } from './cacheScope-Clc5Ia5R.js';
-import { h as clearDetailCache } from './prefetchDetail-BsylgYkz.js';
+import { h as clearDetailCache } from './prefetchDetail-DW8O6dPH.js';
 import { a as useEscBarrier } from './useEscLayer-DCD9d3z2.js';
 
 const DEFAULT_MAX_WIDTH = "90rem";
@@ -50,6 +50,7 @@ function len(value) {
   return Array.isArray(value) ? value.length : null;
 }
 function useRuntimeInfo(api, gate = createLatestGate()) {
+  const client = () => resolveApi(api);
   const data = ref$7(null);
   const error = ref$7("");
   const loading = ref$7(false);
@@ -124,7 +125,7 @@ function useRuntimeInfo(api, gate = createLatestGate()) {
       if (fresh) params.fresh = 1;
       else if (rev.value) params.rev = rev.value;
       const config = Object.keys(params).length ? { params } : void 0;
-      const res = await api.get("plugin/bootstrap", config);
+      const res = await client().get("plugin/bootstrap", config);
       if (!gate.accept(token)) return;
       const payload = res && typeof res === "object" && "data" in res && "success" in res ? res.data ?? {} : res ?? {};
       if (typeof payload.rev === "string" && payload.rev) {
@@ -187,6 +188,7 @@ function cronTextOf(cron) {
   return ["minute", "hour", "day", "month", "day_of_week"].map((key) => part(cron[key])).join(" ");
 }
 function useSettingsDraft(options) {
+  const apiOf = () => resolveApi(options.api);
   const t = hostToast(options.toast);
   const rulePlain = ref$6(null);
   const rule = rulePlain;
@@ -266,7 +268,7 @@ function useSettingsDraft(options) {
     }
   }
   async function loadRule() {
-    const res = await options.api.get("plugin/rule");
+    const res = await apiOf().get("plugin/rule");
     const payload = unwrap(res) ?? {};
     const raw = payload && typeof payload === "object" && "rule" in payload ? payload.rule : payload;
     const next = toRuleState(raw);
@@ -280,7 +282,7 @@ function useSettingsDraft(options) {
   async function loadNotices() {
     noticeLoading.value = true;
     try {
-      const res = await options.api.get("plugin/notices");
+      const res = await apiOf().get("plugin/notices");
       const payload = unwrap(res) ?? {};
       const list = Array.isArray(payload) ? payload : payload?.notices;
       notices.value = Array.isArray(list) ? list : [];
@@ -321,7 +323,7 @@ function useSettingsDraft(options) {
   async function loadNotify() {
     notifyLoadError.value = "";
     try {
-      const res = await options.api.get("plugin/notify");
+      const res = await apiOf().get("plugin/notify");
       const payload = unwrap(res);
       const conf = payload && typeof payload === "object" ? payload.conf : null;
       notifySettings.value = toNotifySettings(conf);
@@ -343,7 +345,7 @@ function useSettingsDraft(options) {
   }
   async function testChannel(channel) {
     try {
-      const res = await options.api.post("plugin/notify/test", { channel });
+      const res = await apiOf().post("plugin/notify/test", { channel });
       const payload = unwrap(res);
       if (payload && typeof payload === "object" && payload.success === false) {
         t.warning(str(payload.message) || `测试失败（${channel}）`);
@@ -403,7 +405,7 @@ function useSettingsDraft(options) {
           ...ruleSnapshot ?? {},
           ...notifySnapshot
         };
-        const res = await options.api.post("plugin/rule", { rule: rulePayload });
+        const res = await apiOf().post("plugin/rule", { rule: rulePayload });
         const payload = unwrap(res) ?? {};
         if (payload?.success === false) {
           t.error(str(payload?.message) || "默认规则保存失败");
@@ -454,7 +456,7 @@ function useSettingsDraft(options) {
   }
   async function clearNotices() {
     try {
-      const res = await options.api.delete?.("plugin/notices");
+      const res = await apiOf().delete?.("plugin/notices");
       const payload = unwrap(res) ?? {};
       if (payload?.success === false) {
         t.warning(str(payload?.message) || "清空通知失败");
@@ -472,7 +474,7 @@ function useSettingsDraft(options) {
     if (cacheCleaning.value) return false;
     cacheCleaning.value = true;
     try {
-      const res = await options.api.post("plugin/cache/clean", {});
+      const res = await apiOf().post("plugin/cache/clean", {});
       const payload = unwrap(res) ?? {};
       if (payload?.success === false) {
         t.warning(str(payload?.message) || "清理缓存失败");
@@ -1340,17 +1342,20 @@ const DiscoverView = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "da
 
 const {defineComponent:_defineComponent$1} = await importShared('vue');
 
-const {unref:_unref$1,renderList:_renderList$1,Fragment:_Fragment$1,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,resolveComponent:_resolveComponent$1,createVNode:_createVNode$1,toDisplayString:_toDisplayString$1,createElementVNode:_createElementVNode$1,withCtx:_withCtx$1,createBlock:_createBlock$1} = await importShared('vue');
+const {unref:_unref$1,renderList:_renderList$1,Fragment:_Fragment$1,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,resolveComponent:_resolveComponent$1,createVNode:_createVNode$1,toDisplayString:_toDisplayString$1,createElementVNode:_createElementVNode$1,withCtx:_withCtx$1,createBlock:_createBlock$1,Teleport:_Teleport} = await importShared('vue');
 
 const _hoisted_1$1 = {
   class: "avh-bottomtoast",
   "data-avh": "bottom-toast",
-  "aria-live": "polite"
+  "aria-live": "polite",
+  "aria-atomic": "false"
 };
 const _hoisted_2$1 = { class: "avh-bottomtoast__text" };
+const {onBeforeUnmount: onBeforeUnmount$1} = await importShared('vue');
 const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   __name: "BottomToast",
   setup(__props) {
+    onBeforeUnmount$1(clearBottomToasts);
     const COLORS = {
       success: "success",
       info: "info",
@@ -1373,44 +1378,43 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       const _component_v_icon = _resolveComponent$1("v-icon");
       const _component_v_btn = _resolveComponent$1("v-btn");
       const _component_v_card = _resolveComponent$1("v-card");
-      return _openBlock$1(), _createElementBlock$1("div", _hoisted_1$1, [
-        (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref$1(bottomToasts), (item) => {
-          return _openBlock$1(), _createBlock$1(_component_v_card, {
-            key: item.id,
-            class: "avh-bottomtoast__item",
-            color: colorOf(item),
-            variant: "flat",
-            elevation: "8"
-          }, {
-            default: _withCtx$1(() => [
-              _createVNode$1(_component_v_icon, {
-                icon: iconOf(item),
-                size: "small"
-              }, null, 8, ["icon"]),
-              _createElementVNode$1("span", _hoisted_2$1, _toDisplayString$1(item.text), 1),
-              _createVNode$1(_component_v_btn, {
-                icon: "mdi-close",
-                size: "x-small",
-                variant: "text",
-                title: "收起这条提示",
-                onClick: ($event) => _unref$1(dismissBottomToast)(item.id)
-              }, null, 8, ["onClick"])
-            ]),
-            _: 2
-          }, 1032, ["color"]);
-        }), 128))
+      return _openBlock$1(), _createBlock$1(_Teleport, { to: "body" }, [
+        _createElementVNode$1("div", _hoisted_1$1, [
+          (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref$1(bottomToasts), (item) => {
+            return _openBlock$1(), _createBlock$1(_component_v_card, {
+              key: item.id,
+              class: "avh-bottomtoast__item",
+              color: colorOf(item),
+              variant: "flat",
+              elevation: "8"
+            }, {
+              default: _withCtx$1(() => [
+                _createVNode$1(_component_v_icon, {
+                  icon: iconOf(item),
+                  size: "small"
+                }, null, 8, ["icon"]),
+                _createElementVNode$1("span", _hoisted_2$1, _toDisplayString$1(item.text), 1),
+                _createVNode$1(_component_v_btn, {
+                  icon: "mdi-close",
+                  size: "x-small",
+                  variant: "text",
+                  title: "收起这条提示",
+                  "aria-label": "收起这条提示",
+                  onClick: ($event) => _unref$1(dismissBottomToast)(item.id)
+                }, null, 8, ["onClick"])
+              ]),
+              _: 2
+            }, 1032, ["color"]);
+          }), 128))
+        ])
       ]);
     };
   }
 });
 
-const BottomToast = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-38f05692"]]);
+const BottomToast = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-0c7f397f"]]);
 
 const {computed: computed$2,ref: ref$2,shallowRef} = await importShared('vue');
-const NOOP_API = {
-  get: () => Promise.reject(new Error("宿主 api 不可用")),
-  post: () => Promise.reject(new Error("宿主 api 不可用"))
-};
 function textOf(value) {
   if (!value || typeof value !== "object") return "";
   const record = value;
@@ -1432,7 +1436,7 @@ function mapOf(value) {
   return out;
 }
 function usePluginStore(api) {
-  const client = api && typeof api.get === "function" ? api : NOOP_API;
+  const client = () => resolveApi(api);
   const enabled = ref$2(true);
   const sites = ref$2([]);
   const downloaders = ref$2([]);
@@ -1476,15 +1480,15 @@ function usePluginStore(api) {
       let raw;
       if (method === "get") {
         const config = query && Object.keys(query).length ? { params: query } : void 0;
-        raw = await client.get(`plugin/${path}`, config);
+        raw = await client().get(`plugin/${path}`, config);
       } else if (method === "post") {
-        raw = await client.post(`plugin/${path}`, body === void 0 ? {} : body);
+        raw = await client().post(`plugin/${path}`, body === void 0 ? {} : body);
       } else {
-        if (typeof client.delete !== "function") {
+        if (typeof client().delete !== "function") {
           return { ok: false, message: "宿主请求器不支持 DELETE，无法执行该操作" };
         }
         const config = query && Object.keys(query).length ? { params: query } : void 0;
-        raw = await client.delete(`plugin/${path}`, config);
+        raw = await client().delete(`plugin/${path}`, config);
       }
       if (raw && typeof raw === "object" && !Array.isArray(raw)) {
         const record = raw;
@@ -2234,22 +2238,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: CONSOLE_EMIT_NAMES,
   setup(__props, { emit: __emit }) {
-    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-CZSiyA26.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
+    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-CZjM9KSA.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
     const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-CbwxvM2o.js'),true?__vite__mapDeps([8,1,3,6,9]):void 0,import.meta.url));
     const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-CMf0_Vit.js'),true?__vite__mapDeps([10,1,11,12,6,13]):void 0,import.meta.url));
-    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-vYEWqyVv.js'),true?__vite__mapDeps([14,1,2,3,5,6,15]):void 0,import.meta.url));
+    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel--cq9WIWX.js'),true?__vite__mapDeps([14,1,2,3,5,6,15]):void 0,import.meta.url));
     const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-C4S9yud6.js'),true?__vite__mapDeps([16,1,2,3,6,17]):void 0,import.meta.url));
     const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([18,1,6,19]):void 0,import.meta.url));
-    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-cUMAIzOP.js'),true?__vite__mapDeps([20,1,21,22,23,6,24,25,26,27,28,29,30,31,32,33,5,34,35,36,37,38,39,40]):void 0,import.meta.url));
-    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-Bgs05EcW.js'),true?__vite__mapDeps([41,1,28,6,29,5,42,43,2,3,44,45]):void 0,import.meta.url));
-    const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-CtMqvMx6.js'),true?__vite__mapDeps([46,1,47,23,6,24,48,37,49,39,50,28,29,51,5,52,42,44,53]):void 0,import.meta.url));
-    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-CoNZiAk1.js'),true?__vite__mapDeps([54,1,28,6,29,23,24,30,31,5,42,35,55,37,56,36,57,58,52,38,49,39,48,51,59]):void 0,import.meta.url));
-    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-BRjcevHw.js'),true?__vite__mapDeps([60,1,28,6,29,30,31,61,23,24,49,39,62,32,33,36,37,5,63,35,55,38,52,64]):void 0,import.meta.url));
-    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-CA96tHaO.js'),true?__vite__mapDeps([65,1,47,23,6,24,48,37,49,39,50,28,29,30,31,51,5,43,44,42,66,67]):void 0,import.meta.url));
-    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-jP8y7_1e.js'),true?__vite__mapDeps([68,69,1,6,30,31,70,26,27,28,29,32,33,23,24,48,37,51,5,39,35,42,58,71]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-cfgvxgC-.js'),true?__vite__mapDeps([72,1,28,6,29,30,31,23,24,73,5,22,63,51,34,49,36,37,57,52,56,58,55,35,39,42,74]):void 0,import.meta.url));
+    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-BTiCSWlb.js'),true?__vite__mapDeps([20,1,21,22,23,6,24,25,26,27,28,29,30,31,32,33,5,34,35,36,37,38,39,40]):void 0,import.meta.url));
+    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-Cy5kpONx.js'),true?__vite__mapDeps([41,1,28,6,29,5,42,43,2,3,44,45]):void 0,import.meta.url));
+    const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-CacmBQsO.js'),true?__vite__mapDeps([46,1,47,23,6,24,48,37,49,39,50,28,29,51,5,52,42,44,53]):void 0,import.meta.url));
+    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-BucuOZg4.js'),true?__vite__mapDeps([54,1,28,6,29,23,24,30,31,5,42,35,55,37,56,36,57,58,52,38,49,39,48,51,59]):void 0,import.meta.url));
+    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-DYZEINEX.js'),true?__vite__mapDeps([60,1,28,6,29,30,31,61,23,24,49,39,62,32,33,36,37,5,63,35,55,38,52,64]):void 0,import.meta.url));
+    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-D_7ESk0k.js'),true?__vite__mapDeps([65,1,47,23,6,24,48,37,49,39,50,28,29,30,31,51,5,43,44,42,66,67]):void 0,import.meta.url));
+    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-CfDqT2Za.js'),true?__vite__mapDeps([68,69,1,6,30,31,70,26,27,28,29,32,33,23,24,48,37,51,5,39,35,42,58,71]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-CB_UuMxc.js'),true?__vite__mapDeps([72,1,28,6,29,30,31,23,24,73,5,22,63,51,34,49,36,37,57,52,56,58,55,35,39,42,74]):void 0,import.meta.url));
     const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-BnaTD33n.js'),true?__vite__mapDeps([75,1,28,6,29,23,24,73,42,11,44,76]):void 0,import.meta.url));
-    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-DU2m0k5h.js'),true?__vite__mapDeps([77,1,21,22,23,6,24,25,28,29,30,31,5,39,35,78]):void 0,import.meta.url));
+    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-C6aD0S8j.js'),true?__vite__mapDeps([77,1,21,22,23,6,24,25,28,29,30,31,5,39,35,78]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const DATA_SECTIONS = [
@@ -2366,8 +2370,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       setCacheScope(value);
       configureNoticesScope(value);
     });
-    const store = usePluginStore(currentApi());
-    const runtime = useRuntimeInfo(currentApi(), store.gate);
+    const store = usePluginStore(currentApi);
+    const runtime = useRuntimeInfo(currentApi, store.gate);
     const { data: bootstrap, overview, updatedAt, error: runtimeError, loading: runtimeLoading, refresh: refreshRuntime } = runtime;
     watch(
       bootstrap,
@@ -2398,7 +2402,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     });
     const cacheLimitText = computed(() => String(bootstrap.value?.cacheLimitText || "—"));
     const draft = useSettingsDraft({
-      api: currentApi(),
+      api: currentApi,
       initialConfig: props.initialConfig,
       toast: injectedToast,
       // 第 2 步（宿主配置）由 `saveHostConfig` 按入口选路：宿主接 save 就交给宿主，不接就自己 PUT。
@@ -3334,6 +3338,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-abd31eea"]]);
+const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2a49a8ea"]]);
 
 export { CONSOLE_EMIT_NAMES as C, Console as a };

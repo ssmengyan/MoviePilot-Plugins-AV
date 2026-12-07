@@ -50,6 +50,22 @@ export interface HostToast {
   error?(message: string): unknown
 }
 
+/**
+ * 请求器的**来源**：直接给一个对象，或给一个"现在拿哪个"的取值函数。
+ *
+ * 为什么允许函数（FND-018）：`Console.vue` 的 `api` 是 props，宿主重渲染时可能换一个对象
+ * （例如从数据台切到设置台、或分身场景切换实例）。以前壳在 setup 顶部**一次性求值**
+ * `currentApi()` 交给 composables，之后 props 再变，这些 composables 手里还是旧的请求器 ——
+ * 请求打到旧实例 / 旧代理上。传函数就永远取到当前那一个。
+ */
+export type ApiSource = PluginApi | (() => PluginApi) | null | undefined
+
+/** 从 `ApiSource` 取当前请求器；取不到时回落到失败即报的 `NOOP_API`。 */
+export function resolveApi(source: ApiSource): PluginApi {
+  const value = typeof source === 'function' ? source() : source
+  return value && typeof value.get === 'function' ? value : NOOP_API
+}
+
 /** 未拿到宿主 api 时的降级实现：请求直接失败，由调用方走错误分支。 */
 export const NOOP_API: PluginApi = {
   get: () => Promise.reject(new Error('宿主 api 不可用')),

@@ -366,13 +366,15 @@ watch(pluginId, value => {
   configureNoticesScope(value)
 })
 
-const store = usePluginStore(currentApi())
+// 传**函数**而不是 `currentApi()` 的一次求值结果（FND-018）：`api` 是 props，宿主重渲染后
+// 可能换对象（切弹窗、分身场景切实例）；三个 composable 每次请求时现取，才不会打旧实例。
+const store = usePluginStore(currentApi)
 
 /**
  * `/bootstrap` 轮询：只认最新一次发起的响应（共享 store 的序号闸）。
  * 写操作（退订 / 收藏 / 备注 / 下单）发起时会作废在飞票据，旧快照不落 `data`。
  */
-const runtime = useRuntimeInfo(currentApi(), store.gate)
+const runtime = useRuntimeInfo(currentApi, store.gate)
 const { data: bootstrap, overview, updatedAt, error: runtimeError, loading: runtimeLoading, refresh: refreshRuntime } = runtime
 
 watch(
@@ -444,7 +446,7 @@ const cacheLimitText = computed(() => String((bootstrap.value as any)?.cacheLimi
 
 /** 设置草稿：脏标记与保存顺序都在这里（设计文档 §5）。 */
 const draft = useSettingsDraft({
-  api: currentApi(),
+  api: currentApi,
   initialConfig: props.initialConfig,
   toast: injectedToast,
   // 第 2 步（宿主配置）由 `saveHostConfig` 按入口选路：宿主接 save 就交给宿主，不接就自己 PUT。

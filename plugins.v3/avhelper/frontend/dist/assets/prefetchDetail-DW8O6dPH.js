@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { r as registerCache, s as scopedKey, a as setBounded, C as CACHE_LIMITS } from './cacheScope-Clc5Ia5R.js';
-import { u as unwrap } from './usePluginApi-mpNguEGY.js';
+import { u as unwrap } from './usePluginApi-BloxvG9w.js';
 
 const {reactive} = await importShared('vue');
 const detailCache = reactive(/* @__PURE__ */ new Map());

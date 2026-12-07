@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
-import { errorText, type PluginApi } from './usePluginApi'
+import { errorText, resolveApi, type ApiSource } from './usePluginApi'
 import { createLatestGate, type LatestGate } from './latestGate'
 import { PENDING_TASK_STATE } from './storeTypes'
 import {
@@ -52,7 +52,12 @@ function len(value: any): number | null {
  *   响应只在票据仍是最新时才落地；写操作发起时会 `invalidate()` 作废在飞的读取。
  *   不传则自带一张（单测、独立使用都不会漏保护）。
  */
-export function useRuntimeInfo(api: PluginApi, gate: LatestGate = createLatestGate()) {
+export function useRuntimeInfo(api: ApiSource, gate: LatestGate = createLatestGate()) {
+  /**
+   * 每次请求现取请求器（FND-018）：壳的 `api` 是 props，可能在重渲染后换对象；
+   * 以前在 setup 顶部一次求值，轮询会一直打旧实例。
+   */
+  const client = (): ReturnType<typeof resolveApi> => resolveApi(api)
   const data: Ref<BootstrapData | null> = ref(null)
   const error: Ref<string> = ref('')
   const loading: Ref<boolean> = ref(false)
@@ -150,7 +155,7 @@ export function useRuntimeInfo(api: PluginApi, gate: LatestGate = createLatestGa
       if (fresh) params.fresh = 1
       else if (rev.value) params.rev = rev.value
       const config = Object.keys(params).length ? { params } : undefined
-      const res: any = await api.get('plugin/bootstrap', config)
+      const res: any = await client().get('plugin/bootstrap', config)
       if (!gate.accept(token)) return
       const payload: BootstrapData =
         res && typeof res === 'object' && 'data' in res && 'success' in res

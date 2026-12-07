@@ -3,7 +3,7 @@ import { A as ActorRow } from './ActorRow-gFzorbWQ.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
-import { e as errorText } from './usePluginApi-mpNguEGY.js';
+import { e as errorText } from './usePluginApi-BloxvG9w.js';
 import { a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';

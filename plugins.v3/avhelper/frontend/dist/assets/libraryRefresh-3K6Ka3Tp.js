@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { u as unwrap, e as errorText } from './usePluginApi-mpNguEGY.js';
+import { u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
 
 const {ref} = await importShared('vue');
 function createLibraryRefresher(getApi, toast) {

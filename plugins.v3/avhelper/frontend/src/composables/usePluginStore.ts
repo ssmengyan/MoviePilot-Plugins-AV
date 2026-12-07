@@ -18,7 +18,7 @@
  *    「取一次 + hydrate」，解析规则只有一份）。
  */
 import { computed, ref, shallowRef, type Ref } from 'vue'
-import { errorText } from './usePluginApi'
+import { errorText, resolveApi, type ApiSource } from './usePluginApi'
 import { createLatestGate } from './latestGate'
 import {
   PENDING_TASK_STATE,
@@ -135,8 +135,14 @@ function mapOf(value: unknown): Record<string, string> | null {
   return out
 }
 
-export function usePluginStore(api: PluginApi) {
-  const client: PluginApi = api && typeof api.get === 'function' ? api : NOOP_API
+export function usePluginStore(api: ApiSource) {
+  /**
+   * 每次请求时**现取**请求器（FND-018）。
+   *
+   * 以前在这里 `const client = api`：壳传进来的是 `currentApi()` 的一次求值结果，
+   * `props.api` 之后变化时 store 仍打旧对象。传函数（`Console.vue` 的 `currentApi`）就永远是最新的。
+   */
+  const client = (): PluginApi => resolveApi(api)
 
   // ---------- 状态（形状 = GET plugin/bootstrap 的返回） ----------
   const enabled = ref(true)
@@ -230,15 +236,15 @@ export function usePluginStore(api: PluginApi) {
       let raw: any
       if (method === 'get') {
         const config = query && Object.keys(query).length ? { params: query } : undefined
-        raw = await client.get(`plugin/${path}`, config)
+        raw = await client().get(`plugin/${path}`, config)
       } else if (method === 'post') {
-        raw = await client.post(`plugin/${path}`, body === undefined ? {} : body)
+        raw = await client().post(`plugin/${path}`, body === undefined ? {} : body)
       } else {
-        if (typeof client.delete !== 'function') {
+        if (typeof client().delete !== 'function') {
           return { ok: false, message: '宿主请求器不支持 DELETE，无法执行该操作' }
         }
         const config = query && Object.keys(query).length ? { params: query } : undefined
-        raw = await client.delete(`plugin/${path}`, config)
+        raw = await client().delete!(`plugin/${path}`, config)
       }
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
         const record = raw as Record<string, any>

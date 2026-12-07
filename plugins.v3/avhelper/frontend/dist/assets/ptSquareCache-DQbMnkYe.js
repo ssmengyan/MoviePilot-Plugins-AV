@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { e as errorText, u as unwrap } from './usePluginApi-mpNguEGY.js';
+import { e as errorText, u as unwrap } from './usePluginApi-BloxvG9w.js';
 import { u as unscopedKey, s as scopedKey, a as setBounded, C as CACHE_LIMITS, r as registerCache } from './cacheScope-Clc5Ia5R.js';
 
 const {reactive,ref} = await importShared('vue');

@@ -5,11 +5,11 @@ import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-COfMu03l.js';
 import { T as Thumb } from './Thumb-CEMrOs3I.js';
-import { h as hostToast, e as errorText } from './usePluginApi-mpNguEGY.js';
+import { h as hostToast, e as errorText } from './usePluginApi-BloxvG9w.js';
 import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
-import { w as warmImage, a as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-BsylgYkz.js';
+import { w as warmImage, a as createDetailPrefetcher, P as PREFETCH_N } from './prefetchDetail-DW8O6dPH.js';
 import { n as normalizeCacheScope, a as setBounded, C as CACHE_LIMITS, r as registerCache } from './cacheScope-Clc5Ia5R.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { i as isSeenOrOwned, a as seenBadge } from './filmMemory-bAgBG8op.js';
@@ -769,8 +769,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     watch(actor, () => prefetcher.flush());
     onUnmounted(() => prefetcher.flush());
     watch(
-      () => favs.value.map((item) => favAvatar(item)).join("\n"),
-      () => favs.value.forEach((item) => warmImage(favAvatar(item))),
+      () => pagedRows.value.map((item) => favAvatar(item)).join("\n"),
+      () => pagedRows.value.forEach((item) => warmImage(favAvatar(item))),
       { immediate: true }
     );
     const pickerOpen = ref(false);
@@ -1333,6 +1333,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-211f69a4"]]);
+const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-484b5dcf"]]);
 
 export { ActorsView as default };

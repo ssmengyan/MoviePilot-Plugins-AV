@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { P as PREFETCH_N, a as createDetailPrefetcher } from './prefetchDetail-BsylgYkz.js';
+import { P as PREFETCH_N, a as createDetailPrefetcher } from './prefetchDetail-DW8O6dPH.js';
 import { r as registerCache, u as unscopedKey, s as scopedKey, a as setBounded, C as CACHE_LIMITS } from './cacheScope-Clc5Ia5R.js';
 
 const {reactive,ref} = await importShared('vue');

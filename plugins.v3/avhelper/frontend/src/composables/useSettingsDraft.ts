@@ -3,9 +3,10 @@ import {
   errorText,
   hostToast,
   unwrap,
+  type ApiSource,
   type HostToast,
-  type PluginApi,
   type PluginConfig,
+  resolveApi,
 } from './usePluginApi'
 import {
   RULE_FALLBACK,
@@ -83,8 +84,13 @@ export {
 } from './settingsModel'
 
 export interface UseSettingsDraftOptions {
-  /** 宿主注入的插件请求器（`api` prop）。 */
-  api: PluginApi
+  /**
+   * 宿主注入的插件请求器：对象，或"现在拿哪个"的取值函数。
+   *
+   * 壳（`Console.vue`）传的是 `currentApi` 函数（FND-018）：`api` 是 props，宿主重渲染时
+   * 可能换对象；以前在这里一次求值，设置草稿的保存会一直打旧实例。
+   */
+  api: ApiSource
   /** 宿主配置的初始值（`Config` 的 `initialConfig` prop）。 */
   initialConfig?: PluginConfig | null
   /** 宿主 toast 原始注入对象（拿不到就传 null，静默降级）。 */
@@ -193,6 +199,9 @@ function cronTextOf(cron: any): string {
  * 两者到位顺序不定，所以「填一次就不被轮询覆盖」（见 `ruleHydrated` / `hostHydrated`）。
  */
 export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsDraft {
+  /** 每次请求现取请求器（FND-018）。 */
+  const apiOf = (): NonNullable<ReturnType<typeof resolveApi>> => resolveApi(options.api)
+
   const t = hostToast(options.toast)
 
   const rulePlain: Ref<RuleState | null> = ref(null)
@@ -326,7 +335,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
 
   /** 拉权威规则（`GET /rule`）：这一份同时充当脏标记的比较基准。 */
   async function loadRule(): Promise<void> {
-    const res = await options.api.get<any>('plugin/rule')
+    const res = await apiOf().get<any>('plugin/rule')
     const payload = unwrap<any>(res) ?? {}
     const raw = payload && typeof payload === 'object' && 'rule' in payload ? payload.rule : payload
     const next = toRuleState(raw)
@@ -343,7 +352,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   async function loadNotices(): Promise<void> {
     noticeLoading.value = true
     try {
-      const res: any = await options.api.get('plugin/notices')
+      const res: any = await apiOf().get('plugin/notices')
       const payload = unwrap<any>(res) ?? {}
       const list = Array.isArray(payload) ? payload : payload?.notices
       notices.value = Array.isArray(list) ? (list as NoticeItem[]) : []
@@ -394,7 +403,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   async function loadNotify(): Promise<void> {
     notifyLoadError.value = ''
     try {
-      const res: any = await options.api.get('plugin/notify')
+      const res: any = await apiOf().get('plugin/notify')
       const payload = unwrap<any>(res)
       const conf = payload && typeof payload === 'object' ? payload.conf : null
       notifySettings.value = toNotifySettings(conf)
@@ -422,7 +431,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
 
   async function testChannel(channel: string): Promise<void> {
     try {
-      const res: any = await options.api.post('plugin/notify/test', { channel })
+      const res: any = await apiOf().post('plugin/notify/test', { channel })
       const payload = unwrap<any>(res)
       if (payload && typeof payload === 'object' && payload.success === false) {
         t.warning(str(payload.message) || `测试失败（${channel}）`)
@@ -513,7 +522,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
           ...(ruleSnapshot ?? {}),
           ...notifySnapshot,
         }
-        const res: any = await options.api.post('plugin/rule', { rule: rulePayload })
+        const res: any = await apiOf().post('plugin/rule', { rule: rulePayload })
         const payload = unwrap<any>(res) ?? {}
         if ((payload as any)?.success === false) {
           t.error(str((payload as any)?.message) || '默认规则保存失败')
@@ -580,7 +589,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
 
   async function clearNotices(): Promise<boolean> {
     try {
-      const res: any = await options.api.delete?.('plugin/notices')
+      const res: any = await apiOf().delete?.('plugin/notices')
       const payload = unwrap<any>(res) ?? {}
       if ((payload as any)?.success === false) {
         t.warning(str((payload as any)?.message) || '清空通知失败')
@@ -600,7 +609,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     if (cacheCleaning.value) return false
     cacheCleaning.value = true
     try {
-      const res: any = await options.api.post('plugin/cache/clean', {})
+      const res: any = await apiOf().post('plugin/cache/clean', {})
       const payload = unwrap<any>(res) ?? {}
       if ((payload as any)?.success === false) {
         t.warning(str((payload as any)?.message) || '清理缓存失败')

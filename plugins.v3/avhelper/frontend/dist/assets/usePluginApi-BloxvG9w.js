@@ -1,3 +1,11 @@
+function resolveApi(source) {
+  const value = typeof source === "function" ? source() : source;
+  return value && typeof value.get === "function" ? value : NOOP_API;
+}
+const NOOP_API = {
+  get: () => Promise.reject(new Error("宿主 api 不可用")),
+  post: () => Promise.reject(new Error("宿主 api 不可用"))
+};
 function noop() {
 }
 function unwrap(res) {
@@ -60,4 +68,4 @@ function bindPluginApi(api, pluginId) {
   return bound;
 }
 
-export { apiMessage as a, bindPluginApi as b, errorText as e, hostToast as h, unwrap as u };
+export { apiMessage as a, bindPluginApi as b, errorText as e, hostToast as h, resolveApi as r, unwrap as u };

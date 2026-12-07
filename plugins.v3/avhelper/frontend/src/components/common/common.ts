@@ -31,14 +31,31 @@ export function scoreLevel(score: unknown, pass: boolean): ScoreLevel {
 const FILL_LIMIT = 3
 const fillQueue: string[] = []
 const fillTried = new Set<string>()
+/**
+ * 失败后的冷却截止时间（`number` → 时间戳）。
+ *
+ * 以前失败分支只是"什么也不做"，但番号早在入队时就进了 `fillTried` —— 一次网络抖动之后
+ * 整个会话里这个番号再也不会补图（与注释"下一轮列表刷新时可以再试"相反，FND-018）。
+ * 现在失败会把它移出 `fillTried`，同时记一个短冷却，避免同一屏反复失败时打成请求风暴。
+ */
+const fillCooldown = new Map<string, number>()
+/** 失败后多久才允许再试（毫秒）。 */
+export const THUMB_RETRY_COOLDOWN_MS = 30_000
 let fillBusy = false
+
+/** 现在能不能给这个番号补图（没补过、且不在冷却期）。 */
+function canFill(num: string): boolean {
+  if (!num || fillTried.has(num)) return false
+  const until = fillCooldown.get(num) || 0
+  return until <= Date.now()
+}
 
 /** 补图结果（`number` → 封面地址，地址可能是相对本插件的 `/img` 代理地址）。 */
 export const filledThumbs = ref<Record<string, string>>({})
 
 export function queueThumb(api: PluginApi, number: unknown): void {
   const num = String(number ?? '')
-  if (!num || fillTried.has(num)) return
+  if (!canFill(num)) return
   fillTried.add(num)
   fillQueue.push(num)
   void pumpThumbFill(api)
@@ -49,9 +66,12 @@ export function queueMissingThumbs(
   api: PluginApi,
   items: Array<{ number?: string; thumb?: string }> | null | undefined,
 ): void {
+  // 先把"已经补过 / 还在冷却"的跳掉再截前 3 个：否则前 3 个恰好都补过时，
+  // 后面真正缺图的番号一个都排不进来（FND-018）。
   ;(items || [])
     .filter(item => item && item.number && !item.thumb)
-    .map(item => item.number as string)
+    .map(item => String(item.number))
+    .filter(canFill)
     .slice(0, FILL_LIMIT)
     .forEach(num => queueThumb(api, num))
 }
@@ -69,7 +89,10 @@ async function pumpThumbFill(api: PluginApi): Promise<void> {
       filledThumbs.value = { ...filledThumbs.value, [num]: thumb }
     }
   } catch {
-    // 补图失败不打扰用户：老实现同样是 `.catch(() => {})`，下一轮列表刷新时可以再试。
+    // 补图失败不打扰用户：老实现同样是 `.catch(() => {})`。但要把这次的"补过"标记撤掉，
+    // 只留一个短冷却 —— 否则一次网络抖动就让这个番号整场会话都不再补图（FND-018）。
+    fillTried.delete(num)
+    fillCooldown.set(num, Date.now() + THUMB_RETRY_COOLDOWN_MS)
   } finally {
     fillBusy = false
     void pumpThumbFill(api)
@@ -80,6 +103,7 @@ async function pumpThumbFill(api: PluginApi): Promise<void> {
 export function resetThumbFill(): void {
   fillQueue.length = 0
   fillTried.clear()
+  fillCooldown.clear()
   filledThumbs.value = {}
 }
 
