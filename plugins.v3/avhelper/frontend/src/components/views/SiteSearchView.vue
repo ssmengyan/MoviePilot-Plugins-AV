@@ -30,6 +30,7 @@ import { requestSettingsSection } from '../../composables/settingsJump'
 import { nowStr } from '../../composables/storeTypes'
 import type { PluginStore } from '../../composables/usePluginStore'
 import type { SearchTask, SiteOption } from '../../composables/storeTypes'
+import { enterWithoutComposition } from '../../composables/ime'
 import { duplicateConfirmMessage, shouldConfirmDuplicate } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { siteSearchResultKey, type MovieSiteSearch } from '../../composables/movieSiteSearch'
@@ -177,6 +178,11 @@ watch(task, async () => {
 function clearPending(): void {
   candTableRef.value?.clearAllPending()
   void nextTick(() => candTableRef.value?.clearAllPending())
+}
+
+/** 输入法组合态的 Enter 守卫（FND-009）：中文关键词选词时不再误触发站点搜索。 */
+function onSearchEnter(event: KeyboardEvent): void {
+  enterWithoutComposition(event, () => void doSearch(true))
 }
 
 /**
@@ -382,7 +388,7 @@ function onScopeClick(): void {
         variant="outlined"
         hide-details
         :disabled="searching"
-        @keydown.enter="doSearch(true)"
+        @keydown.enter="onSearchEnter"
       />
       <v-btn
         color="primary"

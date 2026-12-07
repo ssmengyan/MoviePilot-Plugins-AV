@@ -9,6 +9,7 @@ import { T as Thumb } from './Thumb-CEMrOs3I.js';
 import { q as queueMissingThumbs, f as filledThumbs } from './common-C2AaNZCh.js';
 import { p as pushBottomToast } from './bottomToast-C087uttk.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
+import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { a as seenBadge, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
@@ -162,6 +163,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         return;
       }
       squareFilter.keyword = next;
+    }
+    function onKeywordEnter(event) {
+      enterWithoutComposition(event, applyKeyword);
     }
     function clearKeyword() {
       keywordDraft.value = "";
@@ -469,7 +473,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             "prepend-inner-icon": "mdi-magnify",
             placeholder: "关键词",
             "aria-label": "按站内关键词检索",
-            onKeydown: _withKeys(applyKeyword, ["enter"]),
+            onKeydown: _withKeys(onKeywordEnter, ["enter"]),
             "onClick:clear": clearKeyword
           }, null, 8, ["modelValue"]),
           cards.value.length ? (_openBlock(), _createElementBlock("span", _hoisted_11, _toDisplayString(cards.value.length) + " 部", 1)) : _createCommentVNode("", true),
@@ -609,6 +613,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-39b60814"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-82f25c7f"]]);
 
 export { PtSquareView as default };

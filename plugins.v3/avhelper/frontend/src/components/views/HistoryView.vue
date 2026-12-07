@@ -40,6 +40,7 @@ import { errorText, hostToast, type PluginApi } from '../../composables/usePlugi
 import { runListRequest } from '../../composables/envelopeRequest'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
+import { enterWithoutComposition } from '../../composables/ime'
 import { sharedViewCache } from '../../composables/viewCache'
 import {
   HISTORY_DOWNLOADS_CACHE_KEY,
@@ -655,6 +656,24 @@ async function saveMemory(row: MemoryRecord, status: 'discarded' | 'seen', withN
 }
 
 /**
+ * 备注弹窗里按 Enter：**只存备注，保持条目当前状态**（FND-009）。
+ *
+ * 以前这里硬编码 `'seen'`：给「⊘不收藏」的条目写中文备注、按 Enter 选词就直接把它改回
+ * 「已看过」，防重下策略被顺手绕开。下面两颗按钮仍各自明确写着状态，只有 Enter 走这里。
+ */
+async function saveNoteOnly(): Promise<void> {
+  const row = noteTarget.value
+  if (!row) return
+  const status: 'discarded' | 'seen' = String(row.status || '') === 'discarded' ? 'discarded' : 'seen'
+  await saveMemory(row, status, true)
+}
+
+/** 输入法组合态的 Enter 守卫：中文备注选词时不再误存并误改状态。 */
+function onNoteEnter(event: KeyboardEvent): void {
+  enterWithoutComposition(event, () => void saveNoteOnly())
+}
+
+/**
  * 「忘掉记录」：先过宿主确认框（可勾选同时从下载历史移除，默认勾上），再
  * `DELETE plugin/memory?key=&clear_download=0|1`，回执整份列表就地写回。
  */
@@ -1200,7 +1219,7 @@ onMounted(() => {
             maxlength="200"
             counter
             single-line
-            @keydown.enter="noteTarget && saveMemory(noteTarget, 'seen', true)"
+            @keydown.enter="onNoteEnter"
           />
         </v-card-text>
         <v-card-actions class="avh-memnote__acts">

@@ -6,6 +6,7 @@
  * `enabled` / `proxy` / `javdb_bin` / `data_root` 只能在设置台里改 —— 这一栏是它们唯一的入口。
  * 数据归属：宿主配置，点「保存修改」时走 `emit('save', config)`。
  */
+import { enterWithoutComposition } from '../../composables/ime'
 import { computed, onMounted, ref } from 'vue'
 import { createJavdbAuthChecker } from '../../composables/javdbAuth'
 import { epochSecondsToMs, formatMoment, type HostConfigDraft } from '../../composables/settingsModel'
@@ -53,6 +54,11 @@ const canSubmitLogin = computed(
 const loginFormVisible = computed(
   () => loginFormOpen.value || authState.value.status !== 'valid',
 )
+
+/** 输入法组合态的 Enter 守卫（FND-009）：密码里混中文候选词时不再误提交。 */
+function onLoginEnter(event: KeyboardEvent): void {
+  enterWithoutComposition(event, () => void submitLogin())
+}
 
 async function submitLogin(): Promise<void> {
   if (!canSubmitLogin.value) {
@@ -258,7 +264,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             :type="showPassword ? 'text' : 'password'"
             :disabled="authLoggingIn"
             @click:append-inner="showPassword = !showPassword"
-            @keyup.enter="submitLogin"
+            @keyup.enter="onLoginEnter"
           />
           <v-checkbox
             v-model="autoRelogin"

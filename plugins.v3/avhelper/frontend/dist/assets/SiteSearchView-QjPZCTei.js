@@ -7,6 +7,7 @@ import { p as pushBottomToast } from './bottomToast-C087uttk.js';
 import { h as hostToast } from './usePluginApi-BloxvG9w.js';
 import { r as requestSettingsSection } from './settingsJump-CctRPjh8.js';
 import { n as nowStr } from './storeTypes-DxHLbw8X.js';
+import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { s as shouldConfirmDuplicate, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { s as siteSearchResultKey } from './movieSiteSearch-DamJtNsS.js';
@@ -91,6 +92,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function clearPending() {
       candTableRef.value?.clearAllPending();
       void nextTick(() => candTableRef.value?.clearAllPending());
+    }
+    function onSearchEnter(event) {
+      enterWithoutComposition(event, () => void doSearch(true));
     }
     async function doSearch(force = false) {
       const kw = keyword.value.trim();
@@ -237,7 +241,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             variant: "outlined",
             "hide-details": "",
             disabled: searching.value,
-            onKeydown: _cache[1] || (_cache[1] = _withKeys(($event) => doSearch(true), ["enter"]))
+            onKeydown: _withKeys(onSearchEnter, ["enter"])
           }, null, 8, ["modelValue", "disabled"]),
           _createVNode(_component_v_btn, {
             color: "primary",
@@ -245,18 +249,18 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             loading: searching.value,
             disabled: searching.value,
             "prepend-icon": "mdi-magnify",
-            onClick: _cache[2] || (_cache[2] = ($event) => doSearch(true))
+            onClick: _cache[1] || (_cache[1] = ($event) => doSearch(true))
           }, {
             default: _withCtx(() => [
               _createTextVNode(_toDisplayString(searchLabel.value), 1)
             ]),
             _: 1
           }, 8, ["loading", "disabled"]),
-          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "avh-sitesearch__spacer" }, null, -1)),
+          _cache[2] || (_cache[2] = _createElementVNode("div", { class: "avh-sitesearch__spacer" }, null, -1)),
           searchedAt.value ? (_openBlock(), _createElementBlock("span", _hoisted_3, "上次搜索 " + _toDisplayString(searchedAt.value), 1)) : _createCommentVNode("", true)
         ]),
         _createElementVNode("div", _hoisted_4, [
-          _cache[5] || (_cache[5] = _createElementVNode("div", { class: "avh-sitesearch__label" }, "搜索范围", -1)),
+          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "avh-sitesearch__label" }, "搜索范围", -1)),
           _createElementVNode("div", {
             class: "avh-sitesearch__scope",
             title: scopeText.value,
@@ -275,7 +279,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             "prepend-icon": "mdi-cog-outline",
             onClick: changeScope
           }, {
-            default: _withCtx(() => _cache[4] || (_cache[4] = [
+            default: _withCtx(() => _cache[3] || (_cache[3] = [
               _createTextVNode("改范围")
             ])),
             _: 1
@@ -313,6 +317,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-296077ec"]]);
+const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-4eb12cf9"]]);
 
 export { SiteSearchView as default };

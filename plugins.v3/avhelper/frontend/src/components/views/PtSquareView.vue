@@ -32,6 +32,7 @@ import { filledThumbs, queueMissingThumbs } from '../common/common'
 import { definePluginAsync } from '../../composables/asyncComponent'
 import { pushBottomToast } from '../../composables/bottomToast'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
+import { enterWithoutComposition } from '../../composables/ime'
 import { duplicateConfirmMessage, seenBadge } from '../../composables/filmMemory'
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { useHostConfirm } from '../../composables/useHostDialogs'
@@ -200,6 +201,11 @@ function applyKeyword(): void {
     return
   }
   squareFilter.keyword = next
+}
+
+/** 输入法组合态的 Enter 守卫（FND-009）：站内关键词一般是英文，但粘贴/中文备注也会用到。 */
+function onKeywordEnter(event: KeyboardEvent): void {
+  enterWithoutComposition(event, applyKeyword)
 }
 
 /**
@@ -611,7 +617,7 @@ watch(cards, list => {
         prepend-inner-icon="mdi-magnify"
         placeholder="关键词"
         aria-label="按站内关键词检索"
-        @keydown.enter="applyKeyword"
+        @keydown.enter="onKeywordEnter"
         @click:clear="clearKeyword"
       />
 

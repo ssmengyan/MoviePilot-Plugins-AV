@@ -24,7 +24,8 @@ import { configureNoticesScope, countUnread } from '../composables/noticesSeen'
 import { takePendingSettingsSection } from '../composables/settingsJump'
 import { toMovieSiteSearch, type MovieSiteSearch } from '../composables/movieSiteSearch'
 import { createDetailDrawerState } from '../composables/detailDrawerState'
-import { clearAllCaches, setCacheScope } from '../composables/cacheScope'
+import { setCacheScope, clearAllCaches } from '../composables/cacheScope'
+import { enterWithoutComposition } from '../composables/ime'
 import { clearDetailCache } from '../composables/detailCache'
 import { confirmHostConfigSaved } from '../composables/hostConfigSync'
 import { btDirty as btSourcesDirty, resetBtSourcesDraft } from '../composables/btSourcesDraft'
@@ -632,6 +633,11 @@ function openActorFromOverlay(name: string): void {
   section.value = 'actors'
 }
 
+/** 输入法组合态的 Enter 守卫（FND-009）：选词时按 Enter 不再误触发搜索。 */
+function onSearchEnter(event: KeyboardEvent): void {
+  enterWithoutComposition(event, runSearch)
+}
+
 /** 顶栏搜索：通过 props (`:keyword` + `:search-nonce`) 声明式驱动异步挂载的 SearchDialog。 */
 function runSearch(): void {
   const kw = String(query.value || '').trim()
@@ -996,7 +1002,7 @@ onBeforeUnmount(() => {
           prepend-inner-icon="mdi-magnify"
           placeholder="搜索番号 / 演员（如 SSIS-001）…"
           class="avh-searchbox__input"
-          @keydown.enter="runSearch"
+          @keydown.enter="onSearchEnter"
         >
           <template #append-inner>
             <v-btn

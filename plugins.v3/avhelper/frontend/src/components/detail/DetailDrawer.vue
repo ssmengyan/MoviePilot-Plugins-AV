@@ -66,6 +66,7 @@ import {
   setLongUrl,
 } from '../../composables/detailCache'
 import { rankCache } from '../../composables/discoverCache'
+import { enterWithoutComposition } from '../../composables/ime'
 import { createLongProbeGate } from '../../composables/longProbe'
 import { createMemoryOverride } from '../../composables/memoryOverride'
 import { syncMemoryAcrossCaches } from '../../composables/memorySync'
@@ -940,6 +941,26 @@ function openMemoryDialog(): void {
   if (!num.value) return
   memoryNote.value = String((!memoryForgotten.value && currentSeen.value?.note) || '')
   memoryDialog.value = true
+}
+
+/**
+ * 备注弹窗里按 Enter：**只存备注，保持条目当前状态**（FND-009）。
+ *
+ * 以前传 `markedDiscarded ? 'seen' : 'discarded'` —— 按一次 Enter 就把当前状态反转：
+ * 「不收藏」的片被改成看过、看过的片被标成不收藏。弹窗里的按钮仍各自明确状态。
+ */
+function currentMemoryStatus(): 'discarded' | 'seen' {
+  if (memoryForgotten.value) return 'seen'
+  return currentSeen.value?.status === 'discarded' ? 'discarded' : 'seen'
+}
+
+async function saveMemoryNote(): Promise<void> {
+  await submitMemory(currentMemoryStatus())
+}
+
+/** 输入法组合态的 Enter 守卫：中文备注选词时不再误提交、误改状态。 */
+function onMemoryNoteEnter(event: KeyboardEvent): void {
+  enterWithoutComposition(event, () => void saveMemoryNote())
 }
 
 /**
@@ -2071,7 +2092,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
             counter
             single-line
             class="avh-mem__note"
-            @keydown.enter="submitMemory(markedDiscarded ? 'seen' : 'discarded')"
+            @keydown.enter="onMemoryNoteEnter"
           />
         </v-card-text>
         <v-card-actions class="avh-mem__acts">

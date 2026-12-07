@@ -12,6 +12,7 @@ import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { c as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, d as dropLong, e as putLongState, f as fetchLongUrl, s as setLongUrl, g as dropDetail } from './prefetchDetail-DW8O6dPH.js';
 import { r as rankCache } from './discoverCache-mytJEKlS.js';
+import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { n as normKey } from './downloadHistory-Bm1WahWP.js';
 import { s as syncMemoryAcrossCaches } from './memorySync-D40Rn2MO.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
@@ -1083,6 +1084,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       memoryNote.value = String(!memoryForgotten.value && currentSeen.value?.note || "");
       memoryDialog.value = true;
     }
+    function currentMemoryStatus() {
+      if (memoryForgotten.value) return "seen";
+      return currentSeen.value?.status === "discarded" ? "discarded" : "seen";
+    }
+    async function saveMemoryNote() {
+      await submitMemory(currentMemoryStatus());
+    }
+    function onMemoryNoteEnter(event) {
+      enterWithoutComposition(event, () => void saveMemoryNote());
+    }
     async function submitMemory(status) {
       const number = num.value;
       const api = props.api;
@@ -1506,7 +1517,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         "disable-resize-watcher": "",
         width: 1080,
         class: "avh-detail",
-        "onUpdate:modelValue": _cache[11] || (_cache[11] = (value) => {
+        "onUpdate:modelValue": _cache[10] || (_cache[10] = (value) => {
           if (!value) emit("dismiss");
         })
       }, {
@@ -1525,10 +1536,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               size: "16",
               class: "avh-detail-tab__icon"
             }),
-            _cache[12] || (_cache[12] = _createElementVNode("span", { class: "avh-detail-tab__text" }, "收起", -1))
+            _cache[11] || (_cache[11] = _createElementVNode("span", { class: "avh-detail-tab__text" }, "收起", -1))
           ])) : _createCommentVNode("", true),
           _createElementVNode("div", _hoisted_1, [
-            _cache[14] || (_cache[14] = _createElementVNode("span", { class: "avh-detail__kicker" }, "影片详情", -1)),
+            _cache[13] || (_cache[13] = _createElementVNode("span", { class: "avh-detail__kicker" }, "影片详情", -1)),
             _createElementVNode("b", _hoisted_2, _toDisplayString(num.value || activeNumber.value), 1),
             num.value || activeNumber.value ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 0,
@@ -1542,7 +1553,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               "aria-label": "复制番号",
               onClick: copyNumber
             }, null, 8, ["icon", "color"])) : _createCommentVNode("", true),
-            _cache[15] || (_cache[15] = _createElementVNode("div", { class: "avh-detail__spacer" }, null, -1)),
+            _cache[14] || (_cache[14] = _createElementVNode("div", { class: "avh-detail__spacer" }, null, -1)),
             activeNumber.value ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 1,
               variant: "outlined",
@@ -1553,7 +1564,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               "aria-label": "站点搜索",
               onClick: searchSites
             }, {
-              default: _withCtx(() => _cache[13] || (_cache[13] = [
+              default: _withCtx(() => _cache[12] || (_cache[12] = [
                 _createTextVNode("站点搜索")
               ])),
               _: 1
@@ -1616,7 +1627,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       title: `库内版本：${libVersion.value}`
                     }, "已存：" + _toDisplayString(libVersion.value), 9, _hoisted_9)) : _createCommentVNode("", true),
                     _unref(safeUrl)(movie.value.lib.url) ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                      _cache[16] || (_cache[16] = _createTextVNode(" · ")),
+                      _cache[15] || (_cache[15] = _createTextVNode(" · ")),
                       _createElementVNode("a", {
                         href: _unref(safeUrl)(movie.value.lib.url),
                         target: "_blank",
@@ -1632,7 +1643,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       disabled: _unref(isLibraryRefreshing)(movie.value.lib.id),
                       onClick: _cache[1] || (_cache[1] = ($event) => _unref(refreshLibraryItem)(movie.value.lib.id))
                     }, {
-                      default: _withCtx(() => _cache[17] || (_cache[17] = [
+                      default: _withCtx(() => _cache[16] || (_cache[16] = [
                         _createTextVNode("↻ 重刷元数据")
                       ])),
                       _: 1
@@ -1653,7 +1664,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       title: "忘掉这部片的记录（并从下载历史移除）",
                       onClick: forgetMemory
                     }, {
-                      default: _withCtx(() => _cache[18] || (_cache[18] = [
+                      default: _withCtx(() => _cache[17] || (_cache[17] = [
                         _createTextVNode("忘掉记录")
                       ])),
                       _: 1
@@ -1687,7 +1698,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           actor.secondaryName ? (_openBlock(), _createElementBlock("span", _hoisted_18, _toDisplayString(actor.name), 1)) : _createCommentVNode("", true),
                           actor.alias ? (_openBlock(), _createElementBlock("span", _hoisted_19, _toDisplayString(actor.alias), 1)) : _createCommentVNode("", true)
                         ]),
-                        _cache[19] || (_cache[19] = _createElementVNode("span", {
+                        _cache[18] || (_cache[18] = _createElementVNode("span", {
                           class: "avh-actorchip__more",
                           role: "img",
                           "aria-label": "查看该演员的全部作品",
@@ -1698,27 +1709,27 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ]),
                   _createElementVNode("div", _hoisted_21, [
                     _createElementVNode("span", null, [
-                      _cache[20] || (_cache[20] = _createElementVNode("b", null, "发行", -1)),
+                      _cache[19] || (_cache[19] = _createElementVNode("b", null, "发行", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.date || "—"), 1)
                     ]),
                     _createElementVNode("span", null, [
-                      _cache[21] || (_cache[21] = _createElementVNode("b", null, "时长", -1)),
+                      _cache[20] || (_cache[20] = _createElementVNode("b", null, "时长", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.duration || "—") + " 分钟", 1)
                     ]),
                     _createElementVNode("span", null, [
-                      _cache[22] || (_cache[22] = _createElementVNode("b", null, "中文字幕", -1)),
+                      _cache[21] || (_cache[21] = _createElementVNode("b", null, "中文字幕", -1)),
                       movie.value.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_22, "有")) : (_openBlock(), _createElementBlock("span", _hoisted_23, "无"))
                     ]),
                     _createElementVNode("span", null, [
-                      _cache[23] || (_cache[23] = _createElementVNode("b", null, "磁力", -1)),
+                      _cache[22] || (_cache[22] = _createElementVNode("b", null, "磁力", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.magnets || magnets.value.length || 0) + " 个", 1)
                     ]),
                     movie.value.maker ? (_openBlock(), _createElementBlock("span", _hoisted_24, [
-                      _cache[24] || (_cache[24] = _createElementVNode("b", null, "片商", -1)),
+                      _cache[23] || (_cache[23] = _createElementVNode("b", null, "片商", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.maker), 1)
                     ])) : _createCommentVNode("", true),
                     movie.value.score ? (_openBlock(), _createElementBlock("span", _hoisted_25, [
-                      _cache[25] || (_cache[25] = _createElementVNode("b", null, "评分", -1)),
+                      _cache[24] || (_cache[24] = _createElementVNode("b", null, "评分", -1)),
                       _createTextVNode(" " + _toDisplayString(movie.value.score), 1)
                     ])) : _createCommentVNode("", true)
                   ]),
@@ -1741,7 +1752,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loading: subscribing.value,
                       onClick: subscribeNumber
                     }, {
-                      default: _withCtx(() => _cache[26] || (_cache[26] = [
+                      default: _withCtx(() => _cache[25] || (_cache[25] = [
                         _createTextVNode(" 📌 订阅这个番号 ")
                       ])),
                       _: 1
@@ -1936,7 +1947,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       size: "small",
                       onClick: retryLong
                     }, {
-                      default: _withCtx(() => _cache[27] || (_cache[27] = [
+                      default: _withCtx(() => _cache[26] || (_cache[26] = [
                         _createTextVNode("重试")
                       ])),
                       _: 1
@@ -1984,15 +1995,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 skeletonMovie.value.title ? (_openBlock(), _createElementBlock("div", _hoisted_73, _toDisplayString(skeletonMovie.value.title), 1)) : _createCommentVNode("", true),
                 _createElementVNode("div", _hoisted_74, [
                   skeletonMovie.value.date ? (_openBlock(), _createElementBlock("span", _hoisted_75, [
-                    _cache[28] || (_cache[28] = _createElementVNode("b", null, "发行", -1)),
+                    _cache[27] || (_cache[27] = _createElementVNode("b", null, "发行", -1)),
                     _createTextVNode(" " + _toDisplayString(skeletonMovie.value.date), 1)
                   ])) : _createCommentVNode("", true),
                   skeletonActor.value ? (_openBlock(), _createElementBlock("span", _hoisted_76, [
-                    _cache[29] || (_cache[29] = _createElementVNode("b", null, "演员", -1)),
+                    _cache[28] || (_cache[28] = _createElementVNode("b", null, "演员", -1)),
                     _createTextVNode(" " + _toDisplayString(skeletonActor.value), 1)
                   ])) : _createCommentVNode("", true)
                 ]),
-                _cache[30] || (_cache[30] = _createElementVNode("div", { class: "avh-hint avh-skeleton__tip" }, "⏳ 正在抓取影片详情（预览图与磁力随后填充）…", -1))
+                _cache[29] || (_cache[29] = _createElementVNode("div", { class: "avh-hint avh-skeleton__tip" }, "⏳ 正在抓取影片详情（预览图与磁力随后填充）…", -1))
               ])
             ])),
             !activeNumber.value ? (_openBlock(), _createBlock(EmptyState, {
@@ -2006,7 +2017,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           }, null, 512),
           _createVNode(_component_v_dialog, {
             modelValue: memoryDialog.value,
-            "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => memoryDialog.value = $event),
+            "onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => memoryDialog.value = $event),
             "max-width": "440",
             attach: "body"
           }, {
@@ -2026,7 +2037,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }),
                   _createVNode(_component_v_card_text, { class: "avh-mem__body" }, {
                     default: _withCtx(() => [
-                      _cache[31] || (_cache[31] = _createElementVNode("div", { class: "avh-mem__hint" }, " 标记后，这个番号再出现在榜单 / 搜索 / PT 广场时会带「⊘不收藏」徽标，订阅自动下载也不会再下单； 「隐藏已看/在库」开关会把它藏起来。备注可留空。 ", -1)),
+                      _cache[30] || (_cache[30] = _createElementVNode("div", { class: "avh-mem__hint" }, " 标记后，这个番号再出现在榜单 / 搜索 / PT 广场时会带「⊘不收藏」徽标，订阅自动下载也不会再下单； 「隐藏已看/在库」开关会把它藏起来。备注可留空。 ", -1)),
                       _createVNode(_component_v_text_field, {
                         modelValue: memoryNote.value,
                         "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => memoryNote.value = $event),
@@ -2038,7 +2049,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         counter: "",
                         "single-line": "",
                         class: "avh-mem__note",
-                        onKeydown: _cache[6] || (_cache[6] = _withKeys(($event) => submitMemory(markedDiscarded.value ? "seen" : "discarded"), ["enter"]))
+                        onKeydown: _withKeys(onMemoryNoteEnter, ["enter"])
                       }, null, 8, ["modelValue"])
                     ]),
                     _: 1
@@ -2054,7 +2065,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         disabled: memoryBusy.value,
                         onClick: forgetMemory
                       }, {
-                        default: _withCtx(() => _cache[32] || (_cache[32] = [
+                        default: _withCtx(() => _cache[31] || (_cache[31] = [
                           _createTextVNode("忘掉记录")
                         ])),
                         _: 1
@@ -2063,9 +2074,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createVNode(_component_v_btn, {
                         variant: "text",
                         size: "small",
-                        onClick: _cache[7] || (_cache[7] = ($event) => memoryDialog.value = false)
+                        onClick: _cache[6] || (_cache[6] = ($event) => memoryDialog.value = false)
                       }, {
-                        default: _withCtx(() => _cache[33] || (_cache[33] = [
+                        default: _withCtx(() => _cache[32] || (_cache[32] = [
                           _createTextVNode("取消")
                         ])),
                         _: 1
@@ -2076,9 +2087,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         size: "small",
                         loading: memoryBusy.value,
                         disabled: memoryBusy.value,
-                        onClick: _cache[8] || (_cache[8] = ($event) => submitMemory("seen"))
+                        onClick: _cache[7] || (_cache[7] = ($event) => submitMemory("seen"))
                       }, {
-                        default: _withCtx(() => _cache[34] || (_cache[34] = [
+                        default: _withCtx(() => _cache[33] || (_cache[33] = [
                           _createTextVNode("✔ 改回已看过")
                         ])),
                         _: 1
@@ -2089,9 +2100,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         size: "small",
                         loading: memoryBusy.value,
                         disabled: memoryBusy.value,
-                        onClick: _cache[9] || (_cache[9] = ($event) => submitMemory("discarded"))
+                        onClick: _cache[8] || (_cache[8] = ($event) => submitMemory("discarded"))
                       }, {
-                        default: _withCtx(() => _cache[35] || (_cache[35] = [
+                        default: _withCtx(() => _cache[34] || (_cache[34] = [
                           _createTextVNode("⊘ 标记不收藏")
                         ])),
                         _: 1
@@ -2112,6 +2123,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-ff87cfad"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-78a82221"]]);
 
 export { DetailDrawer as default };
