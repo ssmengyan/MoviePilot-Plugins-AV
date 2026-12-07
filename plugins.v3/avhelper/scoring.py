@@ -392,15 +392,62 @@ def _prefer_pt(rule: Dict[str, Any]) -> bool:
     return True
 
 
-def rank_candidates(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """给全部候选打分并排序：通过优先，其次按多源优先级 + 分数，首个通过的标记为推荐。
+def _res_tier(rule: Dict[str, Any], res: str) -> int:
+    """排序用的分辨率档（数字越小档位越高），口径与 `score_candidate` 一致。
 
-    排序口径（v1.1.0 阶段三，Issue #5）：
+    策略首选档 > 次选档 > 其余。`only4k` 下非 4K 候选已被 `passed=False` 排除，
+    剩下的候选全在同一档，不重复判定。1080p 策略下 4K 只有开了 `allow4k` 才成次选档：
+    与打分口径一致（`allow4k` 关时 4K 加 0 分、720P/未知 +5 分），4K 与 720P 之间的
+    先后仍交给分数决定。
+    """
+    strategy = str(rule.get("res") or "1080p")
+    if strategy == "only4k":
+        return 0
+    if strategy == "2160p":
+        if res == "2160p":
+            return 0
+        if res == "1080p":
+            return 1
+        return 2
+    if res == "1080p":
+        return 0
+    if res == "2160p" and rule.get("allow4k"):
+        return 1
+    return 2
+
+
+def _version_tier(cand: Dict[str, Any], rule: Dict[str, Any]) -> int:
+    """排序用的版本档（数字越小档位越高）：AI 破解 > 无码/破解 > 普通。
+
+    镜像 `score_candidate` 的 `if ai... elif uncensored...` 口径：`preferAiUncensored`
+    关掉时 AI 破解候选落到无码档、按 `preferUncensored` 判定；两个开关都关时所有候选
+    同档，排序与旧版完全一致（可回退）。
+    """
+    if cand.get("aiUncensored") and rule.get("preferAiUncensored", True):
+        return 0
+    if cand.get("uncensored") and rule.get("preferUncensored"):
+        return 1
+    return 2
+
+
+def rank_candidates(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """给全部候选打分并排序：通过优先，其次分辨率档、版本档（AI 破解 / 无码）、
+    多源优先级 + 分数，首个通过的标记为推荐。
+
+    排序口径（v1.1.0 阶段三，Issue #5；「优先」开关的硬优先档）：
 
     * 合格（`pass`）永远排在前面；
-    * `rule.preferPtOverBt`（默认开）：同为合格时 **PT 先于 BT**，外部 BT 源之间按
-      `sourcePriority` 升序，同优先级按分数降序；
-    * 关掉它则纯按分数与源优先级混排（用户想“只看哪条更好”时用）。
+    * **分辨率档**：由 `rule.res` 与候选 `res` 决定，口径与打分一致（策略首选档 >
+      次选档 > 其余），保证「4K 优先」不被 AI 破解层压过；
+    * **版本档**：`preferAiUncensored` 开启时，AI 破解候选排在同分辨率档内所有
+      非 AI 破解候选之前；`preferUncensored` 同层次之（AI 破解档高于无码/破解档），
+      两个开关都关时该层全等；
+    * `rule.preferPtOverBt`（默认开）：同分辨率同版本档内 **PT 先于 BT**，外部 BT
+      源之间按 `sourcePriority` 升序，同优先级按分数降序；
+    * 关掉它则同档内纯按分数与源优先级混排（用户想“只看哪条更好”时用）。
+
+    分数本身不动：`score_candidate` 仍是 0-100 的可解释明细，档位只加在排序上，
+    界面展示的匹配分不会因此跳变。
 
     `btMode`（`fallback` / `always`）不参与排序 —— 它只决定“要不要去查外部 BT 源”，
     那是 `TaskEngine.search_candidates()` 的事。
@@ -411,6 +458,8 @@ def rank_candidates(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> List[D
 
     def sort_key(cand: Dict[str, Any]):
         passed = 0 if cand.get("pass") else 1
+        res_tier = _res_tier(rule, str(cand.get("res") or ""))
+        ver_tier = _version_tier(cand, rule)
         score = -int(cand.get("score") or 0)
         try:
             priority = int(cand.get("sourcePriority") or 0)
@@ -419,9 +468,9 @@ def rank_candidates(cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> List[D
         is_pt = cand.get("src") == "PT"
         if prefer_pt:
             if is_pt:
-                return (passed, 0, 0, score, priority)
-            return (passed, 1, priority, score, 0)
-        return (passed, score, priority, 0 if is_pt else 1)
+                return (passed, res_tier, ver_tier, 0, 0, score, priority)
+            return (passed, res_tier, ver_tier, 1, priority, score, 0)
+        return (passed, res_tier, ver_tier, score, priority, 0 if is_pt else 1)
 
     cands.sort(key=sort_key)
     for cand in cands:

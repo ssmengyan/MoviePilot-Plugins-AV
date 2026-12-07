@@ -194,18 +194,20 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 _createVNode(_component_v_switch, {
                   "model-value": props.rule.preferUncensored,
                   color: "primary",
-                  "hide-details": "",
                   inset: "",
                   label: "破解 / 无码版优先",
+                  hint: "同分辨率档内硬优先：破解 / 无码版排在普通版之前（匹配分不变，只影响排序）",
+                  "persistent-hint": "",
                   class: "mb-1",
                   "onUpdate:modelValue": _cache[2] || (_cache[2] = (value) => patch("preferUncensored", value === true))
                 }, null, 8, ["model-value"]),
                 _createVNode(_component_v_switch, {
                   "model-value": props.rule.preferAiUncensored,
                   color: "primary",
-                  "hide-details": "",
                   inset: "",
                   label: "AI 破解（LTX）优先",
+                  hint: "同分辨率档内硬优先：AI 破解版排在所有非 AI 破解版之前（匹配分不变，只影响排序）",
+                  "persistent-hint": "",
                   class: "mb-3",
                   "onUpdate:modelValue": _cache[3] || (_cache[3] = (value) => patch("preferAiUncensored", value === true))
                 }, null, 8, ["model-value"]),
@@ -293,7 +295,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   "hide-details": "",
                   inset: "",
                   label: "合格候选 PT 优先于 BT",
-                  hint: "关闭后按总分与外部源优先级混排",
+                  hint: "关闭后同档内按总分与外部源优先级混排（分辨率档、版本档仍生效）",
                   "persistent-hint": "",
                   class: "mb-3",
                   "onUpdate:modelValue": _cache[9] || (_cache[9] = (value) => patch("preferPtOverBt", value === true))
@@ -506,6 +508,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const RulePanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d044cf43"]]);
+const RulePanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-18de582f"]]);
 
 export { RulePanel as default };

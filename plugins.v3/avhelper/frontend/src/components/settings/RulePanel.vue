@@ -190,9 +190,10 @@ function pickConfirm(): void {
       <v-switch
         :model-value="props.rule.preferUncensored"
         color="primary"
-        hide-details
         inset
         label="破解 / 无码版优先"
+        hint="同分辨率档内硬优先：破解 / 无码版排在普通版之前（匹配分不变，只影响排序）"
+        persistent-hint
         class="mb-1"
         @update:model-value="(value: any) => patch('preferUncensored', value === true)"
       />
@@ -200,9 +201,10 @@ function pickConfirm(): void {
       <v-switch
         :model-value="props.rule.preferAiUncensored"
         color="primary"
-        hide-details
         inset
         label="AI 破解（LTX）优先"
+        hint="同分辨率档内硬优先：AI 破解版排在所有非 AI 破解版之前（匹配分不变，只影响排序）"
+        persistent-hint
         class="mb-3"
         @update:model-value="(value: any) => patch('preferAiUncensored', value === true)"
       />
@@ -282,7 +284,7 @@ function pickConfirm(): void {
         hide-details
         inset
         label="合格候选 PT 优先于 BT"
-        hint="关闭后按总分与外部源优先级混排"
+        hint="关闭后同档内按总分与外部源优先级混排（分辨率档、版本档仍生效）"
         persistent-hint
         class="mb-3"
         @update:model-value="(value: any) => patch('preferPtOverBt', value === true)"

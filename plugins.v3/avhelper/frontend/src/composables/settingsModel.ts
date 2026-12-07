@@ -12,8 +12,10 @@ export interface RuleState {
   /** 分辨率策略：`1080p` | `2160p`（4K 优先）| `only4k`（仅 4K）。 */
   res: string
   mustCnsub: boolean
+  /** 破解 / 无码版优先：同分辨率档内，破解 / 无码版排在普通版之前（后端 `scoring.py` 版本档）。 */
   preferUncensored: boolean
-  /** AI 破解（`-LTX` / `-LXT` 等）资源优先；与 `preferUncensored` 互斥取一（后端 `scoring.py`）。 */
+  /** AI 破解（`-LTX` / `-LXT` 等）优先：同分辨率档内的硬优先层，排在非 AI 破解候选之前；
+   * 与 `preferUncensored` 互斥取一（后端 `scoring.py`）。 */
   preferAiUncensored: boolean
   allow4k: boolean
   minSeeders: number

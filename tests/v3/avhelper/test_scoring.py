@@ -236,6 +236,128 @@ class TestRanking:
         assert "没有候选满足规则" in scoring.explain(ranked, rule(mustCnsub=True, minSeeders=5))
 
 
+class TestRankTiers:
+    """排序硬优先档：通过与否 → 分辨率档 → 版本档（AI 破解 > 无码/破解）→ PT/BT 与源优先级 → 分数。
+
+    回归来源：用户反馈「AI 破解（LTX）优先」不生效 —— 旧实现里它只是 +16 的加分，
+    任何中字种（+32）都能把它压过去（ATID-712：中字 76 分 vs AI 破解 60 分，被推荐的
+    却是中字那条）。修复后版本档是同分辨率档内的硬优先层，**分数本身不动**。
+    """
+
+    @staticmethod
+    def _atid712_rule():
+        """反馈里的用户实际设置：4K 优先、不要求中字、破解优先关、LTX 优先开、不做 4K 择优。"""
+        return rule(res="2160p", mustCnsub=False, preferUncensored=False,
+                    preferAiUncensored=True, allow4k=False, minSeeders=3)
+
+    @staticmethod
+    def _atid712_cands():
+        """反馈里 ATID-712 在馒头搜到的四条（对应截图的匹配分 76 / 60 / 44 / 40）。"""
+        return [
+            {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": True,
+             "uncensored": False, "aiUncensored": False, "pref": True,
+             "seeders": 111, "free": False},
+            {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+             "uncensored": True, "aiUncensored": True, "pref": True,
+             "seeders": 341, "free": False},
+            {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+             "uncensored": False, "aiUncensored": False, "pref": True,
+             "seeders": 52, "free": False},
+            {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+             "uncensored": False, "aiUncensored": False, "pref": True,
+             "seeders": 23, "free": False},
+        ]
+
+    def test_ltx_hard_priority_beats_cnsub_score(self):
+        """ATID-712 回归：中字 76 vs AI 破解 60 → 推荐与自动下载选中 AI 破解那条。
+
+        分数保持原样（76/60/44/40 与截图匹配分一致），只是同分辨率档内多了版本档：
+        `picked` 由 `rank_candidates` 排序后取首个合格候选打出，`download()` 与
+        `_after_task()` 都只认它，推荐标记与实际下单同源。
+        """
+        cands = self._atid712_cands()
+        ranked = scoring.rank_candidates(cands, self._atid712_rule())
+        assert [c["score"] for c in ranked] == [60, 76, 44, 40]
+        best = ranked[0]
+        assert best["aiUncensored"] is True and best["seeders"] == 341
+        assert best["picked"] is True
+        assert [c["picked"] for c in ranked[1:]] == [False, False, False]
+
+    def test_ltx_switch_off_restores_score_order(self):
+        """关掉 LTX 开关：版本档全等，仍是中字 76 胜出（可回退到旧行为）。"""
+        cands = self._atid712_cands()
+        off_rule = self._atid712_rule()
+        off_rule["preferAiUncensored"] = False
+        ranked = scoring.rank_candidates(cands, off_rule)
+        assert ranked[0]["seeders"] == 111
+        assert ranked[0]["cnsub"] is True
+        assert ranked[0]["picked"] is True
+        assert ranked[1]["seeders"] == 341
+        assert ranked[1]["picked"] is False
+
+    def test_resolution_tier_ahead_of_ltx(self):
+        """4K 优先下 4K 非 LTX vs 1080p LTX → 4K 胜出（分辨率档在版本档之前）。"""
+        k4k = {"src": "PT", "site": "馒头", "res": "2160p", "cnsub": False,
+               "uncensored": False, "aiUncensored": False, "pref": False,
+               "seeders": 100, "free": False}
+        ltx_1080 = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+                    "uncensored": True, "aiUncensored": True, "pref": False,
+                    "seeders": 100, "free": False}
+        ranked = scoring.rank_candidates([ltx_1080, k4k],
+                                         rule(res="2160p", mustCnsub=False,
+                                              preferUncensored=False,
+                                              preferAiUncensored=True))
+        assert ranked[0] is k4k
+        assert k4k["picked"] is True
+        assert ltx_1080["picked"] is False
+
+    def test_version_tier_ahead_of_pt_bt(self):
+        """PT 非 LTX vs BT LTX（`preferPtOverBt` 开）：BT LTX 那条被推荐。
+
+        选定行为与理由：**版本档高于 PT/BT 层**。用户明确开了「AI 破解优先」，硬档
+        表达的是「同分辨率档内只要有 AI 破解版就先选它」；`preferPtOverBt` 只是版本
+        档相同时的次级排序。若反过来把 PT/BT 放在版本档之前，这个开关又会退化成
+        能被 PT + 中字压过的小额加分（本次反馈的缺陷）。BT 侧用做种数未知的磁力
+        候选（不因此淘汰），其分数（43）仍低于 PT 侧（80）—— 决定先后的是档位，
+        不是分数。
+        """
+        pt = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": True,
+              "uncensored": False, "aiUncensored": False, "pref": False,
+              "seeders": 100, "free": False}
+        bt = scoring.candidate_from_magnet({"hash": "c" * 40,
+                                            "name": "SNIS-896-LTX 1080p",
+                                            "size": 5000, "seeders": 0})
+        ranked = scoring.rank_candidates([pt, bt],
+                                         rule(mustCnsub=False, preferUncensored=False,
+                                              preferAiUncensored=True,
+                                              preferPtOverBt=True))
+        assert ranked[0] is bt
+        assert bt["picked"] is True
+        assert pt["picked"] is False
+        # 分数本身不动：PT 80（1080P30+中字32+PT8+做种10）、BT 43（1080P30+AI16+BT-6+免费3）
+        assert pt["score"] == 80
+        assert bt["score"] == 43
+
+    def test_version_tier_ai_ahead_of_uncensored(self):
+        """同分辨率档内的版本档次序：AI 破解（0）> 无码/破解（1）> 普通（2）。"""
+        ai = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+              "uncensored": True, "aiUncensored": True, "pref": False,
+              "seeders": 10, "free": False}
+        uc = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+              "uncensored": True, "aiUncensored": False, "pref": False,
+              "seeders": 10, "free": False}
+        plain = {"src": "PT", "site": "馒头", "res": "1080p", "cnsub": False,
+                 "uncensored": False, "aiUncensored": False, "pref": False,
+                 "seeders": 10, "free": False}
+        ranked = scoring.rank_candidates([plain, uc, ai],
+                                         rule(mustCnsub=False, preferUncensored=True,
+                                              preferAiUncensored=True))
+        assert ranked[0] is ai
+        assert ranked[1] is uc
+        assert ranked[2] is plain
+        assert ai["picked"] is True
+
+
 class TestAiUncensored:
     """AI 破解（`-LTX` / `-LXT`）识别与打分（0.11.0 阶段一）。"""
 

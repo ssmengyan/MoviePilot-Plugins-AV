@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { C as CONSOLE_EMIT_NAMES, a as Console } from './Console-VMHtP0ao.js';
+import { C as CONSOLE_EMIT_NAMES, a as Console } from './Console-Bul5RB87.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
