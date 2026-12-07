@@ -398,7 +398,16 @@ function onScopeClick(): void {
 
     <div class="avh-sitesearch__range">
       <div class="avh-sitesearch__label">搜索范围</div>
-      <div class="avh-sitesearch__scope" :title="scopeText" @click="onScopeClick">{{ scopeText }}</div>
+      <div
+        class="avh-sitesearch__scope"
+        :title="scopeText"
+        role="button"
+        tabindex="0"
+        aria-label="修改站点搜索范围"
+        @click="onScopeClick"
+        @keydown.enter.prevent="onScopeClick"
+        @keydown.space.prevent="onScopeClick"
+      >{{ scopeText }}</div>
       <v-btn variant="text" size="small" prepend-icon="mdi-cog-outline" @click="changeScope">改范围</v-btn>
     </div>
 

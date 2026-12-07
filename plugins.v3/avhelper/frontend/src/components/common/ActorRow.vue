@@ -28,6 +28,7 @@
  * 附加行 = 备注（有才画），**永不占用主位**。
  */
 import { computed } from 'vue'
+import { accessibleLabel } from '../../composables/a11y'
 import { splitActorName } from '../../composables/actorName'
 import Thumb from './Thumb.vue'
 
@@ -84,6 +85,11 @@ const emit = defineEmits<{
  */
 const names = computed(() => splitActorName(props.name, props.zh))
 
+/** 可访问名：演员主名 + （收藏页/挑选页的不同动作）。 */
+const actorLabel = computed(() =>
+  accessibleLabel(props.picker ? '收藏演员' : '查看演员作品', names.value.primary),
+)
+
 function onSelect(): void {
   if (props.picker && props.favorited) return
   if (props.picker) {
@@ -99,7 +105,13 @@ function onSelect(): void {
     class="avh-actor"
     :class="{ 'avh-actor--picker': picker, 'avh-actor--faved': picker && favorited }"
     :title="name"
+    role="button"
+    tabindex="0"
+    :aria-label="actorLabel"
+    :aria-disabled="picker && favorited ? 'true' : undefined"
     @click="onSelect"
+    @keydown.enter.prevent="onSelect"
+    @keydown.space.prevent="onSelect"
   >
     <div v-if="!picker && favorited" class="avh-actor__star">⭐</div>
     <div v-if="!picker && subscribed" class="avh-actor__sub">已订阅</div>

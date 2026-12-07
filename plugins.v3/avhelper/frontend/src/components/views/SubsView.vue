@@ -332,7 +332,16 @@ function goRuleSettings(): void {
                 : sub.type === 'number'
                   ? '打开影片详情'
                   : ''"
+              :role="sub.type === 'actor' || sub.type === 'number' ? 'button' : undefined"
+              :tabindex="sub.type === 'actor' || sub.type === 'number' ? 0 : undefined"
+              :aria-label="sub.type === 'actor'
+                ? `打开 ${sub.name} 的作品史`
+                : sub.type === 'number'
+                  ? `打开 ${sub.name} 的影片详情`
+                  : undefined"
               @click="openTarget(sub)"
+              @keydown.enter.prevent="openTarget(sub)"
+              @keydown.space.prevent="openTarget(sub)"
             >{{ sub.name }}</div>
             <div class="avh-subs__hint avh-sub__rule">{{ ruleSummary(subRule(sub)) }}</div>
             <div class="avh-subs__hint avh-sub__stat">

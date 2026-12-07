@@ -558,6 +558,7 @@ watch(cards, list => {
           :key="site.name"
           type="button"
           :class="{ 'avh-tabs__on': site.name === activeSite }"
+          :aria-pressed="site.name === activeSite"
           :title="site.adapterLabel || site.name"
           @click="pickSite(site.name)"
         >{{ site.name }}</button>
@@ -569,6 +570,7 @@ watch(cards, list => {
           :key="item.key"
           type="button"
           :class="{ 'avh-tabs__on': item.key === squareFilter.kind }"
+          :aria-pressed="item.key === squareFilter.kind"
           @click="pickKind(item.key)"
         >{{ item.name }}</button>
       </div>
@@ -579,6 +581,7 @@ watch(cards, list => {
           :key="item.key"
           type="button"
           :class="{ 'avh-pt__pill--on': tagOn(item.key) }"
+          :aria-pressed="tagOn(item.key)"
           @click="toggleTag(item.key)"
         >{{ item.label }}</button>
       </div>
@@ -589,6 +592,7 @@ watch(cards, list => {
           :key="item.key"
           type="button"
           :class="{ 'avh-tabs__on': item.key === squareFilter.libFilter }"
+          :aria-pressed="item.key === squareFilter.libFilter"
           @click="pickLibFilter(item.key)"
         >{{ item.name }}</button>
       </div>
@@ -638,7 +642,12 @@ watch(cards, list => {
           :key="numberOf(card)"
           class="avh-pt__card"
           :title="subOf(card)"
+          role="button"
+          tabindex="0"
+          :aria-label="`打开 ${numberOf(card)} 详情`"
           @click="openCard(card)"
+          @keydown.enter.prevent="openCard(card)"
+          @keydown.space.prevent="openCard(card)"
         >
           <div class="avh-pt__cover">
             <Thumb variant="thumb" :src="coverOf(card)" :alt="numberOf(card)" :plugin-id="pluginId" />

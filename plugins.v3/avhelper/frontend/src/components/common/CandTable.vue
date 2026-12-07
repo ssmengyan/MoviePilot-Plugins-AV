@@ -469,7 +469,16 @@ const poster = computed(() => {
         @click="openMovie"
       />
       <div>
-        <div class="avh-cand__no avh-cand__open" title="打开影片详情" @click="openMovie">{{ task.number || '' }}</div>
+        <div
+          class="avh-cand__no avh-cand__open"
+          title="打开影片详情"
+          role="button"
+          tabindex="0"
+          :aria-label="`打开 ${task.number || '影片'} 详情`"
+          @click="openMovie"
+          @keydown.enter.prevent="openMovie"
+          @keydown.space.prevent="openMovie"
+        >{{ task.number || '' }}</div>
         <div class="avh-cand__hint avh-cand__origin">
           {{ origin }} · 搜到 {{ cands.length }} · 合格 {{ passedCount }}
         </div>

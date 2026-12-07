@@ -49,6 +49,7 @@
  * 让"没经历过"的片子在榜单上更跳得出来；在库的卡片不降。
  */
 import { computed } from 'vue'
+import { accessibleLabel } from '../../composables/a11y'
 import Thumb from './Thumb.vue'
 import { safeUrl } from '../../composables/safeUrl'
 import { seenBadge, type SeenInfo } from '../../composables/filmMemory'
@@ -214,6 +215,14 @@ function badgeClass(tone: string): string {
   return 'avh-badge--seen'
 }
 
+/** 点卡片 / 键盘激活（Enter、Space）：同一条"打开详情"的路径。 */
+function selectCard(): void {
+  emit('select', { number: number(), id: id() })
+}
+
+/** 可访问名：图标 + 番号 + 片名（读屏器读得出一张卡片是什么）。 */
+const cardLabel = computed(() => accessibleLabel('打开影片详情', number(), props.movie.title))
+
 /** 降噪：不在库、但曾下载 / 有记忆的卡片整张微降透明度（悬停恢复 1）。 */
 const dimmed = computed(() => {
   if (props.movie.lib) return false
@@ -227,7 +236,12 @@ const dimmed = computed(() => {
     class="avh-card"
     :class="{ 'avh-card--dim': dimmed }"
     :title="movie.title || number()"
-    @click="emit('select', { number: number(), id: id() })"
+    role="button"
+    tabindex="0"
+    :aria-label="cardLabel"
+    @click="selectCard()"
+    @keydown.enter.prevent="selectCard()"
+    @keydown.space.prevent="selectCard()"
     @mouseenter="emit('hover', { number: number(), id: id() })"
   >
     <div class="avh-card__thumb" :class="{ 'avh-card__thumb--spread': !!movie.cover }">

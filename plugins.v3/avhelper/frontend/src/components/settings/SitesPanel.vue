@@ -419,6 +419,7 @@ function prefConfirm(): void {
             size="small"
             variant="text"
             title="上移"
+            aria-label="上移"
             :disabled="index === 0"
             @click="moveBtSource(row.uid, -1)"
           />
@@ -427,6 +428,7 @@ function prefConfirm(): void {
             size="small"
             variant="text"
             title="下移"
+            aria-label="下移"
             :disabled="index === btSources.length - 1"
             @click="moveBtSource(row.uid, 1)"
           />
@@ -442,6 +444,7 @@ function prefConfirm(): void {
             size="small"
             variant="text"
             title="删除"
+            aria-label="删除"
             @click="removeBtSource(row.uid)"
           />
         </div>

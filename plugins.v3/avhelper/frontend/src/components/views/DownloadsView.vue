@@ -569,6 +569,7 @@ onBeforeUnmount(() => {
           v-for="item in TABS"
           :key="item.key"
           :class="{ 'avh-tabs__on': item.key === tab }"
+          :aria-pressed="item.key === tab"
           @click="pickTab(item.key)"
         >{{ item.name }}<template v-if="item.key === 'active'">（{{ activeRows.length }}）</template></button>
       </div>
@@ -618,7 +619,16 @@ onBeforeUnmount(() => {
                 @click="openMovie(item)"
               />
               <div class="avh-q__main">
-                <div class="avh-q__no avh-q__open" title="打开影片详情" @click="openMovie(item)">{{ item.number || '' }}</div>
+                <div
+                  class="avh-q__no avh-q__open"
+                  title="打开影片详情"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`打开 ${item.number || '影片'} 详情`"
+                  @click="openMovie(item)"
+                  @keydown.enter.prevent="openMovie(item)"
+                  @keydown.space.prevent="openMovie(item)"
+                >{{ item.number || '' }}</div>
                 <!--
                   影片标题（读侧统一投影给的 `title`，2026-10-15 加）：同一部片在榜单/历史/
                   库页显示的都是它，下载页以前只有番号 —— 那正是"四个界面五花八门"的一处。
@@ -680,7 +690,16 @@ onBeforeUnmount(() => {
                 @click="openMovie(item)"
               />
               <div class="avh-q__main">
-                <div class="avh-q__no avh-q__open" title="打开影片详情" @click="openMovie(item)">
+                <div
+                  class="avh-q__no avh-q__open"
+                  title="打开影片详情"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`打开 ${item.number || '影片'} 详情`"
+                  @click="openMovie(item)"
+                  @keydown.enter.prevent="openMovie(item)"
+                  @keydown.space.prevent="openMovie(item)"
+                >
                   {{ item.number || '' }}
                   <v-chip size="x-small" color="error" variant="tonal" class="ms-1">下载失败</v-chip>
                 </div>
@@ -736,7 +755,16 @@ onBeforeUnmount(() => {
                 @click="openMovie(item)"
               />
               <div class="avh-q__main">
-                <div class="avh-q__no avh-q__open" title="打开影片详情" @click="openMovie(item)">
+                <div
+                  class="avh-q__no avh-q__open"
+                  title="打开影片详情"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`打开 ${item.number || '影片'} 详情`"
+                  @click="openMovie(item)"
+                  @keydown.enter.prevent="openMovie(item)"
+                  @keydown.space.prevent="openMovie(item)"
+                >
                   {{ item.number || '' }}
                   <v-chip size="x-small" variant="tonal" class="ms-1">已取消</v-chip>
                 </div>

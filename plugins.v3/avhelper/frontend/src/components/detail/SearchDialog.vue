@@ -266,7 +266,12 @@ defineExpose({ search })
             :key="`${movie.number}#${index}`"
             class="avh-searchrow"
             :title="movie.title || movie.number || ''"
+            role="button"
+            tabindex="0"
+            :aria-label="`打开 ${movie.number || '影片'} 详情`"
             @click="pickMovie(movie)"
+            @keydown.enter.prevent="pickMovie(movie)"
+            @keydown.space.prevent="pickMovie(movie)"
           >
             <div class="avh-searchrow__mini">
               <Thumb variant="mini" :src="movie.thumb" :alt="String(movie.number || '')" :plugin-id="pluginId" />

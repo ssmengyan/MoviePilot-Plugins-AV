@@ -366,6 +366,7 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
             v-for="item in PERIOD_TABS"
             :key="item.key"
             :class="{ 'avh-tabs__on': item.key === period }"
+            :aria-pressed="item.key === period"
             @click="pickPeriod(item.key)"
           >{{ item.name }}</button>
         </div>
@@ -374,6 +375,7 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
             v-for="item in ZONE_TABS"
             :key="item.key"
             :class="{ 'avh-tabs__on': item.key === kind }"
+            :aria-pressed="item.key === kind"
             @click="pickKind(item.key)"
           >{{ item.name }}</button>
         </div>

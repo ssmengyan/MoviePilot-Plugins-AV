@@ -1089,6 +1089,7 @@ onBeforeUnmount(() => {
                   size="x-small"
                   variant="text"
                   title="刷新运行概况"
+                  aria-label="刷新运行概况"
                   :loading="runtimeLoading"
                   @click="refreshRuntime(true)"
                 />
@@ -1255,6 +1256,7 @@ onBeforeUnmount(() => {
             variant="text"
             icon="mdi-close"
             title="关闭设置（回到数据台）"
+            aria-label="关闭设置（回到数据台）"
             class="me-2"
             @click="closeSettings()"
           />

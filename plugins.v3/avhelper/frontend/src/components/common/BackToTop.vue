@@ -23,6 +23,7 @@
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { activeScrollTarget, findScroller, type ScrollTarget } from '../../composables/sectionScroll'
+import { scrollBehavior } from '../../composables/a11y'
 
 const props = withDefaults(
   defineProps<{
@@ -91,9 +92,9 @@ function attach(): void {
   measure()
 }
 
-/** 点一下：平滑回到顶部（阈值内的收回交给随后的 scroll 事件）。 */
+/** 点一下：回到顶部。系统要求减弱动效时用 `auto`（瞬间到位），否则平滑（FND-008）。 */
 function toTop(): void {
-  active().el.scrollTo({ top: 0, behavior: 'smooth' })
+  active().el.scrollTo({ top: 0, behavior: scrollBehavior() })
 }
 
 onMounted(() => {

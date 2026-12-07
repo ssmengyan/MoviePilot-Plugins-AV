@@ -1273,6 +1273,7 @@ watch(
           <button
             type="button"
             :class="{ 'avh-filmyears__on': !year }"
+            :aria-pressed="!year"
             @click="pickYear('')"
           >全部 {{ movies.length }}{{ hasMore ? '+' : '' }}</button>
           <button
@@ -1280,6 +1281,7 @@ watch(
             :key="y"
             type="button"
             :class="{ 'avh-filmyears__on': year === y }"
+            :aria-pressed="year === y"
             @click="pickYear(y)"
           >{{ y }}<span class="avh-filmyears__n">{{ ' ' + yearInfo.yearCount[y] }}</span></button>
         </div>
@@ -1299,7 +1301,12 @@ watch(
               :key="filmKey(mv, index)"
               class="avh-film"
               :title="mv.title || mv.number || ''"
+              role="button"
+              tabindex="0"
+              :aria-label="`打开 ${mv.number || '影片'} 详情`"
               @click="openFilm(mv)"
+              @keydown.enter.prevent="openFilm(mv)"
+              @keydown.space.prevent="openFilm(mv)"
               @mouseenter="prefetchFilm(mv)"
             >
               <div class="avh-film__pic" :style="picStyle(mv)">
@@ -1398,6 +1405,7 @@ watch(
               :key="item.key"
               type="button"
               :class="{ 'avh-favsort__on': favSort === item.key }"
+              :aria-pressed="favSort === item.key"
               @click="favSort = item.key"
             >{{ item.name }}</button>
           </div>

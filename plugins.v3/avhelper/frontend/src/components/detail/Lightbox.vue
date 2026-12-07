@@ -319,6 +319,9 @@ defineExpose({ openAt, step, close, isOpen })
     <div
       v-if="open"
       class="avh-lb"
+      role="dialog"
+      aria-modal="true"
+      aria-label="图片灯箱"
       @click="onBackdrop"
       @wheel.prevent="onWheel"
       @pointerdown="onBackdropPointerDown"
@@ -343,8 +346,25 @@ defineExpose({ openAt, step, close, isOpen })
         @pointercancel="onPointerUp"
       >
 
-      <div class="avh-lb__nav avh-lb__prev" role="button" aria-label="上一张" @click="step(-1)">‹</div>
-      <div class="avh-lb__nav avh-lb__next" role="button" aria-label="下一张" @click="step(1)">›</div>
+      <!-- `role="button"` 之外还要 `tabindex` + Enter/Space：只标 role 的 div 键盘聚焦不到（FND-008） -->
+      <div
+        class="avh-lb__nav avh-lb__prev"
+        role="button"
+        tabindex="0"
+        aria-label="上一张"
+        @click="step(-1)"
+        @keydown.enter.prevent="step(-1)"
+        @keydown.space.prevent="step(-1)"
+      >‹</div>
+      <div
+        class="avh-lb__nav avh-lb__next"
+        role="button"
+        tabindex="0"
+        aria-label="下一张"
+        @click="step(1)"
+        @keydown.enter.prevent="step(1)"
+        @keydown.space.prevent="step(1)"
+      >›</div>
 
       <!-- 底部紧凑胶囊：缩放 −/百分比/+、「适应宽」（仅长图）、分隔点、计数 -->
       <div class="avh-lb__bar">
@@ -368,7 +388,15 @@ defineExpose({ openAt, step, close, isOpen })
         <span class="avh-lb__count">{{ idx + 1 }} / {{ list.length }}{{ failed ? '（图片加载失败）' : '' }}</span>
       </div>
 
-      <div class="avh-lb__close" role="button" aria-label="关闭" @click="close">✕</div>
+      <div
+        class="avh-lb__close"
+        role="button"
+        tabindex="0"
+        aria-label="关闭"
+        @click="close"
+        @keydown.enter.prevent="close"
+        @keydown.space.prevent="close"
+      >✕</div>
     </div>
   </v-overlay>
 </template>

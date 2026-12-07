@@ -1683,8 +1683,13 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
               :alt="num"
               referrerpolicy="no-referrer"
               decoding="async"
+              role="button"
+              tabindex="0"
+              aria-label="查看封面大图"
               @error="onCoverError"
               @click="openCover"
+              @keydown.enter.prevent="openCover"
+              @keydown.space.prevent="openCover"
             >
             <!-- 老实现：后端没给封面时是一句文字提示，不是占位图 -->
             <div v-else class="avh-hint">暂无封面</div>
@@ -1744,7 +1749,12 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
                   :key="`${actor.name}#${index}`"
                   class="avh-actorchip"
                   :title="actor.name"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`查看 ${actor.name} 的作品史`"
                   @click="pickActor(actor.name)"
+                  @keydown.enter.prevent="pickActor(actor.name)"
+                  @keydown.space.prevent="pickActor(actor.name)"
                 >
                   <Thumb class="avh-actorchip__av" variant="av" :src="actor.avatar" :alt="actor.name" :plugin-id="pluginId" />
                   <span class="avh-actorchip__body">
@@ -1822,7 +1832,12 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
               class="avh-shot"
               :class="{ 'avh-shot--blur': !!shot }"
               :style="shotStyle(shot)"
+              role="button"
+              tabindex="0"
+              :aria-label="`查看第 ${index + 1} 张预览图`"
               @click="openShot(index)"
+              @keydown.enter.prevent="openShot(index)"
+              @keydown.space.prevent="openShot(index)"
             >
               <Thumb variant="plain" :src="shot" alt="预览图" :plugin-id="pluginId" />
               <div v-if="!shot" class="avh-shot__noimg">预览图加载失败</div>
@@ -1964,9 +1979,14 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
             alt="长缩略图"
             referrerpolicy="no-referrer"
             decoding="async"
+            role="button"
+            tabindex="0"
+            aria-label="查看长缩略图大图"
             @load="onLongLoad"
             @error="onLongError(currentLongToken())"
             @click="openLong"
+            @keydown.enter.prevent="openLong"
+            @keydown.space.prevent="openLong"
           >
           <!--
             占位提示：`longSrc` 非空 ⇒ 像素已在手（见 `paintLong()`），所以这两句只会在

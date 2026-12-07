@@ -824,6 +824,7 @@ onMounted(() => {
         type="button"
         class="avh-history__filter"
         :class="{ 'avh-history__filter--on': memoryFilter === item.key }"
+        :aria-pressed="memoryFilter === item.key"
         @click="memoryFilter = item.key"
       >{{ item.name }}</button>
     </div>
@@ -945,7 +946,16 @@ onMounted(() => {
                 @click="openMovie(item)"
               />
             </td>
-            <td class="avh-history__no avh-history__open" title="打开影片详情" @click="openMovie(item)">{{ displayNumber(item) }}</td>
+            <td
+              class="avh-history__no avh-history__open"
+              title="打开影片详情"
+              role="button"
+              tabindex="0"
+              :aria-label="`打开 ${displayNumber(item)} 详情`"
+              @click="openMovie(item)"
+              @keydown.enter.prevent="openMovie(item)"
+              @keydown.space.prevent="openMovie(item)"
+            >{{ displayNumber(item) }}</td>
             <!-- 标题长了省略号，`title` 给全量（照候选表 `.avh-cand__spec` 的处理）。
                  0.7.4 起这个值是**读侧统一投影的中文标题**（后端 `_film_extra` 让投影说话），
                  不再是下载那一刻的种子名 —— 与榜单/下载页/库页同一个值。 -->
@@ -1092,7 +1102,16 @@ onMounted(() => {
                   @click="openMemoryMovie(row)"
                 />
               </td>
-              <td class="avh-history__no avh-history__open" title="打开影片详情" @click="openMemoryMovie(row)">
+              <td
+                class="avh-history__no avh-history__open"
+                title="打开影片详情"
+                role="button"
+                tabindex="0"
+                :aria-label="`打开 ${row.number || row.key} 详情`"
+                @click="openMemoryMovie(row)"
+                @keydown.enter.prevent="openMemoryMovie(row)"
+                @keydown.space.prevent="openMemoryMovie(row)"
+              >
                 {{ row.number || row.key }}
                 <!-- 仍在库的行给一个直达 Emby 的入口（与下载历史同一口径） -->
                 <a

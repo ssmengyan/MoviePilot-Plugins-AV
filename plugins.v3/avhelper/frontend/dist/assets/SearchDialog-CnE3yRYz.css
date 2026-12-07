@@ -1,0 +1,130 @@
+
+.avh-hint[data-v-752c6cbe] {
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-search__title[data-v-752c6cbe] {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 老 `.loading` */
+.avh-search__loading[data-v-752c6cbe] {
+  padding: 44px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+/* 老实现的内联 `margin-bottom:8px` / `margin-bottom:16px` */
+.avh-search__secttl[data-v-752c6cbe] {
+  margin-bottom: 8px;
+}
+
+/* 老实现把弹窗里的演员网格收窄到 110px（主界面是 136px） */
+.avh-search__actors[data-v-752c6cbe] {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  margin-bottom: 16px;
+}
+
+/* 老 `.searchrow` */
+.avh-searchrow[data-v-752c6cbe] {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+.avh-searchrow[data-v-752c6cbe]:hover {
+  border-color: rgb(var(--v-theme-primary));
+}
+
+/* 老 `.searchrow .mini`：74×100 竖版小图 */
+.avh-searchrow__mini[data-v-752c6cbe] {
+  width: 74px;
+  height: 100px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.avh-searchrow__mini[data-v-752c6cbe] .avh-thumb {
+  height: 100%;
+}
+.avh-searchrow__main[data-v-752c6cbe] {
+  flex: 1;
+  min-width: 0;
+}
+.avh-searchrow__num[data-v-752c6cbe] {
+  font-weight: 700;
+}
+.avh-searchrow__sub[data-v-752c6cbe] {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 3px;
+}
+.avh-searchrow__ttl[data-v-752c6cbe] {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* `.tag` / `.tag.on` / `.tag.uc` / `.tag.lib` 的等价样式（老 `app.css` 同名规则） */
+.avh-tag[data-v-752c6cbe] {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+.avh-tag--on[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-success), 0.45);
+  background: rgba(var(--v-theme-success), 0.18);
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-tag--uc[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-secondary), 0.5);
+  background: rgba(var(--v-theme-secondary), 0.3);
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-tag--lib[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-primary), 0.5);
+  background: rgba(var(--v-theme-primary), 0.22);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+/* 影片记忆的五个状态标签（影片记忆 §5.2）：语义色与 `NumCard` 的徽标同一套 */
+.avh-tag--dlg[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-warning), 0.5);
+  background: rgba(var(--v-theme-warning), 0.22);
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-tag--dl[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-info), 0.5);
+  background: rgba(var(--v-theme-info), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-tag--seen[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-on-surface), 0.28);
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-tag--del[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-secondary), 0.5);
+  background: rgba(var(--v-theme-secondary), 0.2);
+  color: rgb(var(--v-theme-on-surface));
+}
+.avh-tag--disc[data-v-752c6cbe] {
+  border-color: rgba(var(--v-theme-error), 0.5);
+  background: rgba(var(--v-theme-error), 0.16);
+  color: rgb(var(--v-theme-on-surface));
+}

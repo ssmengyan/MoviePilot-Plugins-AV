@@ -71,3 +71,51 @@
 .avh-notify__body::-webkit-scrollbar-thumb:hover {
   background: var(--avh-scroll-thumb-hover);
 }
+
+/*
+ * 键盘焦点（FND-008）：自定义的可点 `div/td/span` 与原生按钮统一给一圈主色焦点环。
+ * 只在 `:focus-visible`（键盘 Tab / 程序化聚焦）时出现，鼠标点击不闪。
+ * 用 `outline` 而不是 `box-shadow`：不会被卡片的 `overflow: hidden` 裁掉，也不改布局。
+ */
+.avh-console :focus-visible,
+.avh-console [role='button']:focus-visible,
+[data-avh='bottom-toast'] :focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+  border-radius: var(--avh-radius-sm);
+}
+
+/*
+ * 减弱动效（FND-008）：系统要求「减少动态效果」时，收起所有动画与过渡。
+ * 统一放在这里（而不是每个组件各写一遍），以后新组件自动继承。
+ * 用 `0.001ms` 而不是 `none`：保留 `transitionend/animationend` 事件，逻辑里等事件的代码不会卡住。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .avh-console *,
+  .avh-console *::before,
+  .avh-console *::after,
+  [data-avh='bottom-toast'] *,
+  [data-avh='bottom-toast'] *::before,
+  [data-avh='bottom-toast'] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * 只给读屏器的文本（图标按钮补可访问名时用；视觉上不占位）。
+ * 目前组件统一用 `aria-label`，这里保留工具类，避免以后为了一句话去复制一份 clip 样式。
+ */
+.avh-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
