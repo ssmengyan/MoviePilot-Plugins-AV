@@ -109,8 +109,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         "aria-label": cardLabel.value,
         onClick: _cache[1] || (_cache[1] = ($event) => selectCard()),
         onKeydown: [
-          _cache[2] || (_cache[2] = _withKeys(_withModifiers(($event) => selectCard(), ["prevent"]), ["enter"])),
-          _cache[3] || (_cache[3] = _withKeys(_withModifiers(($event) => selectCard(), ["prevent"]), ["space"]))
+          _cache[2] || (_cache[2] = _withKeys(_withModifiers(($event) => selectCard(), ["self", "prevent"]), ["enter"])),
+          _cache[3] || (_cache[3] = _withKeys(_withModifiers(($event) => selectCard(), ["self", "prevent"]), ["space"]))
         ],
         onMouseenter: _cache[4] || (_cache[4] = ($event) => emit("hover", { number: number(), id: id() }))
       }, [
@@ -175,6 +175,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const NumCard = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-3cb913e5"]]);
+const NumCard = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-25817a60"]]);
 
 export { NumCard as N };

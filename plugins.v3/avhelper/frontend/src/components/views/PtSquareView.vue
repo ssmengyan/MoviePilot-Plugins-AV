@@ -652,8 +652,8 @@ watch(cards, list => {
           tabindex="0"
           :aria-label="`打开 ${numberOf(card)} 详情`"
           @click="openCard(card)"
-          @keydown.enter.prevent="openCard(card)"
-          @keydown.space.prevent="openCard(card)"
+          @keydown.enter.self.prevent="openCard(card)"
+          @keydown.space.self.prevent="openCard(card)"
         >
           <div class="avh-pt__cover">
             <Thumb variant="thumb" :src="coverOf(card)" :alt="numberOf(card)" :plugin-id="pluginId" />

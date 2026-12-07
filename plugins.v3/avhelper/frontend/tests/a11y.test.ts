@@ -153,8 +153,25 @@ describe('可点击卡片/行：role + tabindex + Enter/Space', () => {
     expect(template).toContain('role="button"')
     expect(template).toContain('tabindex="0"')
     for (const handler of handlers) {
-      expect(template).toContain(`@keydown.enter.prevent="${handler}"`)
-      expect(template).toContain(`@keydown.space.prevent="${handler}"`)
+      // 卡片里若还有别的可交互元素（按钮 / 链接），用 `.self` 只认卡片自身的按键
+      const enter = template.includes(`@keydown.enter.prevent="${handler}"`)
+        || template.includes(`@keydown.enter.self.prevent="${handler}"`)
+      const space = template.includes(`@keydown.space.prevent="${handler}"`)
+        || template.includes(`@keydown.space.self.prevent="${handler}"`)
+      expect(enter).toBe(true)
+      expect(space).toBe(true)
+    }
+  })
+
+  it('卡片里还有别的可交互元素时，键盘激活用 .self（子按钮/链接的 Enter 不连带打开卡片）', () => {
+    for (const [name, src] of [
+      ['NumCard（overlay 重刷按钮 + ▶ 观看链接）', numCardSrc],
+      ['PT 广场卡片（下载按钮）', ptSquareSrc],
+      ['历史记忆页番号格（直达 Emby 链接）', historySrc],
+    ] as const) {
+      const { template } = sfc(src)
+      expect(template, name).toContain('@keydown.enter.self.prevent=')
+      expect(template, name).toContain('@keydown.space.self.prevent=')
     }
   })
 

@@ -513,8 +513,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 "aria-label": `打开 ${numberOf(card)} 详情`,
                 onClick: ($event) => openCard(card),
                 onKeydown: [
-                  _withKeys(_withModifiers(($event) => openCard(card), ["prevent"]), ["enter"]),
-                  _withKeys(_withModifiers(($event) => openCard(card), ["prevent"]), ["space"])
+                  _withKeys(_withModifiers(($event) => openCard(card), ["self", "prevent"]), ["enter"]),
+                  _withKeys(_withModifiers(($event) => openCard(card), ["self", "prevent"]), ["space"])
                 ]
               }, [
                 _createElementVNode("div", _hoisted_14, [
@@ -613,6 +613,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-82f25c7f"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f5a3ef83"]]);
 
 export { PtSquareView as default };

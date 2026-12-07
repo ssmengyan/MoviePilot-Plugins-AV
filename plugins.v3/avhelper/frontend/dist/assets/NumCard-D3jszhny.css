@@ -1,6 +1,6 @@
 
 /* 对齐 `app.css` 的 `.card`（网格列由父级 `.grid` 提供） */
-.avh-card[data-v-3cb913e5] {
+.avh-card[data-v-25817a60] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -15,14 +15,14 @@
 }
 
 /* 悬停：上浮 3px + 卡片阴影 + 主色描边，封面另做微缩放（见 `.avh-card__thumb`） */
-.avh-card[data-v-3cb913e5]:hover {
+.avh-card[data-v-25817a60]:hover {
   border-color: var(--avh-border-hover);
   transform: translateY(-3px);
   box-shadow: var(--avh-card-hover-shadow);
 }
 
 /* `.thumb`：3:4 竖版封面 + 渐变底（缺图时不至于一片死黑） */
-.avh-card__thumb[data-v-3cb913e5] {
+.avh-card__thumb[data-v-25817a60] {
   position: relative;
   aspect-ratio: 3 / 4;
   overflow: hidden;
@@ -50,7 +50,7 @@
  * 只在真有 `cover` 时才收窄：「已入库的番号」栏的行只有 147×200 竖图（比例 0.735，
  * 比 0.7007 宽），照这个盒子会被横向裁掉左边约 9px，没必要为一个不存在的书脊付这个代价。
  */
-.avh-card__thumb.avh-card__thumb--spread[data-v-3cb913e5] {
+.avh-card__thumb.avh-card__thumb--spread[data-v-25817a60] {
   aspect-ratio: 377 / 538;
 }
 
@@ -65,7 +65,7 @@
  *   2. 缺图时 `.noimg` 是 `inset:0` 的绝对定位盒，父级零高 → 番号占位**看不见**
  *      （老实现会把番号画在封面位置上）。
  */
-.avh-card__thumb[data-v-3cb913e5] .avh-thumb {
+.avh-card__thumb[data-v-25817a60] .avh-thumb {
   height: 100%;
   transition: transform 0.28s var(--avh-ease);
 }
@@ -74,12 +74,12 @@
  * 封面微缩放：等比放大 1.025，裁切比例不变（`object-position: 100% 50%` 的贴右取景仍成立），
  * 缩放范围由 `.avh-card__thumb` 的 `overflow: hidden` 裁掉，因此不会溢出卡片圆角。
  */
-.avh-card:hover .avh-card__thumb[data-v-3cb913e5] .avh-thumb {
+.avh-card:hover .avh-card__thumb[data-v-25817a60] .avh-thumb {
   transform: scale(1.025);
 }
 
 /* 徽标行：铺满封面宽度，左组贴左、右组贴右，中间留出封面主体 */
-.avh-card__badges[data-v-3cb913e5] {
+.avh-card__badges[data-v-25817a60] {
   position: absolute;
   top: 6px;
   left: 6px;
@@ -89,7 +89,7 @@
   justify-content: space-between;
   gap: 4px;
 }
-.avh-card__badges-group[data-v-3cb913e5] {
+.avh-card__badges-group[data-v-25817a60] {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -97,7 +97,7 @@
 }
 
 /* 右组：状态与多版本徽标（✔已入库 / ⏬下载中 / ✔已下载 / 库页版本角标） */
-.avh-card__badges-group--state[data-v-3cb913e5] {
+.avh-card__badges-group--state[data-v-25817a60] {
   justify-content: flex-end;
   text-align: right;
 }
@@ -107,7 +107,7 @@
  * 桌面端：悬停卡片或按钮获得键盘焦点时浮现；触屏设备没有悬停态，常驻半透明显示。
  * 正在刷新时由使用方给容器加状态类并覆盖为常显（见 `LibraryView.vue`）。
  */
-.avh-card__overlay[data-v-3cb913e5] {
+.avh-card__overlay[data-v-25817a60] {
   position: absolute;
   right: 8px;
   bottom: 8px;
@@ -118,20 +118,20 @@
     opacity 0.2s ease,
     transform 0.28s var(--avh-ease);
 }
-.avh-card:hover .avh-card__overlay[data-v-3cb913e5],
-.avh-card__overlay[data-v-3cb913e5]:focus-within {
+.avh-card:hover .avh-card__overlay[data-v-25817a60],
+.avh-card__overlay[data-v-25817a60]:focus-within {
   opacity: 1;
   transform: none;
 }
 @media (hover: none) {
-.avh-card__overlay[data-v-3cb913e5] {
+.avh-card__overlay[data-v-25817a60] {
     opacity: 0.55;
     transform: none;
 }
 }
 
 /* `.badge` 系列：底色走主题语义色 + 半透明，不写死深色值 */
-.avh-badge[data-v-3cb913e5] {
+.avh-badge[data-v-25817a60] {
   padding: 1px 6px;
   font-size: 10px;
   font-weight: 500;
@@ -145,16 +145,16 @@
   /* 微弱内发光描边 */
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.avh-badge--cn[data-v-3cb913e5] {
+.avh-badge--cn[data-v-25817a60] {
   background: rgba(var(--v-theme-success), 0.78);
 }
-.avh-badge--uc[data-v-3cb913e5] {
+.avh-badge--uc[data-v-25817a60] {
   background: rgba(var(--v-theme-secondary), 0.78);
 }
-.avh-badge--new[data-v-3cb913e5] {
+.avh-badge--new[data-v-25817a60] {
   background: rgba(var(--v-theme-warning), 0.78);
 }
-.avh-badge--lib[data-v-3cb913e5] {
+.avh-badge--lib[data-v-25817a60] {
   background: rgba(var(--v-theme-primary), 0.78);
 }
 
@@ -166,7 +166,7 @@
  * 取 `info`：与 `primary` 同属冷色、明度接近，落在同一批卡片上既不抢眼又能区分；
  * 其余四颗已占用 success / secondary / warning / primary，`info` 是唯一没被用掉的语义色。
  */
-.avh-badge--dl[data-v-3cb913e5] {
+.avh-badge--dl[data-v-25817a60] {
   background: rgba(var(--v-theme-info), 0.78);
 }
 
@@ -174,7 +174,7 @@
  * 「下载中」（2026-10-15）：取 `warning`（暖色）—— 与 `--lib`(primary) / `--dl`(info) 两颗冷色
  * 一眼分开。"还在下"是个**进行时**状态，用暖色比冷色更符合直觉，也与下载页那根进度条的主色同族。
  */
-.avh-badge--dlg[data-v-3cb913e5] {
+.avh-badge--dlg[data-v-25817a60] {
   background: rgba(var(--v-theme-warning), 0.82);
 }
 
@@ -183,36 +183,36 @@
  * 里最轻的一档；`--del`（↺曾入库）取 `secondary` 的淡一档，与 `--dl`(info) 冷色同族但更沉；
  * `--disc`（⊘不收藏）取 `error` 的柔化版 —— 用户自己标的，一眼要认得出但不必刺眼。
  */
-.avh-badge--seen[data-v-3cb913e5] {
+.avh-badge--seen[data-v-25817a60] {
   background: rgba(var(--v-theme-on-surface), 0.55);
 }
-.avh-badge--del[data-v-3cb913e5] {
+.avh-badge--del[data-v-25817a60] {
   background: rgba(var(--v-theme-secondary), 0.72);
 }
-.avh-badge--disc[data-v-3cb913e5] {
+.avh-badge--disc[data-v-25817a60] {
   background: rgba(var(--v-theme-error), 0.68);
 }
 
 /* 降噪：曾下载 / 有记忆的卡片微降透明度，悬停恢复 1（与 `.avh-card:hover` 的上浮叠加，不另写过渡） */
-.avh-card--dim[data-v-3cb913e5] {
+.avh-card--dim[data-v-25817a60] {
   opacity: 0.72;
 }
-.avh-card--dim[data-v-3cb913e5]:hover {
+.avh-card--dim[data-v-25817a60]:hover {
   opacity: 1;
 }
 
 /* 库页版本角标（v4.1 §9.2-6）：与 `--uc` 同族但更淡，避免与「中字」徽标混淆 */
-.avh-badge--ver[data-v-3cb913e5] {
+.avh-badge--ver[data-v-25817a60] {
   background: rgba(var(--v-theme-secondary), 0.62);
 }
-.avh-card__meta[data-v-3cb913e5] {
+.avh-card__meta[data-v-25817a60] {
   padding: 8px 9px 10px;
 }
-.avh-card__num[data-v-3cb913e5] {
+.avh-card__num[data-v-25817a60] {
   font-size: 13px;
   font-weight: 700;
 }
-.avh-card__sub[data-v-3cb913e5] {
+.avh-card__sub[data-v-25817a60] {
   display: flex;
   justify-content: space-between;
   gap: 6px;
@@ -220,7 +220,7 @@
   font-size: 11px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-card__sub span[data-v-3cb913e5] {
+.avh-card__sub span[data-v-25817a60] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -231,13 +231,13 @@
  * 它**不**继承 `.avh-card__sub span` 的省略号（那条只管 `span`）：链接要整体可见、
  * 不许被压缩，所以 `flex: none`；文件名那一格才吃剩余宽度。
  */
-.avh-card__watch[data-v-3cb913e5] {
+.avh-card__watch[data-v-25817a60] {
   flex: none;
   font-size: 11px;
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
   white-space: nowrap;
 }
-.avh-card__watch[data-v-3cb913e5]:hover {
+.avh-card__watch[data-v-25817a60]:hover {
   text-decoration: underline;
 }

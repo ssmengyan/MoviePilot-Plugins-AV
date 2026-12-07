@@ -1004,8 +1004,8 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                       "aria-label": `打开 ${row.number || row.key} 详情`,
                       onClick: ($event) => openMemoryMovie(row),
                       onKeydown: [
-                        _withKeys$1(_withModifiers$1(($event) => openMemoryMovie(row), ["prevent"]), ["enter"]),
-                        _withKeys$1(_withModifiers$1(($event) => openMemoryMovie(row), ["prevent"]), ["space"])
+                        _withKeys$1(_withModifiers$1(($event) => openMemoryMovie(row), ["self", "prevent"]), ["enter"]),
+                        _withKeys$1(_withModifiers$1(($event) => openMemoryMovie(row), ["self", "prevent"]), ["space"])
                       ]
                     }, [
                       _createTextVNode$1(_toDisplayString$1(row.number || row.key) + " ", 1),
@@ -1200,7 +1200,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-d6538004"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-5958e434"]]);
 
 const defaultScheduler = {
   set: (fire, ms) => globalThis.setTimeout(fire, ms),

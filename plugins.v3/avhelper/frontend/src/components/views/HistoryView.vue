@@ -1128,8 +1128,8 @@ onMounted(() => {
                 tabindex="0"
                 :aria-label="`打开 ${row.number || row.key} 详情`"
                 @click="openMemoryMovie(row)"
-                @keydown.enter.prevent="openMemoryMovie(row)"
-                @keydown.space.prevent="openMemoryMovie(row)"
+                @keydown.enter.self.prevent="openMemoryMovie(row)"
+                @keydown.space.self.prevent="openMemoryMovie(row)"
               >
                 {{ row.number || row.key }}
                 <!-- 仍在库的行给一个直达 Emby 的入口（与下载历史同一口径） -->

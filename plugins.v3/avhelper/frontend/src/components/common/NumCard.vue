@@ -240,8 +240,8 @@ const dimmed = computed(() => {
     tabindex="0"
     :aria-label="cardLabel"
     @click="selectCard()"
-    @keydown.enter.prevent="selectCard()"
-    @keydown.space.prevent="selectCard()"
+    @keydown.enter.self.prevent="selectCard()"
+    @keydown.space.self.prevent="selectCard()"
     @mouseenter="emit('hover', { number: number(), id: id() })"
   >
     <div class="avh-card__thumb" :class="{ 'avh-card__thumb--spread': !!movie.cover }">
