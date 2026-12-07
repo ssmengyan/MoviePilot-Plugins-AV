@@ -139,6 +139,24 @@ function toCacheGbText(value) {
 function toCacheGb(value) {
   return Number.parseFloat(toCacheGbText(value));
 }
+const IMG_RATE_FALLBACK = 20;
+const IMG_RATE_MIN = 1;
+const IMG_RATE_MAX = 200;
+const IMG_CONCURRENCY_FALLBACK = 8;
+const IMG_CONCURRENCY_MIN = 1;
+const IMG_CONCURRENCY_MAX = 32;
+function toIntText(value, fallback, min, max) {
+  if (typeof value === "string" && !value.trim()) return String(fallback);
+  const parsed = typeof value === "number" ? value : Number.parseFloat(str(value));
+  if (!Number.isFinite(parsed) || parsed <= 0) return String(fallback);
+  return String(Math.round(Math.min(Math.max(parsed, min), max)));
+}
+function toImgRateText(value) {
+  return toIntText(value, IMG_RATE_FALLBACK, IMG_RATE_MIN, IMG_RATE_MAX);
+}
+function toImgConcurrencyText(value) {
+  return toIntText(value, IMG_CONCURRENCY_FALLBACK, IMG_CONCURRENCY_MIN, IMG_CONCURRENCY_MAX);
+}
 function strList(value) {
   return Array.isArray(value) ? value.map((item) => str(item)).filter(Boolean) : [];
 }
@@ -266,7 +284,7 @@ function sameRule(a, b) {
 }
 function sameHost(a, b) {
   if (!a || !b) return a === b;
-  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb;
+  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb && a.img_rate_limit === b.img_rate_limit && a.img_concurrency === b.img_concurrency;
 }
 function normalizeHostConfig(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
@@ -279,7 +297,11 @@ function normalizeHostConfig(raw) {
     emby_apikey: str(src.emby_apikey),
     media_server_type: toMediaServerType(src.media_server_type),
     media_library_filter: str(src.media_library_filter).trim(),
-    cache_max_gb: toCacheGbText(src.cache_max_gb)
+    cache_max_gb: toCacheGbText(src.cache_max_gb),
+    // `/img` 两道闸（M-4 方案 c）：与 `HostConfigDraft` / `sameHost` 同一份归一，
+    // 否则草稿初始化/hydrate/读回对账三处都拿不到这两个字段（合并时补上）。
+    img_rate_limit: toImgRateText(src.img_rate_limit),
+    img_concurrency: toImgConcurrencyText(src.img_concurrency)
   };
 }
 function embyHalfFilled(config) {
@@ -291,4 +313,4 @@ function embyHalfFilled(config) {
   return "";
 }
 
-export { CACHE_MAX_GB_FALLBACK as C, RULE_FALLBACK as R, btSourceUrlOk as a, blankBtSource as b, toggleLibraryFilter as c, toCacheGb as d, CACHE_MAX_GB_MIN as e, formatBytes as f, formatCheckTime as g, toRuleState as h, toCheckInfo as i, sameRule as j, sameHost as k, libraryFilterTerms as l, embyHalfFilled as m, normalizeHostConfig as n, toDownloaderOptions as o, toCacheGbText as p, toMediaServerType as q, epochSecondsToMs as r, str as s, toBtSources as t, formatMoment as u };
+export { CACHE_MAX_GB_FALLBACK as C, IMG_RATE_FALLBACK as I, RULE_FALLBACK as R, btSourceUrlOk as a, blankBtSource as b, toggleLibraryFilter as c, toCacheGb as d, CACHE_MAX_GB_MIN as e, formatBytes as f, formatCheckTime as g, IMG_CONCURRENCY_FALLBACK as h, toRuleState as i, toCheckInfo as j, sameRule as k, libraryFilterTerms as l, sameHost as m, normalizeHostConfig as n, embyHalfFilled as o, toDownloaderOptions as p, toImgConcurrencyText as q, toImgRateText as r, str as s, toBtSources as t, toCacheGbText as u, toMediaServerType as v, epochSecondsToMs as w, formatMoment as x };

@@ -256,6 +256,13 @@ export interface HostConfigDraft {
    * 归一与夹取由 `toCacheGbText()` 负责，后端 `paths.cache_limit_gb()` 还会再夹一道。
    */
   cache_max_gb: string
+  /**
+   * `/img` 的每 IP 限速（次/秒，M-4 方案 c）。同样是输入框字符串，由 `toImgRateText()` 归一，
+   * 后端 `imgproxy.rate_of()` 再夹一道；留空 = 20。
+   */
+  img_rate_limit: string
+  /** `/img` 的全局同时回源上限（默认 8）。归一在 `toImgConcurrencyText()`，后端 `imgproxy.concurrency_of()`。 */
+  img_concurrency: string
 }
 
 /** `/bootstrap` 里用得到的字段（`cacheSize*` 与 `check` 是后端正在补的，取不到就 `—`）。 */
@@ -341,6 +348,36 @@ export function toCacheGbText(value: unknown): string {
 /** 归一后的数值形态（界面算「已用 / 上限」占比时用）。 */
 export function toCacheGb(value: unknown): number {
   return Number.parseFloat(toCacheGbText(value))
+}
+
+/**
+ * `/img` 两个闸门参数的取值口径**必须与后端 `imgproxy.rate_of()` / `concurrency_of()` 一致**
+ * （M-4 方案 c）：空/非数字/≤0 一律回落默认（**不是「不限制」**：填 0 等于把限流关掉），
+ * 越界夹到区间。改这里时后端那两行要同时看一下。
+ */
+export const IMG_RATE_FALLBACK = 20
+export const IMG_RATE_MIN = 1
+export const IMG_RATE_MAX = 200
+export const IMG_CONCURRENCY_FALLBACK = 8
+export const IMG_CONCURRENCY_MIN = 1
+export const IMG_CONCURRENCY_MAX = 32
+
+/** 正整数的归一：空/非数字/≤0 → 兜底值，越界夹到区间，去小数尾巴。 */
+function toIntText(value: unknown, fallback: number, min: number, max: number): string {
+  if (typeof value === 'string' && !value.trim()) return String(fallback)
+  const parsed = typeof value === 'number' ? value : Number.parseFloat(str(value))
+  if (!Number.isFinite(parsed) || parsed <= 0) return String(fallback)
+  return String(Math.round(Math.min(Math.max(parsed, min), max)))
+}
+
+/** 每 IP 限速（次/秒）的输入框文本。 */
+export function toImgRateText(value: unknown): string {
+  return toIntText(value, IMG_RATE_FALLBACK, IMG_RATE_MIN, IMG_RATE_MAX)
+}
+
+/** 全局同时回源上限的输入框文本。 */
+export function toImgConcurrencyText(value: unknown): string {
+  return toIntText(value, IMG_CONCURRENCY_FALLBACK, IMG_CONCURRENCY_MIN, IMG_CONCURRENCY_MAX)
 }
 
 function strList(value: unknown): string[] {
@@ -537,7 +574,9 @@ export function sameHost(a: HostConfigDraft | null, b: HostConfigDraft | null): 
     a.emby_apikey === b.emby_apikey &&
     a.media_server_type === b.media_server_type &&
     a.media_library_filter === b.media_library_filter &&
-    a.cache_max_gb === b.cache_max_gb
+    a.cache_max_gb === b.cache_max_gb &&
+    a.img_rate_limit === b.img_rate_limit &&
+    a.img_concurrency === b.img_concurrency
   )
 }
 
@@ -559,6 +598,10 @@ export function normalizeHostConfig(raw: unknown): HostConfigDraft {
     media_server_type: toMediaServerType(src.media_server_type),
     media_library_filter: str(src.media_library_filter).trim(),
     cache_max_gb: toCacheGbText(src.cache_max_gb),
+    // `/img` 两道闸（M-4 方案 c）：与 `HostConfigDraft` / `sameHost` 同一份归一，
+    // 否则草稿初始化/hydrate/读回对账三处都拿不到这两个字段（合并时补上）。
+    img_rate_limit: toImgRateText(src.img_rate_limit),
+    img_concurrency: toImgConcurrencyText(src.img_concurrency),
   }
 }
 

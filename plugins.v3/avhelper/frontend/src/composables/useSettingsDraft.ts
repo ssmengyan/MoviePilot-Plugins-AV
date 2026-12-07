@@ -18,6 +18,8 @@ import {
   toCacheGbText,
   toCheckInfo,
   toDownloaderOptions,
+  toImgConcurrencyText,
+  toImgRateText,
   toMediaServerType,
   normalizeHostConfig,
   toRuleState,
@@ -489,6 +491,9 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       media_server_type: toMediaServerType(from.media_server_type),
       media_library_filter: str(from.media_library_filter).trim(),
       cache_max_gb: toCacheGbText(str(from.cache_max_gb).trim()),
+      // 同理：`/img` 的两道闸也存「真正生效的那个数」，否则 GET 回来是空串，界面看不出当前口径。
+      img_rate_limit: toImgRateText(str(from.img_rate_limit).trim()),
+      img_concurrency: toImgConcurrencyText(str(from.img_concurrency).trim()),
     }
   }
 

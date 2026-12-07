@@ -147,7 +147,8 @@ class TestZeroNPlusOneProjection:
         assert kv_calls.count("queue") == 1
 
         # 封面优先级：Emby > detail cover > num2thumb
-        assert views["IPZZ-101"]["cover"] == "/api/v1/plugin/AVHelper/img?emby=E101&type=Primary"
+        assert views["IPZZ-101"]["cover"].startswith(
+            "/api/v1/plugin/AVHelper/img?emby=E101&type=Primary")
         assert "det102.jpg" in views["IPZZ-102"]["cover"]
         assert "kv103.jpg" in views["IPZZ-103"]["cover"]
         # states 仅含 download + library

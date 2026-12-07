@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { s as str } from './settingsModel-B1OP95K8.js';
-import { b as btLoadError, l as loadBtSources, a as btLoading, r as rows, c as btDirty, d as addBtSource, e as removeBtSource, m as moveBtSource, p as patchBtSource, f as btSourceIssues, g as btIssuesText, h as btSourcesPayload, i as applyBtSources } from './btSourcesDraft-BnJ5Tk-M.js';
+import { s as str } from './settingsModel-OW5n61Pi.js';
+import { b as btLoadError, l as loadBtSources, a as btLoading, r as rows, c as btDirty, d as addBtSource, e as removeBtSource, m as moveBtSource, p as patchBtSource, f as btSourceIssues, g as btIssuesText, h as btSourcesPayload, i as applyBtSources } from './btSourcesDraft-Bo0JjPO4.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 

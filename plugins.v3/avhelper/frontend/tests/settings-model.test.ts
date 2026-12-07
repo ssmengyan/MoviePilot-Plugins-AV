@@ -11,6 +11,11 @@ import {
   CACHE_MAX_GB_FALLBACK,
   CACHE_MAX_GB_MAX,
   CACHE_MAX_GB_MIN,
+  IMG_CONCURRENCY_FALLBACK,
+  IMG_CONCURRENCY_MAX,
+  IMG_RATE_FALLBACK,
+  IMG_RATE_MAX,
+  IMG_RATE_MIN,
   RULE_FALLBACK,
   epochSecondsToMs,
   formatBytes,
@@ -18,6 +23,8 @@ import {
   toCacheGb,
   toCacheGbText,
   toCheckInfo,
+  toImgConcurrencyText,
+  toImgRateText,
   toRuleState,
 } from '../src/composables/settingsModel'
 
@@ -46,6 +53,22 @@ describe('缓存上限（与后端 paths.cache_limit_gb 同口径）', () => {
     expect(toCacheGbText('2.5000')).toBe('2.5')
     expect(toCacheGbText(1 + 2 / 10)).toBe('1.2')
     expect(toCacheGb('4')).toBe(4)
+  })
+})
+
+describe('图片代理的两道闸（与后端 imgproxy.rate_of / concurrency_of 同口径）', () => {
+  it('空 / 非数字 / ≤0 一律回落默认值（填 0 不能把限流关掉）', () => {
+    for (const value of ['', '   ', 'abc', 0, -3, null, undefined, Number.NaN]) {
+      expect(toImgRateText(value)).toBe(String(IMG_RATE_FALLBACK))
+      expect(toImgConcurrencyText(value)).toBe(String(IMG_CONCURRENCY_FALLBACK))
+    }
+  })
+
+  it('越界夹到区间并取整', () => {
+    expect(toImgRateText(0.2)).toBe(String(IMG_RATE_MIN))
+    expect(toImgRateText(9999)).toBe(String(IMG_RATE_MAX))
+    expect(toImgConcurrencyText(99)).toBe(String(IMG_CONCURRENCY_MAX))
+    expect(toImgConcurrencyText('8.4')).toBe('8')
   })
 })
 

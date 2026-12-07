@@ -46,21 +46,30 @@ def _settings() -> Any:
         return None
 
 
+def digest(namespace: str) -> bytes:
+    """派生密钥的**唯一**落点：`sha256("avhelper:<namespace>:" + SECRET_KEY)` 的原始摘要。
+
+    插件里所有「靠宿主密钥派生的东西」都从这里取，不另开第二套密钥来源：
+    `recipe` = 换票配方的 Fernet 密钥（本模块），`img` = `/img?emby=` 的短期签名
+    （`imgsign.py`）。拿不到密钥（独立加载 / 单测空壳）返回 `b""`，由调用方决定退化形态。
+    """
+    settings = _settings()
+    secret = str(getattr(settings, "SECRET_KEY", "") or "") if settings is not None else ""
+    if not secret:
+        return b""
+    return hashlib.sha256(("avhelper:%s:" % namespace + secret).encode("utf-8")).digest()
+
+
 def _key() -> bytes:
-    """派生 Fernet 密钥：`sha256("avhelper:recipe:" + SECRET_KEY)` 的 urlsafe base64。
+    """派生 Fernet 密钥：`digest("recipe")` 的 urlsafe base64。
 
     宿主换了 `SECRET_KEY`（重装 / 手工改 `config/app.env`）时旧密文解不开 —— 那时
     `unseal()` 返回空串，下载会退回「磁力 / 直连」那两条路并让用户重新搜索，不会静默用错配方。
     """
     if _KEY:
         return _KEY[0]
-    settings = _settings()
-    secret = str(getattr(settings, "SECRET_KEY", "") or "") if settings is not None else ""
-    if not secret:
-        _KEY.append(b"")
-        return b""
-    digest = hashlib.sha256(("avhelper:recipe:" + secret).encode("utf-8")).digest()
-    _KEY.append(base64.urlsafe_b64encode(digest))
+    raw = digest("recipe")
+    _KEY.append(base64.urlsafe_b64encode(raw) if raw else b"")
     return _KEY[0]
 
 
