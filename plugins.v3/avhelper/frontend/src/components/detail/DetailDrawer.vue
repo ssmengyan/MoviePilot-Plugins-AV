@@ -2218,6 +2218,10 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 .avh-detail__head {
   display: flex;
   align-items: center;
+  /* 窄屏换行（FND-011）：标题 + 复制 + 站点搜索 + 刷新 + 关闭 排不进一行时折成两行，
+     而不是把最右边的关闭按钮挤出抽屉 */
+  flex-wrap: wrap;
+  row-gap: 6px;
   gap: 8px;
   flex: none;
   padding: 10px 16px;
@@ -2237,6 +2241,9 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 /* 番号作为标题栏主标题 */
 .avh-detail__title {
+  /* 长番号/长标题换行时优先保留按钮，标题自己缩（FND-011） */
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.3px;

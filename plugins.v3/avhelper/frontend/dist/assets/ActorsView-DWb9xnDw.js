@@ -1344,6 +1344,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d3f9dec2"]]);
+const ActorsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8ec0e2cc"]]);
 
 export { ActorsView as default };

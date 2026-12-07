@@ -1033,7 +1033,7 @@ onMounted(() => {
 
       <div v-if="memoryLoading && !memoryItems.length" class="avh-history__tablewrap" aria-busy="true">
         <div class="avh-history__loading">正在读取记忆足迹…</div>
-        <table class="avh-history__table">
+        <table class="avh-history__table avh-history__table--memory">
           <colgroup>
             <col class="avh-history__col-pic" />
             <col class="avh-history__col-no" />
@@ -1072,7 +1072,7 @@ onMounted(() => {
       />
 
       <div v-else-if="memoryPagedRows.length" class="avh-history__tablewrap">
-        <table class="avh-history__table">
+        <table class="avh-history__table avh-history__table--memory">
           <colgroup>
             <col class="avh-history__col-pic" />
             <col class="avh-history__col-no" />
@@ -1321,8 +1321,15 @@ onMounted(() => {
 }
 
 /* 表格外框：与候选表 `.avh-cand` 同一套底色/描边/圆角 */
+/*
+ * 表格外框 + **横向滚动**（FND-011）：列宽合计超过手机屏宽（下载历史 8 列、记忆 9 列），
+ * 以前 `overflow: hidden` 把右侧「操作」列直接裁掉，窄屏上「移除记录 / 备注」完全不可达。
+ * 现在外层横向滚动，圆角与描边仍由这一层负责。
+ */
 .avh-history__tablewrap {
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
   border-radius: 10px;
   background: rgb(var(--v-theme-surface));
@@ -1338,8 +1345,15 @@ onMounted(() => {
 .avh-history__table {
   table-layout: fixed;
   width: 100%;
+  /* 显式列宽之和（含弹性标题列的最小值）：窄屏交给外层横向滚动，不压到操作列放不下 */
+  min-width: 1024px;
   border-collapse: collapse;
   font-size: 12.5px;
+}
+
+/* 「全部记忆足迹」多两列（版本 / 记忆操作），需要更宽的下限 */
+.avh-history__table--memory {
+  min-width: 1280px;
 }
 
 .avh-history__col-pic {

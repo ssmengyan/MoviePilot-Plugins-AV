@@ -535,6 +535,12 @@ const poster = computed(() => {
       >取消任务</v-btn>
     </div>
 
+    <!--
+      宽表横向滚动（FND-011）：固定列宽合计 792px，`table-layout: fixed` 下表格不会缩到比这更窄，
+      窄屏以前被 `.avh-cand{overflow:hidden}` 直接裁掉右半张 —— 操作列的「下载 / 仍要下载」点不到。
+      包一层 `overflow-x: auto` 之后，窄屏可以横向滑到操作列。
+    -->
+    <div class="avh-cand__scroll">
     <table class="avh-cand__table">
       <!--
         固定表格布局的显式列宽（`table-layout: fixed` 下只认这里的第一行/col 宽度）。
@@ -673,6 +679,7 @@ const poster = computed(() => {
         </tr>
       </tbody>
     </table>
+    </div>
   </div>
 </template>
 
@@ -743,9 +750,18 @@ const poster = computed(() => {
  * 卡片 `.avh-cand{overflow:hidden}` 不会再裁掉右半张表——这是本次要修的真实缺陷。
  * 代价：所有单元格必须自己 `overflow:hidden` + 省略号，否则内容会溢到相邻列上。
  */
+/* 宽表的横向滚动容器：只在容器比 792px 窄时出现滚动条（FND-011） */
+.avh-cand__scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
 .avh-cand__table {
   table-layout: fixed;
   width: 100%;
+  /* 七列显式宽度之和 = 792px：窄屏不压缩到按钮放不下，而是交给外层横向滚动 */
+  min-width: 792px;
   border-collapse: collapse;
   font-size: 12.5px;
 }

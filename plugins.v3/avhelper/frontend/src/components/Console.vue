@@ -1170,6 +1170,28 @@ onBeforeUnmount(() => {
 
       <!-- 内容区 -->
       <section ref="contentEl" class="avh-content">
+        <!--
+          窄屏运行概况折叠后仍保留**故障提示与刷新入口**（FND-011）：`≤768px` 时
+          `.avh-overview` 整块 `display:none`，把 runtimeError 报警条与那颗刷新按钮一起藏了 ——
+          手机上只看到一片空白，没法排障。这条只在窄屏显示（桌面仍用概况卡片，不重复）。
+        -->
+        <div
+          v-if="runtimeError || runtimeLoading"
+          class="avh-mobilenote"
+          :class="{ 'avh-mobilenote--error': !!runtimeError }"
+          role="status"
+        >
+          <v-icon :icon="runtimeError ? 'mdi-alert-circle-outline' : 'mdi-progress-clock'" size="16" />
+          <span class="avh-mobilenote__text">{{ runtimeError || '正在读取运行概况…' }}</span>
+          <v-btn
+            icon="mdi-refresh"
+            size="x-small"
+            variant="text"
+            aria-label="刷新运行概况"
+            :loading="runtimeLoading"
+            @click="refreshRuntime(true)"
+          />
+        </div>
         <!-- 已原生化的栏目走 Vue 组件（见 NATIVE_VIEWS）。旧内嵌应用（`ui/` iframe）2026-11-01
              删除：这张表里没有的栏目不再有兜底页面，直接给一句可照做的提示。 -->
         <!-- 「站点搜索」单独常驻（`v-show` 切显隐）：从详情跳过来再切走再回来，
@@ -1513,7 +1535,8 @@ onBeforeUnmount(() => {
    * 是 `overflow: auto`），根盒子从此不再长高 —— 任何栏目下弹窗外框都一样大。
    */
   height: 78vh;
-  min-height: 520px;
+  /* 矮视口（手机横屏 / 分屏）不再被写死的 520px 撑破弹窗（FND-011） */
+  min-height: min(520px, 86vh);
   overflow: hidden;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
@@ -1967,9 +1990,42 @@ onBeforeUnmount(() => {
  * 窄屏 / 移动端（≤768px）：顶栏两行、左栏改为顶部胶囊横条、内容区吃满剩余高度。
  * 定高模型不变（仍由根盒子定高 + 内容区内部滚动消化），只把 78vh 放宽到 86vh。
  */
+/* 窄屏运行状态条：默认不画（桌面由 `.avh-overview` 负责，避免重复） */
+.avh-mobilenote {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .avh-console {
     height: 86vh;
+  }
+
+  /* 折叠运行概况之后，故障提示与刷新入口仍要可达（FND-011） */
+  .avh-mobilenote {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    color: rgba(var(--v-theme-on-surface), 0.75);
+    border: 1px solid rgba(var(--v-theme-on-surface), 0.14);
+    border-radius: 8px;
+    background: rgba(var(--v-theme-surface), 0.8);
+  }
+
+  .avh-mobilenote--error {
+    color: rgb(var(--v-theme-error));
+    border-color: rgba(var(--v-theme-error), 0.45);
+    background: rgba(var(--v-theme-error), 0.08);
+  }
+
+  .avh-mobilenote__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* 顶栏两行：第一行标题 + 通知 + 关闭，第二行全宽搜索框 */
@@ -2070,9 +2126,28 @@ onBeforeUnmount(() => {
     display: none;
   }
 
+  /*
+   * 设置七栏在窄屏改成**横向滚动胶囊**（FND-011）：以前纵向堆 7 行，把右栏内容区挤成一小条。
+   * 与数据台左栏（`.avh-nav__scroll`）同一套观感；「有未保存改动」的小圆点仍在每项右侧。
+   */
   .avh-settings__nav {
     flex: 0 0 auto;
     max-width: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .avh-settings__nav :deep(.v-list) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .avh-settings__nav :deep(.v-list-item) {
+    flex: 0 0 auto;
+    width: auto;
+    border-radius: 999px;
   }
 
   .avh-settings__content {

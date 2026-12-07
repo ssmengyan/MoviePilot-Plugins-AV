@@ -1,13 +1,13 @@
 
 /* 对齐老 `.q`（调用方内联 `padding:0;overflow:hidden`） */
-.avh-cand[data-v-42471e87] {
+.avh-cand[data-v-2a373ba0] {
   overflow: hidden;
   margin-bottom: 10px;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
   border-radius: 10px;
   background: rgb(var(--v-theme-surface));
 }
-.avh-cand__head[data-v-42471e87] {
+.avh-cand__head[data-v-2a373ba0] {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -17,38 +17,38 @@
 }
 
 /* `.tposter`：48×64 小封面 */
-.avh-cand__poster[data-v-42471e87] {
+.avh-cand__poster[data-v-2a373ba0] {
   width: 48px;
   height: 64px;
   flex: none;
   border-radius: 6px;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-cand__no[data-v-42471e87] {
+.avh-cand__no[data-v-2a373ba0] {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.2px;
 }
 
 /* 小封面与番号是打开详情抽屉的入口：指针与悬停主色过渡 */
-.avh-cand__open[data-v-42471e87] {
+.avh-cand__open[data-v-2a373ba0] {
   cursor: pointer;
   transition: color 0.18s var(--avh-ease), border-color 0.18s var(--avh-ease);
 }
-.avh-cand__poster.avh-cand__open[data-v-42471e87]:hover {
+.avh-cand__poster.avh-cand__open[data-v-2a373ba0]:hover {
   border-color: var(--avh-border-hover);
 }
-.avh-cand__no.avh-cand__open[data-v-42471e87]:hover {
+.avh-cand__no.avh-cand__open[data-v-2a373ba0]:hover {
   color: rgb(var(--v-theme-primary));
 }
-.avh-cand__hint[data-v-42471e87] {
+.avh-cand__hint[data-v-2a373ba0] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-cand__origin[data-v-42471e87] {
+.avh-cand__origin[data-v-2a373ba0] {
   margin-top: 3px;
 }
-.avh-cand__spacer[data-v-42471e87] {
+.avh-cand__spacer[data-v-2a373ba0] {
   flex: 1;
 }
 
@@ -58,9 +58,17 @@
  * 卡片 `.avh-cand{overflow:hidden}` 不会再裁掉右半张表——这是本次要修的真实缺陷。
  * 代价：所有单元格必须自己 `overflow:hidden` + 省略号，否则内容会溢到相邻列上。
  */
-.avh-cand__table[data-v-42471e87] {
+/* 宽表的横向滚动容器：只在容器比 792px 窄时出现滚动条（FND-011） */
+.avh-cand__scroll[data-v-2a373ba0] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.avh-cand__table[data-v-2a373ba0] {
   table-layout: fixed;
   width: 100%;
+  /* 七列显式宽度之和 = 792px：窄屏不压缩到按钮放不下，而是交给外层横向滚动 */
+  min-width: 792px;
   border-collapse: collapse;
   font-size: 12.5px;
 }
@@ -72,43 +80,43 @@
    基准值决定；窄屏时反向等比收缩，且因为布局是 fixed，**永远不会把「操作」列挤出卡片**。
    （曾经把「标记」列写成 `auto`：宽屏下它一个人吃掉 632px，中间空出一大片，
    改为全列显式后同一行里最宽的一列是 287px。） */
-.avh-cand__col-site[data-v-42471e87] {
+.avh-cand__col-site[data-v-2a373ba0] {
   width: 96px;
 }
-.avh-cand__col-mark[data-v-42471e87] {
+.avh-cand__col-mark[data-v-2a373ba0] {
   width: 180px;
 }
-.avh-cand__col-spec[data-v-42471e87] {
+.avh-cand__col-spec[data-v-2a373ba0] {
   width: 120px;
 }
-.avh-cand__col-size[data-v-42471e87] {
+.avh-cand__col-size[data-v-2a373ba0] {
   width: 88px;
 }
-.avh-cand__col-seed[data-v-42471e87] {
+.avh-cand__col-seed[data-v-2a373ba0] {
   width: 72px;
 }
-.avh-cand__col-score[data-v-42471e87] {
+.avh-cand__col-score[data-v-2a373ba0] {
   width: 80px;
 }
-.avh-cand__col-act[data-v-42471e87] {
+.avh-cand__col-act[data-v-2a373ba0] {
   width: 156px;
 }
 
 /* 单元格截断：fixed 布局下不给省略号就会溢到邻列 */
-.avh-cand__table th[data-v-42471e87],
-.avh-cand__table td[data-v-42471e87] {
+.avh-cand__table th[data-v-2a373ba0],
+.avh-cand__table td[data-v-2a373ba0] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.avh-cand__table th[data-v-42471e87] {
+.avh-cand__table th[data-v-2a373ba0] {
   padding: 8px;
   text-align: left;
   font-weight: 500;
   color: rgba(var(--v-theme-on-surface), 0.5);
   border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-cand__table td[data-v-42471e87] {
+.avh-cand__table td[data-v-2a373ba0] {
   /* 定高（约一行文字 + 上下 9px）配合上面的 overflow:hidden，给行高一个上限，
      内容按单行省略号处理而不是把行撑高 */
   height: 38px;
@@ -118,26 +126,26 @@
 }
 
 /* 「操作」列：右对齐 + 按钮不换行，保证按钮完整贴右边界显示 */
-.avh-cand__table th.avh-cand__act[data-v-42471e87],
-.avh-cand__table td.avh-cand__act[data-v-42471e87] {
+.avh-cand__table th.avh-cand__act[data-v-2a373ba0],
+.avh-cand__table td.avh-cand__act[data-v-2a373ba0] {
   text-align: right;
 }
-.avh-cand__table td.avh-cand__act[data-v-42471e87] {
+.avh-cand__table td.avh-cand__act[data-v-2a373ba0] {
   white-space: nowrap;
 }
 
 /* 「标记」列：标签排列不换行（宽度靠 auto 列吸收，标签少也不会撑宽表格） */
-.avh-cand__marks[data-v-42471e87] {
+.avh-cand__marks[data-v-2a373ba0] {
   white-space: nowrap;
 }
 
 /* 「规格」列：信息密度低，视觉弱化一档，长串走省略号（全文看 `title`） */
-.avh-cand__spec[data-v-42471e87] {
+.avh-cand__spec[data-v-2a373ba0] {
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 /* 行语义：best 绿底、dead 弱化文字、bt 深一档（老 `tr.best/tr.dead/tr.bt`） */
-.avh-cand__table tr.best td[data-v-42471e87] {
+.avh-cand__table tr.best td[data-v-2a373ba0] {
   background: rgba(var(--v-theme-success), 0.14);
 }
 
@@ -146,33 +154,33 @@
  * 对比度远低于可读线。现在**只弱化说明性文字**（72% on-surface，仍在 AA 之上），
  * 操作列与行内按钮保持全对比度 —— 用户要能看见并点到那颗「仍要下载」。
  */
-.avh-cand__table tr.dead td[data-v-42471e87] {
+.avh-cand__table tr.dead td[data-v-2a373ba0] {
   color: rgba(var(--v-theme-on-surface), 0.72);
 }
-.avh-cand__table tr.dead td.avh-cand__act[data-v-42471e87],
-.avh-cand__table tr.dead td.avh-cand__act[data-v-42471e87] .v-btn {
+.avh-cand__table tr.dead td.avh-cand__act[data-v-2a373ba0],
+.avh-cand__table tr.dead td.avh-cand__act[data-v-2a373ba0] .v-btn {
   color: rgb(var(--v-theme-on-surface));
   opacity: 1;
 }
-.avh-cand__table tr.bt td[data-v-42471e87] {
+.avh-cand__table tr.bt td[data-v-2a373ba0] {
   background: rgba(var(--v-theme-on-surface), 0.05);
 }
-.avh-cand__table tr.has-sub td[data-v-42471e87] {
+.avh-cand__table tr.has-sub td[data-v-2a373ba0] {
   border-bottom: 0;
 }
-.avh-cand__sub td[data-v-42471e87] {
+.avh-cand__sub td[data-v-2a373ba0] {
   /* 种子原名/副标题整行横跨 7 列：左右内边距与数据单元格统一取 8px（本次从 10px 收紧） */
   padding: 0 8px 9px;
 }
 
 /* 副行布局（0.6.3 起是「副标题 + 发布时间」两段，不再是单独一行种子原名）：
    副标题吃满剩余宽度、单行省略号；日期固定宽度贴右，不跟着省略号一起被截掉。 */
-.avh-cand__meta[data-v-42471e87] {
+.avh-cand__meta[data-v-2a373ba0] {
   display: flex;
   align-items: baseline;
   gap: 12px;
 }
-.avh-cand__ttl[data-v-42471e87] {
+.avh-cand__ttl[data-v-2a373ba0] {
   flex: 1 1 auto;
   /* `min-width: 0` 不能省：flex 子项默认 `min-width: auto`，长串会把日期挤出容器 */
   min-width: 0;
@@ -182,7 +190,7 @@
   font-size: 11.5px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-cand__date[data-v-42471e87] {
+.avh-cand__date[data-v-2a373ba0] {
   flex: none;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
@@ -190,31 +198,31 @@
 }
 
 /* 「原帖」：文字链接，比按钮弱一档（它只是去看一眼，不是动作） */
-.avh-cand__post[data-v-42471e87] {
+.avh-cand__post[data-v-2a373ba0] {
   margin-right: 10px;
   font-size: 12px;
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
   white-space: nowrap;
 }
-.avh-cand__post[data-v-42471e87]:hover {
+.avh-cand__post[data-v-2a373ba0]:hover {
   text-decoration: underline;
 }
-.avh-cand__btnote[data-v-42471e87] {
+.avh-cand__btnote[data-v-2a373ba0] {
   padding: 6px 10px;
 }
-.avh-cand__empty[data-v-42471e87] {
+.avh-cand__empty[data-v-2a373ba0] {
   padding: 10px;
 }
 
 /* 空行里的「转到订阅并自动搜索」：文字与按钮同一行，窄屏自然折行 */
-.avh-cand__subscribe--empty[data-v-42471e87] {
+.avh-cand__subscribe--empty[data-v-2a373ba0] {
   margin-left: 10px;
   vertical-align: middle;
 }
 
 /* `.tag` 系列（老 `app.css` 同名规则；底色走主题语义色） */
-.avh-tag[data-v-42471e87] {
+.avh-tag[data-v-2a373ba0] {
   display: inline-block;
   margin-right: 4px;
   padding: 1px 6px;
@@ -223,54 +231,54 @@
   border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-tag--on[data-v-42471e87] {
+.avh-tag--on[data-v-2a373ba0] {
   border-color: rgba(var(--v-theme-success), 0.45);
   background: rgba(var(--v-theme-success), 0.18);
   color: rgb(var(--v-theme-on-surface));
 }
-.avh-tag--uc[data-v-42471e87] {
+.avh-tag--uc[data-v-2a373ba0] {
   border-color: rgba(var(--v-theme-secondary), 0.5);
   background: rgba(var(--v-theme-secondary), 0.2);
   color: rgb(var(--v-theme-on-surface));
 }
 
 /* AI 破解：主色，与普通「破解」（次要色）区分 */
-.avh-tag--ai[data-v-42471e87] {
+.avh-tag--ai[data-v-2a373ba0] {
   border-color: rgba(var(--v-theme-primary), 0.55);
   background: rgba(var(--v-theme-primary), 0.24);
   color: rgb(var(--v-theme-on-surface));
 }
-.avh-tag--free[data-v-42471e87] {
+.avh-tag--free[data-v-2a373ba0] {
   border-color: rgba(var(--v-theme-warning), 0.5);
   background: rgba(var(--v-theme-warning), 0.18);
   color: rgb(var(--v-theme-on-surface));
 }
 
 /* 外部 BT / 资源库源：次要色描边，与 BT 主标签区分但不抢注意力 */
-.avh-tag--ext[data-v-42471e87] {
+.avh-tag--ext[data-v-2a373ba0] {
   border-color: rgba(var(--v-theme-secondary), 0.5);
   background: rgba(var(--v-theme-secondary), 0.16);
 }
-.avh-tag--pref[data-v-42471e87] {
+.avh-tag--pref[data-v-2a373ba0] {
   border-color: rgba(var(--v-theme-primary), 0.5);
   background: rgba(var(--v-theme-primary), 0.22);
   color: rgb(var(--v-theme-on-surface));
 }
 
 /* `.score` 档位色（hi=成功、mid=警告、lo=中性） */
-.avh-score[data-v-42471e87] {
+.avh-score[data-v-2a373ba0] {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.avh-score--hi[data-v-42471e87] {
+.avh-score--hi[data-v-2a373ba0] {
   color: rgb(var(--v-theme-success));
 }
-.avh-score--mid[data-v-42471e87] {
+.avh-score--mid[data-v-2a373ba0] {
   color: rgb(var(--v-theme-warning));
 }
-.avh-score--lo[data-v-42471e87] {
+.avh-score--lo[data-v-2a373ba0] {
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-cand__dl[data-v-42471e87] {
+.avh-cand__dl[data-v-2a373ba0] {
   white-space: nowrap;
 }

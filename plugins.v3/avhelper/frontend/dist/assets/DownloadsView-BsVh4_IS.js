@@ -103,12 +103,12 @@ const _hoisted_24$1 = {
   class: "avh-history__tablewrap",
   "aria-busy": "true"
 };
-const _hoisted_25$1 = { class: "avh-history__table" };
+const _hoisted_25$1 = { class: "avh-history__table avh-history__table--memory" };
 const _hoisted_26$1 = {
   key: 3,
   class: "avh-history__tablewrap"
 };
-const _hoisted_27$1 = { class: "avh-history__table" };
+const _hoisted_27$1 = { class: "avh-history__table avh-history__table--memory" };
 const _hoisted_28$1 = { class: "avh-history__pic" };
 const _hoisted_29$1 = ["aria-label", "onClick", "onKeydown"];
 const _hoisted_30$1 = ["href"];
@@ -1190,7 +1190,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-26cc87c5"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-f2dfe281"]]);
 
 const defaultScheduler = {
   set: (fire, ms) => globalThis.setTimeout(fire, ms),
