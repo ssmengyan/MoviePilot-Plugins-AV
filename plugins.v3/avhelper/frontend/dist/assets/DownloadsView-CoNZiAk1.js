@@ -1484,12 +1484,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       });
     }
     async function refreshQueue() {
-      const inflight = props.store.refreshTasks(false);
-      t.info("正在刷新进度…");
-      if (!await inflight) {
-        t.warning(`任务读取失败：${props.store.error.value || "请稍后重试"}`);
+      if (refreshing.value) return;
+      refreshing.value = true;
+      try {
+        const inflight = props.store.refreshTasks(false);
+        t.info("正在刷新进度…");
+        if (!await inflight) {
+          t.warning(`任务读取失败：${props.store.error.value || "请稍后重试"}`);
+        }
+      } finally {
+        refreshing.value = false;
       }
     }
+    const refreshing = ref(false);
     watch(
       rows,
       (items) => {
@@ -1556,13 +1563,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             key: 0,
             variant: "outlined",
             size: "small",
+            loading: refreshing.value,
+            disabled: refreshing.value,
             onClick: refreshQueue
           }, {
             default: _withCtx(() => _cache[0] || (_cache[0] = [
               _createTextVNode("↻ 刷新进度")
             ])),
             _: 1
-          })) : _createCommentVNode("", true)
+          }, 8, ["loading", "disabled"])) : _createCommentVNode("", true)
         ]),
         tab.value === "active" ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
           rows.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -1784,6 +1793,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-1df8b5d1"]]);
+const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-444bd790"]]);
 
 export { DownloadsView as default };

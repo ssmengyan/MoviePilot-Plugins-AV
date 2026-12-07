@@ -693,6 +693,28 @@ export function usePluginStore(api: PluginApi) {
   }
 
   /**
+   * 把一条刚拿到的任务快照并进 `tasks`（就地替换同 id 的那条，否则插到最前）。
+   *
+   * 站点搜索页以前直接写 `store.tasks.value = [result, ...next]`（FND-017）：绕过了
+   * `beginWrite()` 的序号闸 —— 在飞的 `/bootstrap` 或 `/tasks` 读回来会把这条盖回旧状态。
+   * 现在走这里，写操作该有的作废票一张不少。
+   *
+   * :param task: 后端 `tasks/search` / `tasks/acquire` 回的那条任务
+   */
+  function upsertTask(task: unknown): boolean {
+    if (!task || typeof task !== 'object') return false
+    const record = task as SearchTask
+    if (record.id === undefined || record.id === null || String(record.id) === '') return false
+    beginWrite()
+    tasks.value = [
+      record,
+      ...tasks.value.filter(item => String(item.id ?? '') !== String(record.id)),
+    ]
+    gate.invalidate()
+    return true
+  }
+
+  /**
    * `POST plugin/tasks/acquire`：详情页「下载该影片」——**按规则当场决定**。
    *
    * 与 `searchKeyword` 的分工（别合并）：那个是「检索」（站点搜索页用，只搜不下种），
@@ -1060,6 +1082,7 @@ export function usePluginStore(api: PluginApi) {
     subscribeNumber,
     subscribeAndSearch,
     searchKeyword,
+    upsertTask,
     acquireMovie,
     startDownload,
     cancelTask,

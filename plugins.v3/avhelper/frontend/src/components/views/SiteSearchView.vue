@@ -217,10 +217,9 @@ async function doSearch(force = false): Promise<void> {
     task.value = result
     resultKey.value = nextKey
     searchedAt.value = nowStr()
-    if (result && result.id !== undefined && result.id !== null) {
-      const next = props.store.tasks.value.filter(item => String(item.id) !== String(result.id))
-      props.store.tasks.value = [result, ...next]
-    }
+    // 并进 store 的待确认列表要走 store 的方法（会作废在飞的读票）——
+    // 以前直接写 `store.tasks.value`，绕过了序号闸，迟到的 `/tasks` 能把它盖回去（FND-017）。
+    if (result) props.store.upsertTask(result)
     const count = Array.isArray(result?.cands) ? (result?.cands || []).length : 0
     // 老实现是一条 toast：命中走 ok（正文「kw · 选一个点「下载」」），没命中走 warn（正文取后端 reason）。
     if (count) {
@@ -339,6 +338,17 @@ function clearRow(taskId: string, cid: string): void {
 }
 
 /**
+ * 某一行等太久还没结论（`CandTable` 的 3 分钟安全阀）：只提示，不碰别的行、不取消请求。
+ *
+ * 站点搜索页以前**没接** `@timeout`（FND-017）：超时被解了转圈却一声不吭，用户以为
+ * "点了没反应"又点一次。文案与任务页同一套。
+ */
+function onDownloadTimeout(payload: { site?: string }): void {
+  const site = String(payload?.site || '').trim()
+  pushBottomToast('warning', `${site ? site + ' · ' : ''}下载提交超时：请刷新任务后重试`)
+}
+
+/**
  * 候选表里点小封面或番号：载荷原样上抛给壳。
  *
  * 本视图不解析番号与 id（由 `CandTable` 决定），壳（`Console.vue`）统一接成详情抽屉。
@@ -408,6 +418,7 @@ function onScopeClick(): void {
       :task="task"
       :plugin-id="pluginId"
       @download="onDownload"
+      @timeout="onDownloadTimeout"
       @open-movie="onOpenMovie"
     />
 

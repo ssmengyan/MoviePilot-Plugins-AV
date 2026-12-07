@@ -476,12 +476,22 @@ async function dropCanceledRow(item: QueueItem): Promise<void> {
  * 后台轮询则一律静默，不把界面打成错误态。
  */
 async function refreshQueue(): Promise<void> {
-  const inflight = props.store.refreshTasks(false)
-  t.info('正在刷新进度…')
-  if (!(await inflight)) {
-    t.warning(`任务读取失败：${props.store.error.value || '请稍后重试'}`)
+  // 在飞时按钮转圈并禁用（FND-017）：慢网络下连点会连发几次 `/tasks`，用户也看不出点没点上。
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    const inflight = props.store.refreshTasks(false)
+    t.info('正在刷新进度…')
+    if (!(await inflight)) {
+      t.warning(`任务读取失败：${props.store.error.value || '请稍后重试'}`)
+    }
+  } finally {
+    refreshing.value = false
   }
 }
+
+/** 手动刷新的在飞态（只给工具条那颗按钮用；后台 5 秒轮询不碰它）。 */
+const refreshing = ref(false)
 
 /** 每轮列表变化补一轮缺图：老实现是在 `renderQueue` 末尾调一次 `queueMissingThumbs(S.queue)`。 */
 watch(
@@ -569,7 +579,14 @@ onBeforeUnmount(() => {
       -->
       <div class="avh-downloads__spacer" />
 
-      <v-btn v-if="tab === 'active'" variant="outlined" size="small" @click="refreshQueue">↻ 刷新进度</v-btn>
+      <v-btn
+        v-if="tab === 'active'"
+        variant="outlined"
+        size="small"
+        :loading="refreshing"
+        :disabled="refreshing"
+        @click="refreshQueue"
+      >↻ 刷新进度</v-btn>
     </div>
 
     <!--

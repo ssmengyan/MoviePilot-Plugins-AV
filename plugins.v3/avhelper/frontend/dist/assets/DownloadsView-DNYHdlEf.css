@@ -286,24 +286,24 @@
 }
 
 /* 对齐 `app.css` 的 `.toolbar` / `.hint` / `.spacer` */
-.avh-downloads__toolbar[data-v-1df8b5d1] {
+.avh-downloads__toolbar[data-v-444bd790] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.avh-downloads__hint[data-v-1df8b5d1] {
+.avh-downloads__hint[data-v-444bd790] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-downloads__spacer[data-v-1df8b5d1] {
+.avh-downloads__spacer[data-v-444bd790] {
   flex: 1;
 }
 
 /* 页签：与发现榜单那组 tabs 同一套几何（胶囊容器 + 选中那颗走主色，写法照 `DiscoverView`）。
    两份 scoped CSS 各有各的作用域，抄这一小段比抽公共件划算（本项目的既有做法）。 */
-.avh-tabs[data-v-1df8b5d1] {
+.avh-tabs[data-v-444bd790] {
   display: flex;
   gap: 4px;
   padding: 3px;
@@ -311,7 +311,7 @@
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), 0.04);
 }
-.avh-tabs button[data-v-1df8b5d1] {
+.avh-tabs button[data-v-444bd790] {
   padding: 4px 12px;
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
@@ -320,13 +320,13 @@
   border-radius: 6px;
   cursor: pointer;
 }
-.avh-tabs__on[data-v-1df8b5d1] {
+.avh-tabs__on[data-v-444bd790] {
   color: rgb(var(--v-theme-on-primary)) !important;
   background: rgb(var(--v-theme-primary)) !important;
 }
 
 /* 对齐 `app.css` 的 `.secttl`：12px、弱化色、字距 .4px（与 `TasksView` 的小标题同一套口径） */
-.avh-downloads__secttl[data-v-1df8b5d1] {
+.avh-downloads__secttl[data-v-444bd790] {
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -338,7 +338,7 @@
 
 /* 对齐 `.q`：卡片底色 + 描边 + 10px 圆角。
    `position: relative` 是给右上角的版本角标（v4.1 §9.2-6）做定位锚点。 */
-.avh-q[data-v-1df8b5d1] {
+.avh-q[data-v-444bd790] {
   position: relative;
   padding: 12px;
   margin-bottom: 10px;
@@ -348,13 +348,13 @@
 }
 
 /* 失败行：描边与底色走 error 通道（与"下载中""已完成"一眼分得开） */
-.avh-q--failed[data-v-1df8b5d1] {
+.avh-q--failed[data-v-444bd790] {
   border-color: rgba(var(--v-theme-error), 0.4);
   background: rgba(var(--v-theme-error), 0.08);
 }
 
 /* 版本角标（v4.1 §9.2-6）：贴在卡片右上角；没有 version_tags / badge 时整颗不渲染 */
-.avh-vbadge[data-v-1df8b5d1] {
+.avh-vbadge[data-v-444bd790] {
   position: absolute;
   top: 8px;
   right: 10px;
@@ -371,7 +371,7 @@
 }
 
 /* 有角标时把右侧那一列（百分比 / 「下载中…」）压下一行，两者不叠在一起 */
-.avh-q--vtag .avh-q__right[data-v-1df8b5d1] {
+.avh-q--vtag .avh-q__right[data-v-444bd790] {
   padding-top: 20px;
 }
 
@@ -380,13 +380,13 @@
  * 不用禁用态灰（那看着像坏掉了），只把底色与描边收淡 —— 它仍然是一张"可操作"的卡
  * （下面那三个出口等着用户点）。
  */
-.avh-q--canceled[data-v-1df8b5d1] {
+.avh-q--canceled[data-v-444bd790] {
   background: rgba(var(--v-theme-on-surface), 0.02);
   border-style: dashed;
 }
 
 /* 行内动作按钮（「取消下载」）：贴着百分比右下，不与进度条抢注意力 */
-.avh-q__act[data-v-1df8b5d1] {
+.avh-q__act[data-v-444bd790] {
   margin-top: 2px;
   padding: 0 4px;
   min-width: 0;
@@ -394,7 +394,7 @@
 }
 
 /* 已取消行的三个出口：左对齐一排，右留一点空隙免得贴着卡片边 */
-.avh-q__exits[data-v-1df8b5d1] {
+.avh-q__exits[data-v-444bd790] {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -403,7 +403,7 @@
 }
 
 /* 对齐 `.qhd` */
-.avh-q__hd[data-v-1df8b5d1] {
+.avh-q__hd[data-v-444bd790] {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -411,7 +411,7 @@
 }
 
 /* 对齐 `.tposter`：48×64 小封面 */
-.avh-q__poster[data-v-1df8b5d1] {
+.avh-q__poster[data-v-444bd790] {
   width: 48px;
   height: 64px;
   flex: none;
@@ -420,41 +420,41 @@
 }
 
 /* 老实现的内联 `flex:1;min-width:0` */
-.avh-q__main[data-v-1df8b5d1] {
+.avh-q__main[data-v-444bd790] {
   flex: 1;
   min-width: 0;
 }
 
 /* 对齐 `.qhd .qn` */
-.avh-q__no[data-v-1df8b5d1] {
+.avh-q__no[data-v-444bd790] {
   font-size: 14px;
   font-weight: 600;
 }
 
 /* 小封面与番号是打开详情抽屉的入口：指针与悬停主色过渡 */
-.avh-q__open[data-v-1df8b5d1] {
+.avh-q__open[data-v-444bd790] {
   cursor: pointer;
   transition: color 0.18s var(--avh-ease), border-color 0.18s var(--avh-ease);
 }
-.avh-q__poster.avh-q__open[data-v-1df8b5d1]:hover {
+.avh-q__poster.avh-q__open[data-v-444bd790]:hover {
   border-color: var(--avh-border-hover);
 }
-.avh-q__no.avh-q__open[data-v-1df8b5d1]:hover {
+.avh-q__no.avh-q__open[data-v-444bd790]:hover {
   color: rgb(var(--v-theme-primary));
 }
-.avh-q__hint[data-v-1df8b5d1] {
+.avh-q__hint[data-v-444bd790] {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
-.avh-q__meta[data-v-1df8b5d1] {
+.avh-q__meta[data-v-444bd790] {
   margin-top: 3px;
 }
-.avh-q__path[data-v-1df8b5d1] {
+.avh-q__path[data-v-444bd790] {
   margin-top: 2px;
 }
 
 /* 完成行的片名（台账可选字段，见 `DoneRow` 注释）：比 `.hint` 稍亮一档，读起来像"一行记录" */
-.avh-q__ttl[data-v-1df8b5d1] {
+.avh-q__ttl[data-v-444bd790] {
   margin-top: 3px;
   font-size: 12.5px;
   line-height: 1.5;
@@ -462,7 +462,7 @@
 }
 
 /* 对齐 `.qhd .right` */
-.avh-q__right[data-v-1df8b5d1] {
+.avh-q__right[data-v-444bd790] {
   margin-left: auto;
   text-align: right;
   white-space: nowrap;
@@ -471,13 +471,13 @@
 /* 对齐 `.bar` / `.bar i`（老实现是 --acc2 → --acc 的渐变）
    只有「下载中」那一节画进度条：完成行是静态历史行，契约 §5.3 明确要去掉进度，
    所以老实现的 `.bar.done i` 换绿那条规则已随之下线（没有使用者了）。 */
-.avh-bar[data-v-1df8b5d1] {
+.avh-bar[data-v-444bd790] {
   height: 7px;
   border-radius: 99px;
   overflow: hidden;
   background: rgba(var(--v-theme-on-surface), 0.12);
 }
-.avh-bar i[data-v-1df8b5d1] {
+.avh-bar i[data-v-444bd790] {
   display: block;
   width: 0;
   height: 100%;

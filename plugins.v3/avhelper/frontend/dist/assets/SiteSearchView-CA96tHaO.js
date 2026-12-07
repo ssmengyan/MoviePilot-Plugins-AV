@@ -121,10 +121,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         task.value = result;
         resultKey.value = nextKey;
         searchedAt.value = nowStr();
-        if (result && result.id !== void 0 && result.id !== null) {
-          const next = props.store.tasks.value.filter((item) => String(item.id) !== String(result.id));
-          props.store.tasks.value = [result, ...next];
-        }
+        if (result) props.store.upsertTask(result);
         const count = Array.isArray(result?.cands) ? (result?.cands || []).length : 0;
         if (count) {
           t.success(`搜到 ${count} 个候选`);
@@ -210,6 +207,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function clearRow(taskId, cid) {
       candTableRef.value?.clearRow(taskId, cid);
     }
+    function onDownloadTimeout(payload) {
+      const site = String(payload?.site || "").trim();
+      pushBottomToast("warning", `${site ? site + " · " : ""}下载提交超时：请刷新任务后重试`);
+    }
     function onOpenMovie(payload) {
       emit("openMovie", payload);
     }
@@ -291,6 +292,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           task: task.value,
           "plugin-id": _ctx.pluginId,
           onDownload,
+          onTimeout: onDownloadTimeout,
           onOpenMovie
         }, null, 8, ["task", "plugin-id"])) : !searching.value && task.value ? (_openBlock(), _createBlock(EmptyState, {
           key: 3,
@@ -304,6 +306,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-40a01f99"]]);
+const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6170ce3c"]]);
 
 export { SiteSearchView as default };

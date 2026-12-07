@@ -172,12 +172,22 @@ function sitePrefix(site: string): string {
  * 否则用户以为失败了又点一次，等于重复下单。
  */
 async function refreshTasks(): Promise<void> {
-  const inflight = props.store.refreshTasks(false)
-  t.info('正在刷新…')
-  if (!(await inflight)) {
-    t.warning(`任务读取失败：${props.store.error.value || '请稍后重试'}`)
+  // 在飞时按钮转圈并禁用（FND-017）：与下载页同一套，慢网络下连点不再连发 `/tasks`。
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    const inflight = props.store.refreshTasks(false)
+    t.info('正在刷新…')
+    if (!(await inflight)) {
+      t.warning(`任务读取失败：${props.store.error.value || '请稍后重试'}`)
+    }
+  } finally {
+    refreshing.value = false
   }
 }
+
+/** 手动刷新的在飞态（只给工具条那颗按钮用；5 秒轮询不碰它）。 */
+const refreshing = ref(false)
 
 /**
  * 行内「下载 / 仍要下载」：老 `bindDownloadButtons` → `startDownload(id, site, btn, force)`。
@@ -353,7 +363,13 @@ onBeforeUnmount(() => {
   <div class="avh-tasks">
     <div class="avh-tasks__toolbar">
       <div class="avh-tasks__spacer" />
-      <v-btn variant="outlined" size="small" @click="refreshTasks">↻ 刷新任务</v-btn>
+      <v-btn
+        variant="outlined"
+        size="small"
+        :loading="refreshing"
+        :disabled="refreshing"
+        @click="refreshTasks"
+      >↻ 刷新任务</v-btn>
     </div>
 
     <template v-if="pending.length">

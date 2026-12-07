@@ -66,12 +66,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       return clean ? `${clean} · ` : "";
     }
     async function refreshTasks() {
-      const inflight = props.store.refreshTasks(false);
-      t.info("正在刷新…");
-      if (!await inflight) {
-        t.warning(`任务读取失败：${props.store.error.value || "请稍后重试"}`);
+      if (refreshing.value) return;
+      refreshing.value = true;
+      try {
+        const inflight = props.store.refreshTasks(false);
+        t.info("正在刷新…");
+        if (!await inflight) {
+          t.warning(`任务读取失败：${props.store.error.value || "请稍后重试"}`);
+        }
+      } finally {
+        refreshing.value = false;
       }
     }
+    const refreshing = ref(false);
     async function onDownload(payload) {
       const target = pending.value.find((item) => String(item.id ?? "") === payload.taskId);
       if (target && shouldConfirmDuplicate(target)) {
@@ -191,13 +198,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           _createVNode(_component_v_btn, {
             variant: "outlined",
             size: "small",
+            loading: refreshing.value,
+            disabled: refreshing.value,
             onClick: refreshTasks
           }, {
             default: _withCtx(() => _cache[0] || (_cache[0] = [
               _createTextVNode("↻ 刷新任务")
             ])),
             _: 1
-          })
+          }, 8, ["loading", "disabled"])
         ]),
         pending.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
           _createElementVNode("div", _hoisted_3, "待确认（" + _toDisplayString(pending.value.length) + "）", 1),
@@ -227,6 +236,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const TasksView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-a194f6a5"]]);
+const TasksView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-af31e9dd"]]);
 
 export { TasksView as default };
