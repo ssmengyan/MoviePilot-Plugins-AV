@@ -95,7 +95,7 @@ describe('toBtSources：自定义 REST 与高级字段', () => {
 describe('btSourceTemplateIssue：占位符只许在路径与查询参数里', () => {
   it('主机名 / 端口 / userinfo / 协议头一律拒', () => {
     expect(btSourceTemplateIssue('http://{host}/api')).toContain('主机名')
-    expect(btSourceTemplateIssue('https://user:pass@{host}/api')).toContain('主机名')
+    expect(btSourceTemplateIssue('https://user:pass@{host}/api')).toContain('主机名') // sensitive-ok：反例夹具（SSRF 要挡的正是这种写法）
     expect(btSourceTemplateIssue('http://bt.example.test:{port}/x')).toContain('主机名')
     expect(btSourceTemplateIssue('{scheme}://bt.example.test/x')).toContain('协议头')
   })

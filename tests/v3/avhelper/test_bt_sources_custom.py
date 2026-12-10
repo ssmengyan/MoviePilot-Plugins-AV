@@ -123,7 +123,7 @@ class TestCustomNormalize:
 class TestTemplateSafety:
     @pytest.mark.parametrize("url", [
         "http://{host}/api?keyword={code}",
-        "https://user:pass@{host}/api",
+        "https://user:pass@{host}/api",                # sensitive-ok：反例夹具（SSRF 要挡的正是这种写法）
         "http://bt.example.test:{port}/x",
         "https://{user}@bt.example.test/x",
     ])
