@@ -31,7 +31,8 @@ from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
 from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, notify, paths, projection,
                ptsquare, recipevault, scoring)
-from .client import JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask, reset as reset_javdb_state
+from .client import (JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask,
+                     reset as reset_javdb_state)
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
 from .ratelimit import RateLimiter
 from .schedule import host_kwargs
@@ -2183,7 +2184,7 @@ class AVHelper(_PluginBase):
             "message": message,
             "detail": detail,
             # 失败快照（报告 §7 的观测点）：哪条命令被拒、冷却剩多少、是否被当成登录失效
-            "client": state_of() if state_of is not None else {},
+            "client": state_of(),
         }
         if logged_in:
             # 0.8.5 的 `auth check` 会输出 `ok\t<user_id>\t<username>`（见 `JavdbClient.auth_check`）
