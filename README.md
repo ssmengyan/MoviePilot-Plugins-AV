@@ -11,6 +11,14 @@
 
 </div>
 
+<div align="center">
+
+![AVHelper 数据台 · 月榜主页（演示截图，内容已脱敏）](assets/readme-home.jpg)
+
+<sub>数据台 · 月榜主页（演示截图，内容已脱敏）</sub>
+
+</div>
+
 > [!IMPORTANT]
 > **版本路线：`v1.0.0` 起已移除内置刮削**
 > 自 **`v1.0.0`**（含内部迭代 `0.10.x`–`0.11.x`）起，AVHelper 专注「发现、PT 广场、订阅、选种洗版、下载台账与入库联动」，**内置刮削、LLM 翻译与演员头像同步子系统已整体下线**，推荐由 **Emby + [MetaTube](https://github.com/metatube-community/metatube-server)** 负责自动刮削；插件在库页与详情抽屉提供「一键重刷 Emby 元数据」，发现页与详情页仍保留纯内存的演员中文名映射。
@@ -114,6 +122,10 @@ https://github.com/ssmengyan/MoviePilot-Plugins-AV
 - 本项目以 **GPL-3.0** 发布（完整条款见 [LICENSE](LICENSE)），可自由学习、使用、修改与再分发；分发修改版时请保留署名并以相同许可开源。
 - 内置的演员 / 标签映射表取自社区项目 [sqzw-x/amane](https://github.com/sqzw-x/amane)（GPL-3.0），出处见 [NOTICE.md](plugins.v3/avhelper/resources/NOTICE.md)。
 - 本项目仅供学习、研究与技术交流，不包含、不提供、不托管任何影音内容；请遵守所在地区的法律法规及你所使用的每一个站点的服务条款，后果自负。仅面向达到法定成年年龄的使用者。
+
+## 讨论交流
+
+有兴趣一起讨论优化，或使用中遇到问题需要反馈，欢迎加入 Telegram 讨论组：<https://t.me/+viOEqkMVc4w3Yjg1>
 
 ## 致谢
 
