@@ -511,7 +511,10 @@ def write_auth(path: Any, user_id: Any, username: str, token: str, password: str
 
     结构与 javdb-cli `internal/storage/auth/file.go` 一致：目录 0700、文件 0600、
     `auth.json.tmp` + `os.replace` 原子替换、`json.MarshalIndent` 风格、`default_user_id`
-    指向本次账号。**其它账号（含它们的密码与 token）原样保留**。
+    指向本次账号。其它账号（含它们的密码与 token）原样保留。
+
+    密码按 javdb-cli 自己的口径一并写出（CLI 的 `auto_relogin` 要用它），所以 auth.json 本身
+    仍是明文凭据文件；它**绝不**进插件日志、插件配置或接口响应。
     """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

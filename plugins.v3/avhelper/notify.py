@@ -244,7 +244,10 @@ class Notifier:
 
     def auth_expired(self, detail: str = "") -> Dict[str, Any]:
         """JavDB 登录失效警告：写库并在 notifyPush 开启时免分类过滤推送到渠道。"""
-        body = "JavDB 登录已失效，榜单/详情/订阅检查将受影响，请尽快运行 javdb auth login 重新登录"
+        body = (
+            "JavDB 登录已失效，榜单/详情/订阅检查将受影响：请到插件设置台「常规 → 登录 JavDB」"
+            "用图形验证码重新登录（JavDB 已强制验证码，命令行的 javdb auth login 不再可用）"
+        )
         meta = str(detail or "").strip()[:200]
         notice = {
             "kind": KIND_WARN,

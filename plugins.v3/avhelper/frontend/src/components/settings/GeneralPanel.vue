@@ -213,8 +213,8 @@ onMounted(() => {
     void checkAuth(false).then(state => {
       // 已登录时把表单收起：用户平时只需看一个 chip，需要换账号时再展开
       loginFormOpen.value = state.status !== 'valid'
-      // 未登录：直接取一张验证码，用户不必再多点一下
-      if (state.status !== 'valid' && state.status !== 'unavailable') void refreshCaptcha()
+      // 未登录：直接取一张验证码，用户不必再多点一下（检测本身失败时不取，免得又添一条错）
+      if (state.status === 'invalid' || state.status === 'unknown') void refreshCaptcha()
     })
   }
 })

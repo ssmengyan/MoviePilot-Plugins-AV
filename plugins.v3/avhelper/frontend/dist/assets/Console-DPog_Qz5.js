@@ -1049,7 +1049,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       if (props.api && typeof props.api.get === "function") {
         void checkAuth(false).then((state) => {
           loginFormOpen.value = state.status !== "valid";
-          if (state.status !== "valid" && state.status !== "unavailable") void refreshCaptcha();
+          if (state.status === "invalid" || state.status === "unknown") void refreshCaptcha();
         });
       }
     });
@@ -1424,7 +1424,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   }
 });
 
-const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-c97e4b95"]]);
+const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-98b4978c"]]);
 
 const {defineComponent:_defineComponent$2} = await importShared('vue');
 
