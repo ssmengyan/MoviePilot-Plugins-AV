@@ -7,7 +7,7 @@
  * 数据归属：宿主配置，点「保存修改」时走 `emit('save', config)`。
  */
 import { enterWithoutComposition } from '../../composables/ime'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { createJavdbAuthChecker } from '../../composables/javdbAuth'
 import { epochSecondsToMs, formatMoment, type HostConfigDraft } from '../../composables/settingsModel'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
@@ -33,8 +33,16 @@ const {
   loggingIn: authLoggingIn,
   loginError: authLoginError,
   state: authState,
+  captchaKey: authCaptchaKey,
+  captchaImage: authCaptchaImage,
+  captchaExpiresAt: authCaptchaExpiresAt,
+  captchaLoading: authCaptchaLoading,
+  captchaError: authCaptchaError,
   check: checkAuth,
   login: loginJavdb,
+  importToken: importJavdbToken,
+  fetchCaptcha: fetchJavdbCaptcha,
+  clearCaptcha: clearJavdbCaptcha,
 } = createJavdbAuthChecker(() => props.api, t)
 
 /** 账号登录表单：默认未登录/失效时展开，已登录时收起，避免界面冗长。 */
@@ -42,13 +50,50 @@ const loginFormOpen = ref(true)
 const loginUser = ref('')
 const loginPassword = ref('')
 const showPassword = ref(false)
-const autoRelogin = ref(true)
-/** 命令行兜底说明的折叠状态（默认收起）。 */
+/**
+ * 是否顺手打开 javdb-cli 的 `auto_relogin`。**默认关**：
+ * token 被吊销时 CLI 会拿存着的密码去重登 → 撞图形验证码 → 连「匿名降级」这条退路也一起去掉。
+ * 已保存的显式值不迁移（这里只管下一次登录写什么）。
+ */
+const autoRelogin = ref(false)
+/** 用户看图填的验证码。 */
+const captchaCode = ref('')
+/** 命令行回退分支：服务端若回退或上游支持验证码时用它。 */
+const cliMode = ref(false)
+/** 命令行兵底说明的折叠状态（默认收起）。 */
 const cliHintOpen = ref(false)
+/** 「高级：粘贴 token 导入」折叠区。 */
+const tokenOpen = ref(false)
+const tokenInput = ref('')
+/** 倒计时用：只在手里有验证码时每秒跳一下。 */
+const now = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | null = null
 
-const canSubmitLogin = computed(
-  () => !authLoggingIn.value && !!loginUser.value.trim() && !!loginPassword.value,
+const captchaRemaining = computed(() => {
+  const left = authCaptchaExpiresAt.value - now.value
+  return left > 0 ? Math.ceil(left / 1000) : 0
+})
+
+/** `过期` 只看手里真的有一张图：没图时不能因为 `expiresAt` 是 0 就说“已过期”。 */
+const captchaExpired = computed(
+  () => !!authCaptchaImage.value && authCaptchaExpiresAt.value > 0 && captchaRemaining.value <= 0,
 )
+
+const captchaCountdown = computed(() => {
+  const left = captchaRemaining.value
+  if (left <= 0) return ''
+  const minutes = Math.floor(left / 60)
+  const seconds = left % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')} 内有效`
+})
+
+const canSubmitLogin = computed(() => {
+  if (authLoggingIn.value || !loginUser.value.trim() || !loginPassword.value) return false
+  if (cliMode.value) return true
+  // 验证码图没取回来时仍允许提交：那条会落到后端的命令行回退分支，报准确原因（不再假装“账号密码错”）
+  if (!authCaptchaImage.value) return true
+  return !!captchaCode.value.trim()
+})
 
 /** 已登录时表单收成一行「切换 / 重新登录账号」，点开才显示输入框。 */
 const loginFormVisible = computed(
@@ -60,26 +105,71 @@ function onLoginEnter(event: KeyboardEvent): void {
   enterWithoutComposition(event, () => void submitLogin())
 }
 
+async function refreshCaptcha(): Promise<void> {
+  clearJavdbCaptcha()
+  captchaCode.value = ''
+  await fetchJavdbCaptcha(String(props.config.proxy ?? '').trim())
+}
+
+/** 展开账号表单（已登录时的「切换账号」入口）：顺手取一张新图。 */
+async function openLoginForm(): Promise<void> {
+  loginFormOpen.value = true
+  if (!cliMode.value && !authCaptchaImage.value) await refreshCaptcha()
+}
+
 async function submitLogin(): Promise<void> {
-  if (!canSubmitLogin.value) {
+  if (authLoggingIn.value) return
+  if (!loginUser.value.trim() || !loginPassword.value) {
     authLoginError.value = '请填写账号和密码'
+    return
+  }
+  const withCaptcha = !cliMode.value && !!authCaptchaImage.value
+  if (withCaptcha && !captchaCode.value.trim()) {
+    authLoginError.value = '请输入图片上的验证码（看不清就点「换一张」）'
     return
   }
   const res = await loginJavdb(loginUser.value, loginPassword.value, {
     autoRelogin: autoRelogin.value,
     // 上方代理刚填还没保存时，一并作为草稿代理传给后端，首次配置一次搞定
     proxy: String(props.config.proxy ?? '').trim(),
+    ...(withCaptcha
+      ? { captchaKey: authCaptchaKey.value, captcha: captchaCode.value.trim() }
+      : {}),
   })
   // 不管成败都立即清空密码：密码不留在内存里的输入框中
   loginPassword.value = ''
   showPassword.value = false
   if (res.ok) {
+    clearJavdbCaptcha()
+    captchaCode.value = ''
     loginFormOpen.value = false
     t.success(res.message || 'JavDB 登录成功')
-  } else {
-    loginFormOpen.value = true
-    t.warning(res.message || '登录失败')
+    return
   }
+  loginFormOpen.value = true
+  t.warning(res.message || '登录失败')
+  // 验证码一用就失效（错码也立刻作废）：失败后无条件换一张，省得用户拿旧图重试
+  if (!cliMode.value && res.reason !== 'invalid_input' && res.reason !== 'busy') {
+    await refreshCaptcha()
+  }
+}
+
+async function submitToken(): Promise<void> {
+  const value = tokenInput.value.trim()
+  if (!value) {
+    authLoginError.value = '请粘贴 JavDB 登录 token'
+    return
+  }
+  const res = await importJavdbToken(value, String(props.config.proxy ?? '').trim())
+  // token 是密文，不在任何输入框里多留一拍
+  tokenInput.value = ''
+  if (res.ok) {
+    tokenOpen.value = false
+    loginFormOpen.value = false
+    t.success(res.message || 'JavDB 登录成功')
+    return
+  }
+  t.warning(res.message || '导入失败')
 }
 
 /**
@@ -113,13 +203,25 @@ const authTimeText = computed(() => {
   return ms ? formatMoment(ms) : ''
 })
 
+const authAccountText = computed(() => authState.value.account || loginUser.value.trim())
+
 onMounted(() => {
+  ticker = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
   if (props.api && typeof props.api.get === 'function') {
     void checkAuth(false).then(state => {
       // 已登录时把表单收起：用户平时只需看一个 chip，需要换账号时再展开
       loginFormOpen.value = state.status !== 'valid'
+      // 未登录：直接取一张验证码，用户不必再多点一下
+      if (state.status !== 'valid' && state.status !== 'unavailable') void refreshCaptcha()
     })
   }
+})
+
+onBeforeUnmount(() => {
+  if (ticker) clearInterval(ticker)
+  ticker = null
 })
 
 function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K]): void {
@@ -197,6 +299,9 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             <v-chip :color="authChipColor" variant="tonal" size="x-small" label>
               {{ authChipText }}
             </v-chip>
+            <span v-if="authState.status === 'valid' && authAccountText" class="text-caption text-medium-emphasis">
+              账号 {{ authAccountText }}
+            </span>
             <span v-if="authTimeText" class="text-caption text-medium-emphasis">
               检测于 {{ authTimeText }}
             </span>
@@ -221,25 +326,85 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         density="compact"
         class="text-caption mt-3"
       >
-        JavDB 登录态已失效，榜单、搜索与选种会返回鉴权错误。在下面填账号密码即可直接登录，
-        不必再进容器执行命令。
+        JavDB 登录态已失效，榜单、搜索与选种会返回鉴权错误。JavDB 现在登录需要图形验证码：
+        在下面取图、输入图上的码即可，不必再进容器执行命令。
         <div v-if="authState.detail" class="mt-1 text-medium-emphasis">{{ authState.detail }}</div>
       </v-alert>
 
-      <!-- 账号登录（免命令行）：未登录/失效时展开，已登录时折叠成一行「切换账号」 -->
+      <!-- 登录：图形验证码（主路）+ 命令行与粘贴 token（回退） -->
       <div class="avh-login mt-4">
         <div class="avh-login__head">
-          <span class="text-subtitle-2">账号登录（免命令行）</span>
+          <span class="text-subtitle-2">登录 JavDB</span>
           <v-btn
             v-if="authState.status === 'valid' && !loginFormOpen"
             variant="text"
             size="x-small"
             prepend-icon="mdi-account-switch-outline"
-            @click="loginFormOpen = true"
+            @click="openLoginForm"
           >切换 / 重新登录账号</v-btn>
         </div>
 
         <template v-if="loginFormVisible">
+          <v-checkbox
+            v-model="cliMode"
+            label="改走命令行登录（回退，常用场景用不到）"
+            density="compact"
+            hide-details
+            color="primary"
+            class="mt-1"
+            :disabled="authLoggingIn"
+          />
+
+          <!-- 图形验证码：JavDB 已强制要求，不带码的登录一律被拒（UpgradeRequired） -->
+          <div v-if="!cliMode" class="avh-captcha mt-2">
+            <div class="avh-captcha__frame">
+              <img
+                v-if="authCaptchaImage"
+                :src="authCaptchaImage"
+                alt="JavDB 登录验证码"
+                class="avh-captcha__img"
+                title="点图也能换一张"
+                @click="refreshCaptcha"
+              >
+              <div v-else class="avh-captcha__empty text-caption text-medium-emphasis">
+                {{ authCaptchaLoading ? '正在取验证码…' : '验证码未就绪' }}
+              </div>
+            </div>
+            <div class="avh-captcha__side">
+              <v-text-field
+                v-model="captchaCode"
+                label="验证码"
+                placeholder="图上的 4 位字符"
+                maxlength="8"
+                autocomplete="off"
+                variant="outlined"
+                density="comfortable"
+                prepend-inner-icon="mdi-image-text"
+                :disabled="authLoggingIn"
+                @keyup.enter="onLoginEnter"
+              />
+              <div class="avh-login__actions">
+                <v-btn
+                  variant="text"
+                  size="small"
+                  prepend-icon="mdi-refresh"
+                  :loading="authCaptchaLoading"
+                  :disabled="authLoggingIn"
+                  @click="refreshCaptcha"
+                >换一张</v-btn>
+                <span v-if="captchaExpired" class="text-caption text-warning">已过期，点「换一张」</span>
+                <span v-else-if="captchaCountdown" class="text-caption text-medium-emphasis">{{ captchaCountdown }}</span>
+              </div>
+            </div>
+          </div>
+          <v-alert
+            v-if="authCaptchaError && !cliMode"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            class="text-caption mt-2"
+          >{{ authCaptchaError }}</v-alert>
+
           <v-text-field
             v-model="loginUser"
             label="账号 / 邮箱"
@@ -273,7 +438,11 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             hide-details
             color="primary"
             class="mt-1"
+            :disabled="authLoggingIn"
           />
+          <div class="text-caption text-medium-emphasis">
+            默认关闭：token 被吊销时自动重登会撞上图形验证码，反而把「改用匿名请求」的降级退路一起堵住。
+          </div>
           <div class="avh-login__actions mt-3">
             <v-btn
               color="primary"
@@ -291,8 +460,8 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             >收起</v-btn>
           </div>
           <div class="text-caption text-medium-emphasis mt-2">
-            账号密码只交给容器内的 javdb-cli 使用（写入它自己的登录目录），不会存进插件配置，
-            也不会回传到浏览器。
+            账号密码只交给容器内的登录流程（写入 javdb-cli 自己的登录目录），不存进插件配置，
+            也不回传到浏览器。
           </div>
           <v-alert
             v-if="authLoginError"
@@ -303,17 +472,50 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
           >{{ authLoginError }}</v-alert>
         </template>
 
-        <div class="mt-2">
+        <div class="avh-login__actions mt-2">
+          <v-btn
+            variant="text"
+            size="x-small"
+            :prepend-icon="tokenOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            @click="tokenOpen = !tokenOpen"
+          >高级：粘贴 token 导入</v-btn>
           <v-btn
             variant="text"
             size="x-small"
             :prepend-icon="cliHintOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
             @click="cliHintOpen = !cliHintOpen"
           >命令行登录（兜底）</v-btn>
-          <div v-if="cliHintOpen" class="text-caption text-medium-emphasis mt-1">
-            账号登录不可用时，仍可在容器内执行
-            <code>javdb auth login</code> 完成登录，完成后点上方「检测登录态」。
+        </div>
+
+        <div v-if="tokenOpen" class="avh-login__advanced mt-2">
+          <v-textarea
+            v-model="tokenInput"
+            label="JavDB token"
+            placeholder="粘贴 auth.json 里的 token（JWT）"
+            rows="2"
+            auto-grow
+            variant="outlined"
+            density="comfortable"
+            :disabled="authLoggingIn"
+          />
+          <div class="avh-login__actions">
+            <v-btn
+              size="small"
+              variant="flat"
+              prepend-icon="mdi-content-save-outline"
+              :loading="authLoggingIn"
+              :disabled="!tokenInput.trim()"
+              @click="submitToken"
+            >导入 token</v-btn>
           </div>
+          <div class="text-caption text-medium-emphasis mt-1">
+            一般用不到。导入后会立刻跑一次 <code>javdb auth check</code> 复核，失败会把登录态还原成导入前的样子。
+          </div>
+        </div>
+
+        <div v-if="cliHintOpen" class="text-caption text-medium-emphasis mt-1">
+          勾选「改走命令行登录」后走旧路径 <code>javdb auth login</code>。目前它一律会被 JavDB 判成
+          「需要新版客户端」（缺图形验证码字段），仅当服务端回退或上游支持验证码时才有用。
         </div>
       </div>
     </v-card-text>
@@ -356,5 +558,45 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.avh-captcha {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.avh-captcha__frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  min-height: 70px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.avh-captcha__img {
+  display: block;
+  width: 200px;
+  height: 70px;
+  cursor: pointer;
+  image-rendering: auto;
+}
+
+.avh-captcha__empty {
+  padding: 8px;
+  text-align: center;
+}
+
+.avh-captcha__side {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.avh-login__advanced {
+  padding-top: 4px;
 }
 </style>

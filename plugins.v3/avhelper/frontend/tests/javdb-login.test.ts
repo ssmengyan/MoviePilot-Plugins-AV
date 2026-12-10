@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createJavdbAuthChecker } from '../src/composables/javdbAuth'
+import { createJavdbAuthChecker, parseJavdbAuthPayload } from '../src/composables/javdbAuth'
 import type { PluginApi } from '../src/composables/usePluginApi'
 
 const PASSWORD = 's3cr3t-Passw0rd'
@@ -49,7 +49,9 @@ describe('JavDB 账号登录（createJavdbAuthChecker().login）', () => {
     const res = await checker.login('viewer@example.com', PASSWORD)
 
     expect(res.ok).toBe(false)
-    expect(checker.loginError.value).toBe('auth failed')
+    // 界面优先用后端给的 message（可操作中文），原始 detail 只作小字附注
+    expect(checker.loginError.value).toBe('账号或密码错误，或代理不可达')
+    expect(checker.state.value.detail).toBe('auth failed')
     expect(checker.state.value.status).toBe('invalid')
     expect(checker.state.value.loggedIn).toBe(false)
     // 密码绝不能出现在状态里
@@ -135,5 +137,150 @@ describe('JavDB 账号登录（createJavdbAuthChecker().login）', () => {
     const res = await checker.login('viewer@example.com', PASSWORD)
     expect(res.ok).toBe(false)
     expect(checker.loginError.value).toContain('宿主 api 不可用')
+  })
+})
+
+const CAPTCHA_GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+
+describe('JavDB 图形验证码（fetchCaptcha / 带码登录 / token 导入）', () => {
+  it('取图成功：image 与 key 都进内存，图片缺失时什么都不渲染', async () => {
+    const post = vi.fn().mockResolvedValue({
+      success: true,
+      captchaKey: 'k-123',
+      image: CAPTCHA_GIF,
+      expiresIn: 300,
+    })
+    const checker = createJavdbAuthChecker(() => makeApi(post))
+
+    const ok = await checker.fetchCaptcha('http://proxy.local:7890')
+    expect(ok).toBe(true)
+    expect(checker.captchaKey.value).toBe('k-123')
+    expect(checker.captchaImage.value).toBe(CAPTCHA_GIF)
+    expect(checker.captchaExpiresAt.value).toBeGreaterThan(Date.now())
+    // 代理草稿随请求走；密码/验证码不写进任何 query
+    expect(post).toHaveBeenLastCalledWith('plugin/javdb/captcha', {
+      proxy: 'http://proxy.local:7890',
+    })
+
+    // 服务端没给 image（协议异常）→ 清空，不渲染 <img>
+    post.mockResolvedValueOnce({ success: true, captchaKey: 'k-2' })
+    const missing = await checker.fetchCaptcha()
+    expect(missing).toBe(false)
+    expect(checker.captchaImage.value).toBe('')
+    expect(checker.captchaKey.value).toBe('')
+    expect(checker.captchaError.value).toContain('没有返回图片')
+  })
+
+  it('取图失败：把后端 message 原样交给面板，并清掉旧 key', async () => {
+    const post = vi.fn().mockResolvedValue({
+      success: false,
+      reason: 'network',
+      message: '连不上 JavDB：检查代理与网络后重试',
+      detail: 'URLError: timed out',
+    })
+    const checker = createJavdbAuthChecker(() => makeApi(post))
+
+    const ok = await checker.fetchCaptcha()
+    expect(ok).toBe(false)
+    expect(checker.captchaKey.value).toBe('')
+    expect(checker.captchaImage.value).toBe('')
+    expect(checker.captchaError.value).toContain('连不上 JavDB')
+  })
+
+  it('带码登录：captchaKey / captcha 一起提交，成功后记下账号', async () => {
+    const post = vi.fn().mockResolvedValue({
+      success: true,
+      ok: true,
+      logged_in: true,
+      checked_at: 1767225600,
+      username: 'ssmengyan',
+      message: 'JavDB 登录成功',
+    })
+    const checker = createJavdbAuthChecker(() => makeApi(post))
+
+    const res = await checker.login('viewer@example.com', PASSWORD, {
+      autoRelogin: false,
+      captchaKey: 'k-123',
+      captcha: 'abcd',
+    })
+
+    expect(res.ok).toBe(true)
+    expect(post).toHaveBeenLastCalledWith('plugin/javdb/login', {
+      username: 'viewer@example.com',
+      password: PASSWORD,
+      autoRelogin: false,
+      captchaKey: 'k-123',
+      captcha: 'abcd',
+    })
+    expect(checker.state.value.account).toBe('ssmengyan')
+    expect(checker.state.value.checkedAt).toBe(1767225600)
+  })
+
+  it('验证码错误：结果带 reason，面板据此换图', async () => {
+    const post = vi.fn().mockResolvedValue({
+      success: false,
+      ok: false,
+      logged_in: false,
+      reason: 'invalid_captcha',
+      message: '验证码错误或已过期，点「换一张」重新取图后再登录。',
+      detail: 'InvalidCaptcha: 验证码错误，请重新输入',
+    })
+    const checker = createJavdbAuthChecker(() => makeApi(post))
+
+    const res = await checker.login('viewer@example.com', PASSWORD, {
+      captchaKey: 'k-old',
+      captcha: 'zzzz',
+    })
+    expect(res.ok).toBe(false)
+    expect(res.reason).toBe('invalid_captcha')
+    expect(res.message).toContain('换一张')
+    expect(checker.state.value.status).toBe('invalid')
+    expect(JSON.stringify(checker.state.value)).not.toContain(PASSWORD)
+  })
+
+  it('token 导入：只发 token 与代理草稿，成功后更新账号', async () => {
+    const post = vi.fn().mockResolvedValue({
+      success: true,
+      ok: true,
+      logged_in: true,
+      username: 'ssmengyan',
+      message: 'JavDB 登录成功',
+    })
+    const checker = createJavdbAuthChecker(() => makeApi(post))
+    const token = 'aaa.bbb.ccc'
+
+    const res = await checker.importToken(`  ${token}  `, '')
+    expect(res.ok).toBe(true)
+    expect(post).toHaveBeenLastCalledWith('plugin/javdb/token', { token })
+    expect(checker.state.value.account).toBe('ssmengyan')
+    expect(checker.loginError.value).toBe('')
+  })
+
+  it('token 为空时本地拦下，不发请求', async () => {
+    const post = vi.fn()
+    const checker = createJavdbAuthChecker(() => makeApi(post))
+    const res = await checker.importToken('   ')
+    expect(res.ok).toBe(false)
+    expect(checker.loginError.value).toContain('请粘贴')
+    expect(post).not.toHaveBeenCalled()
+  })
+})
+
+describe('parseJavdbAuthPayload 的账号字段', () => {
+  it('已登录时把 username 带进 state.account', () => {
+    const state = parseJavdbAuthPayload({
+      success: true,
+      logged_in: true,
+      javdb_ready: true,
+      username: 'ssmengyan',
+      message: 'JavDB 已登录',
+    })
+    expect(state.account).toBe('ssmengyan')
+  })
+
+  it('未登录时 account 为空（不残留上一个账号）', () => {
+    const state = parseJavdbAuthPayload({ success: true, logged_in: false })
+    expect(state.account).toBe('')
+    expect(state.status).toBe('invalid')
   })
 })

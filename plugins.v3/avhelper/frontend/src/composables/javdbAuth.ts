@@ -8,6 +8,8 @@ export interface JavdbAuthState {
   loggedIn: boolean
   javdbReady: boolean
   checkedAt?: number
+  /** 已登录账号（后端从 `javdb auth check` 的 `ok\t<id>\t<name>` 或登录回执里解析）。 */
+  account: string
   message: string
   detail: string
 }
@@ -19,6 +21,7 @@ export function parseJavdbAuthPayload(raw: unknown): JavdbAuthState {
       status: 'error',
       loggedIn: false,
       javdbReady: false,
+      account: '',
       message: '未收到有效的登录态检测响应',
       detail: '',
     }
@@ -28,6 +31,7 @@ export function parseJavdbAuthPayload(raw: unknown): JavdbAuthState {
   const checkedAt = Number.isFinite(checkedNum) && checkedNum > 0 ? checkedNum : undefined
   const detail = String(src.detail ?? '').trim()
   const message = String(src.message ?? '').trim()
+  const account = String(src.username ?? src.account ?? '').trim()
 
   if (src.success === false) {
     return {
@@ -35,6 +39,7 @@ export function parseJavdbAuthPayload(raw: unknown): JavdbAuthState {
       loggedIn: false,
       javdbReady: src.javdb_ready === true,
       checkedAt,
+      account: '',
       message: message || '检测登录态失败',
       detail,
     }
@@ -45,6 +50,7 @@ export function parseJavdbAuthPayload(raw: unknown): JavdbAuthState {
       loggedIn: false,
       javdbReady: false,
       checkedAt,
+      account: '',
       message: message || 'javdb 二进制尚未就绪',
       detail,
     }
@@ -55,6 +61,7 @@ export function parseJavdbAuthPayload(raw: unknown): JavdbAuthState {
       loggedIn: true,
       javdbReady: true,
       checkedAt,
+      account,
       message: message || 'JavDB 登录态有效',
       detail,
     }
@@ -64,22 +71,37 @@ export function parseJavdbAuthPayload(raw: unknown): JavdbAuthState {
     loggedIn: false,
     javdbReady: true,
     checkedAt,
-    message: message || 'JavDB 登录态已失效，请在容器内执行 javdb auth login',
+    account: '',
+    message: message || 'JavDB 登录已失效，请到设置台用图形验证码重新登录',
     detail,
   }
 }
 
 export interface JavdbLoginOptions {
-  /** 是否顺手打开 javdb-cli 的 `auto_relogin`（Token 过期自动重登）。 */
+  /** 是否顺手打开 javdb-cli 的 `auto_relogin`（Token 过期自动重登）：默认关，见面板说明。 */
   autoRelogin?: boolean
   /** 设置台里刚填、还没保存的代理草稿：带上它就能一次搞定首次配置。 */
   proxy?: string
+  /** 图形验证码的 key（`POST plugin/javdb/captcha` 的 `captchaKey`）。 */
+  captchaKey?: string
+  /** 用户看图填的验证码。 */
+  captcha?: string
 }
 
 /** 登录结果：`ok` 只看后端判定，`message` 是可以直接展示的中文文案。 */
 export interface JavdbLoginResult {
   ok: boolean
+  /** 失败分档：invalid_captcha / upgrade_required / bad_credentials / network / write_failed … */
+  reason: string
   message: string
+}
+
+/** 一张验证码图：`image` 是 data URI，`key` 提交登录时原样带回。 */
+export interface JavdbCaptcha {
+  key: string
+  image: string
+  /** 过期时刻（毫秒时间戳；后端给 300 秒）。 */
+  expiresAt: number
 }
 
 /**
@@ -99,10 +121,16 @@ export function createJavdbAuthChecker(
   const checking = ref(false)
   const loggingIn = ref(false)
   const loginError = ref('')
+  const captchaKey = ref('')
+  const captchaImage = ref('')
+  const captchaExpiresAt = ref(0)
+  const captchaLoading = ref(false)
+  const captchaError = ref('')
   const state = ref<JavdbAuthState>({
     status: 'unknown',
     loggedIn: false,
     javdbReady: true,
+    account: '',
     message: '尚未检测',
     detail: '',
   })
@@ -134,6 +162,7 @@ export function createJavdbAuthChecker(
         status: 'error',
         loggedIn: false,
         javdbReady: false,
+        account: '',
         message: `检测登录态失败：${msg}`,
         detail: '',
       }
@@ -146,10 +175,100 @@ export function createJavdbAuthChecker(
   }
 
   /**
-   * 账号密码登录（`POST plugin/javdb/login`）。
+   * 取一张图形验证码（`POST plugin/javdb/captcha`）。
    *
-   * 空入参直接拦在本地（不浪费一次往返）；成功后立刻把 `state` 置为有效，并把后端回执里
-   * 的 `checked_at` 一起收进来，界面上的「检测于 …」不必再手动刷新。
+   * 图片只在内存里以 data URI 形式过一下，**不缓存、不落本地存储**；`image` 缺失时什么都不渲染
+   * （避免把「破图」当成可用的验证码）。空 `proxy` 不带字段（后端用自己的配置）。
+   */
+  async function fetchCaptcha(proxy = ''): Promise<boolean> {
+    if (captchaLoading.value) return false
+    const client = getApi()
+    if (!client || typeof client.post !== 'function') {
+      captchaError.value = '宿主 api 不可用，无法获取验证码'
+      return false
+    }
+    captchaLoading.value = true
+    captchaError.value = ''
+    try {
+      const body: Record<string, unknown> = {}
+      const value = String(proxy ?? '').trim()
+      if (value) body.proxy = value
+      const res: any = await client.post('plugin/javdb/captcha', body)
+      const payload = unwrap<any>(res)
+      const src = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+      const image = String(src.image ?? '').trim()
+      const key = String(src.captchaKey ?? src.captcha_key ?? '').trim()
+      if (src.success === false || !image || !key) {
+        captchaKey.value = ''
+        captchaImage.value = ''
+        captchaExpiresAt.value = 0
+        captchaError.value = String(src.message ?? '').trim() || '取验证码失败：服务端没有返回图片'
+        return false
+      }
+      const ttl = Number(src.expiresIn ?? src.expires_in ?? 0)
+      captchaKey.value = key
+      captchaImage.value = image
+      captchaExpiresAt.value = Date.now() + (Number.isFinite(ttl) && ttl > 0 ? ttl : 300) * 1000
+      return true
+    } catch (err) {
+      captchaKey.value = ''
+      captchaImage.value = ''
+      captchaExpiresAt.value = 0
+      captchaError.value = `取验证码失败：${errorText(err)}`
+      return false
+    } finally {
+      captchaLoading.value = false
+    }
+  }
+
+  /** 清掉当前验证码（登录用过 / 失败后要换图时调）。 */
+  function clearCaptcha(): void {
+    captchaKey.value = ''
+    captchaImage.value = ''
+    captchaExpiresAt.value = 0
+  }
+
+  /** 把一次成功结果写入 state（登录 / 导入 token 共用），返回新的 state。 */
+  function applySuccess(src: Record<string, unknown>, fallback: string): JavdbAuthState {
+    const checkedNum = Number(src.checked_at)
+    state.value = {
+      status: 'valid',
+      loggedIn: true,
+      javdbReady: true,
+      checkedAt: Number.isFinite(checkedNum) && checkedNum > 0 ? checkedNum : undefined,
+      account: String(src.username ?? src.account ?? '').trim(),
+      message: String(src.message ?? '').trim() || fallback,
+      detail: String(src.detail ?? '').trim(),
+    }
+    loginError.value = ''
+    return state.value
+  }
+
+  /** 把一次失败写入 state：`message` 是后端给的可操作文案，`detail` 是脱敏后的原始原因。 */
+  function applyFailure(src: Record<string, unknown>, fallback: string): JavdbLoginResult {
+    const detail = String(src.detail ?? '').trim()
+    const message = String(src.message ?? '').trim()
+    const text = message || detail || fallback
+    loginError.value = text
+    state.value = {
+      status: state.value.status === 'unavailable' ? 'unavailable' : 'invalid',
+      loggedIn: false,
+      javdbReady: state.value.javdbReady,
+      checkedAt: state.value.checkedAt,
+      account: '',
+      message: text,
+      detail,
+    }
+    return { ok: false, reason: String(src.reason ?? '').trim(), message: text }
+  }
+
+  /**
+   * 登录 JavDB（`POST plugin/javdb/login`）。
+   *
+   * 带 `captchaKey` / `captcha` 时走两步验证码登录；两个都不带时是旧的命令行登录（回退分支）。
+   * 空入参直接拦在本地（不浪费一次往返）；成功后把 `state` 置为有效并带上账号与 `checked_at`。
+   * 密码只在这个函数里短暂经过，**绝不写进 state / 日志 / 本地存储**，调用方拿到结果后
+   * 应立即清空输入框。
    */
   async function login(
     username: string,
@@ -160,15 +279,15 @@ export function createJavdbAuthChecker(
     const pwd = String(password ?? '')
     if (!user || !pwd) {
       loginError.value = '请填写账号和密码'
-      return { ok: false, message: loginError.value }
+      return { ok: false, reason: 'invalid_input', message: loginError.value }
     }
     if (loggingIn.value) {
-      return { ok: false, message: '登录请求进行中，请稍候' }
+      return { ok: false, reason: 'busy', message: '登录请求进行中，请稍候' }
     }
     const client = getApi()
     if (!client || typeof client.post !== 'function') {
       loginError.value = '宿主 api 不可用，无法登录'
-      return { ok: false, message: loginError.value }
+      return { ok: false, reason: 'error', message: loginError.value }
     }
     loggingIn.value = true
     loginError.value = ''
@@ -177,44 +296,84 @@ export function createJavdbAuthChecker(
       if (typeof options.autoRelogin === 'boolean') body.autoRelogin = options.autoRelogin
       const proxy = String(options.proxy ?? '').trim()
       if (proxy) body.proxy = proxy
+      const key = String(options.captchaKey ?? '').trim()
+      const code = String(options.captcha ?? '').trim()
+      if (key && code) {
+        body.captchaKey = key
+        body.captcha = code
+      }
       const res: any = await client.post('plugin/javdb/login', body)
       const payload = unwrap<any>(res)
       const src = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
-      const ok = src.success === true || src.ok === true
-      const detail = String(src.detail ?? '').trim()
-      const message = String(src.message ?? '').trim()
-      if (ok) {
-        const checkedNum = Number(src.checked_at)
-        state.value = {
-          status: 'valid',
-          loggedIn: true,
-          javdbReady: true,
-          checkedAt: Number.isFinite(checkedNum) && checkedNum > 0 ? checkedNum : undefined,
-          message: message || 'JavDB 登录成功',
-          detail,
-        }
-        loginError.value = ''
-        return { ok: true, message: state.value.message }
+      if (src.success === true || src.ok === true) {
+        const next = applySuccess(src, 'JavDB 登录成功')
+        return { ok: true, reason: '', message: next.message }
       }
-      const text = detail || message || '登录失败：账号或密码错误，或代理不可达'
-      loginError.value = text
-      state.value = {
-        status: state.value.status === 'unavailable' ? 'unavailable' : 'invalid',
-        loggedIn: false,
-        javdbReady: state.value.javdbReady,
-        checkedAt: state.value.checkedAt,
-        message: text,
-        detail,
-      }
-      return { ok: false, message: text }
+      return applyFailure(src, '登录失败：检查账号密码与代理')
     } catch (err) {
       const text = `登录失败：${errorText(err)}`
       loginError.value = text
-      return { ok: false, message: text }
+      return { ok: false, reason: 'network', message: text }
     } finally {
       loggingIn.value = false
     }
   }
 
-  return { checking, loggingIn, loginError, state, check, login }
+  /**
+   * 高级回退：粘贴 token 导入（`POST plugin/javdb/token`，与验证码登录共用写盘器与复核）。
+   * token 只在这一次请求里出现，不写 state / 本地存储。
+   */
+  async function importToken(token: string, proxy = ''): Promise<JavdbLoginResult> {
+    const value = String(token ?? '').trim()
+    if (!value) {
+      loginError.value = '请粘贴 JavDB 登录 token'
+      return { ok: false, reason: 'invalid_input', message: loginError.value }
+    }
+    if (loggingIn.value) {
+      return { ok: false, reason: 'busy', message: '登录请求进行中，请稍候' }
+    }
+    const client = getApi()
+    if (!client || typeof client.post !== 'function') {
+      loginError.value = '宿主 api 不可用，无法导入'
+      return { ok: false, reason: 'error', message: loginError.value }
+    }
+    loggingIn.value = true
+    loginError.value = ''
+    try {
+      const body: Record<string, unknown> = { token: value }
+      const draft = String(proxy ?? '').trim()
+      if (draft) body.proxy = draft
+      const res: any = await client.post('plugin/javdb/token', body)
+      const payload = unwrap<any>(res)
+      const src = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+      if (src.success === true || src.ok === true) {
+        const next = applySuccess(src, 'JavDB 登录成功')
+        return { ok: true, reason: '', message: next.message }
+      }
+      return applyFailure(src, '导入失败：token 无效或已过期')
+    } catch (err) {
+      const text = `导入失败：${errorText(err)}`
+      loginError.value = text
+      return { ok: false, reason: 'network', message: text }
+    } finally {
+      loggingIn.value = false
+    }
+  }
+
+  return {
+    checking,
+    loggingIn,
+    loginError,
+    state,
+    captchaKey,
+    captchaImage,
+    captchaExpiresAt,
+    captchaLoading,
+    captchaError,
+    check,
+    login,
+    importToken,
+    fetchCaptcha,
+    clearCaptcha,
+  }
 }

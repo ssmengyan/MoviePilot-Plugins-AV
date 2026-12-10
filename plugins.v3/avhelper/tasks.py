@@ -2874,6 +2874,10 @@ class TaskEngine:
             return fn(detail)
         return None
 
+    def notify_auth_expired_once(self, detail: str = "") -> Optional[Dict[str, Any]]:
+        """登录失效通知（每天最多一条）：无订阅时的定时探测也走这里。"""
+        return self._notify_auth_expired_once(detail)
+
     def check(self, name: Optional[str] = None) -> Dict[str, Any]:
         """手动或有计划地检查订阅；受 §8.2 限流约束。"""
         subs = self.store.sub_list()

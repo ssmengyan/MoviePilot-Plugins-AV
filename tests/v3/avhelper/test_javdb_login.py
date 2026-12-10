@@ -476,3 +476,83 @@ def test_stub_client_contract():
         real.auth_login.__code__.co_argcount:
     ]
     assert "auto_relogin" in kwonly and "timeout" in kwonly
+
+
+# --------------------------------------------------- 1.1.6：错误分档与登录态观测
+
+class TestUpgradeRequired:
+    """`UpgradeRequired` 不是账号密码错误：它是「登录没带图形验证码字段」的兜底文案。"""
+
+    def test_nonzero_exit_is_upgrade_required(self, client_mod, logs, monkeypatch):
+        monkeypatch.setattr(
+            client_mod.subprocess, "run",
+            lambda *a, **k: _Proc(
+                1, stdout="",
+                stderr=(
+                    "Sign-in failed. Check your username and password, then try "
+                    "'javdb auth login' again. error=\"UpgradeRequired: Please update the app "
+                    "to the latest version and try again\""
+                ),
+            ),
+        )
+        result = client_mod.JavdbClient(bin_path="/opt/javdb", proxy="").auth_login(USERNAME, PASSWORD)
+
+        assert result["ok"] is False and result["logged_in"] is False
+        assert result["reason"] == "upgrade_required"
+        # 原始原因仍是脱敏后的原文（分档之外不改 detail 语义）
+        assert "UpgradeRequired" in result["detail"]
+        assert PASSWORD not in str(result) and PASSWORD not in logs.text()
+
+    def test_zero_exit_with_upgrade_marker_is_still_failure(self, client_mod, logs, monkeypatch):
+        monkeypatch.setattr(
+            client_mod.subprocess, "run",
+            lambda *a, **k: _Proc(0, stdout="error=UpgradeRequired: Please update the app"),
+        )
+        result = client_mod.JavdbClient(bin_path="/opt/javdb", proxy="").auth_login(USERNAME, PASSWORD)
+        assert result["ok"] is False
+        assert result["reason"] == "upgrade_required"
+
+    def test_is_upgrade_required_helper(self, client_mod):
+        assert client_mod.is_upgrade_required("x UpgradeRequired y") is True
+        assert client_mod.is_upgrade_required("Please update the app to the latest version") is True
+        assert client_mod.is_upgrade_required("JWTVerificationError") is False
+        assert client_mod.is_upgrade_required("") is False
+
+
+class TestAuthCheckParsing:
+    def test_ok_line_carries_user(self, client_mod, monkeypatch):
+        """`javdb auth check` 成功时是 `ok\t<user_id>\t<username>`：解析出来给设置台显示。"""
+        monkeypatch.setattr(
+            client_mod.subprocess, "run",
+            lambda *a, **k: _Proc(0, stdout="ok\t3491531\tssmengyan\n"),
+        )
+        result = client_mod.JavdbClient(bin_path="/opt/javdb", proxy="").auth_check()
+        assert result["logged_in"] is True
+        assert result["user_id"] == 3491531
+        assert result["username"] == "ssmengyan"
+
+    def test_unparsable_ok_line_still_logged_in(self, client_mod, monkeypatch):
+        monkeypatch.setattr(
+            client_mod.subprocess, "run",
+            lambda *a, **k: _Proc(0, stdout="ok\n"),
+        )
+        result = client_mod.JavdbClient(bin_path="/opt/javdb", proxy="").auth_check()
+        assert result["logged_in"] is True
+        assert "user_id" not in result
+
+
+class TestStateSnapshot:
+    def test_state_forwards_module_state(self, client_mod):
+        client = client_mod.JavdbClient(bin_path="/opt/javdb", proxy="")
+        client._auth_fail("rank:week:censored", "JWTVerificationError")
+        snapshot = client.state()
+        assert snapshot["authExpired"] is True
+        assert "rank:week:censored" in snapshot["lastError"]
+
+    def test_set_auto_relogin_swallows_errors(self, client_mod, logs, monkeypatch):
+        def boom(*args, **kwargs):
+            raise RuntimeError("config 写不进去")
+
+        monkeypatch.setattr(client_mod.subprocess, "run", boom)
+        assert client_mod.JavdbClient(bin_path="/opt/javdb", proxy="").set_auto_relogin(False) is False
+        assert "auto_relogin" in logs.text()

@@ -35,6 +35,12 @@ LOGIN_ERROR_MARKERS = (
     "请登录账号",
     "javdb auth login",
 )
+# 服务端把「客户端不支持图形验证码」统一回这两句（2026-12 实测四个 host 一致）。
+# 它**不是**登录态失效、更不是账号密码错误：命中时只说是「缺验证码字段」。
+UPGRADE_MARKERS = (
+    "UpgradeRequired",
+    "Please update the app",
+)
 _FAIL_COUNT: Dict[str, int] = {}
 _COOLDOWN_UNTIL: Dict[str, float] = {}
 _LAST_ERROR: Dict[str, str] = {}       # key → 最近一次失败原因（进程内，重启即清）
@@ -49,6 +55,15 @@ def is_auth_error(text: Any) -> bool:
         return False
     lower = s.lower()
     return any(marker.lower() in lower for marker in LOGIN_ERROR_MARKERS)
+
+
+def is_upgrade_required(text: Any) -> bool:
+    """识别「服务端要新版客户端」的兜底文案（= 这次登录没带图形验证码字段）。"""
+    s = str(text or "")
+    if not s:
+        return False
+    lower = s.lower()
+    return any(marker.lower() in lower for marker in UPGRADE_MARKERS)
 
 
 def auth_expired() -> bool:
@@ -78,6 +93,12 @@ def _redact_secret(text: Any, secret: str) -> str:
     if secret:
         out = out.replace(secret, "***")
     return out
+
+
+#: 跨模块公开入口：图形验证码登录（`javdbauth.py`）的报错也要过同一套脱敏
+def redact_secret(text: Any, secret: str = "") -> str:
+    """`_redact_secret()` 的公开名（同一实现，别在新模块里另抄一份）。"""
+    return _redact_secret(text, secret)
 
 
 # javdb 的报错里每个候选主机都挂着一条上百字符的查询串，真正的原因排在它后面
@@ -155,6 +176,10 @@ class JavdbClient:
     def auth_expired(self) -> bool:
         """最近一次 javdb-cli 调用是否遇到登录失效。"""
         return auth_expired()
+
+    def state(self) -> Dict[str, Any]:
+        """失败快照（转发模块级 `state()`：原因、计数、冷却剩余、登录失效位）。"""
+        return state()
 
     def clear_auth_expired(self) -> None:
         """清除进程内登录失效标记。"""
@@ -305,7 +330,14 @@ class JavdbClient:
                 return {"ok": True, "logged_in": False, "reason": "auth_expired",
                         "detail": detail or "未登录"}
             clear_auth_expired()
-            return {"ok": True, "logged_in": True, "reason": "", "detail": detail or "已登录"}
+            out = {"ok": True, "logged_in": True, "reason": "", "detail": detail or "已登录"}
+            # 0.8.5 的 `auth check` 成功时输出 `ok\t<user_id>\t<username>`：顺手解析出来，
+            # 设置台就能在「已登录」旁边显示账号（解析不到不影响判定）
+            matched = re.search(r"\bok\b\s+(\d+)\s+(\S+)", combined)
+            if matched:
+                out["user_id"] = int(matched.group(1))
+                out["username"] = matched.group(2)
+            return out
         detail = _tail(err_raw if err_raw.strip() else out_raw) if combined.strip() else ""
         return {"ok": False, "logged_in": False, "reason": f"exit_{proc.returncode}",
                 "detail": detail or f"javdb 退出码 {proc.returncode}"}
@@ -356,23 +388,10 @@ class JavdbClient:
         out_raw = proc.stdout if isinstance(proc.stdout, str) else (proc.stdout or "")
         err_raw = proc.stderr if isinstance(proc.stderr, str) else (proc.stderr or "")
         combined = f"{err_raw}\n{out_raw}"
-        if proc.returncode == 0 and not is_auth_error(combined):
+        if proc.returncode == 0 and not is_auth_error(combined) and not is_upgrade_required(combined):
             clear_auth_expired()
             if isinstance(auto_relogin, bool):
-                try:
-                    subprocess.run(
-                        [self.bin_path, "config", "set", "auto_relogin",
-                         "true" if auto_relogin else "false"],
-                        capture_output=True,
-                        text=True,
-                        timeout=wait,
-                        stdin=subprocess.DEVNULL,
-                    )
-                except Exception as error:
-                    logger.warning(
-                        f"AVHelper 设置 javdb auto_relogin 失败（不影响本次登录）："
-                        f"{_redact_secret(f'{type(error).__name__}: {error}', pwd)}"
-                    )
+                self.set_auto_relogin(auto_relogin, timeout=wait)
             summary = _tail(out_raw if out_raw.strip() else err_raw)
             return {"ok": True, "logged_in": True, "reason": "ok",
                     "detail": _redact_secret(summary, pwd)}
@@ -382,8 +401,34 @@ class JavdbClient:
             detail = "账号或密码错误，或代理不可达"
         else:
             detail = _redact_secret(err_tail, pwd) or "账号或密码错误，或代理不可达"
-        logger.warning(f"AVHelper javdb 账号登录失败（退出码 {proc.returncode}）：{detail}")
-        return {"ok": False, "logged_in": False, "reason": "login_failed", "detail": detail}
+        # 「要求新版客户端」= 这次登录没带图形验证码字段，**不是**账号密码的问题：
+        # 单独一档，端点据此给准确文案（换 host / 改密码都不会变，见 pitfalls「取数与站点」）
+        reason = "upgrade_required" if is_upgrade_required(combined) else "login_failed"
+        logger.warning(f"AVHelper javdb 账号登录失败（{reason}，退出码 {proc.returncode}）：{detail}")
+        return {"ok": False, "logged_in": False, "reason": reason, "detail": detail}
+
+    def set_auto_relogin(self, enabled: bool, timeout: int = 30) -> bool:
+        """写 javdb-cli 的 `auto_relogin`（失败只打 warning，不影响调用方的登录结果）。
+
+        默认关：token 被吊销时 CLI 会拿存着的密码去重登 → 撞图形验证码 → 连「匿名降级」
+        这条退路也一起堵掉（每条读命令都失败，文案还更乱）。只有用户在设置台显式勾选才开。
+        """
+        cmd = [self.bin_path, "config", "set", "auto_relogin", "true" if enabled else "false"]
+        try:
+            subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=int(timeout or 30),
+                stdin=subprocess.DEVNULL,
+            )
+            return True
+        except Exception as error:
+            logger.warning(
+                f"AVHelper 设置 javdb auto_relogin 失败（不影响本次登录）："
+                f"{type(error).__name__}: {error}"
+            )
+            return False
 
     def rankings(self, period: str = "week", kind: str = "censored") -> Optional[Dict]:
         """榜单：period=day/week/month，kind=censored/uncensored/fc2。"""

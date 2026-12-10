@@ -173,6 +173,12 @@ def client_mod():
 
 
 @pytest.fixture(scope="session")
+def javdbauth_mod():
+    """javdbauth 模块（App API 图形验证码登录）。"""
+    return _load("javdbauth")
+
+
+@pytest.fixture(scope="session")
 def paths_mod():
     """paths 模块（数据根 / javdb 二进制解析）。"""
     return _load("paths")
