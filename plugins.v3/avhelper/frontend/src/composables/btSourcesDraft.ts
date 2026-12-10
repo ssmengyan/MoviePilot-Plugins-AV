@@ -220,6 +220,25 @@ export function normalizeBtMapping(raw: unknown) {
   return toBtSourceMapping(raw)
 }
 
+/**
+ * 高级设置弹窗点「应用」时写回主草稿的那份补丁（v1.1.8）。
+ *
+ * 只包含弹窗能改的字段：协议 / 地址 / 鉴权 / 请求头 / 参数 / 映射 / 证书开关 ——
+ * 名称、API Key、启停与优先级永远不动（模板也不该把这些冲掉）。
+ */
+export function btAdvancedPatch(row: BtSourceItem): Partial<BtSourceItem> {
+  return {
+    protocol: row.protocol,
+    url: str(row.url).trim(),
+    authHeader: str(row.authHeader).trim(),
+    authPrefix: str(row.authPrefix),
+    headers: normalizeBtPairs(row.headers),
+    params: normalizeBtPairs(row.params),
+    mapping: normalizeBtMapping(row.mapping),
+    verifySsl: row.verifySsl,
+  }
+}
+
 /** 草稿与已保存的是否不同（含"只改了顺序"）。 */
 export const btDirty = computed(
   () => JSON.stringify(btSourcesPayload()) !== savedJson.value,

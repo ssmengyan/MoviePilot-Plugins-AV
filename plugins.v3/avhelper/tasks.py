@@ -910,8 +910,10 @@ class TaskEngine:
                 result = btsources.search_source(source, keyword, limiter=self.limiter,
                                                  proxy=proxy)
             except Exception as error:      # 外部源出什么错都不该拖垮搜种
-                logger.error(f"AVHelper 外部 BT 源 {name} 检索异常：{error}")
-                notes.append(f"外部源 {name} 异常：{str(error)[:100]}")
+                # 异常文本也要按当前源的密钥字面量脱敏，再进日志与任务说明
+                why = btsources.scrub_for_source(error, source)
+                logger.error(f"AVHelper 外部 BT 源 {name} 检索异常：{why}")
+                notes.append(f"外部源 {name} 异常：{why[:100]}")
                 continue
             if not result.get("ok"):
                 notes.append(f"外部源 {name} 未取到结果：{result.get('message') or '未知原因'}")

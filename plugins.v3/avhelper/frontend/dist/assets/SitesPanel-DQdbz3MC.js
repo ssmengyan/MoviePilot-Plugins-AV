@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { q as blankBtSourceMapping, b as blankBtSource, B as BT_SOURCE_MAPPING_KEYS, s as str, d as btSourceTemplateIssue, e as btSourceUrlOk } from './settingsModel-DKX4m2mQ.js';
-import { b as btLoadError, l as loadBtSources, a as btLoading, r as rows, c as btDirty, d as addBtSource, e as removeBtSource, m as moveBtSource, p as patchBtSource, f as btAdvancedIssueText, n as normalizeBtMapping, g as normalizeBtPairs, h as btSourceIssues, i as btIssuesText, j as btSourcesPayload, k as applyBtSources } from './btSourcesDraft-DpWQkuK-.js';
+import { q as blankBtSourceMapping, b as blankBtSource, B as BT_SOURCE_MAPPING_KEYS, s as str, a as btSourceTemplateIssue, c as btSourceUrlOk } from './settingsModel-BgZYe_kh.js';
+import { b as btLoadError, l as loadBtSources, a as btLoading, r as rows, c as btDirty, d as addBtSource, e as removeBtSource, m as moveBtSource, p as patchBtSource, f as btAdvancedIssueText, g as btAdvancedPatch, h as btSourceIssues, i as btIssuesText, j as btSourcesPayload, k as applyBtSources } from './btSourcesDraft-c3sT_I8H.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
@@ -363,16 +363,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       else if (!btSourceUrlOk(url)) advError.value = "地址必须是 http:// 或 https:// 且有主机名";
       else advError.value = btAdvancedIssueText(row);
       if (advError.value) return;
-      patchBtSource(advUid.value, {
-        protocol: row.protocol,
-        url,
-        authHeader: str(row.authHeader).trim(),
-        authPrefix: str(row.authPrefix),
-        headers: normalizeBtPairs(row.headers),
-        params: normalizeBtPairs(row.params),
-        mapping: normalizeBtMapping(row.mapping),
-        verifySsl: row.verifySsl
-      });
+      patchBtSource(advUid.value, btAdvancedPatch(row));
       dropIssue(advUid.value);
       advOpen.value = false;
     }
@@ -1332,6 +1323,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-94421ce2"]]);
+const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7f382f8d"]]);
 
 export { SitesPanel as default };

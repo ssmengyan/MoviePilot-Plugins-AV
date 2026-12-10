@@ -16,6 +16,7 @@ import {
   addBtSource,
   applyBtSources,
   btAdvancedIssueText,
+  btAdvancedPatch,
   btAdvancedProblems,
   btIssuesText,
   btRows,
@@ -240,6 +241,31 @@ describe('高级设置的归一工具', () => {
     expect(normalizeBtMapping({ listPath: ' data.items ', size: '  ', nope: 'x' }))
       .toMatchObject({ listPath: 'data.items', size: '' })
   })
+
+  it('btAdvancedPatch 只归一弹窗能改的字段，不动名称 / 密钥 / 优先级', () => {
+    const row = {
+      ...blankBtSource(3),
+      name: 'Avdb',
+      apikey: KEY,
+      url: '  https://bt.example.test/api?k={code}  ',
+      authHeader: ' X-API-Key ',
+      authPrefix: 'Bearer ',
+      headers: [{ key: ' X-A ', value: '1' }, { key: '', value: 'dropped' }],
+      params: [{ key: 'num', value: '20' }],
+      mapping: { ...toBtSourceMapping({}), listPath: ' data.items ' },
+      verifySsl: false,
+    }
+    const patch = btAdvancedPatch(row)
+    expect(patch.url).toBe('https://bt.example.test/api?k={code}')
+    expect(patch.authHeader).toBe('X-API-Key')
+    expect(patch.headers).toEqual([{ key: 'X-A', value: '1' }])
+    expect(patch.params).toEqual([{ key: 'num', value: '20' }])
+    expect(patch.mapping?.listPath).toBe('data.items')
+    expect(patch.verifySsl).toBe(false)
+    expect('name' in patch).toBe(false)
+    expect('apikey' in patch).toBe(false)
+    expect('priority' in patch).toBe(false)
+  })
 })
 
 describe('草稿载荷带高级字段', () => {
@@ -300,6 +326,7 @@ describe('SitesPanel 源码契约（主列表精简 + 高级弹窗）', () => {
   it('应用前先校验模板与高级项，且草稿是深拷贝', () => {
     expect(sitesPanelSrc).toContain('btSourceTemplateIssue(url)')
     expect(sitesPanelSrc).toContain('btAdvancedIssueText(row)')
+    expect(sitesPanelSrc).toContain('btAdvancedPatch(row)')
     expect(sitesPanelSrc).toContain('cloneBtRow')
   })
 

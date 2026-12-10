@@ -29,6 +29,7 @@ import {
   addBtSource as addBtRow,
   applyBtSources,
   btAdvancedIssueText,
+  btAdvancedPatch,
   btDirty,
   btIssuesText,
   btLoadError,
@@ -38,8 +39,6 @@ import {
   btSourcesPayload,
   loadBtSources,
   moveBtSource as moveBtRow,
-  normalizeBtMapping,
-  normalizeBtPairs,
   patchBtSource as patchBtRow,
   removeBtSource as removeBtRow,
   type BtSourceIssue,
@@ -335,16 +334,7 @@ function applyAdvanced(): void {
   else if (!btSourceUrlOk(url)) advError.value = '地址必须是 http:// 或 https:// 且有主机名'
   else advError.value = btAdvancedIssueText(row)
   if (advError.value) return
-  patchBtRow(advUid.value, {
-    protocol: row.protocol,
-    url,
-    authHeader: str(row.authHeader).trim(),
-    authPrefix: str(row.authPrefix),
-    headers: normalizeBtPairs(row.headers),
-    params: normalizeBtPairs(row.params),
-    mapping: normalizeBtMapping(row.mapping),
-    verifySsl: row.verifySsl,
-  })
+  patchBtRow(advUid.value, btAdvancedPatch(row))
   dropIssue(advUid.value)
   advOpen.value = false
 }

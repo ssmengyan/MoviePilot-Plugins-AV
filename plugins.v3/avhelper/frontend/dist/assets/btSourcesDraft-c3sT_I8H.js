@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { t as toBtSources, b as blankBtSource, a as toBtSourceMapping, c as toBtSourcePairs, s as str, d as btSourceTemplateIssue, e as btSourceUrlOk, f as btHeaderIssue, g as btParamIssue, B as BT_SOURCE_MAPPING_KEYS, h as btMappingPathIssue } from './settingsModel-DKX4m2mQ.js';
+import { t as toBtSources, b as blankBtSource, s as str, a as btSourceTemplateIssue, c as btSourceUrlOk, d as btHeaderIssue, e as btParamIssue, B as BT_SOURCE_MAPPING_KEYS, f as btMappingPathIssue, g as toBtSourceMapping, h as toBtSourcePairs } from './settingsModel-BgZYe_kh.js';
 import { u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
 
 const {computed,ref} = await importShared('vue');
@@ -127,6 +127,18 @@ function normalizeBtPairs(raw) {
 function normalizeBtMapping(raw) {
   return toBtSourceMapping(raw);
 }
+function btAdvancedPatch(row) {
+  return {
+    protocol: row.protocol,
+    url: str(row.url).trim(),
+    authHeader: str(row.authHeader).trim(),
+    authPrefix: str(row.authPrefix),
+    headers: normalizeBtPairs(row.headers),
+    params: normalizeBtPairs(row.params),
+    mapping: normalizeBtMapping(row.mapping),
+    verifySsl: row.verifySsl
+  };
+}
 const btDirty = computed(
   () => JSON.stringify(btSourcesPayload()) !== savedJson.value
 );
@@ -147,4 +159,4 @@ async function loadBtSources(api, force = false) {
   }
 }
 
-export { btLoading as a, btLoadError as b, btDirty as c, addBtSource as d, removeBtSource as e, btAdvancedIssueText as f, normalizeBtPairs as g, btSourceIssues as h, btIssuesText as i, btSourcesPayload as j, applyBtSources as k, loadBtSources as l, moveBtSource as m, normalizeBtMapping as n, resetBtSourcesDraft as o, patchBtSource as p, rows as r };
+export { btLoading as a, btLoadError as b, btDirty as c, addBtSource as d, removeBtSource as e, btAdvancedIssueText as f, btAdvancedPatch as g, btSourceIssues as h, btIssuesText as i, btSourcesPayload as j, applyBtSources as k, loadBtSources as l, moveBtSource as m, resetBtSourcesDraft as n, patchBtSource as p, rows as r };
