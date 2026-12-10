@@ -5,7 +5,7 @@
 番号发现、PT 广场、订阅、选种洗版与入库联动的一体化插件
 
 [![MoviePilot](https://img.shields.io/badge/MoviePilot-v3.x-4c6ef5?style=flat-square)](https://github.com/jxxghp/MoviePilot)
-[![Plugin Version](https://img.shields.io/badge/plugin-1.1.5-7048e8?style=flat-square)](package.v3.json)
+[![Plugin Version](https://img.shields.io/badge/plugin-1.1.8-7048e8?style=flat-square)](package.v3.json)
 [![Release](https://img.shields.io/github/v/release/ssmengyan/MoviePilot-Plugins-AV?style=flat-square&label=release)](https://github.com/ssmengyan/MoviePilot-Plugins-AV/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3da639?style=flat-square)](LICENSE)
 
