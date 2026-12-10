@@ -336,6 +336,11 @@ describe('SitesPanel 源码契约（主列表精简 + 高级弹窗）', () => {
     expect(sitesPanelSrc).not.toContain('只随请求头发送，不进日志')
   })
 
+  it('探活的「命中但一条都下不了」按警告色画（不是绿字）', () => {
+    expect(sitesPanelSrc).toContain('!btTest[row.uid]!.warn')
+    expect(sitesPanelSrc).toContain('payload.warn === true')
+  })
+
   it('三协议都在协议下拉里', () => {
     expect(sitesPanelSrc).toContain("value: 'custom', title: '自定义 REST'")
   })

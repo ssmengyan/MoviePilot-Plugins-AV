@@ -269,6 +269,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             // 后端现在会给「有效可下载 N 条」与字段映射告警，直接用它的文案
             [uid]: {
               ok: true,
+              // 连通正常但一条可下载的都没有：后端给 warn，界面按警告色画
+              warn: payload.warn === true,
               text: detail || `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms`
             }
           };
@@ -742,7 +744,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ]),
                     btTest.value[row.uid] ? (_openBlock(), _createElementBlock("div", _hoisted_11, [
                       _createElementVNode("span", {
-                        class: _normalizeClass(btTest.value[row.uid].ok ? "text-success" : "text-warning")
+                        class: _normalizeClass(btTest.value[row.uid].ok && !btTest.value[row.uid].warn ? "text-success" : "text-warning")
                       }, _toDisplayString(btTest.value[row.uid].text), 3)
                     ])) : _createCommentVNode("", true)
                   ]);
@@ -1323,6 +1325,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7f382f8d"]]);
+const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-535baad0"]]);
 
 export { SitesPanel as default };

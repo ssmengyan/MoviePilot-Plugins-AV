@@ -316,6 +316,7 @@ class TestTestSource:
             '{"name":"b","torrent":{}}]}}'))
         result = btsources.test_source(_custom())
         assert result["ok"] is True
+        assert result["warn"] is False
         assert result["count"] == 2
         assert result["usableCount"] == 1
         assert "有效可下载 1 条" in result["message"]
@@ -325,6 +326,7 @@ class TestTestSource:
             '{"data":{"items":[{"name":"a","tid":7},{"name":"b","tid":8}]}}'))
         result = btsources.test_source(_custom())
         assert result["ok"] is True
+        assert result["warn"] is True
         assert result["count"] == 2
         assert result["usableCount"] == 0
         assert "有效可下载 0 条" in result["message"]

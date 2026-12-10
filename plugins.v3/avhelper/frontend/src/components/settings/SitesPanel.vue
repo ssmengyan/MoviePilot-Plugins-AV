@@ -102,7 +102,7 @@ const btSaveError = ref('')
 /** 上一次保存时算出来的字段级错误（按 uid 索引到行）。 */
 const btIssues = ref<BtSourceIssue[]>([])
 const btTesting = ref<Record<string, boolean>>({})
-const btTest = ref<Record<string, { ok: boolean; text: string }>>({})
+const btTest = ref<Record<string, { ok: boolean; warn?: boolean; text: string }>>({})
 
 const PROTOCOL_ITEMS = [
   { value: 'json', title: 'JSON API' },
@@ -217,6 +217,8 @@ async function testBtSource(uid: string): Promise<void> {
         // 后端现在会给「有效可下载 N 条」与字段映射告警，直接用它的文案
         [uid]: {
           ok: true,
+          // 连通正常但一条可下载的都没有：后端给 warn，界面按警告色画
+          warn: payload.warn === true,
           text: detail
             || `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms`,
         },
@@ -658,7 +660,7 @@ function prefConfirm(): void {
         </div>
 
         <div v-if="btTest[row.uid]" class="text-caption avh-bt__result">
-          <span :class="btTest[row.uid]!.ok ? 'text-success' : 'text-warning'">
+          <span :class="btTest[row.uid]!.ok && !btTest[row.uid]!.warn ? 'text-success' : 'text-warning'">
             {{ btTest[row.uid]!.text }}
           </span>
         </div>

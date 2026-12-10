@@ -1325,12 +1325,12 @@ def test_source(source: Dict[str, Any], keyword: str = DEFAULT_TEST_KEYWORD,
     raw = source if isinstance(source, dict) else {}
     issues = source_issues(raw)
     if issues:
-        return {"ok": False, "count": 0, "usableCount": 0,
+        return {"ok": False, "warn": False, "count": 0, "usableCount": 0,
                 "elapsedMs": int((time.time() - started) * 1000),
                 "message": "模板 / 请求头校验未通过：" + "；".join(issues)}
     rows = normalize_sources([raw])
     if not rows:
-        return {"ok": False, "count": 0, "usableCount": 0, "elapsedMs": 0,
+        return {"ok": False, "warn": False, "count": 0, "usableCount": 0, "elapsedMs": 0,
                 "message": "配置不完整：名称必填，接口地址必须是 http/https"}
     target = rows[0]
     # 「测试连通」与启停无关：用户在设置台关掉某源后仍应能先测一下再决定是否启用
@@ -1343,8 +1343,8 @@ def test_source(source: Dict[str, Any], keyword: str = DEFAULT_TEST_KEYWORD,
                           proxy=proxy)
         if text and not _XML_FORBIDDEN.search(text):
             elapsed = int((time.time() - started) * 1000)
-            return {"ok": True, "count": 0, "usableCount": 0, "elapsedMs": elapsed,
-                    "message": "Torznab 能力查询通过（连通正常）"}
+            return {"ok": True, "warn": False, "count": 0, "usableCount": 0,
+                    "elapsedMs": elapsed, "message": "Torznab 能力查询通过（连通正常）"}
         if why:
             logger.info(f"AVHelper 外部 BT 源测试 caps 失败：{scrub_for_source(why, target)}")
     result = search_source(target, keyword, proxy=proxy, fetcher=fetcher)
@@ -1353,8 +1353,10 @@ def test_source(source: Dict[str, Any], keyword: str = DEFAULT_TEST_KEYWORD,
     count = len(items)
     usable = _as_int(result.get("usableCount"), usable_count(items))
     message = scrub_for_source(result.get("message") or "", target)
+    warn = False
     if result.get("ok"):
         if count and not usable:
+            warn = True
             keys = str(result.get("hint") or "").strip()
             message = (f"命中 {count} 条但没有一条取到磁力 / 种子链接（有效可下载 0 条），"
                        f"请到「高级设置 · 字段映射」核对字段名"
@@ -1366,6 +1368,7 @@ def test_source(source: Dict[str, Any], keyword: str = DEFAULT_TEST_KEYWORD,
             message = "连通正常 · 命中 0 条" + (f"（{hint}）" if hint else "")
     return {
         "ok": bool(result.get("ok")),
+        "warn": warn,
         "count": count,
         "usableCount": usable,
         "elapsedMs": max(0, elapsed),
