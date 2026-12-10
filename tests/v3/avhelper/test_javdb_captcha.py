@@ -89,7 +89,7 @@ class TestHosts:
     def test_explicit_host_only(self, javdbauth_mod, home):
         assert javdbauth_mod.hosts(str(home), "https://example.org/") == ["https://example.org"]
         # 带凭据/非 http(s) 的地址一律不认（route.json 可能是被人改过的文件）
-        assert javdbauth_mod.hosts(str(home), "https://user:pw@example.org") == []
+        assert javdbauth_mod.hosts(str(home), "https://user:pw@example.org") == []  # sensitive-ok 反例夹具：要测的就是「带口令的 URL 必须被拒」
         assert javdbauth_mod.hosts(str(home), "gopher://example.org") == []
 
     def test_device_uuid_from_cli(self, javdbauth_mod, home):
@@ -432,7 +432,7 @@ class TestMessages:
 
 def test_redact_hides_password_and_proxy_credentials(javdbauth_mod):
     text = javdbauth_mod.redact(
-        "POST http://user:pw@proxy.local failed for s3cr3t", "s3cr3t",
+        "POST http://user:pw@proxy.local failed for s3cr3t", "s3cr3t",  # sensitive-ok 反例夹具：要测的正是代理口令脱敏
     )
     assert "s3cr3t" not in text
     assert "pw@" not in text
