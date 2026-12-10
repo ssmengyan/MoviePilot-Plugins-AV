@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { t as toBtSources, b as blankBtSource, s as str, a as btSourceUrlOk } from './settingsModel-OW5n61Pi.js';
+import { t as toBtSources, b as blankBtSource, a as toBtSourceMapping, c as toBtSourcePairs, s as str, d as btSourceTemplateIssue, e as btSourceUrlOk, f as btHeaderIssue, g as btParamIssue, B as BT_SOURCE_MAPPING_KEYS, h as btMappingPathIssue } from './settingsModel-DKX4m2mQ.js';
 import { u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
 
 const {computed,ref} = await importShared('vue');
@@ -20,6 +20,11 @@ function toPayload(list) {
     protocol: row.protocol,
     url: row.url,
     apikey: row.apikey,
+    authHeader: row.authHeader,
+    authPrefix: row.authPrefix,
+    headers: row.headers.map((item) => ({ key: item.key, value: item.value })),
+    params: row.params.map((item) => ({ key: item.key, value: item.value })),
+    mapping: { ...row.mapping },
     enabled: row.enabled,
     priority: row.priority,
     verifySsl: row.verifySsl
@@ -67,28 +72,60 @@ function patchBtSource(uid, patch) {
 function btSourcesPayload() {
   return toPayload(rows.value);
 }
+function btAdvancedProblems(row) {
+  const problems = [];
+  row.headers.forEach((item, index) => {
+    const why = btHeaderIssue(item.key, item.value);
+    if (why) problems.push(`请求头第 ${index + 1} 行：${why}`);
+  });
+  row.params.forEach((item, index) => {
+    const why = btParamIssue(item.key, item.value);
+    if (why) problems.push(`查询参数第 ${index + 1} 行：${why}`);
+  });
+  const auth = str(row.authHeader).trim();
+  const authWhy = auth ? btHeaderIssue(auth, "") : "";
+  if (authWhy) problems.push(`鉴权头名：${authWhy}`);
+  if (/[\r\n\u0000]/.test(str(row.authPrefix))) problems.push("鉴权头前缀不能含换行或空字符");
+  for (const key of BT_SOURCE_MAPPING_KEYS) {
+    const why = btMappingPathIssue(row.mapping[key]);
+    if (why) problems.push(`字段映射 ${key}：${why}`);
+  }
+  return problems;
+}
+function btAdvancedIssueText(row) {
+  const problems = btAdvancedProblems(row);
+  return problems.length ? `高级设置有 ${problems.length} 项不合法：${problems.join("；")}` : "";
+}
 function btSourceIssues(list = rows.value) {
   const issues = [];
   list.forEach((row, index) => {
     const name = str(row.name).trim();
     const url = str(row.url).trim();
+    const templateIssue = url ? btSourceTemplateIssue(url) : "";
     const issue = {
       uid: row.uid,
       line: index + 1,
       name: name ? "" : "名称不能为空",
-      url: url ? btSourceUrlOk(url) ? "" : "地址必须是 http:// 或 https:// 且有主机名" : "地址不能为空"
+      url: url ? templateIssue || (btSourceUrlOk(url) ? "" : "地址必须是 http:// 或 https:// 且有主机名") : "地址不能为空",
+      advanced: btAdvancedProblems(row).join("；")
     };
-    if (issue.name || issue.url) issues.push(issue);
+    if (issue.name || issue.url || issue.advanced) issues.push(issue);
   });
   return issues;
 }
 function btIssuesText(issues) {
   if (!issues.length) return "";
   const parts = issues.map((issue) => {
-    const why = [issue.name, issue.url].filter(Boolean).join("；");
+    const why = [issue.name, issue.url, issue.advanced].filter(Boolean).join("；");
     return `第 ${issue.line} 行${why ? `：${why}` : ""}`;
   });
   return `有 ${issues.length} 行外部源不合法，未保存。${parts.join("；")}`;
+}
+function normalizeBtPairs(raw) {
+  return toBtSourcePairs(raw);
+}
+function normalizeBtMapping(raw) {
+  return toBtSourceMapping(raw);
 }
 const btDirty = computed(
   () => JSON.stringify(btSourcesPayload()) !== savedJson.value
@@ -110,4 +147,4 @@ async function loadBtSources(api, force = false) {
   }
 }
 
-export { btLoading as a, btLoadError as b, btDirty as c, addBtSource as d, removeBtSource as e, btSourceIssues as f, btIssuesText as g, btSourcesPayload as h, applyBtSources as i, resetBtSourcesDraft as j, loadBtSources as l, moveBtSource as m, patchBtSource as p, rows as r };
+export { btLoading as a, btLoadError as b, btDirty as c, addBtSource as d, removeBtSource as e, btAdvancedIssueText as f, normalizeBtPairs as g, btSourceIssues as h, btIssuesText as i, btSourcesPayload as j, applyBtSources as k, loadBtSources as l, moveBtSource as m, normalizeBtMapping as n, resetBtSourcesDraft as o, patchBtSource as p, rows as r };

@@ -217,7 +217,7 @@ def candidate_from_magnet(magnet: Dict[str, Any], pref_sites: Optional[List[str]
 
 
 def candidate_from_external_bt(item: Dict[str, Any], source_name: str,
-                               source_priority: int = 0) -> Dict[str, Any]:
+                               source_priority: int = 0, source_id: str = "") -> Dict[str, Any]:
     """把外部 BT / 资源库源（`btsources.map_json_item()` / `parse_torznab()`）的记录转成候选。
 
     与 `candidate_from_magnet()` 的区别：
@@ -225,6 +225,8 @@ def candidate_from_external_bt(item: Dict[str, Any], source_name: str,
     * `site` 是**源名称**（如 `Jackett` / `AVDB API`），`sourceType="external_bt"` 与
       `sourcePriority` 一起交给 `rank_candidates()` 做多源优先级排序；
     * `_enclosure` 可能是磁力也可能是直链 `.torrent`（`SiteSearcher.resolve()` 两种都能处理）；
+    * `source_id` 是外部源在 `kv:bt_sources` 里的稳定 id，只落在 `_source_id` 这个服务端字段上：
+      下载**受保护**的 `.torrent` 直链时靠它找回该源的请求头（密钥不进候选的公开载荷）；
     * `size` 已经是**字节数**（`btsources.size_bytes_of()` 归一好的），不会把 MB 当成字节。
     """
     row = item if isinstance(item, dict) else {}
@@ -273,10 +275,11 @@ def candidate_from_external_bt(item: Dict[str, Any], source_name: str,
         "pass": True,
         "breakdown": "",
         "picked": False,
-        # 下载与详情展示用（`_enclosure` 会被 `public_tasks()` 剥掉，只留在服务端）
+        # 下载与详情展示用（`_enclosure` / `_source_id` 会被 `public_tasks()` 剥掉，只留在服务端）
         "_enclosure": enclosure,
         "_page_url": str(row.get("page_url") or ""),
         "_site_name": "",
+        "_source_id": str(source_id or ""),
     }
 
 

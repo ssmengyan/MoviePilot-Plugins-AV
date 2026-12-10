@@ -49,7 +49,9 @@ describe('外部 BT 源：字段级校验（FND-007）', () => {
 
     const issues = btSourceIssues()
     expect(issues).toHaveLength(3)
-    expect(issues[0]).toEqual({ uid: btRows.value[0]!.uid, line: 1, name: '名称不能为空', url: '' })
+    expect(issues[0]).toEqual({
+      uid: btRows.value[0]!.uid, line: 1, name: '名称不能为空', url: '', advanced: '',
+    })
     expect(issues[1]!.line).toBe(2)
     expect(issues[1]!.url).toContain('http:// 或 https://')
     expect(issues[2]!.name).toBe('名称不能为空')

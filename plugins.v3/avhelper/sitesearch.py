@@ -752,11 +752,17 @@ class SiteSearcher:
 
     # ---------- 下载内容 ----------
 
-    def resolve(self, enclosure: str, site: Optional[Dict[str, Any]] = None
+    def resolve(self, enclosure: str, site: Optional[Dict[str, Any]] = None,
+                *, external: Optional[Dict[str, Any]] = None
                 ) -> Tuple[Optional[Any], str]:
         """把 enclosure 变成下载器能吃的内容：种子字节 / 磁力 / 直链。
 
         返回（内容, 失败原因）；内容为 None 表示彻底失败。
+
+        `external` 是**外部 BT / 资源库源**的配置（`btsources` 的行）：给了它，HTTP(S)
+        `.torrent` 直链就按该源存着的请求头（`X-API-Key` / `Authorization` / 自定义头）
+        在插件侧取字节。否则只能把直链交给下载器，而下载器不知道这个源配了什么鉴权头，
+        需要鉴权的地址只会得到 401。鉴权失败时明确回「种子地址需要鉴权」，不是笼统的下载失败。
         """
         content = str(enclosure or "")
         if not content:
@@ -765,6 +771,14 @@ class SiteSearcher:
             return content, ""
         parsed = parse_recipe(content)
         if parsed is None:
+            if isinstance(external, dict) and external:
+                blob, why, fatal = self._fetch_source_torrent(content, external)
+                if blob:
+                    return blob, ""
+                if fatal:
+                    name = str(external.get("name") or "外部源")
+                    return None, f"外部源 {name}：{why}"
+                # 非鉴权失败（超时 / 5xx / 不是种子）仍按旧行为把直链交给下载器
             blob = self._fetch_bytes(content, site)
             if blob:
                 return blob, ""
@@ -811,6 +825,24 @@ class SiteSearcher:
             message = str(payload.get("message") or payload.get("msg") or "").strip()[:80]
             return None, f"响应里没有 {result_path or '下载地址'}" + (f"：{message}" if message else "")
         return normalize_url(value), ""
+
+    def _fetch_source_torrent(self, url: str, source: Dict[str, Any]
+                              ) -> Tuple[Optional[bytes], str, bool]:
+        """按外部源配置取回 `.torrent` 字节：(字节, 失败原因, 是否鉴权失败)。
+
+        延迟导入 `btsources`：本模块顶只依赖标准库，纯函数单测不需要宿主与插件配置。
+        代理与「同源才带密钥」的口径都在 `btsources.torrent_headers()` / `fetch_torrent_bytes()`。
+        """
+        try:
+            from . import btsources
+
+            blob, why = btsources.fetch_torrent_bytes(
+                source, url, proxy=str(source.get("_proxy") or ""))
+            fatal = bool(why) and btsources.AUTH_HINT in why
+            return blob, why, fatal
+        except Exception as error:              # 旁路功能，绝不拖垮下载链
+            _warn(f"外部源取种子字节异常：{type(error).__name__}")
+            return None, f"{type(error).__name__}", False
 
     def _fetch_bytes(self, url: str, site: Optional[Dict[str, Any]] = None,
                      recipe: Optional[Dict[str, Any]] = None) -> Optional[bytes]:

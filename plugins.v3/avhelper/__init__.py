@@ -213,7 +213,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "1.1.7"
+    plugin_version = "1.1.8"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -1865,6 +1865,7 @@ class AVHelper(_PluginBase):
             "count": len(rows),
             "enabledCount": len(btsources.enabled_sources(rows)),
             "protocols": list(btsources.PROTOCOLS),
+            "protocolLabels": dict(btsources.PROTOCOL_LABELS),
         }
 
     def _save_bt_sources(self, raw: Any) -> Dict[str, Any]:
@@ -1874,9 +1875,16 @@ class AVHelper(_PluginBase):
         except Exception as error:
             logger.error(f"AVHelper 保存外部 BT 源失败：{error}")
             return {"success": False, "sources": [], "message": f"保存失败：{str(error)[:120]}"}
+        # 归一化会丢掉不合法的条目（非法地址 / 占位符进了 host / 危险请求头）：
+        # 界面已先做字段级拦截，这里只在真丢了东西时如实说明，不再弹一句「已保存」。
+        submitted = len(raw) if isinstance(raw, (list, tuple, dict)) else 0
+        skipped = max(0, submitted - len(rows))
+        message = "外部 BT 源已保存"
+        if skipped:
+            message = f"外部 BT 源已保存（{skipped} 条不合法，未保存）"
         return {"success": True, "sources": rows, "count": len(rows),
                 "enabledCount": len(btsources.enabled_sources(rows)),
-                "message": "外部 BT 源已保存"}
+                "skipped": skipped, "message": message}
 
     async def api_bt_sources_test(self, request: Request) -> Dict[str, Any]:
         """`POST /bt-sources/test`：对单个源做一次真实连通性探活（`to_thread` 里跑）。"""

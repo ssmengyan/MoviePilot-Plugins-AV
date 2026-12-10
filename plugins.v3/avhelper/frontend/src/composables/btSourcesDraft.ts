@@ -15,7 +15,20 @@
  */
 import { computed, ref, type Ref } from 'vue'
 
-import { blankBtSource, btSourceUrlOk, str, toBtSources, type BtSourceItem } from './settingsModel'
+import {
+  BT_SOURCE_MAPPING_KEYS,
+  blankBtSource,
+  btHeaderIssue,
+  btMappingPathIssue,
+  btParamIssue,
+  btSourceTemplateIssue,
+  btSourceUrlOk,
+  str,
+  toBtSourceMapping,
+  toBtSourcePairs,
+  toBtSources,
+  type BtSourceItem,
+} from './settingsModel'
 import { errorText, unwrap, type PluginApi } from './usePluginApi'
 
 /** 草稿行 = 后端形状 + 仅前端使用的稳定键。 */
@@ -33,6 +46,8 @@ export interface BtSourceIssue {
   name: string
   /** 地址错误；空串 = 没问题。 */
   url: string
+  /** 高级设置里的问题（请求头 / 查询参数 / 鉴权头 / 字段映射）；空串 = 没问题。 */
+  advanced: string
 }
 
 let uidSeq = 0
@@ -58,6 +73,11 @@ function toPayload(list: BtSourceRow[]): BtSourceItem[] {
     protocol: row.protocol,
     url: row.url,
     apikey: row.apikey,
+    authHeader: row.authHeader,
+    authPrefix: row.authPrefix,
+    headers: row.headers.map(item => ({ key: item.key, value: item.value })),
+    params: row.params.map(item => ({ key: item.key, value: item.value })),
+    mapping: { ...row.mapping },
     enabled: row.enabled,
     priority: row.priority,
     verifySsl: row.verifySsl,
@@ -121,21 +141,61 @@ export function btSourcesPayload(): BtSourceItem[] {
 }
 
 /**
+ * 一行的**高级设置**问题（请求头 / 查询参数 / 鉴权头 / 字段映射），空表 = 通过。
+ *
+ * 与后端 `btsources.source_issues()` 同口径：保存前就能说清哪一行、哪一项不对，
+ * 不必等「测试连通」撞出一个 `InvalidURL` 或悄悄丢掉整条配置。
+ */
+export function btAdvancedProblems(row: BtSourceItem): string[] {
+  const problems: string[] = []
+  row.headers.forEach((item, index) => {
+    const why = btHeaderIssue(item.key, item.value)
+    if (why) problems.push(`请求头第 ${index + 1} 行：${why}`)
+  })
+  row.params.forEach((item, index) => {
+    const why = btParamIssue(item.key, item.value)
+    if (why) problems.push(`查询参数第 ${index + 1} 行：${why}`)
+  })
+  const auth = str(row.authHeader).trim()
+  const authWhy = auth ? btHeaderIssue(auth, '') : ''
+  if (authWhy) problems.push(`鉴权头名：${authWhy}`)
+  if (/[\r\n\u0000]/.test(str(row.authPrefix))) problems.push('鉴权头前缀不能含换行或空字符')
+  for (const key of BT_SOURCE_MAPPING_KEYS) {
+    const why = btMappingPathIssue(row.mapping[key])
+    if (why) problems.push(`字段映射 ${key}：${why}`)
+  }
+  return problems
+}
+
+/** 高级设置弹窗的一句拦截文案（空串 = 通过）。 */
+export function btAdvancedIssueText(row: BtSourceItem): string {
+  const problems = btAdvancedProblems(row)
+  return problems.length ? `高级设置有 ${problems.length} 项不合法：${problems.join('；')}` : ''
+}
+
+/**
  * 字段级校验（FND-007）：非法行**阻止保存**并在字段下写明原因，而不是像老实现那样
  * 被 `toBtSources()` 静默过滤掉再弹一句「已保存」（用户填的源就这么消失了）。
+ *
+ * v1.1.8 起多一类：高级设置（自定义请求头 / 查询参数 / 鉴权头 / 字段映射）也参与拦截 ——
+ * 请求头能注入 CRLF、字段路径能超层，这些都不该拖到后端才发现。
  */
 export function btSourceIssues(list: BtSourceRow[] = rows.value): BtSourceIssue[] {
   const issues: BtSourceIssue[] = []
   list.forEach((row, index) => {
     const name = str(row.name).trim()
     const url = str(row.url).trim()
+    const templateIssue = url ? btSourceTemplateIssue(url) : ''
     const issue: BtSourceIssue = {
       uid: row.uid,
       line: index + 1,
       name: name ? '' : '名称不能为空',
-      url: url ? (btSourceUrlOk(url) ? '' : '地址必须是 http:// 或 https:// 且有主机名') : '地址不能为空',
+      url: url
+        ? (templateIssue || (btSourceUrlOk(url) ? '' : '地址必须是 http:// 或 https:// 且有主机名'))
+        : '地址不能为空',
+      advanced: btAdvancedProblems(row).join('；'),
     }
-    if (issue.name || issue.url) issues.push(issue)
+    if (issue.name || issue.url || issue.advanced) issues.push(issue)
   })
   return issues
 }
@@ -144,10 +204,20 @@ export function btSourceIssues(list: BtSourceRow[] = rows.value): BtSourceIssue[
 export function btIssuesText(issues: BtSourceIssue[]): string {
   if (!issues.length) return ''
   const parts = issues.map(issue => {
-    const why = [issue.name, issue.url].filter(Boolean).join('；')
+    const why = [issue.name, issue.url, issue.advanced].filter(Boolean).join('；')
     return `第 ${issue.line} 行${why ? `：${why}` : ''}`
   })
   return `有 ${issues.length} 行外部源不合法，未保存。${parts.join('；')}`
+}
+
+/** 键值表归一（弹窗「应用」时用：丢掉名称空掉的行，值转字符串）。 */
+export function normalizeBtPairs(raw: unknown): { key: string; value: string }[] {
+  return toBtSourcePairs(raw)
+}
+
+/** 字段映射归一（弹窗「应用」时用：只留已知键、去空白）。 */
+export function normalizeBtMapping(raw: unknown) {
+  return toBtSourceMapping(raw)
 }
 
 /** 草稿与已保存的是否不同（含"只改了顺序"）。 */

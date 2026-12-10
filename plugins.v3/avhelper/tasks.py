@@ -923,7 +923,8 @@ class TaskEngine:
             except (TypeError, ValueError):
                 priority = 0
             for item in items:
-                cand = scoring.candidate_from_external_bt(item, name, priority)
+                cand = scoring.candidate_from_external_bt(item, name, priority,
+                                                          source_id=str(source.get("id") or ""))
                 if not str(cand.get("_enclosure") or cand.get("hash") or ""):
                     continue                # 没有下载地址的记录不可用
                 scoring.score_candidate(cand, rule)
@@ -1126,6 +1127,30 @@ class TaskEngine:
                 return {**cand, "_enclosure": enclosure} if enclosure else cand
         return cand
 
+    def _external_source_of(self, cand: Dict[str, Any]) -> Dict[str, Any]:
+        """外部 BT 候选对应的源配置（下载受保护 `.torrent` 直链时按它取请求头）。
+
+        候选上只带 `_source_id`（由 `_collect_external_bt()` 写入），密钥仍只在服务端：
+        这条函数把源配置从 kv 里读出来，附上插件代理，交给 `SiteSearcher.resolve()`。
+        取不到（源被删了 / 老任务没有该字段）就回空字典，下载链按旧路径走。
+        """
+        if str(cand.get("sourceType") or "") != "external_bt":
+            return {}
+        ident = str(cand.get("_source_id") or "")
+        if not ident:
+            return {}
+        getter = getattr(self.plugin, "bt_sources", None)
+        if not callable(getter):
+            return {}
+        try:
+            source = btsources.source_by_id(getter() or [], ident)
+        except Exception as error:
+            logger.error(f"AVHelper 读取外部 BT 源配置失败：{error}")
+            return {}
+        if not source:
+            return {}
+        return {**source, "_proxy": str(getattr(self.plugin, "_proxy", "") or "")}
+
     def _resolve_and_download(self, cand: Dict[str, Any], rule: Dict[str, Any],
                               delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """换票 + 推给下载器。成功时返回 `{ok, hash, downloader, message}`。
@@ -1145,7 +1170,12 @@ class TaskEngine:
             return {"ok": False, "message": "候选缺少下载地址（种子链接或磁力）", "notice": None}
         site = self._site_by_name(str(cand.get("_site_name") or "")) or {}
         cookie = str(site.get("cookie") or "")
-        resolved, why = self.searcher.resolve(content, site)
+        external = self._external_source_of(cand)
+        # 外部源候选才传 `external`：别的 searcher 替身（与旧测试）只实现了两参数版本
+        if external:
+            resolved, why = self.searcher.resolve(content, site, external=external)
+        else:
+            resolved, why = self.searcher.resolve(content, site)
         if resolved is None:
             return {"ok": False, "message": why or "下载地址解析失败", "notice": None}
         try:

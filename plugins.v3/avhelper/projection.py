@@ -196,8 +196,9 @@ def big_cover(url: Any) -> str:
 
 
 #: 只该留在服务端的候选字段：`_enclosure` 是站点换票配方（M-Team `x-api-key` /
-#: 肉丝 `Bearer` / NexusPHP `passkey`，base64 只是编码不是加密），下发前端等于泄露账号密钥。
-PRIVATE_CAND_KEYS = ("_enclosure",)
+#: 肉丝 `Bearer` / NexusPHP `passkey`，base64 只是编码不是加密），下发前端等于泄露账号密钥；
+#: `_source_id` 是外部 BT 源的内部 id（只给下载链找请求头用，前端不需要）。
+PRIVATE_CAND_KEYS = ("_enclosure", "_source_id")
 
 
 def public_task(task: Any) -> Dict[str, Any]:

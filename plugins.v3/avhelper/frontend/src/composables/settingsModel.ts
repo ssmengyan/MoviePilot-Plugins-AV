@@ -68,7 +68,35 @@ export interface DeliveryOverride {
 }
 
 /** 外部 BT / 资源库源的协议类型（与后端 `btsources.PROTOCOLS` 同值）。 */
-export type BtSourceProtocol = 'json' | 'torznab'
+export type BtSourceProtocol = 'json' | 'torznab' | 'custom'
+
+/** 自定义请求头 / 额外查询参数的一行（后端同名 `{key, value}`）。 */
+export interface BtSourceKeyValue {
+  key: string
+  value: string
+}
+
+/**
+ * 字段映射（v1.1.8，`custom` 协议的主力）：留空 = 走后端宽容自动识别。
+ * `listPath` 是**纯键名 + 数组下标**的点路径（`data.items` / `result.0.list`），最多 6 层；
+ * 后端 `btsources.pick_path()` 不执行任何表达式，前端也不许把它当 JS 解释。
+ */
+export interface BtSourceMapping {
+  listPath: string
+  title: string
+  magnet: string
+  downloadUrl: string
+  hash: string
+  size: string
+  seeders: string
+  pubdate: string
+  pageUrl: string
+}
+
+/** 字段映射里可配置的键（顺序即弹窗里的字段顺序，与后端 `MAPPING_FIELDS` 同集合）。 */
+export const BT_SOURCE_MAPPING_KEYS = [
+  'listPath', 'title', 'magnet', 'downloadUrl', 'hash', 'size', 'seeders', 'pubdate', 'pageUrl',
+] as const
 
 /** 外部 BT / 资源库源（`GET /bt-sources` 的形状；`/bootstrap` 的摘要不含 `apikey`）。 */
 export interface BtSourceItem {
@@ -77,6 +105,16 @@ export interface BtSourceItem {
   protocol: BtSourceProtocol
   url: string
   apikey: string
+  /** 鉴权目标头（空 = 后端默认 `X-API-Key`；`Authorization` 时默认前缀 `Bearer `）。 */
+  authHeader: string
+  /** 鉴权头值的前缀（如 `Bearer ` / `Token `）；留空由后端按上面那条规则给默认。 */
+  authPrefix: string
+  /** 自定义请求头（名称 / 值在保存前逐行校验，危险头与 CRLF 一律拦下）。 */
+  headers: BtSourceKeyValue[]
+  /** 额外查询参数（值里可以写 `{code}`，统一走 urlencode）。 */
+  params: BtSourceKeyValue[]
+  /** 字段映射（全部可选）。 */
+  mapping: BtSourceMapping
   enabled: boolean
   priority: number
   verifySsl: boolean
@@ -96,6 +134,105 @@ export function btSourceUrlOk(value: unknown): boolean {
   }
 }
 
+/** `scheme://` 后面那段（authority = 主机名 + 端口 + userinfo），模板占位符不得出现在这里。 */
+const URL_AUTHORITY = /^[a-zA-Z][\w+.\-]*:\/\/([^/?#]*)/
+
+/**
+ * URL 模板的问题（空串 = 没问题）：占位符**只许出现在路径与查询参数**里。
+ *
+ * 与后端 `btsources.template_problem()` 同口径：这是防「关键词改写目标主机」的第一道闸，
+ * 后端渲染后还会再断言一次 `scheme`/`netloc` 与模板逐字相同（第二道）。
+ */
+export function btSourceTemplateIssue(value: unknown): string {
+  const text = str(value).trim()
+  if (!text) return ''
+  const scheme = text.includes('://') ? text.slice(0, text.indexOf('://')) : ''
+  if (scheme && /[{}]/.test(scheme)) {
+    return '模板占位符不能出现在协议头里'
+  }
+  const authority = URL_AUTHORITY.exec(text)
+  if (authority && /[{}]/.test(authority[1] || '')) {
+    return '模板占位符不能出现在主机名 / 端口 / 用户信息里（只允许放在路径与查询参数中）'
+  }
+  return ''
+}
+
+/** 禁止被自定义请求头覆盖的危险头（与后端 `FORBIDDEN_HEADERS` 同集合）。 */
+export const BT_SOURCE_FORBIDDEN_HEADERS = [
+  'host', 'content-length', 'transfer-encoding', 'connection', 'proxy-authorization',
+]
+
+const HEADER_NAME = /^[A-Za-z0-9-]+$/
+
+/** 一行自定义请求头的问题（空串 = 没问题）；与后端 `header_problem()` 同口径。 */
+export function btHeaderIssue(key: unknown, value: unknown): string {
+  const name = str(key).trim()
+  if (!name) return '请求头名称不能为空'
+  if (!HEADER_NAME.test(name)) return '请求头名称只能含字母、数字与连字符'
+  if (BT_SOURCE_FORBIDDEN_HEADERS.includes(name.toLowerCase())) {
+    return `请求头 ${name} 不允许覆盖（危险头）`
+  }
+  const body = str(value)
+  if (/[\r\n\u0000]/.test(body)) return `请求头 ${name} 的值不能含换行或空字符`
+  if (body.length > 1024) return `请求头 ${name} 的值过长`
+  return ''
+}
+
+/** 一行查询参数的问题（空串 = 没问题）；值里的占位符由后端统一 urlencode。 */
+export function btParamIssue(key: unknown, value: unknown): string {
+  const name = str(key).trim()
+  if (!name) return '查询参数名不能为空'
+  if (/[\r\n\u0000&=?#]/.test(name)) return `查询参数名「${name.slice(0, 24)}」含非法字符`
+  if (name.length > 64) return '查询参数名过长'
+  const body = str(value)
+  if (/[\r\n\u0000]/.test(body)) return `查询参数 ${name} 的值不能含换行或空字符`
+  if (body.length > 512) return `查询参数 ${name} 的值过长`
+  return ''
+}
+
+/** 字段路径的问题（空串 = 没问题）：纯键名 / 数组下标，最多 6 层，不执行任何表达式。 */
+export function btMappingPathIssue(value: unknown): string {
+  const text = str(value).trim()
+  if (!text) return ''
+  const parts = text.split('.')
+  if (parts.length > 6) return `字段路径 ${text.slice(0, 40)} 超过 6 层`
+  for (const part of parts) {
+    if (!part.trim()) return `字段路径 ${text.slice(0, 40)} 含空段`
+    if (part.trim() !== part || /[{}]/.test(part)) return `字段路径 ${text.slice(0, 40)} 含非法字符`
+    if (!/^(\d+|[A-Za-z0-9_-]+)$/.test(part)) return `字段路径 ${text.slice(0, 40)} 只认纯键名与数组下标`
+  }
+  return ''
+}
+
+/** 空的字段映射（新建行与「清空」共用一份形状）。 */
+export function blankBtSourceMapping(): BtSourceMapping {
+  return {
+    listPath: '', title: '', magnet: '', downloadUrl: '', hash: '',
+    size: '', seeders: '', pubdate: '', pageUrl: '',
+  }
+}
+
+/** 字段映射归一：只留已知键、去空白（空白 = 用自动识别）。 */
+export function toBtSourceMapping(raw: unknown): BtSourceMapping {
+  const row = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const out = blankBtSourceMapping()
+  for (const key of BT_SOURCE_MAPPING_KEYS) out[key] = str(row[key]).trim()
+  return out
+}
+
+/** 键值表归一：丢掉名称空掉的行，值转成字符串（重名 / 非法行由 `btSourceIssues` 拦）。 */
+export function toBtSourcePairs(raw: unknown): BtSourceKeyValue[] {
+  if (!Array.isArray(raw)) return []
+  const out: BtSourceKeyValue[] = []
+  for (const item of raw) {
+    const row = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const key = str(row.key ?? row.name).trim()
+    if (!key) continue
+    out.push({ key, value: str(row.value) })
+  }
+  return out
+}
+
 /** 名称/地址 → 稳定短 ID（前端只用于列表 key；后端会再归一一次）。 */
 function sourceKey(name: string, url: string, index: number): string {
   const base = (name || url)
@@ -106,7 +243,7 @@ function sourceKey(name: string, url: string, index: number): string {
   return base.slice(0, 24) || `src${index + 1}`
 }
 
-/** `/bt-sources` 的归一：名称必填、地址必须是 http(s)、协议只认两种、priority 缺省按下标。 */
+/** `/bt-sources` 的归一：名称必填、地址必须是 http(s)、协议只认三种、priority 缺省按下标。 */
 export function toBtSources(raw: unknown): BtSourceItem[] {
   if (!Array.isArray(raw)) return []
   const out: BtSourceItem[] = []
@@ -115,10 +252,12 @@ export function toBtSources(raw: unknown): BtSourceItem[] {
     const row = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
     const name = str(row.name).trim()
     const url = str(row.url).trim()
-    if (!name || !btSourceUrlOk(url)) return
+    if (!name || !btSourceUrlOk(url) || btSourceTemplateIssue(url)) return
     const protocol: BtSourceProtocol = str(row.protocol).trim().toLowerCase() === 'torznab'
       ? 'torznab'
-      : 'json'
+      : str(row.protocol).trim().toLowerCase() === 'custom'
+        ? 'custom'
+        : 'json'
     let id = str(row.id).trim() || sourceKey(name, url, index)
     let suffix = 2
     const baseId = id
@@ -134,6 +273,11 @@ export function toBtSources(raw: unknown): BtSourceItem[] {
       protocol,
       url,
       apikey: str(row.apikey).trim(),
+      authHeader: str(row.authHeader).trim(),
+      authPrefix: str(row.authPrefix),
+      headers: toBtSourcePairs(row.headers),
+      params: toBtSourcePairs(row.params),
+      mapping: toBtSourceMapping(row.mapping),
       enabled: pickBool(row.enabled, true),
       priority: Number.isFinite(parsedPriority) ? parsedPriority : index + 1,
       verifySsl: pickBool(row.verifySsl, true),
@@ -151,6 +295,11 @@ export function blankBtSource(priority = 1): BtSourceItem {
     protocol: 'json',
     url: '',
     apikey: '',
+    authHeader: '',
+    authPrefix: '',
+    headers: [],
+    params: [],
+    mapping: blankBtSourceMapping(),
     enabled: true,
     priority,
     verifySsl: true,

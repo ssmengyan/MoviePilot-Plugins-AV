@@ -15,13 +15,20 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import {
+  BT_SOURCE_MAPPING_KEYS,
+  blankBtSource,
+  btSourceTemplateIssue,
+  btSourceUrlOk,
   str,
   type BtSourceItem,
+  type BtSourceMapping,
   type SiteOption,
 } from '../../composables/settingsModel'
+import { BT_SOURCE_TEMPLATES, applyBtSourceTemplate } from '../../composables/btSourceTemplates'
 import {
   addBtSource as addBtRow,
   applyBtSources,
+  btAdvancedIssueText,
   btDirty,
   btIssuesText,
   btLoadError,
@@ -31,6 +38,8 @@ import {
   btSourcesPayload,
   loadBtSources,
   moveBtSource as moveBtRow,
+  normalizeBtMapping,
+  normalizeBtPairs,
   patchBtSource as patchBtRow,
   removeBtSource as removeBtRow,
   type BtSourceIssue,
@@ -99,7 +108,40 @@ const btTest = ref<Record<string, { ok: boolean; text: string }>>({})
 const PROTOCOL_ITEMS = [
   { value: 'json', title: 'JSON API' },
   { value: 'torznab', title: 'Torznab' },
+  { value: 'custom', title: '自定义 REST' },
 ]
+
+/** 鉴权头下拉（也允许直接输入自定义头名：`v-combobox`）。 */
+const AUTH_HEADER_CHOICES = ['X-API-Key', 'Authorization']
+
+/** 模板下拉（`BT_SOURCE_TEMPLATES` 是唯一真值，后端没有内置适配器）。 */
+const TEMPLATE_ITEMS = BT_SOURCE_TEMPLATES.map(item => (
+  { value: item.key, title: item.label }
+))
+
+/** JSON API 的占位符提示（v1.1.8）：用户不知道可以写占位符，就会多拼一个 `&q=`。 */
+function urlHint(row: BtSourceItem): string {
+  if (row.protocol === 'torznab') return '标准 Torznab 地址，检索时会补 t=search&q=；API Key 走查询参数 apikey'
+  if (row.protocol === 'custom') return 'URL 模板：{code} / {keyword} / {q} 等价；额外参数与字段映射在「高级设置」里'
+  return '支持 {code} / {keyword} 占位符；不写占位符才默认追加 ?q='
+}
+
+/** API Key 的发送方式（按协议说清楚，Torznab 的老文案是错的）。 */
+function apikeyPlaceholder(row: BtSourceItem): string {
+  if (row.protocol === 'torznab') return '随查询参数 apikey 发送，不进日志'
+  const header = str(row.authHeader).trim() || 'X-API-Key'
+  return `只随鉴权头 ${header} 发送，不进日志`
+}
+
+/** 一行高级设置的摘要（主列表只显示计数，不把表格铺开）。 */
+function advancedSummary(row: BtSourceItem): string {
+  const parts: string[] = []
+  if (row.headers.length) parts.push(`请求头 ${row.headers.length}`)
+  if (row.params.length) parts.push(`参数 ${row.params.length}`)
+  const mapped = BT_SOURCE_MAPPING_KEYS.filter(key => str(row.mapping[key]).trim()).length
+  if (mapped) parts.push(`映射 ${mapped} 项`)
+  return parts.length ? `高级：${parts.join(' · ')}` : ''
+}
 
 const btError = computed(() => btSaveError.value || btLoadError.value)
 
@@ -117,6 +159,11 @@ function nameError(uid: string): string {
 /** 地址字段的错误文案（空串 = 没问题）。 */
 function urlError(uid: string): string {
   return btIssueMap.value[uid]?.url || ''
+}
+
+/** 高级设置（请求头 / 参数 / 鉴权头 / 映射）的错误文案；空串 = 没问题。 */
+function advancedError(uid: string): string {
+  return btIssueMap.value[uid]?.advanced || ''
 }
 
 /** 改过的行不再保留上一次保存时的红字（否则用户改了还一直红着）。 */
@@ -164,10 +211,16 @@ async function testBtSource(uid: string): Promise<void> {
     const payload: any = unwrap<any>(
       await client.post('plugin/bt-sources/test', { source }),
     ) || {}
+    const detail = str(payload.message).trim()
     if (payload.ok) {
       btTest.value = {
         ...btTest.value,
-        [uid]: { ok: true, text: `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms` },
+        // 后端现在会给「有效可下载 N 条」与字段映射告警，直接用它的文案
+        [uid]: {
+          ok: true,
+          text: detail
+            || `连通正常 · ${str(payload.count)} 条 · ${str(payload.elapsedMs)} ms`,
+        },
       }
     } else {
       btTest.value = {
@@ -182,6 +235,118 @@ async function testBtSource(uid: string): Promise<void> {
     delete next[uid]
     btTesting.value = next
   }
+}
+
+/* ---------- 高级设置弹窗（v1.1.8） ----------
+ *
+ * 主列表保持精简（防堆砌约定）：请求头 / 查询参数 / 字段映射 / 证书开关全在这个弹窗里，
+ * 并且改的是**草稿的深拷贝**，点「应用」才写回模块级草稿，取消不影响主列表。
+ */
+const advOpen = ref(false)
+const advUid = ref('')
+const advDraft = ref<BtSourceItem>(blankBtSource())
+const advError = ref('')
+const advTemplate = ref('')
+const advMappingOpen = ref(false)
+
+const advTemplateHint = computed(() => {
+  const found = BT_SOURCE_TEMPLATES.find(item => item.key === advTemplate.value)
+  return found ? found.hint : ''
+})
+
+/** 弹窗里已填的映射项数（折叠时也能看出配了几项）。 */
+const advMappedCount = computed(
+  () => BT_SOURCE_MAPPING_KEYS.filter(key => str(advDraft.value.mapping[key]).trim()).length,
+)
+
+/** 字段映射的逐项标签（与后端 `MAPPING_FIELDS` 同集合）。 */
+const MAPPING_FIELDS: Array<{ key: keyof BtSourceMapping; label: string; hint: string }> = [
+  { key: 'listPath', label: '列表路径', hint: '如 data.items / result.rows（最多 6 层）' },
+  { key: 'title', label: '标题', hint: '如 title / name' },
+  { key: 'magnet', label: '磁力', hint: '如 magnet / magnet_url' },
+  { key: 'downloadUrl', label: '种子直链', hint: '如 download_url / files.0.url' },
+  { key: 'hash', label: 'Info Hash', hint: '如 info_hash（40 位十六进制）' },
+  { key: 'size', label: '体积', hint: '如 size / file_size' },
+  { key: 'seeders', label: '做种', hint: '如 seeders / seed_count' },
+  { key: 'pubdate', label: '发布时间', hint: '如 published_at / pubdate' },
+  { key: 'pageUrl', label: '详情页', hint: '如 detail_url / page_url' },
+]
+
+/** 深拷贝一行（含键值表与映射），弹窗的取消才能真正丢掉改动。 */
+function cloneBtRow(row: BtSourceItem): BtSourceItem {
+  return {
+    id: row.id,
+    name: row.name,
+    protocol: row.protocol,
+    url: row.url,
+    apikey: row.apikey,
+    authHeader: row.authHeader,
+    authPrefix: row.authPrefix,
+    headers: row.headers.map(item => ({ key: item.key, value: item.value })),
+    params: row.params.map(item => ({ key: item.key, value: item.value })),
+    mapping: { ...row.mapping },
+    enabled: row.enabled,
+    priority: row.priority,
+    verifySsl: row.verifySsl,
+  }
+}
+
+function openAdvanced(uid: string): void {
+  const row = btSources.value.find(item => item.uid === uid)
+  if (!row) return
+  advUid.value = uid
+  advDraft.value = cloneBtRow(row)
+  advError.value = ''
+  advTemplate.value = ''
+  advMappingOpen.value = false
+  advOpen.value = true
+}
+
+function addHeaderRow(): void {
+  advDraft.value.headers.push({ key: '', value: '' })
+}
+
+function removeHeaderRow(index: number): void {
+  advDraft.value.headers.splice(index, 1)
+}
+
+function addParamRow(): void {
+  advDraft.value.params.push({ key: '', value: '' })
+}
+
+function removeParamRow(index: number): void {
+  advDraft.value.params.splice(index, 1)
+}
+
+/** 把模板铺进弹窗草稿（不改名称 / API Key / 启停 / 优先级）。 */
+function fillTemplate(): void {
+  if (!advTemplate.value) return
+  advDraft.value = applyBtSourceTemplate(advDraft.value, advTemplate.value)
+  advError.value = ''
+}
+
+/** 「应用」：先校验（模板 / 请求头 / 参数 / 鉴权头 / 映射），通过了才写回主草稿。 */
+function applyAdvanced(): void {
+  const row = advDraft.value
+  const url = str(row.url).trim()
+  const templateIssue = btSourceTemplateIssue(url)
+  if (!url) advError.value = '接口地址不能为空'
+  else if (templateIssue) advError.value = templateIssue
+  else if (!btSourceUrlOk(url)) advError.value = '地址必须是 http:// 或 https:// 且有主机名'
+  else advError.value = btAdvancedIssueText(row)
+  if (advError.value) return
+  patchBtRow(advUid.value, {
+    protocol: row.protocol,
+    url,
+    authHeader: str(row.authHeader).trim(),
+    authPrefix: str(row.authPrefix),
+    headers: normalizeBtPairs(row.headers),
+    params: normalizeBtPairs(row.params),
+    mapping: normalizeBtMapping(row.mapping),
+    verifySsl: row.verifySsl,
+  })
+  dropIssue(advUid.value)
+  advOpen.value = false
 }
 
 async function saveBtSources(): Promise<void> {
@@ -364,7 +529,7 @@ function prefConfirm(): void {
       </template>
       <v-card-title>外部 BT / 资源库接口</v-card-title>
       <v-card-subtitle class="text-caption">
-        支持 JSON API 与 Torznab（Jackett / Prowlarr 等）；本组配置单独保存。
+        支持 JSON API / Torznab / 自定义 REST（v1.1.8）；请求头、查询参数与字段映射在「高级设置」里，本组配置单独保存。
       </v-card-subtitle>
     </v-card-item>
 
@@ -433,6 +598,14 @@ function prefConfirm(): void {
             @click="moveBtSource(row.uid, 1)"
           />
           <v-btn
+            icon="mdi-tune-variant"
+            size="small"
+            variant="text"
+            title="高级设置"
+            aria-label="高级设置"
+            @click="openAdvanced(row.uid)"
+          />
+          <v-btn
             size="small"
             variant="tonal"
             prepend-icon="mdi-lan-connect"
@@ -449,6 +622,26 @@ function prefConfirm(): void {
           />
         </div>
 
+        <div v-if="advancedError(row.uid)" class="text-caption text-warning mt-1">
+          {{ advancedError(row.uid) }}
+        </div>
+
+        <div v-if="advancedSummary(row) || !row.verifySsl" class="avh-bt__meta">
+          <v-chip
+            v-if="advancedSummary(row)"
+            size="x-small"
+            variant="tonal"
+            prepend-icon="mdi-tune-variant"
+          >{{ advancedSummary(row) }}</v-chip>
+          <v-chip
+            v-if="!row.verifySsl"
+            size="x-small"
+            variant="tonal"
+            color="warning"
+            prepend-icon="mdi-shield-off-outline"
+          >不校验证书</v-chip>
+        </div>
+
         <div class="avh-bt__fields">
           <v-text-field
             :model-value="row.url"
@@ -458,13 +651,15 @@ function prefConfirm(): void {
             density="compact"
             :error="!!urlError(row.uid)"
             :error-messages="urlError(row.uid) ? [urlError(row.uid)] : []"
+            :hint="urlHint(row)"
+            persistent-hint
             @update:model-value="(value: any) => patchBtSource(row.uid, { url: value ?? '' })"
           />
           <v-text-field
             :model-value="row.apikey"
             type="password"
             label="API Key（可选）"
-            placeholder="只随请求头发送，不进日志"
+            :placeholder="apikeyPlaceholder(row)"
             variant="outlined"
             density="compact"
             hide-details
@@ -499,6 +694,198 @@ function prefConfirm(): void {
       </div>
     </v-card-text>
   </v-card>
+
+  <!-- 高级设置（v1.1.8）：请求头 / 查询参数 / 证书开关 / 字段映射，全在弹窗里，不往主列表堆 -->
+  <v-dialog v-model="advOpen" max-width="880" scrollable attach="body">
+    <v-card>
+      <v-card-title class="d-flex align-center">
+        <v-icon icon="mdi-tune-variant" color="primary" class="me-2" />
+        高级设置
+        <span class="text-caption text-medium-emphasis ms-2">{{ advDraft.name || '外部源' }}</span>
+      </v-card-title>
+      <v-card-subtitle class="text-caption">
+        全部可选：留空就走自动识别。占位符 {code} / {keyword} / {q} 等价，只允许出现在路径与查询参数里。
+      </v-card-subtitle>
+
+      <v-card-text>
+        <div class="avh-adv__template">
+          <v-select
+            v-model="advTemplate"
+            :items="TEMPLATE_ITEMS"
+            label="填入常见模板"
+            variant="outlined"
+            density="compact"
+            hide-details
+            class="avh-adv__select"
+          />
+          <v-btn variant="tonal" :disabled="!advTemplate" @click="fillTemplate">填入</v-btn>
+        </div>
+        <v-alert
+          v-if="advTemplateHint"
+          type="info"
+          variant="tonal"
+          density="compact"
+          class="text-caption mt-2"
+        >{{ advTemplateHint }}</v-alert>
+
+        <div class="avh-adv__meta text-caption text-medium-emphasis mt-3">
+          <div>
+            协议：{{ advDraft.protocol === 'custom' ? '自定义 REST' : advDraft.protocol === 'torznab' ? 'Torznab' : 'JSON API' }}
+          </div>
+        </div>
+        <v-text-field
+          v-model="advDraft.url"
+          label="接口地址（支持 {code} / {keyword} 占位符）"
+          placeholder="https://HOST/api/search?keyword={code}"
+          variant="outlined"
+          density="compact"
+          persistent-hint
+          hint="占位符只许出现在路径与查询参数里，不能进主机名 / 端口 / 用户信息"
+        />
+
+        <v-divider class="my-3" />
+
+        <div class="text-subtitle-2 mb-1">鉴权</div>
+        <div class="avh-adv__grid">
+          <v-combobox
+            v-model="advDraft.authHeader"
+            :items="AUTH_HEADER_CHOICES"
+            label="API Key 写进哪个头"
+            placeholder="留空 = X-API-Key"
+            variant="outlined"
+            density="compact"
+            persistent-hint
+            hint="只写这一个头；填 Authorization 时默认带 Bearer 前缀"
+          />
+          <v-text-field
+            v-model="advDraft.authPrefix"
+            label="鉴权头前缀（可选）"
+            placeholder="如 Bearer 或 Token"
+            variant="outlined"
+            density="compact"
+            hide-details
+          />
+        </div>
+
+        <div class="avh-adv__section">
+          <div class="avh-adv__head">
+            <span class="text-subtitle-2">请求头（{{ advDraft.headers.length }}）</span>
+            <v-btn size="small" variant="text" prepend-icon="mdi-plus" @click="addHeaderRow">添加</v-btn>
+          </div>
+          <div v-for="(item, index) in advDraft.headers" :key="`h-${index}`" class="avh-adv__kv">
+            <v-text-field
+              v-model="item.key"
+              label="名称"
+              placeholder="X-Custom"
+              variant="outlined"
+              density="compact"
+              hide-details
+            />
+            <v-text-field
+              v-model="item.value"
+              label="值"
+              placeholder="值（日志里一律 ***）"
+              variant="outlined"
+              density="compact"
+              hide-details
+            />
+            <v-btn
+              icon="mdi-delete"
+              size="small"
+              variant="text"
+              title="删除请求头"
+              aria-label="删除请求头"
+              @click="removeHeaderRow(index)"
+            />
+          </div>
+          <div class="text-caption text-medium-emphasis">
+            名称只能含字母、数字与连字符；不能覆盖 Host / Content-Length 等危险头，值里不能有换行。
+          </div>
+        </div>
+
+        <div class="avh-adv__section">
+          <div class="avh-adv__head">
+            <span class="text-subtitle-2">查询参数（{{ advDraft.params.length }}）</span>
+            <v-btn size="small" variant="text" prepend-icon="mdi-plus" @click="addParamRow">添加</v-btn>
+          </div>
+          <div v-for="(item, index) in advDraft.params" :key="`p-${index}`" class="avh-adv__kv">
+            <v-text-field
+              v-model="item.key"
+              label="名称"
+              placeholder="num"
+              variant="outlined"
+              density="compact"
+              hide-details
+            />
+            <v-text-field
+              v-model="item.value"
+              label="值"
+              placeholder="20 或 {code}"
+              variant="outlined"
+              density="compact"
+              hide-details
+            />
+            <v-btn
+              icon="mdi-delete"
+              size="small"
+              variant="text"
+              title="删除查询参数"
+              aria-label="删除查询参数"
+              @click="removeParamRow(index)"
+            />
+          </div>
+          <div class="text-caption text-medium-emphasis">
+            值可以写占位符，统一走 urlencode；主列表地址里写过的参数不用重复填。
+          </div>
+        </div>
+
+        <div class="avh-adv__section">
+          <v-switch
+            v-model="advDraft.verifySsl"
+            color="primary"
+            density="compact"
+            hide-details
+            label="校验 HTTPS 证书（只有自签证书的内网源才需要关）"
+          />
+        </div>
+
+        <div class="avh-adv__section">
+          <div class="avh-adv__head">
+            <span class="text-subtitle-2">字段映射（{{ advMappedCount }} 项，全部可选）</span>
+            <v-btn
+              size="small"
+              variant="text"
+              :prepend-icon="advMappingOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+              @click="advMappingOpen = !advMappingOpen"
+            >{{ advMappingOpen ? '收起' : '展开' }}</v-btn>
+          </div>
+          <div v-if="advMappingOpen" class="avh-adv__grid">
+            <v-text-field
+              v-for="field in MAPPING_FIELDS"
+              :key="field.key"
+              v-model="advDraft.mapping[field.key]"
+              :label="field.label"
+              :placeholder="field.hint"
+              variant="outlined"
+              density="compact"
+              hide-details
+            />
+          </div>
+          <div class="text-caption text-medium-emphasis">
+            留空的字段走自动识别（title / name、magnet、download_url 等）；路径只认纯键名与数组下标，最多 6 层。
+          </div>
+        </div>
+
+        <div v-if="advError" class="text-caption text-warning mt-3">{{ advError }}</div>
+      </v-card-text>
+
+      <v-card-actions>
+        <v-spacer />
+        <v-btn variant="text" @click="advOpen = false">取消</v-btn>
+        <v-btn color="primary" variant="flat" @click="applyAdvanced">应用</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 
   <!-- 选择站点 -->
   <v-dialog v-model="pickOpen" max-width="640" scrollable attach="body">
@@ -669,6 +1056,59 @@ function prefConfirm(): void {
 
 .avh-bt__result {
   margin-top: 6px;
+}
+
+/* 高级设置摘要：只放两三颗胶囊，不把表格铺到主列表里 */
+.avh-bt__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* 高级设置弹窗 */
+.avh-adv__template {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.avh-adv__select {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.avh-adv__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.avh-adv__section {
+  margin-top: 12px;
+}
+
+.avh-adv__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.avh-adv__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 12px;
+}
+
+.avh-adv__kv {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(180px, 2fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
 }
 
 .avh-bt__actions {

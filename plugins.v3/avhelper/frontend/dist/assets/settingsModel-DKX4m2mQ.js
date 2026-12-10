@@ -1,5 +1,16 @@
 import { P as POLICY_MIN_INTERVAL_MIN, a as POLICY_MAX_PER_DAY } from './settingsPolicy-DBiOCUov.js';
 
+const BT_SOURCE_MAPPING_KEYS = [
+  "listPath",
+  "title",
+  "magnet",
+  "downloadUrl",
+  "hash",
+  "size",
+  "seeders",
+  "pubdate",
+  "pageUrl"
+];
 function btSourceUrlOk(value) {
   const text = str(value).trim();
   if (!text) return false;
@@ -9,6 +20,92 @@ function btSourceUrlOk(value) {
   } catch {
     return false;
   }
+}
+const URL_AUTHORITY = /^[a-zA-Z][\w+.\-]*:\/\/([^/?#]*)/;
+function btSourceTemplateIssue(value) {
+  const text = str(value).trim();
+  if (!text) return "";
+  const scheme = text.includes("://") ? text.slice(0, text.indexOf("://")) : "";
+  if (scheme && /[{}]/.test(scheme)) {
+    return "模板占位符不能出现在协议头里";
+  }
+  const authority = URL_AUTHORITY.exec(text);
+  if (authority && /[{}]/.test(authority[1] || "")) {
+    return "模板占位符不能出现在主机名 / 端口 / 用户信息里（只允许放在路径与查询参数中）";
+  }
+  return "";
+}
+const BT_SOURCE_FORBIDDEN_HEADERS = [
+  "host",
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "proxy-authorization"
+];
+const HEADER_NAME = /^[A-Za-z0-9-]+$/;
+function btHeaderIssue(key, value) {
+  const name = str(key).trim();
+  if (!name) return "请求头名称不能为空";
+  if (!HEADER_NAME.test(name)) return "请求头名称只能含字母、数字与连字符";
+  if (BT_SOURCE_FORBIDDEN_HEADERS.includes(name.toLowerCase())) {
+    return `请求头 ${name} 不允许覆盖（危险头）`;
+  }
+  const body = str(value);
+  if (/[\r\n\u0000]/.test(body)) return `请求头 ${name} 的值不能含换行或空字符`;
+  if (body.length > 1024) return `请求头 ${name} 的值过长`;
+  return "";
+}
+function btParamIssue(key, value) {
+  const name = str(key).trim();
+  if (!name) return "查询参数名不能为空";
+  if (/[\r\n\u0000&=?#]/.test(name)) return `查询参数名「${name.slice(0, 24)}」含非法字符`;
+  if (name.length > 64) return "查询参数名过长";
+  const body = str(value);
+  if (/[\r\n\u0000]/.test(body)) return `查询参数 ${name} 的值不能含换行或空字符`;
+  if (body.length > 512) return `查询参数 ${name} 的值过长`;
+  return "";
+}
+function btMappingPathIssue(value) {
+  const text = str(value).trim();
+  if (!text) return "";
+  const parts = text.split(".");
+  if (parts.length > 6) return `字段路径 ${text.slice(0, 40)} 超过 6 层`;
+  for (const part of parts) {
+    if (!part.trim()) return `字段路径 ${text.slice(0, 40)} 含空段`;
+    if (part.trim() !== part || /[{}]/.test(part)) return `字段路径 ${text.slice(0, 40)} 含非法字符`;
+    if (!/^(\d+|[A-Za-z0-9_-]+)$/.test(part)) return `字段路径 ${text.slice(0, 40)} 只认纯键名与数组下标`;
+  }
+  return "";
+}
+function blankBtSourceMapping() {
+  return {
+    listPath: "",
+    title: "",
+    magnet: "",
+    downloadUrl: "",
+    hash: "",
+    size: "",
+    seeders: "",
+    pubdate: "",
+    pageUrl: ""
+  };
+}
+function toBtSourceMapping(raw) {
+  const row = raw && typeof raw === "object" ? raw : {};
+  const out = blankBtSourceMapping();
+  for (const key of BT_SOURCE_MAPPING_KEYS) out[key] = str(row[key]).trim();
+  return out;
+}
+function toBtSourcePairs(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    const row = item && typeof item === "object" ? item : {};
+    const key = str(row.key ?? row.name).trim();
+    if (!key) continue;
+    out.push({ key, value: str(row.value) });
+  }
+  return out;
 }
 function sourceKey(name, url, index) {
   const base = (name || url).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -22,8 +119,8 @@ function toBtSources(raw) {
     const row = item && typeof item === "object" ? item : {};
     const name = str(row.name).trim();
     const url = str(row.url).trim();
-    if (!name || !btSourceUrlOk(url)) return;
-    const protocol = str(row.protocol).trim().toLowerCase() === "torznab" ? "torznab" : "json";
+    if (!name || !btSourceUrlOk(url) || btSourceTemplateIssue(url)) return;
+    const protocol = str(row.protocol).trim().toLowerCase() === "torznab" ? "torznab" : str(row.protocol).trim().toLowerCase() === "custom" ? "custom" : "json";
     let id = str(row.id).trim() || sourceKey(name, url, index);
     let suffix = 2;
     const baseId = id;
@@ -39,6 +136,11 @@ function toBtSources(raw) {
       protocol,
       url,
       apikey: str(row.apikey).trim(),
+      authHeader: str(row.authHeader).trim(),
+      authPrefix: str(row.authPrefix),
+      headers: toBtSourcePairs(row.headers),
+      params: toBtSourcePairs(row.params),
+      mapping: toBtSourceMapping(row.mapping),
       enabled: pickBool(row.enabled, true),
       priority: Number.isFinite(parsedPriority) ? parsedPriority : index + 1,
       verifySsl: pickBool(row.verifySsl, true),
@@ -54,6 +156,11 @@ function blankBtSource(priority = 1) {
     protocol: "json",
     url: "",
     apikey: "",
+    authHeader: "",
+    authPrefix: "",
+    headers: [],
+    params: [],
+    mapping: blankBtSourceMapping(),
     enabled: true,
     priority,
     verifySsl: true
@@ -313,4 +420,4 @@ function embyHalfFilled(config) {
   return "";
 }
 
-export { CACHE_MAX_GB_FALLBACK as C, IMG_RATE_FALLBACK as I, RULE_FALLBACK as R, btSourceUrlOk as a, blankBtSource as b, toggleLibraryFilter as c, toCacheGb as d, CACHE_MAX_GB_MIN as e, formatBytes as f, formatCheckTime as g, IMG_CONCURRENCY_FALLBACK as h, toRuleState as i, toCheckInfo as j, sameRule as k, libraryFilterTerms as l, sameHost as m, normalizeHostConfig as n, embyHalfFilled as o, toDownloaderOptions as p, toImgConcurrencyText as q, toImgRateText as r, str as s, toBtSources as t, toCacheGbText as u, toMediaServerType as v, epochSecondsToMs as w, formatMoment as x };
+export { toImgRateText as A, BT_SOURCE_MAPPING_KEYS as B, CACHE_MAX_GB_FALLBACK as C, toCacheGbText as D, toMediaServerType as E, epochSecondsToMs as F, formatMoment as G, IMG_RATE_FALLBACK as I, RULE_FALLBACK as R, toBtSourceMapping as a, blankBtSource as b, toBtSourcePairs as c, btSourceTemplateIssue as d, btSourceUrlOk as e, btHeaderIssue as f, btParamIssue as g, btMappingPathIssue as h, toggleLibraryFilter as i, toCacheGb as j, formatBytes as k, libraryFilterTerms as l, CACHE_MAX_GB_MIN as m, formatCheckTime as n, IMG_CONCURRENCY_FALLBACK as o, toRuleState as p, blankBtSourceMapping as q, toCheckInfo as r, str as s, toBtSources as t, normalizeHostConfig as u, sameRule as v, sameHost as w, embyHalfFilled as x, toDownloaderOptions as y, toImgConcurrencyText as z };
