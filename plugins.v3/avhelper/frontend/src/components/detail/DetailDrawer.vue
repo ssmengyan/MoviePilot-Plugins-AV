@@ -53,6 +53,7 @@ import { splitActorName } from '../../composables/actorName'
 import { createLibraryRefresher } from '../../composables/libraryRefresh'
 import { playBottomToasts, pushBottomToast } from '../../composables/bottomToast'
 import { cssUrl } from '../../composables/cssUrl'
+import { PREVIEW_CONCURRENCY, createImageQueue } from '../../composables/imageLoadPolicy'
 import { safeUrl } from '../../composables/safeUrl'
 import {
   cachedDetail,
@@ -1190,12 +1191,88 @@ async function toggleFav(): Promise<void> {
 
 // ---------- 预览图 / 灯箱（老 `bindDetail` 的 `.shots [data-lb]`） ----------
 
-/** `.shot` 的模糊底：老实现用 `cssUrl()` 转义会破坏 `url()` 的字符。 */
-function shotStyle(url: unknown): Record<string, string> | undefined {
-  const raw = String(url || '')
-  if (!raw) return undefined
-  return { '--bg': `url('${cssUrl(raw)}')` }
+/**
+ * 预览图的并发队列（1.1.7）。
+ *
+ * 详情一到就整批排队预载（**不是滚到视口才加载**）。为什么不靠浏览器自己排：11 张预览图 +
+ * 封面 + 演员头像 + 长图在 HTTP/2 下会同时开火，而后端 `/img` 的全局回源槽只有 8 个、满槽直接
+ * `429`（不排队等），图床 `tp.mllsh.com` 的 TLS 握手又是高比例瞬断 —— 越挤越断。
+ * 3 并发把总并发压在 5~6，同时不堵 HTTP/1.1 的 6 连接池（否则 `/detail`、`/longimage`
+ * 和后续翻页都会被图片挤在后面）。
+ */
+const shotQueue = createImageQueue(PREVIEW_CONCURRENCY)
+/** 每张预览图是否已获得槽位（`true` 才把 `<Thumb :defer>` 放开）。 */
+const shotAllowed = ref<boolean[]>([])
+/** 每张预览图的外部重试信号（灯箱成功回流时 +1，让它立刻重挂一次秒出图）。 */
+const shotNonce = ref<number[]>([])
+/** 本轮已经归还过槽位的下标：防同一张重复 `release()` 把并发上限意外抬高。 */
+let shotReleased = new Set<number>()
+
+/** 重排预览图队列：换片 / 详情到位 / 重开抽屉都走这里。 */
+function scheduleShots(): void {
+  shotQueue.cancelAll()
+  shotReleased = new Set<number>()
+  const list = previews.value.map(item => String(item || ''))
+  shotAllowed.value = list.map(() => false)
+  shotNonce.value = list.map((_, index) => shotNonce.value[index] || 0)
+  list.forEach((raw, index) => {
+    if (raw && shotQueue.isWarm(raw)) {
+      shotAllowed.value[index] = true // 本会话已加载成功过：直接放行，重开同一部片瞬间全亮
+      return
+    }
+    shotQueue.enqueue(() => {
+      if (index < shotAllowed.value.length) shotAllowed.value[index] = true
+    })
+  })
 }
+
+/** 这一张进终态：归还槽位（同一下标只算一次）；成功过的地址记进「本会话已热」。 */
+function releaseShot(index: number): void {
+  if (shotReleased.has(index)) return
+  shotReleased.add(index)
+  shotQueue.release()
+}
+
+function onShotLoaded(index: number): void {
+  const raw = String(previews.value[index] || '')
+  if (raw) shotQueue.markWarm(raw)
+  releaseShot(index)
+}
+
+function onShotFailed(index: number): void {
+  releaseShot(index)
+}
+
+/**
+ * 灯箱出图了 → 网格里同地址的缩略图立刻重挂一次（不再从第 1 次退避开始）。
+ *
+ * 这是「状态脱钩」的修补：1.1.6 里灯箱与网格各挂一个 `<img>`、互不知情，于是灯箱能看的大图
+ * 在网格里仍然是「预览图」占位，直到关掉抽屉重开才可能恢复。重挂**不改 URL**，所以灯箱刚写进
+ * 浏览器缓存（`max-age=86400`）的那份字节会直接命中。
+ */
+function onLightboxLoaded(src: string): void {
+  const raw = String(src || '')
+  if (!raw) return
+  shotQueue.markWarm(raw)
+  const index = previews.value.findIndex(item => String(item || '') === raw)
+  if (index < 0) return
+  const next = shotNonce.value.slice()
+  next[index] = (next[index] || 0) + 1
+  shotNonce.value = next
+}
+
+/** 预览图列表变了（新详情到位 / 换片 / 清空）就重排队列。 */
+watch(previews, () => scheduleShots(), { immediate: true })
+
+/** 抽屉关掉就不再往外拉图：立即作废在途与排队的那一代。 */
+watch(
+  () => props.open,
+  isOpen => {
+    if (!isOpen) shotQueue.cancelAll()
+  },
+)
+
+onBeforeUnmount(() => shotQueue.cancelAll())
 
 /**
  * 点第 i 张预览图：老 `openLb(imgs, i + (mv.cover ? 1 : 0))`。
@@ -1842,26 +1919,35 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
         </div>
 
         <div class="avh-secttl">预览图（{{ previews.length }} 张）</div>
-        <!-- 预览图横竖混排（实测 800×534 与 534×800 都有）：格子固定 16:9，
-             图 `object-fit:contain` 完整显示，底下垫一层同图模糊底填满留白。
-             **固定比例 + cover 会把竖图裁掉一半**，这是纪律不是偏好。 -->
+        <!-- 预览图横竖混排（实测 800×534 与 534×800 都有）：格子固定 16:9，图 `object-fit:contain`
+             完整显示，留白由统一柔和暗底承担。**固定比例 + cover 会把竖图裁掉一半**，这是纪律不是偏好。
+             1.1.7 去掉了每格那层「同图模糊底」（`::before`）：它既多发一路图片请求（不跟 `loading=lazy`），
+             又永远不会在加载完成后撤掉 —— 竖图有 >60% 面积被自己的放大模糊版盖着。 -->
         <div class="avh-shots">
           <template v-if="previews.length">
             <div
               v-for="(shot, index) in previews"
               :key="`${index}#${String(shot).slice(-24)}`"
               class="avh-shot"
-              :class="{ 'avh-shot--blur': !!shot }"
-              :style="shotStyle(shot)"
               role="button"
               tabindex="0"
               :aria-label="`查看第 ${index + 1} 张预览图`"
               @click="openShot(index)"
-              @keydown.enter.prevent="openShot(index)"
-              @keydown.space.prevent="openShot(index)"
+              @keydown.enter.self.prevent="openShot(index)"
+              @keydown.space.self.prevent="openShot(index)"
             >
-              <Thumb variant="plain" :src="shot" alt="预览图" :plugin-id="pluginId" />
-              <div v-if="!shot" class="avh-shot__noimg">预览图加载失败</div>
+              <Thumb
+                variant="plain"
+                :src="shot"
+                alt="预览图"
+                :plugin-id="pluginId"
+                :lazy="false"
+                :defer="!shotAllowed[index]"
+                :retry-nonce="shotNonce[index] || 0"
+                retryable
+                @loaded="onShotLoaded(index)"
+                @failed="onShotFailed(index)"
+              />
             </div>
           </template>
           <span v-else class="avh-hint">该片没有预览图</span>
@@ -2065,7 +2151,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
     </div>
 
     <!-- 图片灯箱（老 `window.AVH.openLb`） -->
-    <Lightbox ref="lightbox" />
+    <Lightbox ref="lightbox" @loaded="onLightboxLoaded" />
 
     <!--
       影片记忆备注小弹窗（影片记忆 §5.2）：可选一句简短备注，一键直标也行。
@@ -2635,48 +2721,25 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   margin-top: 6px;
 }
 
-/* 老 `.shot`：固定 16:9 格子 + `::before` 同图模糊底 */
+/* 老 `.shot`：固定 16:9 格子；1.1.7 起留白由统一柔和暗底承担（不再垫同图模糊层） */
 .avh-shot {
   position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
   cursor: zoom-in;
   border-radius: 8px;
-  background: rgba(var(--v-theme-on-surface), 0.12);
+  background: rgba(var(--v-theme-on-surface), 0.1);
 }
 
-.avh-shot--blur::before {
-  content: '';
-  position: absolute;
-  inset: -10px;
-  background-image: var(--bg, none);
-  background-size: cover;
-  background-position: center;
-  filter: blur(16px);
-  opacity: 0.45;
-}
-
-/* 图压在模糊底之上；`Thumb` 里的 img 默认 `object-fit:cover`，这里改成 contain（不裁切） */
+/* 图压在暗底之上；`Thumb` 里的 img 默认 `object-fit:cover`，这里改成 contain（不裁切） */
 .avh-shot :deep(.avh-thumb) {
   position: absolute;
   inset: 0;
-  z-index: 1;
   background: transparent;
 }
 
 .avh-shot :deep(.avh-thumb img) {
   object-fit: contain;
-}
-
-.avh-shot__noimg {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 /* 老 `.mag` 那一行：左内容 + 右「⬇ 下载」 */

@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
-import { T as Thumb } from './Thumb-CEMrOs3I.js';
+import { T as Thumb } from './Thumb-QDPQfNml.js';
 import { u as useEscLayer } from './useEscLayer-DCD9d3z2.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { m as markNoticesSeen } from './noticesSeen-CXMnD16x.js';

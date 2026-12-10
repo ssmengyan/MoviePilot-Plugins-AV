@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { a as accessibleLabel } from './a11y-e1dxR9Vy.js';
-import { T as Thumb } from './Thumb-CEMrOs3I.js';
+import { T as Thumb } from './Thumb-QDPQfNml.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';

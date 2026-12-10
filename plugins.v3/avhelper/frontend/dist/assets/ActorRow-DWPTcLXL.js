@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { a as accessibleLabel } from './a11y-e1dxR9Vy.js';
 import { s as splitActorName } from './actorName-Dwo9_xIK.js';
-import { T as Thumb } from './Thumb-CEMrOs3I.js';
+import { T as Thumb } from './Thumb-QDPQfNml.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');

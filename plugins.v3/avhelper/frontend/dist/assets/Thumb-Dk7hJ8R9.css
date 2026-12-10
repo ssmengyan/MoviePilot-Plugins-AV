@@ -1,6 +1,6 @@
 
 /* 占位与外层尺寸都由使用方决定：这里只保证"图铺满 + 占位居中"两条老规则。 */
-.avh-thumb[data-v-4bcb1dcc] {
+.avh-thumb[data-v-0cfdb651] {
   position: relative;
   overflow: hidden;
   background: rgba(var(--v-theme-on-surface), 0.08);
@@ -13,7 +13,7 @@
  * 因此淡入不会留下空白块；`loaded` 由 `@load` 与挂载时的 `complete` 判定共同置位，
  * 缓存命中那一帧不会因为事件已经过去而停在透明状态。
  */
-.avh-thumb img[data-v-4bcb1dcc] {
+.avh-thumb img[data-v-0cfdb651] {
   display: block;
   width: 100%;
   height: 100%;
@@ -21,12 +21,12 @@
   opacity: 0;
   transition: opacity 0.22s ease;
 }
-.avh-thumb img.avh-thumb__img--loaded[data-v-4bcb1dcc] {
+.avh-thumb img.avh-thumb__img--loaded[data-v-0cfdb651] {
   opacity: 1;
 }
 
 /* `.film .pic`：作品史封面是竖版标准封面，必须 contain，否则会被裁掉大半。 */
-.avh-thumb--film img[data-v-4bcb1dcc] {
+.avh-thumb--film img[data-v-0cfdb651] {
   object-fit: contain;
 }
 
@@ -44,13 +44,13 @@
  * 对竖图图源无副作用：「已入库的番号」栏的行只有 `thumb`（147×200），比例比盒子更窄，
  * 缩放由宽度决定、横向本就不溢出，这一条对它等于没写。
  */
-.avh-thumb--thumb img[data-v-4bcb1dcc] {
+.avh-thumb--thumb img[data-v-0cfdb651] {
   object-position: 100% 50%;
 }
-.avh-thumb--av img[data-v-4bcb1dcc] {
+.avh-thumb--av img[data-v-0cfdb651] {
   border-radius: 50%;
 }
-.avh-thumb__noimg[data-v-4bcb1dcc] {
+.avh-thumb__noimg[data-v-0cfdb651] {
   position: absolute;
   inset: 0;
   display: flex;
@@ -62,7 +62,26 @@
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
+/* 失败态：文案 + 「↻ 重试」上下排（160px 高的预览格里也放得下） */
+.avh-thumb__noimg--failed[data-v-0cfdb651] {
+  flex-direction: column;
+  gap: 6px;
+}
+.avh-thumb__retry[data-v-0cfdb651] {
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgb(var(--v-theme-on-surface));
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  border: 0;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.avh-thumb__retry[data-v-0cfdb651]:hover {
+  background: rgba(var(--v-theme-on-surface), 0.2);
+}
+
 /* 任务/下载队列的小封面（`.tposter .noimg`）：字号更小 */
-.avh-thumb--tposter .avh-thumb__noimg[data-v-4bcb1dcc] {
+.avh-thumb--tposter .avh-thumb__noimg[data-v-0cfdb651] {
   font-size: 11px;
 }

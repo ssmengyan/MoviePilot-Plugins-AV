@@ -22,13 +22,16 @@
 
 import contextlib
 import hashlib
+import http.client
 import os
+import random
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Iterator, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, Optional, Tuple
 
 from . import paths
 
@@ -116,6 +119,39 @@ PLAIN_MAGIC = (b"\xff\xd8", b"RIFF", b"\x89PNG\r\n\x1a\n", b"GIF8")
 #: Emby 原图直取的超时与文件名前缀（缓存键要能和 URL 图的 sha1 区分开）。
 EMBY_TIMEOUT = 20
 EMBY_CACHE_PREFIX = "emby-"
+
+# ---------------------------------------------------------------------------
+# 上游瞬断与错误分档（1.1.7）
+#
+# 实测（2026-12-10，SNOS-494 的 11 张预览图）：JavDB 图床 `tp.mllsh.com` 在 **TLS 握手阶段**
+# 高比例瞬断 —— 走软路由代理 5 次里 4 次抛 `SSL: UNEXPECTED_EOF_WHILE_READING`，容器直连 5 次
+# 里 3 次 `Connection reset by peer`，而**单次失败只耗 10~20ms**。老实现 0 重试且把所有异常一律
+# 吞成 `None` → 端点回 `404` → 前端把「瞬断」当成「这张图不存在」永久锁死。
+# 所以这一层分两件事：① 瞬断自己重试几次；② 耗尽后仍失败要能与「真没有」区分开。
+# ---------------------------------------------------------------------------
+
+#: 上游单次请求超时（秒）。长图 2~6MB 经软路由代理实测 2~6s，15s 富余；老值 45s 会让一条
+#: 死连接把 `/img` 的并发槽钉死三刻钟。
+UPSTREAM_TIMEOUT = 15
+
+#: 内部重试次数（**不含**首次）：最多打 1 + 2 = 3 次上游。
+UPSTREAM_RETRIES = 2
+
+#: 每次重试前的基准等待（秒）；实际等待再叠 ±25% jitter，避免 11 张图同时回退成脉冲。
+UPSTREAM_RETRY_DELAYS = (0.2, 0.5)
+
+#: 上游这些状态码算「瞬态」（网关/限流），重试；404/410 才是真没有，4xx 其余不重试。
+UPSTREAM_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+#: `last_fetch_error()` 的三个取值：`""` 无错（含成功与缓存命中）、`"not_found"` 上游真没有、
+#: `"upstream_error"` 重试耗尽仍失败（端点据此回 `502` 而不是 `404`）。
+FETCH_OK = ""
+FETCH_NOT_FOUND = "not_found"
+FETCH_UPSTREAM_ERROR = "upstream_error"
+
+#: 最近一次 `fetch()` 的结果（线程本地：`/img` 是同步端点，一个线程处理一个请求）。
+#: `api_img()` 用它把 `None` 分成 `502` 与 `404` 两种响应。
+_FETCH_STATE = threading.local()
 
 #: host 允许的字符集（字母数字、点、连字符）——挡住 IPv6 字面量、空白、下划线等怪 host。
 _HOSTNAME_RE = re.compile(r"^[a-z0-9]([a-z0-9.\-]*[a-z0-9])?$")
@@ -650,36 +686,168 @@ def _headers(url: str) -> Dict[str, str]:
     return headers
 
 
-def fetch(url: str, proxy: str = PROXY) -> Optional[bytes]:
+def _set_fetch_error(kind: str) -> None:
+    """记下本次 `fetch()` 的结果（线程本地；成功与缓存命中记 `""`）。"""
+    _FETCH_STATE.error = kind
+
+
+def clear_fetch_error() -> None:
+    """把本线程的结论清成「无错」。
+
+    `api_img()` 在回源前先清一次：单测会 monkeypatch 掉 `fetch()`，那时线程本地里可能还留着
+    上一次真实调用的旧结论，不清就会把一次真正的 404 误报成 502。
+    """
+    _set_fetch_error(FETCH_OK)
+
+
+def last_fetch_error() -> str:
+    """本线程最近一次 `fetch()` 的结果：`""` / `"not_found"` / `"upstream_error"`。
+
+    没被真实 `fetch()` 写过时回 `"not_found"`：那是「取不到」的保守口径（端点回 404），
+    也让被 monkeypatch 的既有单测保持原样。注意区分「没写过」（`None`）与「写过空串」——
+    后者是成功，不能当成「没写过」再用保守值顶上去。
+    """
+    value = getattr(_FETCH_STATE, "error", None)
+    return FETCH_NOT_FOUND if value is None else str(value)
+
+
+def _is_retryable_exc(exc: BaseException) -> bool:
+    """这个异常算不算「上游瞬断」（值得退避后重来一次）。
+
+    `HTTPError` 是 `URLError` 的子类、`URLError` 又是 `OSError` 的子类，所以要先判状态码，
+    否则「上游 404」会被当成瞬断白重试 3 次。`http.client.HTTPException`（`BadStatusLine` /
+    `RemoteDisconnected` 的基类之一）不是 `OSError`，单独列。
+    """
+    if isinstance(exc, urllib.error.HTTPError):
+        return int(getattr(exc, "code", 0) or 0) in UPSTREAM_RETRY_STATUSES
+    return isinstance(exc, (OSError, http.client.HTTPException))
+
+
+def _retry_delay(attempt: int, rand: Callable[[], float] = random.random) -> float:
+    """第 `attempt` 次重试（从 0 起）前的等待秒数：基准 × (1 ± 25% jitter)。"""
+    base = float(UPSTREAM_RETRY_DELAYS[min(attempt, len(UPSTREAM_RETRY_DELAYS) - 1)])
+    return max(0.0, base + (rand() * 2.0 - 1.0) * 0.25 * base)
+
+
+def _read_cache(path: str) -> Optional[bytes]:
+    """读磁盘缓存；读失败就当没缓存（往下走网络），不把异常抛给端点。"""
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except Exception:
+        return None
+
+
+class _Inflight:
+    """同一 URL 的一次在途回源（`fetch()` 的单飞票）。
+
+    抽屉里同一张图会被「网格缩略图」与「灯箱大图」同时请求；没有单飞时两路各占一个并发槽、
+    各打一次上游，而图床本来就在瞬断。后来者在这里等第一位写完，直接复用同一份字节。
+    """
+
+    __slots__ = ("data", "done", "error")
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.data: Optional[bytes] = None
+        self.error: str = FETCH_NOT_FOUND
+
+
+_INFLIGHT_LOCK = threading.Lock()
+#: `{缓存文件路径: 在途票}` —— 用缓存路径做键，`http://` 与升级后的 `https://` 合成同一张票。
+_INFLIGHT: Dict[str, _Inflight] = {}
+#: 后来者最多等这么久（首次 + 2 次重试 × 单次超时 + 退避余量），不会无限挂住。
+_INFLIGHT_WAIT = UPSTREAM_TIMEOUT * (1 + UPSTREAM_RETRIES) + 5
+
+
+def _inflight_join(path: str) -> Tuple[bool, _Inflight]:
+    """登记一次回源；返回「我是不是第一位」与那张票。"""
+    with _INFLIGHT_LOCK:
+        ticket = _INFLIGHT.get(path)
+        if ticket is not None:
+            return False, ticket
+        ticket = _Inflight()
+        _INFLIGHT[path] = ticket
+        return True, ticket
+
+
+def _inflight_done(path: str, ticket: _Inflight, data: Optional[bytes], error: str) -> None:
+    """第一位交付结果：**先摘票再唤醒**，后来者拿到的一定是完整结果而不是半截。"""
+    ticket.data = data
+    ticket.error = error
+    with _INFLIGHT_LOCK:
+        if _INFLIGHT.get(path) is ticket:
+            _INFLIGHT.pop(path, None)
+    ticket.done.set()
+
+
+def _inflight_wait(ticket: _Inflight) -> Optional[bytes]:
+    """后来者：等第一位的字节（不重复打上游、也不再申请并发槽）。"""
+    ticket.done.wait(_INFLIGHT_WAIT)
+    _set_fetch_error(ticket.error)
+    return ticket.data
+
+
+def _download(url: str, proxy: str, sleep: Callable[[float], Any]) -> Optional[bytes]:
+    """回源（最多 `1 + UPSTREAM_RETRIES` 次）；失败原因写进线程本地后再返回 `None`。"""
+    for attempt in range(1 + UPSTREAM_RETRIES):
+        if attempt:
+            sleep(_retry_delay(attempt - 1))
+        try:
+            req = urllib.request.Request(url, headers=_headers(url))
+            with _open(req, proxy=proxy, timeout=UPSTREAM_TIMEOUT) as resp:
+                raw = _read_limited(resp)
+        except Exception as exc:                 # 网络层什么都可能抛，按可重试与否分档
+            if _is_retryable_exc(exc):
+                continue                         # 瞬断（TLS EOF / reset / 超时 / 网关 5xx）
+            _set_fetch_error(FETCH_NOT_FOUND)    # 上游明确不给（404/410/403…）
+            return None
+        if raw is None:                          # 超过 MAX_IMAGE_BYTES：放弃，别缓存半截超大文件
+            _set_fetch_error(FETCH_NOT_FOUND)
+            return None
+        data = unwrap(raw)
+        if len(data) < 2 or not is_plain_image(data):
+            _set_fetch_error(FETCH_NOT_FOUND)    # 拿回来的是 HTML 错误页之类，不是图
+            return None
+        _set_fetch_error(FETCH_OK)
+        return data
+    _set_fetch_error(FETCH_UPSTREAM_ERROR)       # 重试耗尽仍是瞬断
+    return None
+
+
+def fetch(url: str, proxy: str = PROXY, *,
+          sleep: Callable[[float], Any] = time.sleep) -> Optional[bytes]:
     """取图并返回解包后的图片字节；命中缓存直接读文件。失败返回 None。
 
     `proxy` 留空即直连（不再套一层空代理，否则 urllib 会拿空串当代理地址报错）。
     白名单域的 `http://` 会先升级成 `https://`（MetaTube/javtxt 给的 DMM 图是 http）。
+    `sleep` 只给单测注入零等待用（关键字可选，调用方一律不传）。
+
+    失败原因从这里查：`last_fetch_error()`（线程本地，见该函数）。
     """
+    _set_fetch_error(FETCH_OK)
     url = _normalize(url)
     if not is_allowed(url):
+        _set_fetch_error(FETCH_NOT_FOUND)
         return None
     path = _cache_path(url)
-    if os.path.exists(path):
-        try:
-            with open(path, "rb") as f:
-                return f.read()
-        except Exception:
-            pass                          # 缓存读失败就当没缓存，往下走网络
+    data = _read_cache(path)
+    if data is not None:
+        return data                           # 缓存读失败就当没缓存，往下走网络
+    leader, ticket = _inflight_join(path)
+    if not leader:
+        return _inflight_wait(ticket)
+    data = None
     try:
-        req = urllib.request.Request(url, headers=_headers(url))
-        with _open(req, proxy=proxy, timeout=45) as resp:
-            raw = _read_limited(resp)
-    except Exception:
-        return None
-    if raw is None:                        # 超过 MAX_IMAGE_BYTES：放弃，别缓存半截超大文件
-        return None
-    data = unwrap(raw)
-    if len(data) < 2 or not is_plain_image(data):
-        return None
-    if cache_write_ok(len(data)):
-        _store(path, data)
-    # 预算用满时**照常回图、只是不落盘**：宁可多回一次源，也不让匿名刷图把卷写满
+        data = _download(url, proxy=proxy, sleep=sleep)
+        error = FETCH_OK if data is not None else last_fetch_error()
+        if data is not None and cache_write_ok(len(data)):
+            _store(path, data)
+        # 预算用满时**照常回图、只是不落盘**：宁可多回一次源，也不让匿名刷图把卷写满
+    except BaseException:                     # pragma: no cover - 防御：异常也要放走后来者
+        _inflight_done(path, ticket, None, FETCH_UPSTREAM_ERROR)
+        raise
+    _inflight_done(path, ticket, data, error)
     return data
 
 

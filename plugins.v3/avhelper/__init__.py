@@ -213,7 +213,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "1.1.6"
+    plugin_version = "1.1.7"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -2553,18 +2553,23 @@ class AVHelper(_PluginBase):
 
         `e` / `s` 是签名参数（`e`=过期秒，`s`=签名），由 `emby_image_url()` 生成，
         前端从不自己拼 `?emby=` 地址。
+
+        取不到图时的错误分档（1.1.7）：上游瞬断重试耗尽 → **502**；上游真没有 / 白名单外 /
+        非法入参 → **404**；签名过期 → **403**；限流与并发槽满 → **429**。后三者与 502 都带
+        `Cache-Control: no-store`，前端 `Thumb.vue` 据此决定「退避重试」还是「直接放弃」。
         """
         target = str(emby_person or emby or "").strip()
         kind = ""
         if target:
             if not imgproxy.image_id_ok(target):
-                return Response(status_code=404)
+                return _img_refusal(404, "invalid image id", **{"Cache-Control": "no-store"})
             kind = imgproxy.normalize_image_type(type)
             if not kind:
-                return Response(status_code=404)
+                return _img_refusal(404, "invalid image type", **{"Cache-Control": "no-store"})
             if not imgsign.verify(target, kind, e, s):
                 self._note_img_sign_failure()
-                return _img_refusal(403, "image signature invalid or expired")
+                return _img_refusal(403, "image signature invalid or expired",
+                                    **{"Cache-Control": "no-store"})
             cache_control = "public, no-cache"
         else:
             cache_control = "public, max-age=86400"
@@ -2585,6 +2590,8 @@ class AVHelper(_PluginBase):
         def _fetch() -> Optional[bytes]:
             """真正的取图（缓存未命中时才会出网）。"""
             if not target:
+                # 先清掉本线程上一次的结论：`fetch()` 被替身换掉时也能落回 404 而不是误报 502。
+                imgproxy.clear_fetch_error()
                 return imgproxy.fetch(url or "", proxy=self._proxy)
             server_type, host, apikey = self._media_conn()
             if not (host and apikey):
@@ -2601,7 +2608,12 @@ class AVHelper(_PluginBase):
         else:
             blob = _fetch()
         if blob is None:
-            return Response(status_code=404)
+            # 错误分档（1.1.7）：上游瞬断重试耗尽回 502，前端据此自动退避重试；
+            # 真失败（白名单外 / 上游 404 / 非法入参）仍是 404，前端不白重试。
+            if not target and imgproxy.last_fetch_error() == imgproxy.FETCH_UPSTREAM_ERROR:
+                return _img_refusal(502, "upstream image fetch failed",
+                                    **{"Cache-Control": "no-store"})
+            return _img_refusal(404, "image not found", **{"Cache-Control": "no-store"})
         # 落盘之后再看一次 stat：命中缓存时它与上面的探针一致；首次抓取也能直接给出同口径 ETag。
         etag = imgproxy.cached_etag(
             url="" if target else url, emby_id=target, img_type=kind,

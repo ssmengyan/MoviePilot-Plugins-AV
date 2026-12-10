@@ -13,6 +13,7 @@
 import inspect
 import json
 import os
+import urllib.error
 import urllib.parse
 from pathlib import Path
 
@@ -387,3 +388,107 @@ class TestRouteWiring:
         assert model["img_rate_limit"] == api_mod.imgproxy.IMG_RATE_DEFAULT
         assert model["img_concurrency"] == api_mod.imgproxy.IMG_CONCURRENCY_DEFAULT
 
+
+
+# ---------------------------------------------------------------------------
+# F. 取图失败的错误分档（1.1.7）
+#
+# 1.1.6 把所有取不到的图一律回 404，前端于是把「图床 TLS 瞬断」当成「这张图不存在」永久锁死
+# （实测 11 张预览图里 4~5 张永远空着，单独重开灯箱又能出来）。现在的口径：
+#   上游瞬断重试耗尽 → 502；上游真没有 / 白名单外 / 非法入参 → 404；签名过期 → 403。
+# 三者都带 `Cache-Control: no-store`，前端据此决定重试还是放弃。
+# ---------------------------------------------------------------------------
+
+SAMPLE_URL = "https://tp.mllsh.com/rhe951l4q/samples/zn/ZN84d8_l_0.jpg"
+
+
+class _AlwaysResets:
+    """每次回源都抛连接瞬断（`tp.mllsh.com` 的实测形态），并记下打了几次。"""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        raise ConnectionResetError(104, "Connection reset by peer")
+
+
+class _Always404:
+    """上游真 404（图床说这张没有）：不应重试。"""
+
+    def __init__(self, url):
+        self.url = url
+        self.calls = 0
+
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        raise urllib.error.HTTPError(self.url, 404, "Not Found", {}, None)
+
+
+class TestUpstreamErrorTier:
+    def _no_backoff(self, imgproxy_mod, monkeypatch):
+        monkeypatch.setattr(imgproxy_mod, "_retry_delay", lambda attempt, rand=None: 0)
+
+    def test_upstream_exhausted_returns_502_no_store(self, plugin, imgproxy_mod, sandbox_paths,
+                                                    monkeypatch):
+        self._no_backoff(imgproxy_mod, monkeypatch)
+        http = _AlwaysResets()
+        monkeypatch.setattr(imgproxy_mod, "_open", http)
+        response = plugin.api_img(ip_req("203.0.113.20"), url=SAMPLE_URL)
+        assert http.calls == 1 + imgproxy_mod.UPSTREAM_RETRIES      # 首次 + 2 次重试
+        assert response.status_code == 502
+        assert response.headers.get("cache-control") == "no-store"
+        assert response.headers.get("x-content-type-options") == "nosniff"
+
+    def test_upstream_real_404_is_not_502(self, plugin, imgproxy_mod, sandbox_paths, monkeypatch):
+        http = _Always404(SAMPLE_URL)
+        monkeypatch.setattr(imgproxy_mod, "_open", http)
+        response = plugin.api_img(ip_req("203.0.113.21"), url=SAMPLE_URL)
+        assert http.calls == 1                                     # 上游 404 不重试
+        assert response.status_code == 404
+        assert response.headers.get("cache-control") == "no-store"
+
+    def test_upstream_retry_can_recover(self, plugin, imgproxy_mod, sandbox_paths, monkeypatch):
+        """第一次瞬断、第二次成功：端点在同一个请求里就把图回出去（前端根本看不到错误）。"""
+        self._no_backoff(imgproxy_mod, monkeypatch)
+        calls = []
+
+        def flaky(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError("UNEXPECTED_EOF_WHILE_READING")
+            return _Resp(JPEG)
+
+        monkeypatch.setattr(imgproxy_mod, "_open", flaky)
+        response = plugin.api_img(ip_req("203.0.113.22"), url=SAMPLE_URL)
+        assert len(calls) == 2
+        assert response.status_code == 200
+        assert response.body == JPEG
+
+    def test_signature_403_and_bad_id_404_carry_no_store(self, plugin, api_mod, imgproxy_mod,
+                                                         monkeypatch):
+        monkeypatch.setattr(imgproxy_mod, "emby_image", lambda *args, **kwargs: JPEG)
+        use_emby(plugin)
+        stale_exp, stale_sig = api_mod.imgsign.params("12598", "Primary", now=86400 * 20000 + 10)
+        expired = plugin.api_img(img_req(), emby="12598", type="Primary", e=stale_exp, s=stale_sig)
+        assert expired.status_code == 403
+        assert expired.headers.get("cache-control") == "no-store"
+        assert plugin.api_img(img_req(), emby="../../etc/passwd").status_code == 404
+        bad_id = plugin.api_img(img_req(), emby="../../etc/passwd")
+        assert bad_id.headers.get("cache-control") == "no-store"
+        assert bad_id.headers.get("x-content-type-options") == "nosniff"
+
+    def test_url_branch_404_carries_no_store(self, plugin, imgproxy_mod, sandbox_paths,
+                                             monkeypatch):
+        monkeypatch.setattr(imgproxy_mod, "_open", _Always404(SAMPLE_URL))
+        response = plugin.api_img(img_req(), url=SAMPLE_URL)
+        assert response.status_code == 404
+        assert response.headers.get("cache-control") == "no-store"
+
+    def test_monkeypatched_fetch_still_reports_404(self, plugin, imgproxy_mod, sandbox_paths,
+                                                   monkeypatch):
+        """既有单测把 `fetch()` 整个换掉时，线程本地里不能残留上一条「瞬时失败」结论。"""
+        imgproxy_mod._set_fetch_error(imgproxy_mod.FETCH_UPSTREAM_ERROR)
+        monkeypatch.setattr(imgproxy_mod, "fetch", lambda url, proxy="": None)
+        response = plugin.api_img(ip_req("203.0.113.23"), url=SAMPLE_URL)
+        assert response.status_code == 404

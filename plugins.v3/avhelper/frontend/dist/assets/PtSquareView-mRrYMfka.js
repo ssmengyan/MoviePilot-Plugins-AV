@@ -5,7 +5,7 @@ import { B as BackToTop } from './BackToTop-eioH5Qmq.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-COfMu03l.js';
-import { T as Thumb } from './Thumb-CEMrOs3I.js';
+import { T as Thumb } from './Thumb-QDPQfNml.js';
 import { q as queueMissingThumbs, f as filledThumbs } from './common-C2AaNZCh.js';
 import { p as pushBottomToast } from './bottomToast-C087uttk.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';

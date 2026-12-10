@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
-import { N as NumCard } from './NumCard-jHYRyZ4D.js';
+import { N as NumCard } from './NumCard-BwRHgo0Y.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-COfMu03l.js';
 import { a as createDetailPrefetcher } from './prefetchDetail-DW8O6dPH.js';
 import { c as createLibraryRefresher } from './libraryRefresh-3K6Ka3Tp.js';

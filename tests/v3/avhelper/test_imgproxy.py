@@ -385,11 +385,15 @@ def test_fetch_upgrades_dmm_http(imgproxy, cache_root, monkeypatch):
 
 
 def test_fetch_rejects_non_image_and_http_errors(imgproxy, cache_root, monkeypatch):
+    """非图片正文 / 网络异常都算取不到；网络异常会内部重试 2 次（1.1.7），这里把等待清零。"""
     html = b"<!DOCTYPE html><html>403</html>"
     monkeypatch.setattr(imgproxy, "_open", _FakeHTTP(html))
     assert imgproxy.fetch("https://tp.spfcas.com/x.jpg") is None
-    monkeypatch.setattr(imgproxy, "_open", _FakeHTTP(OSError("boom")))
+    _waits(imgproxy, monkeypatch)
+    monkeypatch.setattr(imgproxy, "_open",
+                        _FakeHTTP(OSError("boom"), OSError("boom"), OSError("boom")))
     assert imgproxy.fetch("https://tp.spfcas.com/y.jpg") is None
+    assert imgproxy.last_fetch_error() == "upstream_error"
 
 
 def test_fetch_passes_proxy(imgproxy, cache_root, monkeypatch):
@@ -673,3 +677,173 @@ def test_mteam_cover_allowed_with_dedicated_referer(imgproxy):
 ])
 def test_unknown_image_hosts_rejected(imgproxy, url):
     assert imgproxy.is_allowed(url) is False
+
+
+# ---------------------------------------------------------------------------
+# 七、上游瞬断：内部重试与错误分档（1.1.7）
+#
+# 实测背景（2026-12-10，SNOS-494 的 11 张预览图）：`tp.mllsh.com` 在 TLS 握手阶段高比例瞬断
+# —— 走软路由代理 5 次里 4 次抛 `SSL: UNEXPECTED_EOF_WHILE_READING`，容器直连 5 次里 3 次
+# `Connection reset by peer`，而单次失败只耗 10~20ms。老实现 0 重试且一律吞成 `None`
+# → 端点回 404 → 前端把瞬断当成「这张图不存在」永久锁死。
+# ---------------------------------------------------------------------------
+
+#: 实测的两种瞬断异常形态（一个 TLS EOF、一个连接被重置）。
+TLS_EOF = OSError("UNEXPECTED_EOF_WHILE_READING")
+RESET = ConnectionResetError(104, "Connection reset by peer")
+
+
+def _waits(imgproxy, monkeypatch):
+    """把内部退避换成记账：单测里要验「等了几次、等了多久」，但一秒都不真睡。"""
+    recorded = []
+    monkeypatch.setattr(imgproxy, "_retry_delay", lambda attempt, rand=None: recorded.append(attempt) or 0)
+    return recorded
+
+
+class _HTTP:
+    """按脚本回 `HTTPError` 的小工具（`_FakeHTTP` 只认 Exception 实例，这里要带状态码）。"""
+
+    def __init__(self, status, url):
+        self.status = status
+        self.url = url
+        self.calls = []
+
+    def __call__(self, req, *args, **kwargs):
+        self.calls.append(getattr(req, "full_url", self.url))
+        raise imgproxy_http_error(self.url, self.status)
+
+
+def imgproxy_http_error(url, status):
+    """构造一个带状态码的 `HTTPError`（`fp` 给 None 就够，本模块不读它）。"""
+    import urllib.error
+
+    return urllib.error.HTTPError(url, status, "boom", {}, None)
+
+
+def test_fetch_retries_transient_tls_eof_and_succeeds(imgproxy, cache_root, monkeypatch):
+    """前两次 TLS 瞬断、第三次成功：仍要落盘，`last_fetch_error()` 必须回到空。"""
+    waits = _waits(imgproxy, monkeypatch)
+    jpeg = b"\xff\xd8\xff\xdb" + b"\x0e" * 32
+    http = _FakeHTTP(urllib_error(imgproxy, TLS_EOF), urllib_error(imgproxy, TLS_EOF), jpeg)
+    monkeypatch.setattr(imgproxy, "_open", http)
+
+    assert imgproxy.fetch("https://tp.mllsh.com/rhe951l4q/samples/zn/x_l_0.jpg") == jpeg
+    assert len(http.calls) == 3              # 1 次首次 + 2 次重试
+    assert waits == [0, 1]                   # 两次重试各退避一次（间隔由 _retry_delay 给）
+    assert imgproxy.last_fetch_error() == ""
+    assert imgproxy.cached("https://tp.mllsh.com/rhe951l4q/samples/zn/x_l_0.jpg") is True
+
+
+def urllib_error(imgproxy, exc):
+    """`urllib` 的网络异常包一层 `URLError`（真实形态就是 `URLError: <urlopen error ...>`）。"""
+    return imgproxy.urllib.error.URLError(exc)
+
+
+def test_fetch_exhausts_retries_and_marks_upstream_error(imgproxy, cache_root, monkeypatch):
+    """连续三次连接被重置：返回 `None` 且标 `upstream_error`（端点据此回 502，不再伪装 404）。"""
+    waits = _waits(imgproxy, monkeypatch)
+    http = _FakeHTTP(urllib_error(imgproxy, RESET), urllib_error(imgproxy, RESET),
+                     urllib_error(imgproxy, RESET))
+    monkeypatch.setattr(imgproxy, "_open", http)
+
+    assert imgproxy.fetch("https://tp.mllsh.com/rhe951l4q/samples/zn/y_l_1.jpg") is None
+    assert len(http.calls) == 1 + imgproxy.UPSTREAM_RETRIES == 3
+    assert waits == [0, 1]
+    assert imgproxy.last_fetch_error() == "upstream_error"
+
+
+def test_fetch_does_not_retry_upstream_404(imgproxy, cache_root, monkeypatch):
+    """上游真 404：只打一次，标 `not_found`（重试只会白烧图床与我方限流额度）。"""
+    waits = _waits(imgproxy, monkeypatch)
+    http = _HTTP(404, "https://tp.mllsh.com/rhe951l4q/samples/zn/gone_l_2.jpg")
+    monkeypatch.setattr(imgproxy, "_open", http)
+
+    assert imgproxy.fetch("https://tp.mllsh.com/rhe951l4q/samples/zn/gone_l_2.jpg") is None
+    assert len(http.calls) == 1
+    assert waits == []
+    assert imgproxy.last_fetch_error() == "not_found"
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_fetch_retries_upstream_transient_statuses(imgproxy, cache_root, monkeypatch, status):
+    """上游 429/5xx 算瞬态：退避一次后成功即返回，`last_fetch_error()` 回到空。"""
+    _waits(imgproxy, monkeypatch)
+    jpeg = b"\xff\xd8\xff\xdb" + b"\x0f" * 16
+    url = "https://tp.mllsh.com/rhe951l4q/samples/zn/z_l_%d.jpg" % status
+    http = _FakeHTTP(imgproxy_http_error(url, status), jpeg)
+    monkeypatch.setattr(imgproxy, "_open", http)
+
+    assert imgproxy.fetch(url) == jpeg
+    assert len(http.calls) == 2
+    assert imgproxy.last_fetch_error() == ""
+
+
+def test_fetch_uses_short_upstream_timeout(imgproxy, cache_root, monkeypatch):
+    """单次上游超时收到 15s：45s 会让一条死连接把 `/img` 的并发槽钉死三刻钟。"""
+    jpeg = b"\xff\xd8\xff\xdb" + b"\x10" * 16
+    http = _FakeHTTP(jpeg)
+    monkeypatch.setattr(imgproxy, "_open", http)
+    imgproxy.fetch("https://tp.spfcas.com/timeout.jpg")
+    assert http.calls[0]["timeout"] == imgproxy.UPSTREAM_TIMEOUT == 15
+
+
+def test_fetch_non_image_body_is_not_retried(imgproxy, cache_root, monkeypatch):
+    """拿回来的是 HTML 错误页（不是图）：一次性放弃，标 `not_found`，不重试。"""
+    waits = _waits(imgproxy, monkeypatch)
+    http = _FakeHTTP(b"<!DOCTYPE html><html>403</html>")
+    monkeypatch.setattr(imgproxy, "_open", http)
+    assert imgproxy.fetch("https://tp.spfcas.com/html.jpg") is None
+    assert len(http.calls) == 1
+    assert waits == []
+    assert imgproxy.last_fetch_error() == "not_found"
+
+
+def test_fetch_clears_stale_error_on_success_and_cache_hit(imgproxy, cache_root, monkeypatch):
+    """成功与缓存命中都要把上一条失败结论清掉（否则同一线程的下一次 404 会被误报成 502）。"""
+    monkeypatch.setattr(imgproxy, "_open", _HTTP(404, "https://tp.spfcas.com/a.jpg"))
+    assert imgproxy.fetch("https://tp.spfcas.com/a.jpg") is None
+    assert imgproxy.last_fetch_error() == "not_found"
+
+    jpeg = b"\xff\xd8\xff\xdb" + b"\x11" * 16
+    monkeypatch.setattr(imgproxy, "_open", _FakeHTTP(jpeg))
+    assert imgproxy.fetch("https://tp.spfcas.com/ok.jpg") == jpeg
+    assert imgproxy.last_fetch_error() == ""
+    # 缓存命中（不再出网）同样算「无错」
+    monkeypatch.setattr(imgproxy, "_open", _HTTP(404, "https://tp.spfcas.com/ok.jpg"))
+    assert imgproxy.fetch("https://tp.spfcas.com/ok.jpg") == jpeg
+    assert imgproxy.last_fetch_error() == ""
+
+
+def test_fetch_singleflight_dedups_concurrent_same_url(imgproxy, cache_root, monkeypatch):
+    """同一未缓存 URL 并发两路：上游只打一次，两路拿到同一份字节（省槽、也少一次 TLS 握手）。"""
+    jpeg = b"\xff\xd8\xff\xe0" + b"\x12" * 32
+    gate = threading.Event()
+    calls = []
+
+    def slow_open(req, *args, **kwargs):
+        calls.append(getattr(req, "full_url", ""))
+        gate.wait(2)
+        return _FakeResp(jpeg)
+
+    monkeypatch.setattr(imgproxy, "_open", slow_open)
+    url = "https://tp.mllsh.com/rhe951l4q/covers/qa/dup.jpg"
+    out = {}
+
+    def worker(key):
+        out[key] = imgproxy.fetch(url)
+
+    first = threading.Thread(target=worker, args=("a",))
+    first.start()
+    for _ in range(400):                     # 等第一位真的进到回源阶段
+        if calls:
+            break
+        threading.Event().wait(0.005)
+    second = threading.Thread(target=worker, args=("b",))
+    second.start()
+    threading.Event().wait(0.02)             # 让第二位的票一定落在第一位还没写盘的那段
+    gate.set()
+    first.join(5)
+    second.join(5)
+
+    assert out == {"a": jpeg, "b": jpeg}
+    assert len(calls) == 1

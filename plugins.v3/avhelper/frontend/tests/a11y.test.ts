@@ -168,6 +168,8 @@ describe('可点击卡片/行：role + tabindex + Enter/Space', () => {
       ['NumCard（overlay 重刷按钮 + ▶ 观看链接）', numCardSrc],
       ['PT 广场卡片（下载按钮）', ptSquareSrc],
       ['历史记忆页番号格（直达 Emby 链接）', historySrc],
+      // 1.1.7：预览图格内多了一颗「↻ 重试」按钮，在它上面按 Enter 只能重试，不能开灯箱
+      ['详情预览图（格内 ↻ 重试按钮）', detailDrawerSrc],
     ] as const) {
       const { template } = sfc(src)
       expect(template, name).toContain('@keydown.enter.self.prevent=')

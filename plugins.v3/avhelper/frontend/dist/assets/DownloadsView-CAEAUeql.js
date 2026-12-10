@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { E as EmptyState } from './EmptyState-v-gSJQvE.js';
-import { T as Thumb } from './Thumb-CEMrOs3I.js';
+import { T as Thumb } from './Thumb-QDPQfNml.js';
 import { E as ErrorState } from './ErrorState-ClfMNbBd.js';
 import { u as unwrap, a as apiMessage, h as hostToast, e as errorText } from './usePluginApi-BloxvG9w.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';

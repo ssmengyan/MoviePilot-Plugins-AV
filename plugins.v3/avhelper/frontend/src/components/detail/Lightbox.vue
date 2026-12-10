@@ -74,6 +74,8 @@ const isTallImage = ref(false)
 const emit = defineEmits<{
   /** 关闭（点背景 / Esc / ✕）。 */
   (event: 'closed'): void
+  /** 当前这张真的出图了（载荷 = 地址）：网格里同地址的缩略图据此重挂一次秒出图。 */
+  (event: 'loaded', src: string): void
 }>()
 
 /** 老 `showLb()`：换 src 时把失败标记清掉；切图与重开灯箱同时复位缩放与平移。 */
@@ -142,8 +144,9 @@ function applyTransform(next: { scale: number; pan: Pan }): void {
   panY.value = next.pan.y
 }
 
-/** `@load`：按原始宽高比判定长缩略图。 */
+/** `@load`：按原始宽高比判定长缩略图，并把「这张已经能出图」回传给网格。 */
 function onImgLoad(): void {
+  emit('loaded', list.value[idx.value] || '')
   const element = imgEl.value
   if (!element || !element.naturalWidth) {
     isTallImage.value = false
