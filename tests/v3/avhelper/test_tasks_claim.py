@@ -144,6 +144,151 @@ class TestAtomicClaim:
         assert _state(store, second) == "pushed"
 
 
+class TestDownloadReceipts:
+    def test_pt_and_search_share_torrent_identity(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        engine.plugin.global_rule = _rule
+        rows = []
+        engine._collect(rows, [{"site_name": "馒头", "torrent_id": "42", "title": "IPZZ-961",
+                                "enclosure": "http://site/42", "seeders": 10}], [], _rule())
+        tid = _task(store, cands=rows)
+        ticket = {"number": "IPZZ-961", "cand": dict(_cand(), _torrent_id="42")}
+        assert engine.download_direct(ticket)["ok"]
+        result = engine.download(tid, cid="c0")
+        assert not result["ok"] and "已在下载队列" in result["message"]
+        assert len(chain.calls) == 1 and _state(store, tid) == "await"
+
+    def test_timeout_and_blank_receipt_never_mark_success(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        tid = _task(store)
+
+        def timeout(**kwargs):
+            raise TimeoutError
+
+        chain.download = timeout
+        result = engine.download(tid)
+        assert not result["ok"] and "核对下载器" in result["message"]
+        chain.download = lambda **kwargs: ("qb", "  ", "", "添加下载成功")
+        assert not engine.download(tid)["ok"]
+        assert _state(store, tid) == "await" and not store.kv_get("queue")
+
+    def test_pushed_write_failure_never_returns_to_await(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        tid = _task(store)
+        update = store.task_set_state
+
+        def fail_pushed(tid, state, **kwargs):
+            if state == "pushed":
+                raise OSError("unavailable")
+            return update(tid, state, **kwargs)
+
+        store.task_set_state = fail_pushed
+        result = engine.download(tid)
+        assert result["ok"] and "已受理" in result["message"]
+        assert _state(store, tid) != "await" and store.kv_get("queue")[0]["hash"] == result["hash"]
+        assert not engine.download(tid)["ok"] and len(chain.calls) == 1
+
+    def test_accepted_survives_followup_errors(self, tasks_mod, store_mod, tmp_path, monkeypatch):
+        engine, store, chain, notifier = _engine(tasks_mod, store_mod, tmp_path)
+        tid = _task(store, thumb="")
+
+        def unavailable(*args, **kwargs):
+            raise OSError("unavailable")
+
+        monkeypatch.setattr(engine.plugin, "thumbs_of", unavailable)
+        monkeypatch.setattr(store, "known_add", unavailable)
+        monkeypatch.setattr(notifier, "download_start", unavailable)
+        result = engine.download(tid)
+        assert result["ok"] and result["notice"] is None
+        assert _state(store, tid) == "pushed"
+        assert store.kv_get("queue")[0]["hash"] == result["hash"]
+        assert not engine.download(tid)["ok"] and len(chain.calls) == 1
+
+    def test_queue_retry_never_resubmits(self, tasks_mod, store_mod, tmp_path, monkeypatch):
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        engine.plugin.global_rule = _rule
+        ticket = {"number": "IPZZ-961", "cand": _cand()}
+        original = store.kv_update
+
+        def fail_queue(key, change):
+            if key == "queue":
+                raise OSError("queue unavailable")
+            return original(key, change)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "kv_update", fail_queue)
+            result = engine.download_direct(ticket)
+            assert result["ok"] and "待同步" in result["message"]
+            assert not engine.download_direct(ticket)["ok"]
+        engine._retry_entries()
+        engine._retry_entries()
+        assert len(store.kv_get("queue")) == 1
+        assert store.kv_get("queue")[0]["hash"] == result["hash"]
+        assert not engine.download_direct(ticket)["ok"] and len(chain.calls) == 1
+
+    def test_concurrent_square_and_alternate_version(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        engine.plugin.global_rule = _rule
+        ticket = {"number": "IPZZ-961", "cand": dict(_cand(), _torrent_id="1")}
+        barrier = threading.Barrier(4)
+        results = []
+
+        def click():
+            barrier.wait()
+            results.append(engine.download_direct(ticket))
+
+        threads = [threading.Thread(target=click) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        assert len(results) == 4 and sum(item["ok"] for item in results) == 1
+        assert len(chain.calls) == 1
+        assert "http://site/download" not in str(store.kv_get("queue"))
+        other = dict(_cand(), _torrent_id="2", _enclosure="http://site/download/2")
+        assert engine.download_direct(dict(ticket, cand=other))["ok"]
+        assert len(chain.calls) == 2
+
+    def test_magnet_validates_digest_and_releases_canceled(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        engine.plugin.global_rule = _rule
+        assert not engine.download_magnet("IPZZ-961", "!" + "a" * 40)["ok"]
+        assert engine.download_magnet("IPZZ-961", "A" * 40)["ok"]
+        assert not engine.download_magnet("IPZZ-961", "a" * 40)["ok"]
+        assert len(chain.calls) == 1
+        store.kv_update("queue", lambda rows: [dict(rows[0], state="canceled")])
+        assert engine.download_magnet("IPZZ-961", "a" * 40)["ok"]
+        assert len(chain.calls) == 2
+
+    def test_retry_ledger_preserves_version_and_merges_once(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
+        tid = _task(store, cands=[dict(_cand(), title="IPZZ-961-LTX 中字")])
+        assert engine.download(tid)["ok"]
+        done = store.kv_update("queue", lambda rows: [dict(rows[0], state="done", progress=100)])
+        merged = []
+        engine._wash_after_done = merged.append
+        write = engine._ledger_upsert
+        engine._ledger_upsert = lambda *args, **kwargs: False
+        stamp = engine._flush_done(done)[0]["finished_at"]
+        assert stamp and not merged
+        engine._ledger_upsert = write
+        engine.sync_queue()
+        assert not store.kv_get("queue")
+        engine._flush_done(done)
+        assert len(merged) == len(chain.calls) == 1
+        assert store.download_map()["IPZZ961"]["completed_at"] == stamp
+        assert "AI破解" in store.memory_map()["IPZZ961"]["last_version"]
+
+    def test_stale_done_cannot_finish_canceled_row(self, tasks_mod, store_mod, tmp_path):
+        engine, store, _, _ = _engine(tasks_mod, store_mod, tmp_path)
+        assert engine.download(_task(store))["ok"]
+        done = [dict(store.kv_get("queue")[0], state="done")]
+        store.kv_update("queue", lambda rows: [dict(rows[0], state="canceled")])
+        assert engine._flush_done(done)[0]["state"] == "canceled"
+        assert not store.memory_map()
+        assert store.download_map()["IPZZ961"]["state"] == "downloading"
+
+
 # ------------------------------------------------- A1 收尾：卡在 submitting 的任务
 
 class TestStaleSubmittingRecovery:

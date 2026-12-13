@@ -146,15 +146,16 @@ function dateOf(torrent: PtTorrent): string {
 /** 行内按钮文案。 */
 function rowLabel(torrent: PtTorrent): string {
   const state = props.rowState[String(torrent.token || '')]
-  if (state === 'busy') return '⏳ 提交中…'
-  if (state === 'done') return '✅ 已提交'
-  return '⬇ 下载此条'
+  if (!torrent.token) return '资源不可用'
+  if (state === 'busy') return '提交中'
+  if (state === 'done') return '✓ 已提交'
+  return '下载此版本'
 }
 
 /** 行内按钮是否不可点（提交中与已提交都不再接受点击）。 */
 function rowDisabled(torrent: PtTorrent): boolean {
   const state = props.rowState[String(torrent.token || '')]
-  return state === 'busy' || state === 'done'
+  return !torrent.token || state === 'busy' || state === 'done'
 }
 
 /** 行内按钮提交当前票据与本次投递覆盖。 */
@@ -264,12 +265,13 @@ function submit(torrent: PtTorrent): void {
               <span v-if="torrent.free" class="avh-tag avh-tag--free">{{ torrent.discountLabel || 'FREE' }}</span>
               <span v-if="torrent.spec" class="avh-tag">{{ torrent.spec }}</span>
               <span class="avh-pick__hint">
-                {{ torrent.size || '—' }} · ⬆{{ seedersOf(torrent) }}<template v-if="dateOf(torrent)"> · {{ dateOf(torrent) }}</template>
+                {{ torrent.size || '—' }} · <span :class="{ 'text-warning': torrent.seeders === 0 }">做种 {{ seedersOf(torrent) }}</span><template v-if="dateOf(torrent)"> · {{ dateOf(torrent) }}</template>
               </span>
             </div>
           </div>
           <v-btn
-            variant="outlined"
+            variant="tonal"
+            :color="rowState[torrent.token] === 'done' ? 'success' : 'primary'"
             size="small"
             class="avh-pick__act"
             :loading="rowState[String(torrent.token || '')] === 'busy'"
@@ -391,10 +393,11 @@ function submit(torrent: PtTorrent): void {
 }
 
 .avh-pick__sub {
-  margin-bottom: 5px;
-  font-size: 12.5px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.6;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .avh-pick__meta {
@@ -406,14 +409,23 @@ function submit(torrent: PtTorrent): void {
 }
 
 .avh-pick__hint {
-  font-size: 11.5px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.72);
   font-variant-numeric: tabular-nums;
 }
 
 .avh-pick__act {
   flex: none;
+  min-width: 96px;
+  min-height: 34px;
+  letter-spacing: normal;
   white-space: nowrap;
+}
+
+.avh-pick__act.v-btn--disabled:not(.v-btn--loading) {
+  opacity: 1;
+  color: rgb(var(--v-theme-on-surface)) !important;
+  background-color: rgba(var(--v-theme-on-surface), 0.05);
 }
 
 /* 本次投递设置折条：一行可点区域，展开后是三个紧凑输入 */

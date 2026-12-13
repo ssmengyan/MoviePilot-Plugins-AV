@@ -15,7 +15,7 @@
  * 不读取浏览器保存的旧版删除偏好。所有在库资源默认保留。
  */
 import { reactive, ref } from 'vue'
-import { errorText, unwrap, type PluginApi } from './usePluginApi'
+import { unwrap, type PluginApi } from './usePluginApi'
 import type { DeliveryOverride } from './settingsModel'
 import { CACHE_LIMITS, registerCache, scopedKey, setBounded, unscopedKey } from './cacheScope'
 
@@ -235,6 +235,7 @@ export const squareTable = {
 export function clearPtSquareCaches(): void {
   pageStore.clear()
   tableStore.clear()
+  submitted.clear()
 }
 
 registerCache('pt-square', clearPtSquareCaches)
@@ -398,6 +399,22 @@ export function squareOf(number: unknown): PtSquareSnapshot | null {
   return squareTable.get(key) || null
 }
 
+// 同一资源在卡片、选种弹窗和详情里共用提交状态，刷新只清已完成的记录。
+const submitting = reactive(new Set<string>())
+const submitted = reactive(new Map<string, true>())
+
+export function ptDownloadState(token?: string): 'busy' | 'done' | undefined {
+  const key = scopedKey(token)
+  if (submitting.has(key)) return 'busy'
+  if (submitted.has(key)) return 'done'
+}
+
+export function resetPtSubmitted(): void {
+  for (const key of submitted.keys()) {
+    if (key === scopedKey(unscopedKey(key))) submitted.delete(key)
+  }
+}
+
 /** 一次直下提交的归一结果。 */
 export interface PtDownloadResult {
   ok: boolean
@@ -439,20 +456,31 @@ export async function submitPtDownload(
   if (!client || typeof client.post !== 'function') {
     return { ok: false, message: '宿主请求器不可用', data: {} }
   }
-  let raw: any
+  const key = scopedKey(ticket)
+  if (submitting.has(key) || submitted.has(key)) {
+    return { ok: false, message: submitting.has(key) ? '正在提交，请稍候' : '该资源已提交', data: {} }
+  }
+  const uncertain = '未收到明确回执，请先核对下载器，避免重复提交'
+  submitting.add(key)
   try {
-    raw = await client.post('plugin/pt-square/download', {
+    const raw: any = await client.post('plugin/pt-square/download', {
       token: ticket,
       washMode: washMode ? 'merge' : '',
       ...deliveryPayload(delivery),
     })
-  } catch (err) {
-    return { ok: false, message: `提交下载失败：${errorText(err)}`, data: {} }
+    const payload = unwrap(raw)
+    const data: Record<string, any> = payload && typeof payload === 'object' ? payload : {}
+    if (raw?.success === false || raw?.ok === false || data.success === false || data.ok === false) {
+      return { ok: false, message: String(raw?.message || data.message || '提交失败，请刷新列表后重试'), data }
+    }
+    if (data.success !== true && data.ok !== true) return { ok: false, message: uncertain, data }
+    setBounded(submitted, key, true, CACHE_LIMITS.squareTable)
+    return { ok: true, message: String(data.message || '已提交下载'), data }
+  } catch (err: any) {
+    const failure = err?.payload ?? err?.response?.data
+    const rejected = failure?.success === false || failure?.ok === false
+    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: {} }
+  } finally {
+    submitting.delete(key)
   }
-  const payload: any = unwrap<any>(raw) || {}
-  const data: Record<string, any> = payload && typeof payload === 'object' ? payload : {}
-  if (data.success === false || data.ok === false) {
-    return { ok: false, message: String(data.message || '提交下载失败，请刷新列表后重试'), data }
-  }
-  return { ok: true, message: String(data.message || '已提交下载'), data }
 }

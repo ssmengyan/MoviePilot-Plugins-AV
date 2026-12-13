@@ -364,18 +364,18 @@ def score_candidate(cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any
     if cand.get("src") == "BT" and seeders <= 0:
         # BT 磁力不提供做种数，按“未知”处理，不能因此淘汰（否则兜底永远不成立）
         why.append("做种未知（BT 磁力）")
+    elif seeders < min_seeders:
+        passed = False
+        why.append(f"做种{seeders} ✗")
     elif seeders >= 50:
         score += 10
         why.append(f"做种{seeders} +10")
     elif seeders >= 10:
         score += 6
         why.append(f"做种{seeders} +6")
-    elif seeders >= min_seeders:
+    else:
         score += 2
         why.append(f"做种{seeders} +2")
-    else:
-        passed = False
-        why.append(f"做种{seeders} ✗")
 
     if cand.get("free"):
         score += 3

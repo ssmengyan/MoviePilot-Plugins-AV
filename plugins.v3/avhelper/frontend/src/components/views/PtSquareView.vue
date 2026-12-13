@@ -39,6 +39,8 @@ import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
   filterKey,
   mergeSquareItems,
+  ptDownloadState,
+  resetPtSubmitted,
   rememberSquare,
   squareCache,
   squareFilter,
@@ -317,9 +319,7 @@ function ensure(): void {
 /** 「↻ 刷新」与错误态重试：跳过后端页面缓存重读第一页。 */
 async function reload(): Promise<void> {
   if (busy.value) return
-  // 重新取列表 = 新的一屏结果：上一屏里「✅ 已提交」的记忆作废，否则那些番号永远点不动
-  // （FND-016；服务端也会过滤掉已提交的番号，只是本地这份 Set 以前从不重置）。
-  submitted.value = new Set()
+  resetPtSubmitted()
   await fetchPage(1, true, false)
 }
 
@@ -393,63 +393,46 @@ function seedersOf(card: PtSquareCard): string {
 
 // ---------- 下载 ----------
 
-/** 卡片直下的提交态：按番号记，互不阻塞。 */
-const submitting = ref<Record<string, boolean>>({})
-/** 本页会话里已提交成功的番号。 */
-const submitted = ref<Set<string>>(new Set())
-
-/** 卡片按钮文案。 */
 function buttonLabel(card: PtSquareCard): string {
-  const number = numberOf(card)
-  if (submitted.value.has(number)) return '✅ 已提交'
-  if (submitting.value[number]) return '⏳ 提交中…'
-  const count = (card.torrents || []).length
-  return count >= 2 ? `⬇ 选种(${count})` : '⬇ 下载'
+  const rows = card.torrents || []
+  if (!rows.length) return '暂无资源'
+  if (rows.length > 1) {
+    const count = rows.filter(row => ptDownloadState(row.token) === 'done').length
+    return count ? `已选 ${count}/${rows.length}` : `选种 (${rows.length})`
+  }
+  const state = ptDownloadState(rows[0].token)
+  if (state === 'done') return '✓ 已提交'
+  if (state === 'busy') return '提交中'
+  return card.lib ? '查看版本' : '下载'
 }
 
-/** 卡片按钮是否不可点（提交中、已提交、没有资源）。 */
 function buttonDisabled(card: PtSquareCard): boolean {
-  const number = numberOf(card)
-  return !(card.torrents || []).length || !!submitting.value[number] || submitted.value.has(number)
+  const rows = card.torrents || []
+  return !rows.length || (rows.length === 1 && (!rows[0].token || !!ptDownloadState(rows[0].token)))
 }
 
-/**
- * 情况 A：未入库且仅 1 条种子，直接提交。
- *
- * 按钮按番号独立转圈，成功后停在「✅ 已提交」；提示走插件底部提示条，
- * 因此连续点多个番号不会互相阻塞，也不会互相挤掉提示。
- *
- * 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆的番号，先弹宿主确认框
- * （主按钮「仍要下载」、取消「先不下」）；用户取消就什么都不做。洗版（在库）走弹层，不在这里。
- */
+async function submitResource(number: string, token: string, mode: 'merge' | '', delivery?: DeliveryOverride) {
+  if (!token || ptDownloadState(token)) return
+  const res = await submitPtDownload(props.api, token, mode, delivery)
+  pushBottomToast(res.ok ? 'success' : 'warning', `${number} · ${res.message}`)
+  if (res.ok) emit('refreshSide')
+}
+
 async function downloadDirect(card: PtSquareCard): Promise<void> {
   const number = numberOf(card)
   const torrent = leadTorrent(card)
-  if (!number || !torrent || submitting.value[number] || submitted.value.has(number)) return
+  if (!number || !torrent || buttonDisabled(card)) return
   if (!card.lib && (card.downloaded || card.seen?.status)) {
-    const message = duplicateConfirmMessage(number, card.seen, card.downloaded)
     const ok = await confirm({
       type: 'warn',
       title: '可能重复下载',
-      content: message || `「${number}」曾下载过。要再下一次吗？`,
+      content: duplicateConfirmMessage(number, card.seen, card.downloaded) || `「${number}」曾下载过。要再下一次吗？`,
       confirmText: '仍要下载',
       cancelText: '先不下',
     })
     if (!ok) return
   }
-  submitting.value = { ...submitting.value, [number]: true }
-  const res = await submitPtDownload(props.api, String(torrent.token || ''), '')
-  const next = { ...submitting.value }
-  delete next[number]
-  submitting.value = next
-  if (!res.ok) {
-    pushBottomToast('warning', '下载失败')
-    pushBottomToast('info', res.message)
-    return
-  }
-  submitted.value = new Set([...submitted.value, number])
-  pushBottomToast('success', res.message || '已提交下载')
-  emit('refreshSide')
+  await submitResource(number, torrent.token, '')
 }
 
 /** 点卡片上的下载按钮：不冒泡到卡片主体（不打开详情抽屉）。 */
@@ -466,40 +449,24 @@ function onDownload(card: PtSquareCard): void {
 
 const pickOpen = ref(false)
 const pickCard = ref<PtSquareCard | null>(null)
-/** 选种弹层每行的提交态：键 = 票据。 */
-const pickRowState = ref<Record<string, 'busy' | 'done'>>({})
+const pickRowState = computed(() => {
+  const states: Record<string, 'busy' | 'done'> = {}
+  for (const row of pickCard.value?.torrents || []) {
+    const state = ptDownloadState(row.token)
+    if (state) states[row.token] = state
+  }
+  return states
+})
 
 function openPick(card: PtSquareCard): void {
   pickCard.value = card
-  pickRowState.value = {}
   pickOpen.value = true
 }
 
-/**
- * 弹层选中一条种子：提交下载，按行独立转圈。
- *
- * `payload.delivery` 是弹层里用户填的**本次**投递覆盖（下载器 / 目录 / 分类），
- * 没填就没有这个键 —— 后端保持既有行为（完全按全局规则投递）。
- */
-async function onPickSubmit(
-  payload: { token: string; delivery?: DeliveryOverride },
-): Promise<void> {
-  const token = String(payload?.token || '')
-  if (!token || pickRowState.value[token]) return
-  pickRowState.value = { ...pickRowState.value, [token]: 'busy' }
-  const mode = pickCard.value?.lib ? 'merge' : ''
-  const res = await submitPtDownload(props.api, token, mode, payload.delivery || null)
-  if (!res.ok) {
-    const next = { ...pickRowState.value }
-    delete next[token]
-    pickRowState.value = next
-    pushBottomToast('warning', '下载失败')
-    pushBottomToast('info', res.message)
-    return
-  }
-  pickRowState.value = { ...pickRowState.value, [token]: 'done' }
-  pushBottomToast('success', res.message || '已提交下载')
-  emit('refreshSide')
+function onPickSubmit(payload: { token: string; delivery?: DeliveryOverride }): void {
+  const card = pickCard.value
+  if (!card || !card.torrents?.some(row => row.token === payload.token)) return
+  void submitResource(numberOf(card), payload.token, card.lib ? 'merge' : '', payload.delivery)
 }
 
 // ---------- 打开详情 ----------
@@ -686,13 +653,16 @@ watch(cards, list => {
             </div>
             <div class="avh-pt__sub" :title="subOf(card)">{{ subOf(card) }}</div>
             <div class="avh-pt__row">
-              <span class="avh-pt__spec">{{ sizeOf(card) }} · ⬆{{ seedersOf(card) }}</span>
+              <span class="avh-pt__spec">
+                {{ sizeOf(card) }}
+                <span :class="{ 'text-warning': leadTorrent(card)?.seeders === 0 }">做种 {{ seedersOf(card) }}</span>
+              </span>
               <v-btn
                 class="avh-pt__dl"
                 variant="flat"
                 color="primary"
                 size="x-small"
-                :loading="!!submitting[numberOf(card)]"
+                :loading="card.torrents?.length === 1 && ptDownloadState(leadTorrent(card)?.token) === 'busy'"
                 :disabled="buttonDisabled(card)"
                 @click.stop="onDownload(card)"
               >{{ buttonLabel(card) }}</v-btn>
@@ -1006,17 +976,35 @@ watch(cards, list => {
 }
 
 .avh-pt__spec {
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 7px;
   font-size: 11px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  text-overflow: ellipsis;
+  line-height: 1.45;
+  color: rgba(var(--v-theme-on-surface), 0.7);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .avh-pt__dl {
   flex: none;
+  min-height: 32px;
+  min-width: 60px;
+  font-size: 12px;
+  letter-spacing: normal;
   white-space: nowrap;
+}
+
+.avh-pt__dl.v-btn--disabled:not(.v-btn--loading) {
+  opacity: 1;
+  color: rgba(var(--v-theme-on-surface), 0.8) !important;
+  background: rgba(var(--v-theme-on-surface), 0.08) !important;
+}
+
+@media (pointer: coarse) {
+  .avh-pt__dl {
+    min-height: 40px;
+  }
 }
 
 .avh-pt__more {

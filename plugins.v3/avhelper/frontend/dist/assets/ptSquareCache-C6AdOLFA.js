@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { e as errorText, u as unwrap } from './usePluginApi-BloxvG9w.js';
+import { u as unwrap } from './usePluginApi-BloxvG9w.js';
 import { u as unscopedKey, s as scopedKey, a as setBounded, C as CACHE_LIMITS, r as registerCache } from './cacheScope-Clc5Ia5R.js';
 
 const {reactive,ref} = await importShared('vue');
@@ -70,6 +70,7 @@ const squareTable = {
 function clearPtSquareCaches() {
   pageStore.clear();
   tableStore.clear();
+  submitted.clear();
 }
 registerCache("pt-square", clearPtSquareCaches);
 function normalizeKind(value) {
@@ -176,6 +177,18 @@ function squareOf(number) {
   if (!key) return null;
   return squareTable.get(key) || null;
 }
+const submitting = reactive(/* @__PURE__ */ new Set());
+const submitted = reactive(/* @__PURE__ */ new Map());
+function ptDownloadState(token) {
+  const key = scopedKey(token);
+  if (submitting.has(key)) return "busy";
+  if (submitted.has(key)) return "done";
+}
+function resetPtSubmitted() {
+  for (const key of submitted.keys()) {
+    if (key === scopedKey(unscopedKey(key))) submitted.delete(key);
+  }
+}
 function deliveryPayload(delivery) {
   const out = {};
   if (!delivery || typeof delivery !== "object") return out;
@@ -193,22 +206,33 @@ async function submitPtDownload(api, token, washMode = "", delivery = null) {
   if (!client || typeof client.post !== "function") {
     return { ok: false, message: "宿主请求器不可用", data: {} };
   }
-  let raw;
+  const key = scopedKey(ticket);
+  if (submitting.has(key) || submitted.has(key)) {
+    return { ok: false, message: submitting.has(key) ? "正在提交，请稍候" : "该资源已提交", data: {} };
+  }
+  const uncertain = "未收到明确回执，请先核对下载器，避免重复提交";
+  submitting.add(key);
   try {
-    raw = await client.post("plugin/pt-square/download", {
+    const raw = await client.post("plugin/pt-square/download", {
       token: ticket,
       washMode: washMode ? "merge" : "",
       ...deliveryPayload(delivery)
     });
+    const payload = unwrap(raw);
+    const data = payload && typeof payload === "object" ? payload : {};
+    if (raw?.success === false || raw?.ok === false || data.success === false || data.ok === false) {
+      return { ok: false, message: String(raw?.message || data.message || "提交失败，请刷新列表后重试"), data };
+    }
+    if (data.success !== true && data.ok !== true) return { ok: false, message: uncertain, data };
+    setBounded(submitted, key, true, CACHE_LIMITS.squareTable);
+    return { ok: true, message: String(data.message || "已提交下载"), data };
   } catch (err) {
-    return { ok: false, message: `提交下载失败：${errorText(err)}`, data: {} };
+    const failure = err?.payload ?? err?.response?.data;
+    const rejected = failure?.success === false || failure?.ok === false;
+    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: {} };
+  } finally {
+    submitting.delete(key);
   }
-  const payload = unwrap(raw) || {};
-  const data = payload && typeof payload === "object" ? payload : {};
-  if (data.success === false || data.ok === false) {
-    return { ok: false, message: String(data.message || "提交下载失败，请刷新列表后重试"), data };
-  }
-  return { ok: true, message: String(data.message || "已提交下载"), data };
 }
 
-export { squareSites as a, squareFilter as b, submitPtDownload as c, comparisonLabel as d, squareOf as e, filterKey as f, mergeSquareItems as m, rememberSquare as r, squareCache as s, torrent4k as t };
+export { squareSites as a, squareFilter as b, rememberSquare as c, submitPtDownload as d, comparisonLabel as e, filterKey as f, squareOf as g, mergeSquareItems as m, ptDownloadState as p, resetPtSubmitted as r, squareCache as s, torrent4k as t };

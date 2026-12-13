@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-DBa-s_3n.js","./__federation_fn_import-JrT3xvdd.js","./ptSquareCache-CtsoI1-B.js","./usePluginApi-BloxvG9w.js","./cacheScope-Clc5Ia5R.js","./filmMemory-bAgBG8op.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-CHVWLp5Y.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-3dWIwZPu.js","./__federation_fn_import-JrT3xvdd.js","./ptSquareCache-C6AdOLFA.js","./usePluginApi-BloxvG9w.js","./cacheScope-Clc5Ia5R.js","./filmMemory-bAgBG8op.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-Dy04I5yc.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { B as BackToTop } from './BackToTop-eioH5Qmq.js';
@@ -13,7 +13,7 @@ import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { a as seenBadge, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
-import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, c as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-CtsoI1-B.js';
+import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, p as ptDownloadState, r as resetPtSubmitted, c as rememberSquare, m as mergeSquareItems, d as submitPtDownload } from './ptSquareCache-C6AdOLFA.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -86,7 +86,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: ["openMovie", "refreshSide"],
   setup(__props, { emit: __emit }) {
-    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-DBa-s_3n.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
+    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-3dWIwZPu.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
@@ -256,7 +256,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     async function reload() {
       if (busy.value) return;
-      submitted.value = /* @__PURE__ */ new Set();
+      resetPtSubmitted();
       await fetchPage(1, true, false);
     }
     async function loadMore() {
@@ -301,47 +301,43 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const value = leadTorrent(card)?.seeders;
       return value === null || value === void 0 ? "—" : String(value);
     }
-    const submitting = ref({});
-    const submitted = ref(/* @__PURE__ */ new Set());
     function buttonLabel(card) {
-      const number = numberOf(card);
-      if (submitted.value.has(number)) return "✅ 已提交";
-      if (submitting.value[number]) return "⏳ 提交中…";
-      const count = (card.torrents || []).length;
-      return count >= 2 ? `⬇ 选种(${count})` : "⬇ 下载";
+      const rows = card.torrents || [];
+      if (!rows.length) return "暂无资源";
+      if (rows.length > 1) {
+        const count = rows.filter((row) => ptDownloadState(row.token) === "done").length;
+        return count ? `已选 ${count}/${rows.length}` : `选种 (${rows.length})`;
+      }
+      const state = ptDownloadState(rows[0].token);
+      if (state === "done") return "✓ 已提交";
+      if (state === "busy") return "提交中";
+      return card.lib ? "查看版本" : "下载";
     }
     function buttonDisabled(card) {
-      const number = numberOf(card);
-      return !(card.torrents || []).length || !!submitting.value[number] || submitted.value.has(number);
+      const rows = card.torrents || [];
+      return !rows.length || rows.length === 1 && (!rows[0].token || !!ptDownloadState(rows[0].token));
+    }
+    async function submitResource(number, token, mode, delivery) {
+      if (!token || ptDownloadState(token)) return;
+      const res = await submitPtDownload(props.api, token, mode, delivery);
+      pushBottomToast(res.ok ? "success" : "warning", `${number} · ${res.message}`);
+      if (res.ok) emit("refreshSide");
     }
     async function downloadDirect(card) {
       const number = numberOf(card);
       const torrent = leadTorrent(card);
-      if (!number || !torrent || submitting.value[number] || submitted.value.has(number)) return;
+      if (!number || !torrent || buttonDisabled(card)) return;
       if (!card.lib && (card.downloaded || card.seen?.status)) {
-        const message = duplicateConfirmMessage(number, card.seen, card.downloaded);
         const ok = await confirm({
           type: "warn",
           title: "可能重复下载",
-          content: message || `「${number}」曾下载过。要再下一次吗？`,
+          content: duplicateConfirmMessage(number, card.seen, card.downloaded) || `「${number}」曾下载过。要再下一次吗？`,
           confirmText: "仍要下载",
           cancelText: "先不下"
         });
         if (!ok) return;
       }
-      submitting.value = { ...submitting.value, [number]: true };
-      const res = await submitPtDownload(props.api, String(torrent.token || ""), "");
-      const next = { ...submitting.value };
-      delete next[number];
-      submitting.value = next;
-      if (!res.ok) {
-        pushBottomToast("warning", "下载失败");
-        pushBottomToast("info", res.message);
-        return;
-      }
-      submitted.value = /* @__PURE__ */ new Set([...submitted.value, number]);
-      pushBottomToast("success", res.message || "已提交下载");
-      emit("refreshSide");
+      await submitResource(number, torrent.token, "");
     }
     function onDownload(card) {
       if (buttonDisabled(card)) return;
@@ -353,29 +349,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     const pickOpen = ref(false);
     const pickCard = ref(null);
-    const pickRowState = ref({});
+    const pickRowState = computed(() => {
+      const states = {};
+      for (const row of pickCard.value?.torrents || []) {
+        const state = ptDownloadState(row.token);
+        if (state) states[row.token] = state;
+      }
+      return states;
+    });
     function openPick(card) {
       pickCard.value = card;
-      pickRowState.value = {};
       pickOpen.value = true;
     }
-    async function onPickSubmit(payload) {
-      const token = String(payload?.token || "");
-      if (!token || pickRowState.value[token]) return;
-      pickRowState.value = { ...pickRowState.value, [token]: "busy" };
-      const mode = pickCard.value?.lib ? "merge" : "";
-      const res = await submitPtDownload(props.api, token, mode, payload.delivery || null);
-      if (!res.ok) {
-        const next = { ...pickRowState.value };
-        delete next[token];
-        pickRowState.value = next;
-        pushBottomToast("warning", "下载失败");
-        pushBottomToast("info", res.message);
-        return;
-      }
-      pickRowState.value = { ...pickRowState.value, [token]: "done" };
-      pushBottomToast("success", res.message || "已提交下载");
-      emit("refreshSide");
+    function onPickSubmit(payload) {
+      const card = pickCard.value;
+      if (!card || !card.torrents?.some((row) => row.token === payload.token)) return;
+      void submitResource(numberOf(card), payload.token, card.lib ? "merge" : "", payload.delivery);
     }
     function openCard(card) {
       const number = numberOf(card);
@@ -552,13 +541,18 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     title: subOf(card)
                   }, _toDisplayString(subOf(card)), 9, _hoisted_27),
                   _createElementVNode("div", _hoisted_28, [
-                    _createElementVNode("span", _hoisted_29, _toDisplayString(sizeOf(card)) + " · ⬆" + _toDisplayString(seedersOf(card)), 1),
+                    _createElementVNode("span", _hoisted_29, [
+                      _createTextVNode(_toDisplayString(sizeOf(card)) + " ", 1),
+                      _createElementVNode("span", {
+                        class: _normalizeClass({ "text-warning": leadTorrent(card)?.seeders === 0 })
+                      }, "做种 " + _toDisplayString(seedersOf(card)), 3)
+                    ]),
                     _createVNode(_component_v_btn, {
                       class: "avh-pt__dl",
                       variant: "flat",
                       color: "primary",
                       size: "x-small",
-                      loading: !!submitting.value[numberOf(card)],
+                      loading: card.torrents?.length === 1 && _unref(ptDownloadState)(leadTorrent(card)?.token) === "busy",
                       disabled: buttonDisabled(card),
                       onClick: _withModifiers(($event) => onDownload(card), ["stop"])
                     }, {
@@ -604,6 +598,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5b6d0344"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8472fa0f"]]);
 
 export { PtSquareView as default };

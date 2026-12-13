@@ -1,11 +1,11 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { t as torrent4k, d as comparisonLabel } from './ptSquareCache-CtsoI1-B.js';
+import { t as torrent4k, e as comparisonLabel } from './ptSquareCache-C6AdOLFA.js';
 import { a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,unref:_unref,createBlock:_createBlock} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,unref:_unref,normalizeClass:_normalizeClass,createBlock:_createBlock} = await importShared('vue');
 
 const _hoisted_1 = {
   key: 0,
@@ -149,13 +149,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     function rowLabel(torrent) {
       const state = props.rowState[String(torrent.token || "")];
-      if (state === "busy") return "⏳ 提交中…";
-      if (state === "done") return "✅ 已提交";
-      return "⬇ 下载此条";
+      if (!torrent.token) return "资源不可用";
+      if (state === "busy") return "提交中";
+      if (state === "done") return "✓ 已提交";
+      return "下载此版本";
     }
     function rowDisabled(torrent) {
       const state = props.rowState[String(torrent.token || "")];
-      return state === "busy" || state === "done";
+      return !torrent.token || state === "busy" || state === "done";
     }
     function submit(torrent) {
       const token = String(torrent.token || "");
@@ -291,7 +292,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_19, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
                           torrent.spec ? (_openBlock(), _createElementBlock("span", _hoisted_20, _toDisplayString(torrent.spec), 1)) : _createCommentVNode("", true),
                           _createElementVNode("span", _hoisted_21, [
-                            _createTextVNode(_toDisplayString(torrent.size || "—") + " · ⬆" + _toDisplayString(seedersOf(torrent)), 1),
+                            _createTextVNode(_toDisplayString(torrent.size || "—") + " · ", 1),
+                            _createElementVNode("span", {
+                              class: _normalizeClass({ "text-warning": torrent.seeders === 0 })
+                            }, "做种 " + _toDisplayString(seedersOf(torrent)), 3),
                             dateOf(torrent) ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                               _createTextVNode(" · " + _toDisplayString(dateOf(torrent)), 1)
                             ], 64)) : _createCommentVNode("", true)
@@ -299,7 +303,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         ])
                       ]),
                       _createVNode(_component_v_btn, {
-                        variant: "outlined",
+                        variant: "tonal",
+                        color: _ctx.rowState[torrent.token] === "done" ? "success" : "primary",
                         size: "small",
                         class: "avh-pick__act",
                         loading: _ctx.rowState[String(torrent.token || "")] === "busy",
@@ -310,7 +315,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           _createTextVNode(_toDisplayString(rowLabel(torrent)), 1)
                         ]),
                         _: 2
-                      }, 1032, ["loading", "disabled", "onClick"])
+                      }, 1032, ["color", "loading", "disabled", "onClick"])
                     ]);
                   }), 128)),
                   !torrents.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_22, "该番号没有可用资源")) : _createCommentVNode("", true)
@@ -327,6 +332,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtPickDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-22948577"]]);
+const PtPickDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-b7749f24"]]);
 
 export { PtPickDialog as default };

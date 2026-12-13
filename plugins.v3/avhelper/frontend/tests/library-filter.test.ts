@@ -120,10 +120,9 @@ describe('源码守卫：其余三处结构修复', () => {
     expect(template(pt)).toContain('@click:clear="clearKeyword"')
     expect(script(pt)).toContain('function clearKeyword(): void')
     expect(script(pt)).toContain('squareFilter.keyword = \'\'')
-    expect(script(pt)).toContain('submitted.value = new Set()')
     // reload 里重置，不是每次渲染都清
     const reload = script(pt).slice(script(pt).indexOf('async function reload()'))
-    expect(reload.slice(0, 400)).toContain('submitted.value = new Set()')
+    expect(reload.slice(0, 400)).toContain('resetPtSubmitted()')
   })
 
   it('LibraryView：搜索走 filterLibraryItems，失败不再无条件换 ErrorState', () => {

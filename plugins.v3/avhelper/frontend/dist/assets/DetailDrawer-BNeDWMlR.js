@@ -14,11 +14,11 @@ import { c as cachedDetail, l as longStateOf, p as putDetailError, b as putDetai
 import { r as rankCache } from './discoverCache-mytJEKlS.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { n as normKey } from './downloadHistory-Bm1WahWP.js';
-import { s as syncMemoryAcrossCaches } from './memorySync-GgMmOPuX.js';
+import { s as syncMemoryAcrossCaches } from './memorySync-DiAe2SWI.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
 import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
-import { e as squareOf, t as torrent4k, d as comparisonLabel, c as submitPtDownload } from './ptSquareCache-CtsoI1-B.js';
+import { g as squareOf, t as torrent4k, e as comparisonLabel, p as ptDownloadState, d as submitPtDownload } from './ptSquareCache-C6AdOLFA.js';
 
 const LIGHTBOX_SCALE_MIN = 1;
 const LIGHTBOX_SCALE_MAX = 8;
@@ -982,18 +982,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const current = dlState.value[key] || "idle";
       if (current !== "idle") return;
       if (!await guardDuplicateDownload()) return;
+      if (key !== dlKey(hash) || dlBusy(hash)) return;
       const name = String(magnet?.name || "");
       dlState.value = { ...dlState.value, [key]: "busy" };
       const res = await props.store.downloadMagnet(hash, name, activeNumber.value);
       if (!res.ok) {
         dlState.value = { ...dlState.value, [key]: "idle" };
-        t.warning("下载失败");
-        t.info(res.message || "请检查下载器配置");
+        t.warning(res.message || "请检查下载器配置");
         return;
       }
       dlState.value = { ...dlState.value, [key]: "done" };
-      t.success("已提交下载");
-      t.info(res.message || "进度见「下载」页");
+      t.success(res.message || "已提交下载");
       emit("refreshSide");
     }
     const spot = computed(() => {
@@ -1011,15 +1010,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const libServerName = computed(
       () => String(movie.value.lib?.url || "").includes("/details?id=") ? "Jellyfin" : "Emby"
     );
-    const spotDlState = ref({});
-    function spotBusy(token) {
-      return spotDlState.value[token] === "busy";
-    }
     function spotLabel(token) {
-      const state = spotDlState.value[token];
-      if (state === "busy") return "⏳ 提交中…";
-      if (state === "done") return "✅ 已提交";
-      return "⬇ 下载";
+      const state = ptDownloadState(token);
+      if (state === "busy") return "提交中";
+      if (state === "done") return "✓ 已提交";
+      return "下载此版本";
     }
     function spotSeeders(torrent) {
       const value = torrent.seeders;
@@ -1027,22 +1022,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     async function downloadSpot(torrent) {
       const token = String(torrent?.token || "");
-      if (!token || spotDlState.value[token]) return;
+      const number = activeNumber.value;
+      if (!token || ptDownloadState(token)) return;
       if (!await guardDuplicateDownload()) return;
-      spotDlState.value = { ...spotDlState.value, [token]: "busy" };
+      if (activeNumber.value !== number || ptDownloadState(token)) return;
       const mode = spotLib.value ? "merge" : "";
       const res = await submitPtDownload(props.api, token, mode);
-      if (!res.ok) {
-        const next = { ...spotDlState.value };
-        delete next[token];
-        spotDlState.value = next;
-        pushBottomToast("warning", "下载失败");
-        pushBottomToast("info", res.message);
-        return;
-      }
-      spotDlState.value = { ...spotDlState.value, [token]: "done" };
-      pushBottomToast("success", res.message || "已提交下载");
-      emit("refreshSide");
+      pushBottomToast(res.ok ? "success" : "warning", `${number} · ${res.message}`);
+      if (res.ok) emit("refreshSide");
     }
     const memoryOverride = createMemoryOverride();
     const seenKey = computed(() => memoryOverride.keyOf(num.value || activeNumber.value));
@@ -1172,6 +1159,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const number = num.value;
       if (!number || ptSearching.value) return;
       if (!await guardDuplicateDownload()) return;
+      if (ptSearching.value || num.value !== number) return;
       ptSearching.value = true;
       try {
         const res = await props.store.acquireMovie(number, {
@@ -1179,8 +1167,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           thumb: String(movie.value.thumb || "")
         });
         if (!res.ok) {
-          pushBottomToast("warning", "下载失败");
-          pushBottomToast("info", res.message || "抓取失败，请稍后重试");
+          pushBottomToast("warning", res.message || "抓取失败，请稍后重试");
           return;
         }
         const payload = res.data || {};
@@ -1876,14 +1863,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             title: torrent.comparison?.reasons?.join(" · ")
                           }, _toDisplayString(_unref(comparisonLabel)(torrent)), 9, _hoisted_42)) : _createCommentVNode("", true),
                           torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_43, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
-                          _createElementVNode("span", _hoisted_44, _toDisplayString(torrent.size || "—") + " · ⬆" + _toDisplayString(spotSeeders(torrent)), 1)
+                          _createElementVNode("span", _hoisted_44, _toDisplayString(torrent.size || "—") + " · 做种 " + _toDisplayString(spotSeeders(torrent)), 1)
                         ])
                       ]),
                       _createVNode(_component_v_btn, {
                         variant: "outlined",
                         size: "small",
-                        loading: spotBusy(torrent.token),
-                        disabled: spotBusy(torrent.token) || spotDlState.value[torrent.token] === "done",
+                        loading: _unref(ptDownloadState)(torrent.token) === "busy",
+                        disabled: !torrent.token || !!_unref(ptDownloadState)(torrent.token),
                         onClick: ($event) => downloadSpot(torrent)
                       }, {
                         default: _withCtx(() => [
@@ -2157,6 +2144,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-1489548e"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-083df929"]]);
 
 export { DetailDrawer as default };

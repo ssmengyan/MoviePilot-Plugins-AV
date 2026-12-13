@@ -76,6 +76,7 @@ import { duplicateConfirmMessage, memoryResponse, seenBadge, seenTooltip, type S
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
   squareOf,
+  ptDownloadState,
   submitPtDownload,
   comparisonLabel,
   torrent4k,
@@ -771,19 +772,18 @@ async function downloadMagnet(magnet: any): Promise<void> {
   const current = dlState.value[key] || 'idle'
   if (current !== 'idle') return
   if (!(await guardDuplicateDownload())) return
+  if (key !== dlKey(hash) || dlBusy(hash)) return
   const name = String(magnet?.name || '')
   dlState.value = { ...dlState.value, [key]: 'busy' }
   const res = await props.store.downloadMagnet(hash, name, activeNumber.value)
   if (!res.ok) {
     dlState.value = { ...dlState.value, [key]: 'idle' }
-    t.warning('下载失败')
-    t.info(res.message || '请检查下载器配置')
+    t.warning(res.message || '请检查下载器配置')
     return
   }
   // 老实现成功后按钮停在「✅ 已提交」，不复位。
   dlState.value = { ...dlState.value, [key]: 'done' }
-  t.success('已提交下载')
-  t.info(res.message || '进度见「下载」页')
+  t.success(res.message || '已提交下载')
   emit('refreshSide')
 }
 
@@ -823,18 +823,11 @@ const libServerName = computed(() =>
   String(movie.value.lib?.url || '').includes('/details?id=') ? 'Jellyfin' : 'Emby',
 )
 
-/** 每条现货的提交态：键 = 票据，按行独立转圈。 */
-const spotDlState = ref<Record<string, 'busy' | 'done'>>({})
-
-function spotBusy(token: string): boolean {
-  return spotDlState.value[token] === 'busy'
-}
-
 function spotLabel(token: string): string {
-  const state = spotDlState.value[token]
-  if (state === 'busy') return '⏳ 提交中…'
-  if (state === 'done') return '✅ 已提交'
-  return '⬇ 下载'
+  const state = ptDownloadState(token)
+  if (state === 'busy') return '提交中'
+  if (state === 'done') return '✓ 已提交'
+  return '下载此版本'
 }
 
 function spotSeeders(torrent: PtTorrent): string {
@@ -845,23 +838,15 @@ function spotSeeders(torrent: PtTorrent): string {
 /** 提交一条现货下载：已入库时带上洗版方式，未入库时不带。 */
 async function downloadSpot(torrent: PtTorrent): Promise<void> {
   const token = String(torrent?.token || '')
-  if (!token || spotDlState.value[token]) return
+  const number = activeNumber.value
+  if (!token || ptDownloadState(token)) return
   // 软确认（影片记忆 §5.3）：不在库但曾下载 / 有记忆时先弹确认框；在库洗版由 guard 自动放行
   if (!(await guardDuplicateDownload())) return
-  spotDlState.value = { ...spotDlState.value, [token]: 'busy' }
+  if (activeNumber.value !== number || ptDownloadState(token)) return
   const mode = spotLib.value ? 'merge' : ''
   const res = await submitPtDownload(props.api, token, mode)
-  if (!res.ok) {
-    const next = { ...spotDlState.value }
-    delete next[token]
-    spotDlState.value = next
-    pushBottomToast('warning', '下载失败')
-    pushBottomToast('info', res.message)
-    return
-  }
-  spotDlState.value = { ...spotDlState.value, [token]: 'done' }
-  pushBottomToast('success', res.message || '已提交下载')
-  emit('refreshSide')
+  pushBottomToast(res.ok ? 'success' : 'warning', `${number} · ${res.message}`)
+  if (res.ok) emit('refreshSide')
 }
 
 // ---------- 影片记忆（看过 / 曾拥有 / 不收藏，设计 §5.2 / §5.3） ----------
@@ -1077,6 +1062,7 @@ async function ptSearch(): Promise<void> {
   const number = num.value
   if (!number || ptSearching.value) return
   if (!(await guardDuplicateDownload())) return
+  if (ptSearching.value || num.value !== number) return
   ptSearching.value = true
   try {
     const res = await props.store.acquireMovie(number, {
@@ -1084,8 +1070,7 @@ async function ptSearch(): Promise<void> {
       thumb: String(movie.value.thumb || ''),
     })
     if (!res.ok) {
-      pushBottomToast('warning', '下载失败')
-      pushBottomToast('info', res.message || '抓取失败，请稍后重试')
+      pushBottomToast('warning', res.message || '抓取失败，请稍后重试')
       return
     }
     const payload: any = res.data || {}
@@ -1960,14 +1945,14 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
                   <span v-if="torrent4k(torrent)" class="avh-tag avh-tag--4k">4K</span>
                   <span v-if="spotLib" class="avh-tag" :title="torrent.comparison?.reasons?.join(' · ')">{{ comparisonLabel(torrent) }}</span>
                   <span v-if="torrent.free" class="avh-tag avh-tag--free">{{ torrent.discountLabel || 'FREE' }}</span>
-                  <span class="avh-hint">{{ torrent.size || '—' }} · ⬆{{ spotSeeders(torrent) }}</span>
+                  <span class="avh-hint">{{ torrent.size || '—' }} · 做种 {{ spotSeeders(torrent) }}</span>
                 </div>
               </div>
               <v-btn
                 variant="outlined"
                 size="small"
-                :loading="spotBusy(torrent.token)"
-                :disabled="spotBusy(torrent.token) || spotDlState[torrent.token] === 'done'"
+                :loading="ptDownloadState(torrent.token) === 'busy'"
+                :disabled="!torrent.token || !!ptDownloadState(torrent.token)"
                 @click="downloadSpot(torrent)"
               >{{ spotLabel(torrent.token) }}</v-btn>
             </div>

@@ -3,6 +3,8 @@ import {
   filterKey,
   mergeSquareItems,
   rememberSquare,
+  ptDownloadState,
+  resetPtSubmitted,
   submitPtDownload,
   squareOf,
   type PtSquareCard,
@@ -136,6 +138,35 @@ describe('filterKey：筛选键的顺序与稳定性', () => {
 })
 
 describe('PT 直下保留已有版本', () => {
+  it('同一票据跨入口只提交一次，刷新保留在途状态，其他版本独立', async () => {
+    const api = { get: vi.fn(), post: vi.fn().mockResolvedValue({ success: true, data: { ok: true } }) }
+    const first = submitPtDownload(api, 'pt_first')
+    resetPtSubmitted()
+    expect(ptDownloadState('pt_first')).toBe('busy')
+    const duplicate = submitPtDownload(api, 'pt_first')
+    expect((await first).ok).toBe(true)
+    expect((await duplicate).ok).toBe(false)
+    expect(ptDownloadState('pt_first')).toBe('done')
+    expect((await submitPtDownload(api, 'pt_first')).ok).toBe(false)
+    expect((await submitPtDownload(api, 'pt_second')).ok).toBe(true)
+    expect(api.post).toHaveBeenCalledTimes(2)
+    resetPtSubmitted()
+    expect(ptDownloadState('pt_first')).toBeUndefined()
+  })
+
+  it('空响应和断线不标成功，明确失败保留具体原因', async () => {
+    const api = { get: vi.fn(), post: vi.fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ success: false, message: '票据过期', data: { ok: true } }) }
+    for (const reason of ['核对下载器', '核对下载器', '票据过期']) {
+      const result = await submitPtDownload(api, 'pt_retry')
+      expect(result.ok).toBe(false)
+      expect(result.message).toContain(reason)
+      expect(ptDownloadState('pt_retry')).toBeUndefined()
+    }
+  })
+
   it('浏览器存在历史 replace 偏好时仍然提交合并保留，并绑定选定票据', async () => {
     vi.stubGlobal('localStorage', { getItem: () => 'replace' })
     const api = { get: vi.fn(), post: vi.fn().mockResolvedValue({ success: true, ok: true }) }

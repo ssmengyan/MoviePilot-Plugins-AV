@@ -14,6 +14,7 @@
 分类默认 `avi` —— 配合 qBittorrent 的 auto_tmm（分类即目录）就不必手工维护目录。
 """
 
+import hashlib
 import os
 import re
 import threading
@@ -762,6 +763,9 @@ class TaskEngine:
         self._scales: Dict[str, bool] = {}
         self._queue_lock = threading.Lock()
         self._queue_busy = False
+        self._submit_lock = threading.Lock()
+        self._submitting: Set[str] = set()
+        self._pending_entries: Dict[str, Dict[str, Any]] = {}
         # 最近一次「下载器失联」的原因（空串 = 上次是通的），见 `downloader_state()`
         self._downloader_error = ""
 
@@ -806,6 +810,7 @@ class TaskEngine:
             cand["_enclosure"] = str(scoring._get(torrent, "enclosure"))
             cand["_page_url"] = str(scoring._get(torrent, "page_url"))
             cand["_site_name"] = str(scoring._get(torrent, "site_name"))
+            cand["_torrent_id"] = str(scoring._get(torrent, "torrent_id"))
             cand["adapter"] = str(scoring._get(torrent, "adapter"))
             scoring.score_candidate(cand, rule)
             cands.append(cand)
@@ -1097,36 +1102,62 @@ class TaskEngine:
         if not cand:
             return {"ok": False, "message": "该任务没有可下载的候选", "notice": None}
 
-        rule = merge_rule(task.get("rule"))
-        wash = self._prepare_wash(str(task.get("number") or ""), wash_mode)
-        pushed = self._resolve_and_download(self._with_enclosure(task, cand), rule,
-                                           delivery=delivery)
-        if not pushed.get("ok"):
-            return pushed
-
-        # 以前这里还有一行 `cand["picked"] = True`：只改了内存、没落库；任务紧接着就转
-        # `pushed`，不会再被拿来挑种，所以那行没有任何作用（0.9.2 删除）。
-        # 写终态也走条件写：认领还在手上（期间不可能有人改），失败就当没改，让上面的 finally
-        # 把状态放回 await，而不是留下一个「种子进了下载器、任务却是 submitting」的假象。
-        if not self.store.task_set_state(tid, "pushed", only_from=(DOWNLOAD_CLAIMING,)):
-            return {"ok": False, "message": "任务状态在提交期间被改动，请刷新后核对下载器",
-                    "notice": None}
-        number = str(task.get("number") or "")
-        self.store.known_add(number, task.get("actor") or "")
-        thumb = task.get("thumb") or self.plugin.thumbs_of([number]).get(number, "")
-        return self._record_download(
-            cand,
-            number=number,
-            actor=str(task.get("actor") or ""),
-            thumb=str(thumb or ""),
-            rule=rule,
-            torrent_hash=str(pushed.get("hash") or ""),
-            downloader_name=str(pushed.get("downloader") or ""),
-            message=str(pushed.get("message") or ""),
-            wash=wash,
-            image_base=image_base,
-            delivery=delivery,
+        return self._send_candidate(
+            self._with_enclosure(task, cand), task, merge_rule(task.get("rule")),
+            tid=tid, wash_mode=wash_mode, image_base=image_base, delivery=delivery,
         )
+
+    def _send_candidate(self, cand: Dict[str, Any], context: Dict[str, Any], rule: Dict[str, Any],
+                        *, tid: str = "", wash_mode: str = "", image_base: str = "",
+                        delivery: Optional[Dict[str, Any]] = None, magnet: bool = False
+                        ) -> Dict[str, Any]:
+        """按具体资源防连点。不同版本可并发，锁不跨站点换票和下载器调用。"""
+        number = str(context.get("number") or "")
+        digest = str(cand.get("hash") or "").lower()
+        site = cand.get("_site_name") or cand.get("site") or ""
+        ident = cand.get("_torrent_id") or f"{number}|{cand.get('_enclosure') or ''}"
+        # 下载地址可能带授权信息，队列只保留摘要。
+        key = hashlib.sha256((f"bt:{digest}" if digest else f"{site}|{ident}").encode()).hexdigest()
+        with self._submit_lock:
+            if key in self._submitting:
+                return {"ok": False, "notice": None, "message": "该资源正在提交，请稍候"}
+            if key in self._pending_entries:
+                return {"ok": False, "notice": None, "message": "该资源已受理，等待写入队列"}
+            self._submitting.add(key)
+        try:
+            for row in self.store.kv_get(QUEUE_KEY, []) or []:
+                if not isinstance(row, dict) or _is_gray(row):
+                    continue
+                if row.get("resourceKey") == key or (digest and str(row.get("hash")).lower() == digest):
+                    return {"ok": False, "notice": None, "message": "该资源已在下载队列中"}
+            wash = {} if magnet else self._prepare_wash(number, wash_mode)
+            pushed = self._resolve_and_download(cand, rule, delivery=delivery)
+            if not pushed.get("ok"):
+                return pushed
+
+            # 下载器已返回 Hash。后续故障只影响本地记录，不能恢复为待下单。
+            if tid:
+                try:
+                    updated = self.store.task_set_state(tid, "pushed", only_from=(DOWNLOAD_CLAIMING,))
+                except Exception as error:
+                    logger.error(f"AVHelper 下载任务状态写入失败（{number}）：{error}")
+                    updated = False
+                if not updated:
+                    pushed["message"] = "下载器已受理，任务状态未同步，请勿重复提交"
+            try:
+                return self._record_download(
+                    cand, number=number, actor=str(context.get("actor") or ""),
+                    thumb=str(context.get("thumb") or ""), rule=rule,
+                    torrent_hash=pushed["hash"], downloader_name=pushed["downloader"],
+                    message=pushed["message"], wash=wash, image_base=image_base,
+                    delivery=delivery, resource_key=key, notify=not magnet,
+                )
+            except Exception as error:
+                logger.error(f"AVHelper 下载已受理，记录异常（{number}）：{error}")
+                return {**pushed, "number": number, "message": "下载器已受理，记录异常，请核对下载器"}
+        finally:
+            with self._submit_lock:
+                self._submitting.discard(key)
 
     def _with_enclosure(self, task: Dict[str, Any], cand: Dict[str, Any]) -> Dict[str, Any]:
         """把服务端私存的换票配方贴回选中的候选（落库时被摘掉了，见 `store.task_add()`）。
@@ -1190,7 +1221,8 @@ class TaskEngine:
             content = f"magnet:?xt=urn:btih:{cand['hash']}"
         if not content:
             return {"ok": False, "message": "候选缺少下载地址（种子链接或磁力）", "notice": None}
-        site = self._site_by_name(str(cand.get("_site_name") or "")) or {}
+        site = self._site_by_name(str(cand["_site_name"])) if cand.get("_site_name") else None
+        site = site or {}
         cookie = str(site.get("cookie") or "")
         external = self._external_source_of(cand)
         # 外部源候选才传 `external`：别的 searcher 替身（与旧测试）只实现了两参数版本
@@ -1208,6 +1240,9 @@ class TaskEngine:
                 category=category_arg,
                 downloader=downloader_arg,
             )
+        except (TimeoutError, ConnectionError):
+            return {"ok": False, "message": "未收到下载器回执，请先核对下载器，避免重复提交",
+                    "notice": None}
         except Exception as error:
             logger.error(f"AVHelper 提交下载失败：{error}")
             return {"ok": False, "message": f"提交下载失败：{str(error)[:160]}", "notice": None}
@@ -1219,7 +1254,7 @@ class TaskEngine:
         logger.info(f"AVHelper 下载返回：{result!r}")
         parts = list(result) if isinstance(result, (list, tuple)) else [result]
         downloader_name = parts[0] if len(parts) > 0 else None
-        torrent_hash = parts[1] if len(parts) > 1 else None
+        torrent_hash = parts[1].strip() if len(parts) > 1 and isinstance(parts[1], str) else ""
         message = parts[3] if len(parts) > 3 else None
         if not torrent_hash:
             return {"ok": False, "message": f"下载器未返回种子 Hash：{message or '未知原因'}",
@@ -1260,9 +1295,24 @@ class TaskEngine:
             state["old_file_ids"] = {path: _video_identity(Path(path))}
         return state
 
+    def _retry_entries(self) -> None:
+        """只补写已受理的回执，绝不重新调用下载器。"""
+        with self._submit_lock:
+            if not self._pending_entries:
+                return
+            pending = list(self._pending_entries.values())
+
+            def restore(cur: Any) -> List[Dict[str, Any]]:
+                ids = {row.get("id") for row in (cur or []) if isinstance(row, dict)}
+                return _trim_queue([row for row in pending if row["id"] not in ids] + (cur or []))
+
+            self.store.kv_update(QUEUE_KEY, restore)
+            self._pending_entries.clear()
+
     def _record_download(self, cand: Dict[str, Any], *, number: str, actor: str, thumb: str,
                          rule: Dict[str, Any], torrent_hash: str, downloader_name: str,
                          message: str, wash: Dict[str, Any],
+                         resource_key: str, notify: bool,
                          image_base: str = "",
                          delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """下载器已接受之后的收尾：写下载队列、写台账、发开始下载通知。
@@ -1272,8 +1322,15 @@ class TaskEngine:
         把用户自定义目录里的旧版本当成越界路径跳过。归一仍然只走 `resolve_delivery()`。
         """
         _dir, _arg, _downloader, save_path, category = resolve_delivery(rule, delivery)
+        if number and not thumb:
+            try:
+                thumb = self.plugin.thumbs_of([number]).get(number, "")
+            except Exception as error:
+                logger.warning(f"AVHelper 读取下载封面失败（{number}）：{error}")
         entry = {
             "id": "q" + uuid.uuid4().hex[:8],
+            "resourceKey": resource_key,
+            "title": str(cand.get("title") or ""),
             "number": number,
             "thumb": thumb,
             "site": cand.get("site") or "",
@@ -1290,7 +1347,13 @@ class TaskEngine:
         entry.update(wash)
         # 队列与「进度刷新」共写：插入必须走原子读改写，别拿旧快照整份覆盖；
         # 上限只裁灰行（`_trim_queue`），活动项一条都不丢（0.9.2 A2）。
-        self.store.kv_update(QUEUE_KEY, lambda cur: _trim_queue([entry] + (cur or [])))
+        try:
+            self.store.kv_update(QUEUE_KEY, lambda cur: _trim_queue([entry] + (cur or [])))
+        except Exception as error:
+            logger.error(f"AVHelper 暂存下载回执（{number}）：{error}")
+            with self._submit_lock:
+                self._pending_entries[resource_key] = entry
+            message = "下载器已受理，队列待同步，请勿重复提交"
         # 台账登记（设计文档 §3）：提交成功先记「下载中」，完成时间等队列那一路补。
         # 写台账只是旁路记录，失败绝不影响这次提交的结果（`_ledger_upsert` 自己兜异常）。
         self._ledger_upsert(
@@ -1306,7 +1369,18 @@ class TaskEngine:
             source="plugin",
         )
 
-        notice = self.notifier.download_start(number, cand, image=self._absolute(thumb, image_base))
+        if number:
+            try:
+                self.store.known_add(number, actor)
+            except Exception as error:
+                logger.warning(f"AVHelper 登记已知番号失败（{number}）：{error}")
+        notice = None
+        if notify:
+            try:
+                public = {k: v for k, v in cand.items() if not k.startswith("_")}
+                notice = self.notifier.download_start(number, public, image=self._absolute(thumb, image_base))
+            except Exception as error:
+                logger.warning(f"AVHelper 发送下载通知失败（{number}）：{error}")
         # 带上 number：接口层要靠它给「该番号已下载过」的提示（任务页那条路以前拿不到番号）
         # 带上 site/spec/src：`acquire()` 的成功提示要写清"下的是哪一条"
         return {"ok": True, "message": str(message or "已提交下载"), "notice": notice,
@@ -1331,24 +1405,9 @@ class TaskEngine:
         number = str(ticket.get("number") or "")
         if not isinstance(cand, dict) or not number:
             return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
-        rule = merge_rule(self.plugin.global_rule())
-        wash = self._prepare_wash(number, wash_mode)
-        pushed = self._resolve_and_download(cand, rule, delivery=delivery)
-        if not pushed.get("ok"):
-            pushed["success"] = False
-            return pushed
-        result = self._record_download(
-            cand,
-            number=number,
-            actor=str(ticket.get("actor") or ""),
-            thumb=str(ticket.get("thumb") or ""),
-            rule=rule,
-            torrent_hash=str(pushed.get("hash") or ""),
-            downloader_name=str(pushed.get("downloader") or ""),
-            message=str(pushed.get("message") or ""),
-            wash=wash,
-            image_base=image_base,
-            delivery=delivery,
+        result = self._send_candidate(
+            cand, ticket, merge_rule(self.plugin.global_rule()), wash_mode=wash_mode,
+            image_base=image_base, delivery=delivery,
         )
         result["success"] = bool(result.get("ok"))
         return result
@@ -1498,68 +1557,13 @@ class TaskEngine:
         没有打分与规则淘汰一说，直接用全局规则里的保存路径、分类与下载器；
         `delivery` 非空时用它的三个键覆盖这一次投递（不写回全局规则）。
         """
-        digest = re.sub(r"[^0-9a-fA-F]", "", str(info_hash or "")).lower()
-        if len(digest) != 40:
+        digest = str(info_hash or "").strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{40}", digest):
             return {"ok": False, "message": "磁力 Hash 不是 40 位十六进制", "notice": None}
-        rule = merge_rule(self.plugin.global_rule())
-        download_dir, category_arg, downloader_arg, save_path, category = resolve_delivery(
-            rule, delivery)
-        try:
-            result = self.plugin.chain.download(
-                content=f"magnet:?xt=urn:btih:{digest}",
-                download_dir=download_dir,
-                cookie="",
-                category=category_arg,
-                downloader=downloader_arg,
-            )
-        except Exception as error:
-            logger.error(f"AVHelper 磁力提交失败：{error}")
-            return {"ok": False, "message": f"提交下载失败：{str(error)[:160]}", "notice": None}
-        if not result:
-            return {"ok": False, "message": "下载器没有接受该磁力，请检查下载器配置", "notice": None}
-
-        # 宿主返回 (下载器名, 种子Hash, 布局, 消息)：成功与否只能看 hash 是否存在
-        logger.info(f"AVHelper 磁力下载返回：{result!r}")
-        parts = list(result) if isinstance(result, (list, tuple)) else [result]
-        downloader_name = parts[0] if len(parts) > 0 else None
-        torrent_hash = parts[1] if len(parts) > 1 else None
-        message = parts[3] if len(parts) > 3 else None
-        if not torrent_hash:
-            return {"ok": False, "message": f"下载器未返回种子 Hash：{message or '未知原因'}",
-                    "notice": None}
-
-        if number:
-            self.store.known_add(number, "")
-        entry = {
-            "id": "q" + uuid.uuid4().hex[:8],
-            "number": number,
-            "thumb": self.plugin.thumbs_of([number]).get(number, "") if number else "",
-            "site": "JavDB 磁力",
-            "spec": str(name or "")[:60],
-            "size": "",
-            "hash": str(torrent_hash or ""),
-            "downloader": str(downloader_name or ""),
-            "category": category,
-            "savePath": save_path,
-            "state": "down",
-            "progress": 0,
-            "added": time.strftime("%Y-%m-%d %H:%M:%S"),
-        }
-        # 同 download()：插入走原子读改写，别拿旧快照整份覆盖；超限只裁灰行（0.9.2 A2）
-        self.store.kv_update(QUEUE_KEY, lambda cur: _trim_queue([entry] + (cur or [])))
-        # 同 download()：磁力这条路径也没有演员/大小，能拿到的先记进台账（设计文档 §3）
-        self._ledger_upsert(
-            str(number or ""),
-            title=str(name or ""),
-            thumb=self._ledger_thumb(entry["thumb"]),
-            hash=str(torrent_hash or ""),
-            path=save_path,
-            downloader=str(downloader_name or ""),
-            state="downloading",
-            source="plugin",
-        )
-        return {"ok": True, "message": str(message or "已提交下载"), "notice": None,
-                "hash": torrent_hash, "downloader": downloader_name}
+        cand = {"src": "BT", "site": "JavDB 磁力", "hash": digest,
+                "title": str(name or ""), "spec": str(name or "")[:60]}
+        return self._send_candidate(cand, {"number": number}, merge_rule(self.plugin.global_rule()),
+                                    delivery=delivery, magnet=True)
 
     @staticmethod
     def _absolute(path: Any, base: str = "") -> str:
@@ -2163,6 +2167,7 @@ class TaskEngine:
         永远停在最后一次读到的进度上，界面上挂着一条假的「下载中 0%」，刷新多少次都一样。
         `_merge_queue` 累计「连续查不到」的轮数，够 `QUEUE_MISS_LIMIT` 就交给 `_flush_gone`。
         """
+        self._retry_entries()
         queue = self.store.kv_get(QUEUE_KEY, []) or []
         thumbs: Dict[str, str] = {}
         if self.plugin.fill_thumbs(queue):     # 旧队列项没封面：补到就落库，省得每次重算
@@ -2326,7 +2331,7 @@ class TaskEngine:
         # 2026-11-03 实测：队列在 `/tasks` 没被打开时根本不被刷新，条目会一直停在 `down`；
         # 于是「提交 11-01 19:36、真下完 11-03 03:02」的片，入账时被写成 11-01 19:36 —— 下载
         # 历史的时间轴整片失真，而「下载完成即刮」也是照这个时刻排的。
-        # 打戳放在 `kv_update` 里（同一把锁），与摘除一起落库：中途崩了也不会留下半截状态。
+        # 先持久化首次完成时间，入账失败时下轮仍用这个时间。
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
         fresh = {_queue_fingerprint(e) for e in done}
 
@@ -2337,7 +2342,7 @@ class TaskEngine:
                 if not isinstance(item, dict):
                     out.append(item)
                     continue
-                if (_queue_fingerprint(item) in fresh
+                if (_queue_state(item) == "done" and _queue_fingerprint(item) in fresh
                         and not str(item.get("finished_at") or "").strip()):
                     item = dict(item, finished_at=stamp)
                 out.append(item)
@@ -2345,22 +2350,17 @@ class TaskEngine:
 
         try:
             stamped = self.store.kv_update(QUEUE_KEY, stamp_done) or []
-        except Exception as error:      # 打戳失败只意味着这批的完成时间退回旧口径，不耽误入账
-            logger.warning(f"AVHelper 标记完成时刻失败（按提交时间入账）：{error}")
-            stamped = []
-        # 断言只认**落库之后**的那份快照：`done` 是调用方传进来的旧快照，里面还没有 `finished_at`
-        finished_by_fp = {
-            _queue_fingerprint(item): str(item.get("finished_at") or "")
-            for item in stamped if isinstance(item, dict)
-        }
+        except Exception as error:
+            logger.warning(f"AVHelper 标记完成时刻失败，等待下轮重试：{error}")
+            return queue
         moved = set()
-        for entry in done:
+        for entry in stamped:
+            if _queue_state(entry) != "done" or _queue_fingerprint(entry) not in fresh:
+                continue
             number = str(entry.get("number") or "")
             if not number:
                 continue            # 没番号归一不出 key：留在队列里当「已完成」显示，别悄悄丢掉
-            finished = finished_by_fp.get(_queue_fingerprint(entry), "") or stamp
-            # 「首次确认完成」= 传进来的旧快照里还没有 `finished_at`：洗版收尾只在这时候跑一次
-            first_time = not str(entry.get("finished_at") or "").strip()
+            finished = entry["finished_at"]
             # 版本画像（影片记忆 §3.2）：从种名解析 `4K / 1080P / AI破解 / 中字`，台账与记忆各记一份
             tags = version_summary_of(entry.get("spec"), entry.get("title"))
             if self._ledger_upsert(
@@ -2373,34 +2373,37 @@ class TaskEngine:
                 downloader=str(entry.get("downloader") or ""),
                 state="downloaded",
                 created_at=str(entry.get("added") or ""),   # 只在首次写入时生效
-                # 完成时间：`finished` = 落库后快照里的 `finished_at`（第一次读到 done 的时刻），
-                # 打戳失败才退回 `added`（旧口径，好歹是个时间）。不传这个字段的话
-                # `download_upsert` 会拿 `now` 兜底，重试时会把旧时刻又刷成新时刻 —— 所以必须显式给。
                 completed_at=finished,
                 version_tags=tags,
             ):
                 moved.add(_queue_fingerprint(entry))
                 self._memory_mark(entry, number, seen_at=finished, tags=tags)
-                if first_time:
-                    # 洗版收尾放在入账之后：入账失败的那条会留在队列里下轮重试，
-                    # 这里也就不会提前删旧文件 / 提前合并。
-                    try:
-                        self._wash_after_done(entry)
-                    except Exception as error:
-                        logger.error(f"AVHelper 洗版收尾失败（{number}）：{error}")
         if not moved:
-            return queue
+            return stamped
+
+        removed = {}
 
         def keep(cur: Any) -> List[Dict[str, Any]]:
             """就地摘掉已登记的条目；其余条目与顺序原样保留（期间新插入的不能丢）。"""
-            return [item for item in (cur or [])
-                    if not (isinstance(item, dict) and _queue_fingerprint(item) in moved)]
+            remaining = []
+            for item in cur or []:
+                if _queue_state(item) == "done" and _queue_fingerprint(item) in moved:
+                    removed[_queue_fingerprint(item)] = item
+                else:
+                    remaining.append(item)
+            return remaining
 
         try:
             remaining = self.store.kv_update(QUEUE_KEY, keep)
         except Exception as error:
             logger.error(f"AVHelper 从队列移除已完成条目失败：{error}")
-            return queue
+            return stamped
+        # 只有实际摘除条目的线程执行合并。入账重试和并发刷新都不会重复执行。
+        for entry in removed.values():
+            try:
+                self._wash_after_done(entry)
+            except Exception as error:
+                logger.error(f"AVHelper 洗版收尾失败（{entry.get('number')}）：{error}")
         return remaining
 
     def _flush_gone(self, queue: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -2537,10 +2540,9 @@ class TaskEngine:
                 "downloader": str(entry.get("downloader") or ""),
                 "state": "downloaded",
                 "source": "queue",
-                # 老条目里 `added` 是它真正的提交时间，也是这批数据里唯一的时间戳；
-                # 拿「迁移当天」当完成时间会把几天前的下载记录全拉到现在，所以两个时间都用它。
+                # 首次入账失败时保留确认完成的时间，老条目才回退到提交时间。
                 "created_at": stamp,
-                "completed_at": stamp,
+                "completed_at": str(entry.get("finished_at") or stamp),
             })
         if not rows:
             return 0
@@ -2612,9 +2614,10 @@ class TaskEngine:
 
         影片记忆 §3.2 的根因：`queue()` 以前只由界面触发，用户没开下载页时队列永不刷新，
         下完看完就删种删文件的条目会永远停在 `down`。空队列直接返回（零下载器开销），
-        只有 `canceled` / `failed` / `done` 的"全灰"队列同样不动。
+        没有活动项时只补记已完成的条目，不再访问下载器。
         """
         try:
+            self._retry_entries()
             rows = self.store.kv_get(QUEUE_KEY, []) or []
         except Exception as error:
             logger.error(f"AVHelper 读下载队列失败（queue_sync 跳过）：{error}")
@@ -2623,6 +2626,8 @@ class TaskEngine:
                   and not _is_frozen(row)
                   and str(row.get("state") or "") not in ("done", "failed", "canceled")]
         if not active:
+            if any(_queue_state(row) == "done" and row.get("number") for row in rows):
+                self._flush_done(rows)
             return False
         self.queue(fresh=True)
         return True

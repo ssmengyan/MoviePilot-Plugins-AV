@@ -2529,7 +2529,7 @@ class AVHelper(_PluginBase):
             "number": result.get("number"),
             "site": result.get("site"),
             "spec": result.get("spec"),
-            "queue": await self._queue_snapshot(fresh=True),
+            "queue": await self._queue_snapshot(),
         }
 
     def api_img(
@@ -2791,7 +2791,7 @@ class AVHelper(_PluginBase):
             **result,
             "success": True,
             "message": message,
-            "queue": await self._queue_snapshot(fresh=True),
+            "queue": await self._queue_snapshot(),
         }
 
     async def api_task_download(self, request: Request) -> Dict[str, Any]:
@@ -2823,7 +2823,7 @@ class AVHelper(_PluginBase):
             "notice": result.get("notice"),
             "hash": result.get("hash"),
             "downloader": result.get("downloader"),
-            "queue": await self._queue_snapshot(fresh=True),
+            "queue": await self._queue_snapshot(),
         }
 
     async def api_task_cancel(self, request: Request) -> Dict[str, Any]:
@@ -2891,8 +2891,13 @@ class AVHelper(_PluginBase):
 
         return await asyncio.to_thread(collect)
 
-    async def _queue_snapshot(self, fresh: bool = False) -> List[Dict[str, Any]]:
-        return await asyncio.to_thread(self.engine.queue, fresh)
+    async def _queue_snapshot(self, fresh: bool = False) -> Optional[List[Dict[str, Any]]]:
+        """下单回执不等下载器刷新。快照暂不可读时让前端保留已有列表。"""
+        try:
+            return await asyncio.to_thread(self.engine.queue, fresh)
+        except Exception as error:
+            logger.warning(f"AVHelper 读取提交后队列失败：{error}")
+            return None
 
     @staticmethod
     def _cancel_message(number: str, result: Dict[str, Any]) -> str:
@@ -3002,7 +3007,7 @@ class AVHelper(_PluginBase):
             "message": message,
             "hash": result.get("hash"),
             "downloader": result.get("downloader"),
-            "queue": await self._queue_snapshot(fresh=True),
+            "queue": await self._queue_snapshot(),
         }
 
     async def api_check(self, request: Request) -> Dict[str, Any]:

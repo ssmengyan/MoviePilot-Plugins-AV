@@ -436,6 +436,18 @@ def _api(api_mod, store):
 
 
 class TestApiDeliveryOverride:
+    def test_snapshot_failure_keeps_download_receipt(self, _api):
+        calls = []
+
+        def unavailable(fresh=False):
+            calls.append(fresh)
+            raise OSError("queue unavailable")
+
+        _api.engine.queue = unavailable
+        result = call(_api.api_task_download(FakeRequest({"id": "t1"})))
+        assert result["success"] and result["hash"] == "f" * 40
+        assert result["queue"] is None and calls == [False]
+
     def test_task_download_accepts_delivery(self, _api):
         body = {"id": "t1", "downloader": "qb-main", "savePath": " /data/other ",
                 "category": ""}

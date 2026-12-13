@@ -185,6 +185,13 @@ class TestScoring:
         scoring.score_candidate(cand, rule(minSeeders=3))
         assert cand["pass"] is False
 
+    def test_min_seeders_before_score_bonus(self):
+        for minimum in (20, 60):
+            for count in (minimum - 1, minimum):
+                cand = {"src": "PT", "res": "1080p", "cnsub": True, "seeders": count}
+                scoring.score_candidate(cand, rule(minSeeders=minimum))
+                assert cand["pass"] is (count >= minimum)
+
     def test_bt_with_unknown_seeders_not_eliminated(self):
         """BT 磁力不提供做种数，不能因此淘汰，否则兜底永远不成立。"""
         cand = {"src": "BT", "site": "BT 公网", "res": "1080p", "cnsub": True, "pref": False,
