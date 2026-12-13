@@ -176,7 +176,6 @@ function submit(torrent: PtTorrent): void {
         <v-toolbar-title class="avh-pick__title">
           {{ number }} · {{ torrents.length }} 个资源
         </v-toolbar-title>
-        <v-spacer />
         <v-btn
           icon="mdi-close"
           variant="text"
@@ -303,6 +302,7 @@ function submit(torrent: PtTorrent): void {
 }
 
 .avh-pick__body {
+  container-type: inline-size;
   overflow-y: auto;
   padding: 14px 16px 18px;
 }
@@ -451,34 +451,37 @@ function submit(torrent: PtTorrent): void {
   padding: 2px 10px 10px;
 }
 
-/* 胶囊切换组：与详情抽屉 `.avh-pills` 同一套观感 */
-.avh-pills {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 999px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
-}
+/* 弹窗可能比浏览器视口窄，按选种内容区宽度调整触控布局。 */
+@container (max-width: 480px) {
+  .avh-pick__row {
+    flex-direction: column;
+    gap: 8px;
+  }
 
-.avh-pills button {
-  padding: 3px 10px;
-  font-size: 11.5px;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-  background: none;
-  border: 0;
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-}
+  .avh-pick__main,
+  .avh-pick__act {
+    width: 100%;
+  }
 
-.avh-pills button:hover {
-  color: rgb(var(--v-theme-on-surface));
-}
+  .avh-pick__act,
+  .avh-pick__delivery-toggle {
+    min-height: 44px;
+  }
 
-.avh-pills__on {
-  color: rgb(var(--v-theme-on-primary)) !important;
-  background: rgb(var(--v-theme-primary)) !important;
+  .avh-pick__delivery-toggle {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .avh-pick__delivery-summary {
+    max-width: 100%;
+    margin-left: 0;
+  }
+
+  .avh-pick__lib-label {
+    flex: none;
+  }
 }
 
 /* 标签：颜色全部由主题语义色派生 */

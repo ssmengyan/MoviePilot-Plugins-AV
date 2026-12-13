@@ -861,7 +861,7 @@ watch(cards, list => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  min-width: 0;
+  min-width: min-content;
 }
 
 .avh-pt__badge-group--state {
@@ -872,6 +872,7 @@ watch(cards, list => {
 /* 徽标：底色走主题语义色，不写死色值；文字色取对应的 on-* 通道 */
 .avh-pt__badge {
   padding: 1px 6px;
+  white-space: nowrap;
   font-size: 10px;
   font-weight: 500;
   border-radius: 4px;

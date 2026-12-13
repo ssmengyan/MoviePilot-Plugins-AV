@@ -168,7 +168,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     return (_ctx, _cache) => {
       const _component_v_icon = _resolveComponent("v-icon");
       const _component_v_toolbar_title = _resolveComponent("v-toolbar-title");
-      const _component_v_spacer = _resolveComponent("v-spacer");
       const _component_v_btn = _resolveComponent("v-btn");
       const _component_v_toolbar = _resolveComponent("v-toolbar");
       const _component_v_divider = _resolveComponent("v-divider");
@@ -203,7 +202,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ]),
                     _: 1
                   }),
-                  _createVNode(_component_v_spacer),
                   _createVNode(_component_v_btn, {
                     icon: "mdi-close",
                     variant: "text",
@@ -329,6 +327,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtPickDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-34c65811"]]);
+const PtPickDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-22948577"]]);
 
 export { PtPickDialog as default };
