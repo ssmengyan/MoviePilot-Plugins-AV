@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
 
+from . import versioning
+
 TTL_OK = 300          # 索引缓存 5 分钟
 TTL_FAIL = 120        # 失败负缓存 2 分钟（媒体库重启期间不反复打）
 TIMEOUT = 6           # 单次请求超时，媒体库不通时不能拖住界面
@@ -629,12 +631,7 @@ def canon_key(text: Any) -> str:
 _TITLE_TOKEN = re.compile(r"^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
 # FC2 在种名里可能不排在最前（`[无码]FC2-PPV-1234567 …`），先全文找一遍。
 _TITLE_FC2 = re.compile(r"FC2[-_ ]*PPV?[-_ ]*(\d{3,8})", re.I)
-# 种名/副标题里的版本特征（与 `scoring` 的判定口径一致，但这里只补角标、不做打分）。
-_TITLE_AI = re.compile(
-    r"(?<![A-Za-z0-9])(?:LTX|LXT|AICRACK)(?![A-Za-z0-9])"
-    r"|AI[-_ ]*破解|LTX[-_ ]*(?:模型)?破解|LXT[-_ ]*(?:模型)?破解",
-    re.I)
-_TITLE_ZH = re.compile(r"中字|中文字幕|软中|简体|字幕")
+# 标题分辨率用于台账展示，AI 与字幕证据和 PT 广场共用。
 _TITLE_4K = re.compile(r"(?<![A-Za-z0-9])(?:2160P|4K|UHD)(?![A-Za-z0-9])", re.I)
 _TITLE_1080 = re.compile(r"(?<![A-Za-z0-9])(?:1080P|FHD)(?![A-Za-z0-9])", re.I)
 
@@ -689,9 +686,10 @@ def title_version_tags(title: Any, subtitle: Any = "") -> Dict[str, Any]:
     """
     scan = f"{str(title or '').strip()} {str(subtitle or '').strip()}"
     tags: Dict[str, Any] = {}
-    if _TITLE_AI.search(scan):
+    evidence = versioning.identify(scan)
+    if evidence["crackType"] == "ai":
         tags["is_ai_uncensored"] = True
-    if _TITLE_ZH.search(scan):
+    if evidence["subtitle"] == "yes":
         tags["is_zh_sub"] = True
     if _TITLE_4K.search(scan):
         tags["resolution"] = "4K"
@@ -807,10 +805,6 @@ def _label_lookup(table: Dict[str, str], candidates: Tuple[str, str, str]) -> st
     return ""
 
 
-# 分辨率归一与排序（库内版本画像、升级对比、候选种名共用一套口径）：
-# 库内版本写 `4K`/`1080P`，候选种名写 `2160p`/`1080p`，两种写法都收。
-_RES_RANK = {"": 0, "720p": 1, "hd": 1, "1080p": 2, "fhd": 2,
-             "4k": 3, "2160p": 3, "8k": 3, "uhd": 3}
 # 视频流宽高阈值（Emby `MediaStreams` 里 Type == "Video" 的那一条）：
 # 3600×2000 以上按 4K 认（3840×2160 与 4096×2160 都在内），1800×1000 以上按 1080P。
 _RES_4K_W, _RES_4K_H = 3600, 2000
@@ -819,27 +813,10 @@ _RES_720_W = 1200
 # 文件名里解析出的 resolution 写法（`parse_av_number().version_tags`）→ 统一档位
 _RES_ALIAS = {"4k": "4K", "8k": "4K", "fhd": "1080P", "hd": "720P", "sd": ""}
 
-# 版本特征（库内文件路径 / 名称 / 条目名里出现即认定）
-_AI_MARK = re.compile(
-    r"(?<![A-Za-z0-9])(?:LTX|LXT|AICRACK)(?![A-Za-z0-9])|AI[-_ ]*破解", re.I)
-_CNSUB_MARK = re.compile(
-    r"(?:^|[-_\s])UC(?![A-Za-z0-9])|(?:^|[-_\s])C(?![A-Za-z0-9])|中字|中文字幕|软中", re.I)
-_UNCENSORED_MARK = re.compile(
-    r"(?:^|[-_\s])UC(?![A-Za-z0-9])|无码|無碼|流出|破解|uncensored|leak", re.I)
-
-
-# 分辨率档位 → 展示写法（`version_summary()` 与升级提示共用）
-_RES_LABEL_BY_RANK = {3: "4K", 2: "1080P", 1: "720P", 0: ""}
-
 
 def _res_label(text: Any) -> str:
     """档位写法归一（`4K` / `2160p` / `FHD` 都收），认不出返回空串。"""
     return _RES_ALIAS.get(str(text or "").strip().lower(), "")
-
-
-def _res_rank(text: Any) -> int:
-    """任意分辨率写法 → 档位序号（4K=3 / 1080P=2 / 720P=1 / 未知=0）。"""
-    return _RES_RANK.get(str(text or "").strip().lower(), 0)
 
 
 def _stream_resolution(source: Dict[str, Any]) -> str:
@@ -884,79 +861,38 @@ def extract_item_versions(item: Dict[str, Any]) -> List[Dict[str, Any]]:
     for index, source in enumerate(sources):
         if not isinstance(source, dict):
             continue
-        path = str(source.get("Path") or item.get("Path") or "")
-        name = str(source.get("Name") or name_top)
+        single = len(sources) == 1
+        path = str(source.get("Path") or (item.get("Path") if single else "") or "")
+        name = str(source.get("Name") or (name_top if single else ""))
         res = _stream_resolution(source)
         if not res:
             parsed = parse_av_number(path or name)
             res = _res_label((parsed.version_tags or {}).get("resolution"))
-        text = " ".join(part for part in (path, name, name_top) if part)
+        # 同一条目可能包含多个版本，共用标题或路径不能证明每个源的版本。
+        filename = path.replace("\\", "/").rsplit("/", 1)[-1]
+        text = " ".join(dict.fromkeys([filename, name, name_top if single else ""]))
+        evidence = versioning.identify(text, local=True)
         out.append({
             "itemId": str(item.get("Id") or ""),
             "sourceId": str(source.get("Id") or index),
             "name": name,
             "path": path,
             "res": res,
-            "cnsub": bool(_CNSUB_MARK.search(text)),
-            "aiUncensored": bool(_AI_MARK.search(text)),
-            "uncensored": bool(_UNCENSORED_MARK.search(text)),
+            "version": evidence,
+            "cnsub": evidence["subtitle"] == "yes",
+            "aiUncensored": evidence["crackType"] == "ai",
+            "uncensored": evidence["uncensored"],
         })
     return out
 
 
 def version_summary(versions: List[Dict[str, Any]]) -> str:
-    """版本画像数组 → 一句精炼摘要（`1080P · 中字`、`4K · AI破解 · 中字`）。"""
-    rows = [row for row in (versions or []) if isinstance(row, dict)]
-    if not rows:
-        return ""
-    best_rank = max(_res_rank(row.get("res")) for row in rows)
-    parts: List[str] = []
-    label = _RES_LABEL_BY_RANK.get(best_rank, "")
-    if label:
-        parts.append(label)
-    if any(row.get("aiUncensored") for row in rows):
-        parts.append("AI破解")
-    elif any(row.get("uncensored") for row in rows):
-        parts.append("破解")
-    if any(row.get("cnsub") for row in rows):
-        parts.append("中字")
-    return " · ".join(parts)
+    return versioning.summary([row for row in (versions or []) if isinstance(row, dict)])
 
 
 def compare_upgrade(lib_entry: Optional[Dict[str, Any]], cand: Dict[str, Any]) -> str:
-    """库内现有版本 vs PT 新种 → 精炼升级提示（空串表示不在库，无需比较）。
-
-    只在**确有提升**的维度上写：分辨率更高 → `升级 4K`；库里还没有 AI 破解 → `升级 AI破解`；
-    库里还没有中字 → `补中字`。一个维度都没提升时返回 `已有同规版`。
-    """
-    if not isinstance(lib_entry, dict) or not lib_entry:
-        return ""
-    versions = [row for row in (lib_entry.get("versions") or []) if isinstance(row, dict)]
-    if not versions:
-        # 老索引没有画像字段时按「库里什么都没有」处理：新种一律算提升
-        best_rank = 0
-        has_ai = has_cn = False
-    else:
-        best_rank = 0
-        has_ai = has_cn = False
-        for row in versions:
-            best_rank = max(best_rank,
-                            _RES_RANK.get(str(row.get("res") or "").strip().lower(), 0))
-            has_ai = has_ai or bool(row.get("aiUncensored"))
-            has_cn = has_cn or bool(row.get("cnsub"))
-    cand = cand if isinstance(cand, dict) else {}
-    cand_res = str(cand.get("res") or "")
-    cand_rank = _RES_RANK.get(cand_res.strip().lower(), 0)
-    parts: List[str] = []
-    if cand_rank > best_rank:
-        label = "4K" if cand_rank >= 3 else ("1080P" if cand_rank == 2 else "720P")
-        parts.append(f"升级 {label}")
-    if cand.get("aiUncensored") and not has_ai:
-        # 与分辨率同时提升时省掉第二个「升级」，读起来是「升级 4K·AI破解」
-        parts.append("升级 AI破解" if not parts else "AI破解")
-    if cand.get("cnsub") and not has_cn:
-        parts.append("补中字")
-    return "·".join(parts) if parts else "已有同规版"
+    """兼容只读取升级提示的调用方。"""
+    return versioning.compare(lib_entry, cand or {})["label"]
 
 
 def library_rows(index: Dict[str, Dict[str, Any]],
@@ -1342,6 +1278,11 @@ class EmbyLibrary:
         """
         return self._ensure_index() or {}
 
+    @property
+    def index_stale(self) -> bool:
+        """最近一次刷新失败时，保留旧索引供展示，暂停肯定的升级提示。"""
+        return bool(self._failed_at)
+
     def invalidate(self) -> None:
         """丢掉索引缓存，下一次 `index()` / `lookup()` 重新抓一遍（界面上的「↻ 刷新」用）。
 
@@ -1492,6 +1433,8 @@ class EmbyLibrary:
         total = 0
         for folder in targets:
             items = self._items(_folder_id(folder))
+            if items is None:
+                return None
             total += len(items)
             for item in items:
                 item_id = str(item.get("Id") or "")
@@ -1535,32 +1478,49 @@ class EmbyLibrary:
                     f"（库 {[f.get('Name') for f in targets]}）")
         return index
 
-    def _items(self, parent: str) -> List[Dict[str, Any]]:
-        """取某个媒体库的全部影片条目（带分页）。"""
+    def _items(self, parent: str) -> Optional[List[Dict[str, Any]]]:
+        """只有全部分页成功才能发布索引，避免用部分结果判断版本缺失。"""
         if not parent:
-            return []
+            return None
         out: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        expected = None
         start = 0
         while len(out) < MAX_ITEMS:
             data = self._api(self._items_base or f"{self._prefix()}/Items", ParentId=parent,
                              Recursive="true",
                              IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
-                             StartIndex=start, Limit=PAGE, EnableTotalRecordCount="false",
+                             StartIndex=start, Limit=PAGE, EnableTotalRecordCount="true",
                              SortBy="DateCreated", SortOrder="Descending")
-            if not isinstance(data, dict) and not self._items_base:
+            if not isinstance(data, dict) and not start and not self._items_base:
                 # 管理员直查不被接受时退回用户维度（两家各版本行为不一）
                 self._items_base = self._user_items_base()
                 data = self._api(self._items_base, ParentId=parent, Recursive="true",
                                  IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
-                                 StartIndex=start, Limit=PAGE, EnableTotalRecordCount="false")
-            if not isinstance(data, dict):
-                break
-            items = [x for x in (data.get("Items") or []) if isinstance(x, dict)]
+                                 StartIndex=start, Limit=PAGE, EnableTotalRecordCount="true",
+                                 SortBy="DateCreated", SortOrder="Descending")
+            if not isinstance(data, dict) or not isinstance(data.get("Items"), list):
+                return None
+            items = data["Items"]
+            if len(items) > PAGE or any(not isinstance(x, dict) or not x.get("Id") for x in items):
+                return None
+            total = data.get("TotalRecordCount")
+            if total is not None:
+                if type(total) is not int or not 0 <= total <= MAX_ITEMS:
+                    return None
+                if expected is not None and expected != total:
+                    return None
+                expected = total
+            seen_ids.update(str(x["Id"]) for x in items)
             out.extend(items)
+            if len(seen_ids) != len(out) or len(out) > MAX_ITEMS:
+                return None
+            if expected is not None and len(out) == expected:
+                return out
             if len(items) < PAGE:
-                break
+                return out if expected is None else None
             start += PAGE
-        return out
+        return None
 
     def _user_items_base(self) -> str:
         """退回用某个用户维度查条目（两家部分版本要求带 userId）。"""

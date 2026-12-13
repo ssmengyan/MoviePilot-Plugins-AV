@@ -79,6 +79,8 @@ import {
   saveWashMode,
   squareOf,
   submitPtDownload,
+  comparisonLabel,
+  torrent4k,
   type PtTorrent,
   type WashMode,
 } from '../../composables/ptSquareCache'
@@ -850,11 +852,6 @@ function spotLabel(token: string): string {
 function spotSeeders(torrent: PtTorrent): string {
   const value = torrent.seeders
   return value === null || value === undefined ? '—' : String(value)
-}
-
-/** 是否 4K：以种子规格为准（后端给 `2160p` 这类写法）。 */
-function spot4k(torrent: PtTorrent): boolean {
-  return /2160|4k/i.test(String(torrent.res || ''))
 }
 
 /** 提交一条现货下载：已入库时带上洗版方式，未入库时不带。 */
@@ -1983,7 +1980,8 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
                   <span v-if="torrent.spec" class="avh-tag">{{ torrent.spec }}</span>
                   <span v-if="torrent.aiUncensored" class="avh-tag avh-tag--ai">AI破解</span>
                   <span v-if="torrent.cnsub" class="avh-tag avh-tag--on">中字</span>
-                  <span v-if="spot4k(torrent)" class="avh-tag avh-tag--4k">4K</span>
+                  <span v-if="torrent4k(torrent)" class="avh-tag avh-tag--4k">4K</span>
+                  <span v-if="spotLib" class="avh-tag" :title="torrent.comparison?.reasons?.join(' · ')">{{ comparisonLabel(torrent) }}</span>
                   <span v-if="torrent.free" class="avh-tag avh-tag--free">{{ torrent.discountLabel || 'FREE' }}</span>
                   <span class="avh-hint">{{ torrent.size || '—' }} · ⬆{{ spotSeeders(torrent) }}</span>
                 </div>

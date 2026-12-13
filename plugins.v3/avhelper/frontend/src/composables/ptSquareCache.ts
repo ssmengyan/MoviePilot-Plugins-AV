@@ -69,13 +69,28 @@ export interface PtTorrent {
   cnsub?: boolean
   uncensored?: boolean
   aiUncensored?: boolean
+  version?: PtVersion
+  comparison?: {
+    kind: 'none' | 'unknown' | 'same' | 'better' | 'tradeoff'
+    label: string
+    reasons?: string[]
+    gains?: string[]
+  }
   score?: number | null
   pass?: boolean
   pageUrl?: string
 }
 
+export interface PtVersion {
+  crackType: 'ai' | 'original' | 'standard' | 'unknown' | 'conflict'
+  subtitle: 'yes' | 'no' | 'unknown' | 'conflict'
+  uncensored: boolean
+}
+
 /** 库内一个版本（后端 `lib.versions[]`）。 */
 export interface PtLibVersion {
+  itemId?: string
+  version?: PtVersion
   sourceId?: string
   name?: string
   path?: string
@@ -266,6 +281,27 @@ export function filterKey(state: Partial<PtSquareFilter> | null | undefined): st
   ].join('|')
 }
 
+export function torrent4k(row?: PtTorrent): boolean {
+  return /^(2160p|4k|uhd)$/i.test(String(row?.res || '').trim())
+}
+
+/** 已在库时只接受当前资源的比较结果，旧版卡片的聚合提示缺少依据。 */
+export function comparisonLabel(row?: PtTorrent): string {
+  return row?.comparison?.label || '版本待核实'
+}
+
+function withLead(card: PtSquareCard): PtSquareCard {
+  const first = card.torrents?.[0]
+  return {
+    ...card,
+    cnsub: !!first?.cnsub,
+    aiUncensored: !!first?.aiUncensored,
+    res4k: torrent4k(first),
+    free: !!first?.free,
+    upgradeHint: card.lib ? comparisonLabel(first) : '',
+  }
+}
+
 /** 卡片身份：`key` 优先，没有才用番号（后端两个字段都有，取第一个非空）。 */
 function cardKeyOf(card: PtSquareCard): string {
   return String(card?.key || card?.number || '').trim()
@@ -307,20 +343,24 @@ export function mergeSquareItems(
     const position = index.get(key)
     if (position === undefined) {
       index.set(key, out.length)
-      out.push(card)
+      out.push(withLead(card))
       continue
     }
     const previous = out[position]!
-    out[position] = {
+    const changed = previous.lib?.id !== card.lib?.id ||
+      previous.lib?.versionSummary !== card.lib?.versionSummary
+    const kept = changed ? previous.torrents?.map(row => ({ ...row, comparison: undefined })) : previous.torrents
+    out[position] = withLead({
       ...previous,
       ...card,
+      title: previous.title || card.title,
       key: previous.key || card.key,
       number: previous.number || card.number,
       cover: card.cover || previous.cover,
       thumb: card.thumb || previous.thumb,
       lib: card.lib || previous.lib,
-      torrents: mergeTorrents(previous.torrents, card.torrents),
-    }
+      torrents: mergeTorrents(kept, card.torrents),
+    })
   }
   return out
 }

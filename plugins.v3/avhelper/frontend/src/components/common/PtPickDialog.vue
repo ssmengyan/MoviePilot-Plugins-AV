@@ -15,7 +15,7 @@
  *    弹层自身不读写存储，保持纯展示。
  */
 import { computed, reactive, ref, watch } from 'vue'
-import type { PtSquareCard, PtTorrent, WashMode } from '../../composables/ptSquareCache'
+import { comparisonLabel, torrent4k, type PtSquareCard, type PtTorrent, type WashMode } from '../../composables/ptSquareCache'
 import type { DeliveryOverride, DownloaderOption } from '../../composables/settingsModel'
 import { seenBadge } from '../../composables/filmMemory'
 
@@ -152,11 +152,6 @@ function onToggle(value: boolean): void {
 function pickWash(mode: WashMode): void {
   if (props.washMode === mode) return
   emit('update:washMode', mode)
-}
-
-/** 是否 4K：以种子的 `res` 为准（后端给 `2160p` 这类写法）。 */
-function is4k(torrent: PtTorrent): boolean {
-  return /2160|4k/i.test(String(torrent.res || ''))
 }
 
 /** 做种数：缺省显示 `—`。 */
@@ -302,7 +297,8 @@ function submit(torrent: PtTorrent): void {
               <span v-if="torrent.site" class="avh-tag avh-tag--site">{{ torrent.site }}</span>
               <span v-if="torrent.aiUncensored" class="avh-tag avh-tag--ai">AI破解</span>
               <span v-if="torrent.cnsub" class="avh-tag avh-tag--on">中字</span>
-              <span v-if="is4k(torrent)" class="avh-tag avh-tag--4k">4K</span>
+              <span v-if="torrent4k(torrent)" class="avh-tag avh-tag--4k">4K</span>
+              <span v-if="lib" class="avh-tag" :title="torrent.comparison?.reasons?.join(' · ')">{{ comparisonLabel(torrent) }}</span>
               <span v-if="torrent.free" class="avh-tag avh-tag--free">{{ torrent.discountLabel || 'FREE' }}</span>
               <span v-if="torrent.spec" class="avh-tag">{{ torrent.spec }}</span>
               <span class="avh-pick__hint">

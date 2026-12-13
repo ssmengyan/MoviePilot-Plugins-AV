@@ -81,7 +81,7 @@ class TestVersionSummary:
             {"res": "1080P", "cnsub": True, "aiUncensored": False, "uncensored": False},
             {"res": "4K", "cnsub": True, "aiUncensored": True, "uncensored": True},
         ]
-        assert emby_mod.version_summary(rows) == "4K · AI破解 · 中字"
+        assert emby_mod.version_summary(rows) == "1080P · 中字 / 4K · AI破解 · 中字"
 
     def test_summary_plain_uncensored(self, emby_mod):
         rows = [{"res": "1080P", "cnsub": False, "aiUncensored": False,
@@ -96,7 +96,7 @@ class TestVersionSummary:
 class TestCompareUpgrade:
     LIB_1080_CN = {
         "versions": [{"res": "1080P", "cnsub": True, "aiUncensored": False,
-                      "uncensored": False}],
+                      "version": {"crackType": "original", "subtitle": "yes"}}],
     }
 
     def test_not_in_library_returns_empty(self, emby_mod):
@@ -104,11 +104,12 @@ class TestCompareUpgrade:
         assert emby_mod.compare_upgrade({}, {"res": "2160p"}) == ""
 
     def test_resolution_upgrade(self, emby_mod):
-        assert emby_mod.compare_upgrade(self.LIB_1080_CN, {"res": "2160p"}) == "升级 4K"
+        cand = {"res": "2160p", "version": {"crackType": "original", "subtitle": "yes"}}
+        assert emby_mod.compare_upgrade(self.LIB_1080_CN, cand) == "升级 4K"
 
     def test_ai_upgrade_only(self, emby_mod):
         assert emby_mod.compare_upgrade(
-            self.LIB_1080_CN, {"res": "1080p", "aiUncensored": True}) == "升级 AI破解"
+            self.LIB_1080_CN, {"res": "1080p", "aiUncensored": True, "cnsub": True}) == "升级 AI破解"
 
     def test_combined_upgrade(self, emby_mod):
         text = emby_mod.compare_upgrade(self.LIB_1080_CN,
@@ -116,19 +117,63 @@ class TestCompareUpgrade:
         assert text == "升级 4K·AI破解"
 
     def test_cnsub_only(self, emby_mod):
-        lib = {"versions": [{"res": "4K", "cnsub": False, "aiUncensored": True}]}
-        assert emby_mod.compare_upgrade(lib, {"res": "2160p", "cnsub": True}) == "补中字"
+        lib = {"versions": [{"res": "4K", "version": {"crackType": "ai", "subtitle": "no"}}]}
+        cand = {"res": "2160p", "cnsub": True, "aiUncensored": True}
+        assert emby_mod.compare_upgrade(lib, cand) == "补中字"
 
     def test_same_spec(self, emby_mod):
-        assert emby_mod.compare_upgrade(
-            self.LIB_1080_CN, {"res": "1080p", "cnsub": True}) == "已有同规版"
+        cand = {"res": "1080p", "cnsub": True, "aiUncensored": True}
+        assert emby_mod.compare_upgrade({"versions": [cand]}, cand) == "已有同规版"
+        assert emby_mod.compare_upgrade({"versions": [cand]}, dict(cand, res="4K")) == "升级 4K"
 
-    def test_entry_without_versions_treats_as_upgrade(self, emby_mod):
-        assert emby_mod.compare_upgrade({"id": "1"}, {"res": "2160p"}) == "升级 4K"
+    def test_missing_evidence_never_implies_upgrade(self, emby_mod):
+        cand = {"res": "2160p", "aiUncensored": True}
+        for lib in ({"id": "1"}, {"versions": [{"res": "1080P", "aiUncensored": False}]}):
+            assert emby_mod.compare_upgrade(lib, cand) == "版本待核实"
+
+    def test_cross_version_tradeoff_and_existing_match(self, emby_mod):
+        local = {"res": "4K", "version": {"crackType": "original", "subtitle": "yes"}}
+        cand = {"res": "1080p", "aiUncensored": True, "cnsub": True}
+        assert emby_mod.compare_upgrade({"versions": [local]}, cand) == "查看版本"
+        assert emby_mod.compare_upgrade({"versions": [local, cand]}, cand) == "已有同规版"
+
+    def test_shared_title_and_top_path_do_not_label_other_sources(self, emby_mod):
+        versions = emby_mod.extract_item_versions(item(
+            "1", "TEST-001 AI破解 中字", "/m/TEST-001-LTX.mkv",
+            sources=[source("/m/TEST-001-LTX.mkv", width=1920),
+                     source("/m/TEST-001.mkv", width=3840, source_id="2"),
+                     source("", width=1920, source_id="3")]))
+        assert [v["aiUncensored"] for v in versions] == [True, False, False]
+        assert not any(v["cnsub"] for v in versions)
+        assert emby_mod.version_summary(versions) == "1080P · AI破解 / 4K / 1080P"
 
 
 class TestBuildMergesVersions:
     """同一番号的两条独立 Emby 条目 → 一份索引条目带全部 item_ids 与画像。"""
+
+    def test_partial_pages_preserve_last_complete_index(self, emby_mod, monkeypatch):
+        monkeypatch.setattr(emby_mod, "PAGE", 1)
+        library = self._library(emby_mod, [])
+        monkeypatch.setattr(library, "_items", emby_mod.EmbyLibrary._items.__get__(library))
+        original = library._api
+        movie = item("1", "TEST-101", "/m/TEST-101-LTX.mkv")
+        pages = [{"Items": [movie], "TotalRecordCount": 1}]
+
+        def fetch(path, **params):
+            if path.endswith("/Items"):
+                return pages[params["StartIndex"]]
+            return original(path, **params)
+
+        monkeypatch.setattr(library, "_api", fetch)
+        snapshots = []
+        monkeypatch.setattr(library, "_notify_index_built", snapshots.append)
+        assert library.index()["TEST101"]["versions"][0]["aiUncensored"]
+        for broken in (None, {}, {"Items": []}, {"Items": [movie]}):
+            pages[:] = [{"Items": [movie], "TotalRecordCount": 2}, broken]
+            library._built_at = library._failed_at = 0
+            assert library.index() == snapshots[0]
+            assert library.index_stale
+        assert len(snapshots) == 1
 
     def _library(self, emby_mod, items):
         class FakeLibrary(emby_mod.EmbyLibrary):
@@ -156,7 +201,7 @@ class TestBuildMergesVersions:
         assert entry["id"] == "900"                 # 先扫到的那条仍是主条目
         assert entry["item_ids"] == ["900", "901"]
         assert [row["res"] for row in entry["versions"]] == ["1080P", "4K"]
-        assert entry["versionSummary"] == "4K · AI破解 · 中字"
+        assert entry["versionSummary"] == "1080P · 中字 / 4K · AI破解"
 
     def test_single_item_profile(self, emby_mod):
         items = [item("900", "SNIS-896 某部片", "/media/9kg/avi/SNIS-896.mkv",

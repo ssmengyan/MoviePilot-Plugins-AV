@@ -102,7 +102,8 @@ def human_size(size_bytes: Any) -> str:
     return "—"
 
 
-def candidate_from_torrent(torrent: Any, pref_sites: Optional[List[str]] = None) -> Dict[str, Any]:
+def candidate_from_torrent(torrent: Any, pref_sites: Optional[List[str]] = None, *,
+                           version: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """把一条搜索结果（宿主 TorrentInfo 或站点适配层返回的 dict）转成统一候选结构。
 
     站点适配层能给出权威元数据时（馒头成人区带 `standard`/`hasChineseSubtitle` 等），
@@ -113,11 +114,17 @@ def candidate_from_torrent(torrent: Any, pref_sites: Optional[List[str]] = None)
     site = str(_get(torrent, "site_name"))
     res = str(_get(torrent, "res_hint", "")) or detect_resolution(title)
     codec = str(_get(torrent, "codec_hint", "")) or detect_codec(title) or "—"
-    cnsub = bool(_get(torrent, "cnsub_hint", False)) or detect_cnsub(title) or detect_cnsub(description)
-    uncensored = (bool(_get(torrent, "uncensored_hint", False))
-                  or detect_uncensored(title) or detect_uncensored(description))
-    ai_uncensored = (bool(_get(torrent, "ai_uncensored_hint", False))
-                     or detect_ai_uncensored(title) or detect_ai_uncensored(description))
+    if version is not None:
+        cnsub = version["subtitle"] == "yes"
+        ai_uncensored = version["crackType"] == "ai"
+        uncensored = version["uncensored"]
+    else:
+        # 自动订阅和站点搜索保留现有判定；广场传入逐条核对后的版本证据。
+        cnsub = bool(_get(torrent, "cnsub_hint", False)) or detect_cnsub(title) or detect_cnsub(description)
+        uncensored = (bool(_get(torrent, "uncensored_hint", False))
+                      or detect_uncensored(title) or detect_uncensored(description))
+        ai_uncensored = (bool(_get(torrent, "ai_uncensored_hint", False))
+                         or detect_ai_uncensored(title) or detect_ai_uncensored(description))
     try:
         seeders = int(_get(torrent, "seeders", 0) or 0)
     except (TypeError, ValueError):

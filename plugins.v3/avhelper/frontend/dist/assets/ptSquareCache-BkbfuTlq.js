@@ -98,6 +98,23 @@ function filterKey(state) {
     encodeURIComponent(String(value.keyword ?? "").trim())
   ].join("|");
 }
+function torrent4k(row) {
+  return /^(2160p|4k|uhd)$/i.test(String(row?.res || "").trim());
+}
+function comparisonLabel(row) {
+  return row?.comparison?.label || "版本待核实";
+}
+function withLead(card) {
+  const first = card.torrents?.[0];
+  return {
+    ...card,
+    cnsub: !!first?.cnsub,
+    aiUncensored: !!first?.aiUncensored,
+    res4k: torrent4k(first),
+    free: !!first?.free,
+    upgradeHint: card.lib ? comparisonLabel(first) : ""
+  };
+}
 function cardKeyOf(card) {
   return String(card?.key || card?.number || "").trim();
 }
@@ -123,20 +140,23 @@ function mergeSquareItems(current, incoming) {
     const position = index.get(key);
     if (position === void 0) {
       index.set(key, out.length);
-      out.push(card);
+      out.push(withLead(card));
       continue;
     }
     const previous = out[position];
-    out[position] = {
+    const changed = previous.lib?.id !== card.lib?.id || previous.lib?.versionSummary !== card.lib?.versionSummary;
+    const kept = changed ? previous.torrents?.map((row) => ({ ...row, comparison: void 0 })) : previous.torrents;
+    out[position] = withLead({
       ...previous,
       ...card,
+      title: previous.title || card.title,
       key: previous.key || card.key,
       number: previous.number || card.number,
       cover: card.cover || previous.cover,
       thumb: card.thumb || previous.thumb,
       lib: card.lib || previous.lib,
-      torrents: mergeTorrents(previous.torrents, card.torrents)
-    };
+      torrents: mergeTorrents(kept, card.torrents)
+    });
   }
   return out;
 }
@@ -212,4 +232,4 @@ async function submitPtDownload(api, token, washMode = "", delivery = null) {
   return { ok: true, message: String(data.message || "已提交下载"), data };
 }
 
-export { squareSites as a, squareFilter as b, saveWashMode as c, submitPtDownload as d, squareOf as e, filterKey as f, loadWashMode as l, mergeSquareItems as m, rememberSquare as r, squareCache as s };
+export { squareSites as a, squareFilter as b, saveWashMode as c, submitPtDownload as d, comparisonLabel as e, filterKey as f, squareOf as g, loadWashMode as l, mergeSquareItems as m, rememberSquare as r, squareCache as s, torrent4k as t };

@@ -271,7 +271,7 @@ async function fetchPage(page: number, fresh: boolean, append: boolean): Promise
     if (resolved && resolved !== squareFilter.site) squareFilter.site = resolved
     const targetKey = key.value
     const previous = squareCache.get(targetKey)
-    const merged = append && previous ? mergeSquareItems(previous.items, items) : items
+    const merged = mergeSquareItems(append ? previous?.items : [], items)
     squareCache.set(targetKey, {
       items: merged,
       page: Number(payload.page || page) || page,
@@ -667,7 +667,11 @@ watch(cards, list => {
               <div class="avh-pt__badge-group avh-pt__badge-group--state">
                 <template v-if="card.lib">
                   <span class="avh-pt__badge avh-pt__badge--lib">✔已入库</span>
-                  <span v-if="upgradeOf(card)" class="avh-pt__badge avh-pt__badge--up">{{ upgradeOf(card) }}</span>
+                  <span
+                    v-if="upgradeOf(card)"
+                    class="avh-pt__badge"
+                    :class="{ 'avh-pt__badge--up': leadTorrent(card)?.comparison?.kind === 'better' }"
+                  >{{ upgradeOf(card) }}</span>
                 </template>
                 <template v-else>
                   <!-- 状态徽标（影片记忆 §5.2）：⏬下载中 / ⊘不收藏 / ✔曾下载 / ↺曾入库 / ✔已看过，悬停给详情 -->

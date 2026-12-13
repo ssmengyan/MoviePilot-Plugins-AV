@@ -1,10 +1,11 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { t as torrent4k, e as comparisonLabel } from './ptSquareCache-BkbfuTlq.js';
 import { a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,normalizeClass:_normalizeClass,renderList:_renderList,Fragment:_Fragment,createBlock:_createBlock} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,normalizeClass:_normalizeClass,renderList:_renderList,Fragment:_Fragment,unref:_unref,createBlock:_createBlock} = await importShared('vue');
 
 const _hoisted_1 = {
   key: 0,
@@ -45,16 +46,17 @@ const _hoisted_18 = {
   key: 3,
   class: "avh-tag avh-tag--4k"
 };
-const _hoisted_19 = {
-  key: 4,
-  class: "avh-tag avh-tag--free"
-};
+const _hoisted_19 = ["title"];
 const _hoisted_20 = {
   key: 5,
+  class: "avh-tag avh-tag--free"
+};
+const _hoisted_21 = {
+  key: 6,
   class: "avh-tag"
 };
-const _hoisted_21 = { class: "avh-pick__hint" };
-const _hoisted_22 = {
+const _hoisted_22 = { class: "avh-pick__hint" };
+const _hoisted_23 = {
   key: 2,
   class: "avh-pick__hint"
 };
@@ -142,9 +144,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function pickWash(mode) {
       if (props.washMode === mode) return;
       emit("update:washMode", mode);
-    }
-    function is4k(torrent) {
-      return /2160|4k/i.test(String(torrent.res || ""));
     }
     function seedersOf(torrent) {
       const value = torrent.seeders;
@@ -305,10 +304,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           torrent.site ? (_openBlock(), _createElementBlock("span", _hoisted_15, _toDisplayString(torrent.site), 1)) : _createCommentVNode("", true),
                           torrent.aiUncensored ? (_openBlock(), _createElementBlock("span", _hoisted_16, "AI破解")) : _createCommentVNode("", true),
                           torrent.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_17, "中字")) : _createCommentVNode("", true),
-                          is4k(torrent) ? (_openBlock(), _createElementBlock("span", _hoisted_18, "4K")) : _createCommentVNode("", true),
-                          torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_19, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
-                          torrent.spec ? (_openBlock(), _createElementBlock("span", _hoisted_20, _toDisplayString(torrent.spec), 1)) : _createCommentVNode("", true),
-                          _createElementVNode("span", _hoisted_21, [
+                          _unref(torrent4k)(torrent) ? (_openBlock(), _createElementBlock("span", _hoisted_18, "4K")) : _createCommentVNode("", true),
+                          lib.value ? (_openBlock(), _createElementBlock("span", {
+                            key: 4,
+                            class: "avh-tag",
+                            title: torrent.comparison?.reasons?.join(" · ")
+                          }, _toDisplayString(_unref(comparisonLabel)(torrent)), 9, _hoisted_19)) : _createCommentVNode("", true),
+                          torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_20, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
+                          torrent.spec ? (_openBlock(), _createElementBlock("span", _hoisted_21, _toDisplayString(torrent.spec), 1)) : _createCommentVNode("", true),
+                          _createElementVNode("span", _hoisted_22, [
                             _createTextVNode(_toDisplayString(torrent.size || "—") + " · ⬆" + _toDisplayString(seedersOf(torrent)), 1),
                             dateOf(torrent) ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                               _createTextVNode(" · " + _toDisplayString(dateOf(torrent)), 1)
@@ -331,7 +335,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       }, 1032, ["loading", "disabled", "onClick"])
                     ]);
                   }), 128)),
-                  !torrents.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_22, "该番号没有可用资源")) : _createCommentVNode("", true)
+                  !torrents.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_23, "该番号没有可用资源")) : _createCommentVNode("", true)
                 ]),
                 _: 1
               })
@@ -345,6 +349,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const PtPickDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-63b70b0c"]]);
+const PtPickDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2aaf58b8"]]);
 
 export { PtPickDialog as default };

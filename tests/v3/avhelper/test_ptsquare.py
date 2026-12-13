@@ -232,10 +232,37 @@ class TestAggregation:
         # 组内按「通过 + 分数」降序（1080P 中字在 1080P 优先策略下分数更高）
         assert [item["score"] for item in card["torrents"]] == sorted(
             [item["score"] for item in card["torrents"]], reverse=True)
-        # 卡片徽标取组内并集：代表种是 1080P，但同番号还有 4K / AI 破解版本
-        assert card["aiUncensored"] is True and card["res4k"] is True
+        # 卡片与下载目标始终对应同一条实际候选。
+        assert card["aiUncensored"] is False and card["res4k"] is False
         assert card["cnsub"] is True
         assert card["torrents"][0]["pass"] is True
+
+    def test_separate_versions_and_ticket_identity(self, ptsquare_mod):
+        plugin = FakePlugin([
+            row("TEST-001-LTX 1080p 中字", torrent_id="31"),
+            row("TEST-001 原版 4K 中字", res="2160p", free=True, torrent_id="32"),
+        ], index={"TEST1": {"id": "1", "versions": [
+            {"res": "1080P", "aiUncensored": True, "cnsub": True}]}})
+        card = ptsquare_mod.square_payload(plugin)["items"][0]
+        first, second = card["torrents"]
+        assert card["aiUncensored"] and not card["res4k"] and not card["free"]
+        assert first["comparison"]["kind"] == "same"
+        assert card["upgradeHint"] == first["comparison"]["label"] == "已有同规版"
+        assert second["comparison"]["kind"] == "tradeoff"
+        assert ptsquare_mod.take_ticket(second["token"])["cand"]["_torrent_id"] == "32"
+        assert ptsquare_mod.square_payload(plugin, ai=True, res4k=True)["items"] == []
+
+    @pytest.mark.parametrize("title,ai,cn", [
+        ("非AI破解 4.8 GB", False, False), ("未破解 无中字", False, False),
+        ("AICRACK 中字", True, True), ("LXT 无中文字幕", True, False),
+        ("AI破解 非AI破解", False, False), ("LTX 未破解", False, False),
+    ])
+    def test_version_evidence(self, ptsquare_mod, title, ai, cn):
+        plugin = FakePlugin([row("TEST-001 1080p " + title)])
+        card = ptsquare_mod.square_payload(plugin)["items"][0]
+        assert card["aiUncensored"] is ai
+        assert card["cnsub"] is cn
+        assert bool(ptsquare_mod.square_payload(plugin, ai=True)["items"]) is ai
 
     def test_unrecognised_titles_skipped_by_default(self, ptsquare_mod):
         plugin = FakePlugin([
@@ -287,7 +314,7 @@ class TestAggregation:
         payload = ptsquare_mod.square_payload(plugin)
         owned = {item["number"]: item for item in payload["items"]}
         assert owned["SNIS-896"]["lib"]["versionSummary"] == "1080P · 中字"
-        assert owned["SNIS-896"]["upgradeHint"] == "升级 4K·AI破解"
+        assert owned["SNIS-896"]["upgradeHint"] == "版本待核实"
         assert owned["ABF-125"]["lib"] is None
         assert owned["ABF-125"]["upgradeHint"] == ""
 
@@ -333,6 +360,21 @@ class TestAggregation:
 
 
 class TestCacheAndLimit:
+    def test_cache_reuses_site_rows_but_compares_current_library(self, ptsquare_mod):
+        plugin = FakePlugin([row("TEST-101-LTX 1080p 中字")])
+        first = ptsquare_mod.square_payload(plugin)["items"][0]
+        assert first["upgradeHint"] == ""
+        plugin._emby._index["TEST101"] = {"id": "1", "versions": [
+            {"res": "1080P", "aiUncensored": True, "cnsub": True, "path": "/private/local-file"}]}
+        second = ptsquare_mod.square_payload(plugin, lib_filter="owned")["items"][0]
+        assert second["upgradeHint"] == "已有同规版"
+        assert "/private/local-file" not in json.dumps(second)
+        plugin._emby.index_stale = True
+        assert ptsquare_mod.square_payload(plugin)["items"][0]["upgradeHint"] == "版本待核实"
+        assert first["torrents"][0]["comparison"]["kind"] == "none"
+        assert second["torrents"][0]["comparison"]["kind"] == "same"
+        assert len(plugin.engine.searcher.calls) == 1
+
     def test_page_cache_hits_until_fresh(self, ptsquare_mod):
         plugin = FakePlugin([row("SNIS-896 中字", torrent_id="91")])
         ptsquare_mod.square_payload(plugin)

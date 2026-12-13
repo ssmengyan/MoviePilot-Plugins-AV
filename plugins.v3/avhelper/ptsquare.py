@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.sdk.logging import logger
 
-from . import emby, scoring, sitesearch
+from . import emby, scoring, sitesearch, versioning
 from .projection import BoundedTTLCache
 
 TICKET_TTL = 1800          # 票据 30 分钟：够用户挑完再下，过期要求刷新列表
@@ -183,10 +183,11 @@ def _lib_payload(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return {
         "id": str(entry.get("id") or ""),
         "name": str(entry.get("name") or ""),
-        "path": str(entry.get("path") or ""),
         "url": str(entry.get("url") or ""),
-        "versionSummary": str(entry.get("versionSummary") or ""),
-        "versions": list(entry.get("versions") or []),
+        "versionSummary": emby.version_summary(entry.get("versions") or []),
+        "versions": [{key: row[key] for key in ("itemId", "sourceId", "res", "cnsub",
+                      "aiUncensored", "uncensored", "version") if key in row}
+                     for row in (entry.get("versions") or []) if isinstance(row, dict)],
         "itemIds": list(entry.get("item_ids") or []),
     }
 
@@ -261,11 +262,13 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
         return payload
 
     cache_key = page_cache_key(site=site_name, kind=kind, ai=ai, cnsub=cnsub, res4k=res4k,
-                               free=free, lib_filter=lib_filter, keyword=keyword, page=page)
+                               free=free, lib_filter="all", keyword=keyword, page=page)
+    cache_key += "|pack" if include_pack else "|single"
     if not fresh:
         cached = PAGES.get(cache_key)
         if isinstance(cached, dict):
-            return dict(cached, cachedAt=str(cached.get("cachedAt") or ""))
+            groups = cached.pop("groups", {})
+            return _project_page(plugin, cached, groups, lib_filter) if groups else cached
 
     limiter = getattr(plugin, "limiter", None)
     if limiter is not None and callable(getattr(limiter, "site_available", None)):
@@ -333,7 +336,10 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
                          "torrents": [], "cover_hint": "", "pack": False}
                 groups[key] = group
                 order.append(key)
-        cand = scoring.candidate_from_torrent(row, pref_sites)
+        version = versioning.identify(
+            f"{title} {description}", ai_hint=row.get("ai_uncensored_hint"),
+            cn_hint=row.get("cnsub_hint"), uncensored_hint=row.get("uncensored_hint"))
+        cand = scoring.candidate_from_torrent(row, pref_sites, version=version)
         cand["_enclosure"] = str(row.get("enclosure") or "")
         cand["_page_url"] = str(row.get("page_url") or "")
         cand["_site_name"] = str(row.get("site_name") or "")
@@ -342,7 +348,7 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
         if not group.get("cover_hint"):
             group["cover_hint"] = str(row.get("cover_hint") or "")
         token = remember_ticket(site_name, group["number"], "", "", cand)
-        group["torrents"].append(_option(token, cand))
+        group["torrents"].append(dict(_option(token, cand), version=version))
 
     adapter = str(result.get("adapter") or sitesearch.detect_adapter(site_conf))
     for key in order:
@@ -356,29 +362,41 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
                                        -int(item.get("score") or 0)))
         group["torrents"] = options
 
-    numbers = [groups[key]["number"] for key in order
-               if groups[key]["torrents"] and not groups[key].get("pack")]
+    # 只复用站点结果。本地库、下载和记忆可能在页面缓存有效期内改变。
+    payload["page"] = int(result.get("page") or page)
+    payload["hasMore"] = bool(result.get("hasMore"))
+    payload["cachedAt"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    PAGES.set(cache_key, dict(payload, groups=groups))
+    return _project_page(plugin, payload, groups, lib_filter)
+
+
+def _project_page(plugin: Any, payload: dict, groups: dict, lib_filter: str) -> dict:
+    numbers = [g["number"] for g in groups.values() if g["torrents"] and not g.get("pack")]
     try:
         views = plugin.film_views(numbers) if numbers else {}
     except Exception as error:
         logger.error(f"AVHelper PT 广场读侧投影失败：{error}")
         views = {}
     try:
-        lib_index = plugin.emby().index() or {}
+        library = plugin.emby()
+        lib_index = library.index() or {}
+        stale = getattr(library, "index_stale", False)
     except Exception as error:
         logger.error(f"AVHelper PT 广场读取 Emby 索引失败：{error}")
         lib_index = {}
+        stale = True
     favs = _fav_names(plugin)
 
     items: List[Dict[str, Any]] = []
-    for key in order:
-        group = groups[key]
-        options = group["torrents"]
+    for key, group in groups.items():
+        options = [dict(item) for item in group["torrents"]]
         if not options:
             continue
         number = str(group["number"])
         view = views.get(number) or {}
         lib_entry = _lib_of(lib_index, number) if not group.get("pack") else None
+        if stale and lib_entry:
+            lib_entry = dict(lib_entry, incomplete=True)
         if lib_filter == "unowned" and lib_entry:
             continue
         if lib_filter == "owned" and not lib_entry:
@@ -393,11 +411,11 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
         # 只留真正没经历过的番号；洗版的人请切回「已入库」或「全部」。
         if lib_filter == "fresh" and (lib_entry or dl_state == "completed" or seen):
             continue
-        # 卡片徽标取组内**并集**：代表种只是分数最高那条，同番号另一条带 4K/AI 破解时
-        # 封面右上角仍要提示「这张卡有更好的版本可选」。
-        flags = [_option_flags(item) for item in options]
+        # 卡片与默认操作必须指向同一条资源，各备选行单独比较。
+        flags = _option_flags(rep)
         for item in options:
             item["number"] = number
+            item["comparison"] = versioning.compare(lib_entry, item)
         items.append({
             "key": key,
             "number": number,
@@ -410,21 +428,17 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
             "downloading": dl_state == "downloading",
             # 影片记忆 §4.1：与 `movie().seen` 同一个投影，卡片徽标与选种弹层的提醒横幅都读它
             "seen": seen,
-            "cnsub": any(item["cnsub"] for item in flags),
-            "aiUncensored": any(item["ai"] for item in flags),
-            "res4k": any(item["res4k"] for item in flags),
-            "free": any(item["free"] for item in flags),
+            "cnsub": flags["cnsub"],
+            "aiUncensored": flags["ai"],
+            "res4k": flags["res4k"],
+            "free": flags["free"],
             "lib": _lib_payload(lib_entry),
-            "upgradeHint": emby.compare_upgrade(lib_entry, rep) if lib_entry else "",
+            "upgradeHint": rep["comparison"]["label"],
             "torrents": options,
         })
 
     payload["items"] = items
-    payload["page"] = int(result.get("page") or page)
-    payload["hasMore"] = bool(result.get("hasMore"))
-    payload["cachedAt"] = time.strftime("%Y-%m-%d %H:%M:%S")
     payload["message"] = "" if items else "该筛选下暂无结果"
-    PAGES.set(cache_key, dict(payload))
     return payload
 
 

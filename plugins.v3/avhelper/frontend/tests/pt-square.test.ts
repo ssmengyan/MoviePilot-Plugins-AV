@@ -217,6 +217,31 @@ describe('现货快照：rememberSquare / squareOf', () => {
 })
 
 describe('翻页合并：同番号并入种子，不产生重复卡片', () => {
+  it('旧接口的并集标签和升级文案不能覆盖首条资源', () => {
+    const old = card('TEST-001', ['a', 'b'])
+    old.lib = { id: '1' }
+    old.upgradeHint = '升级 4K·AI破解'
+    old.aiUncensored = old.res4k = true
+    old.torrents![0]!.aiUncensored = true
+    old.torrents![1]!.res = '2160p'
+    const [item] = mergeSquareItems([], [old])
+    expect(item).toMatchObject({ aiUncensored: true, res4k: false, upgradeHint: '版本待核实' })
+    expect(old.res4k).toBe(true)
+  })
+
+  it('跨页保留首条的标题、规格与对比结果，新增资源保留自己的结论', () => {
+    const a = card('TEST-001', ['a'])
+    const b = card('TEST-001', ['b'])
+    a.title = '第一页'
+    b.title = '第二页'
+    a.lib = b.lib = { id: '1', versionSummary: '1080P · AI破解' }
+    Object.assign(a.torrents![0]!, { aiUncensored: true, comparison: {kind: 'same', label: '已有同规版'} })
+    Object.assign(b.torrents![0]!, { res: '2160p', free: true, comparison: {kind: 'better', label: '升级 4K'} })
+    const [item] = mergeSquareItems([a], [b])
+    expect(item).toMatchObject({ title: '第一页', aiUncensored: true, res4k: false, free: false, upgradeHint: '已有同规版' })
+    expect(item?.torrents?.[1]?.comparison?.label).toBe('升级 4K')
+  })
+
   it('按番号合并、按票据去重，新番号追加到末尾', () => {
     const merged = mergeSquareItems(
       [card('SNIS-896', ['pt_a']), card('ABP-123', ['pt_b'])],
