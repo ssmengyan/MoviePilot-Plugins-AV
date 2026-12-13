@@ -9,6 +9,7 @@
 """
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -237,7 +238,7 @@ class TestAggregation:
         assert card["cnsub"] is True
         assert card["torrents"][0]["pass"] is True
 
-    def test_separate_versions_and_ticket_identity(self, ptsquare_mod):
+    def test_separate_versions_and_ticket_identity(self, ptsquare_mod, tasks_mod, store_mod, tmp_path):
         plugin = FakePlugin([
             row("TEST-001-LTX 1080p 中字", torrent_id="31"),
             row("TEST-001 原版 4K 中字", res="2160p", free=True, torrent_id="32"),
@@ -249,8 +250,27 @@ class TestAggregation:
         assert first["comparison"]["kind"] == "same"
         assert card["upgradeHint"] == first["comparison"]["label"] == "已有同规版"
         assert second["comparison"]["kind"] == "tradeoff"
-        assert ptsquare_mod.take_ticket(second["token"])["cand"]["_torrent_id"] == "32"
+        ticket = ptsquare_mod.take_ticket(second["token"])
+        assert ticket["cand"]["_torrent_id"] == "32"
         assert ptsquare_mod.square_payload(plugin, ai=True, res4k=True)["items"] == []
+
+        calls = []
+
+        def accept(**kwargs):
+            calls.append(kwargs["content"])
+            return "qb", "TESTHASH", "", "ok"
+
+        store = store_mod.Store(db_path=tmp_path / "avhelper.db")
+        store.init()
+        plugin.chain = SimpleNamespace(download=accept)
+        plugin._emby.lookup = lambda number: plugin._emby._index["TEST1"]
+        notifier = SimpleNamespace(download_start=lambda *args, **kwargs: {})
+        engine = tasks_mod.TaskEngine(plugin, store, plugin.limiter, notifier)
+        engine._site_by_name = lambda name: MTEAM_SITE
+        engine.searcher.resolve = lambda content, site: (content, "")
+        assert engine.download_direct(ticket, wash_mode="merge")["ok"]
+        assert calls == ["[recipe-secret]TEST-001 原版 4K 中字"]
+        assert store.kv_get(tasks_mod.QUEUE_KEY, [])[0]["spec"] == second["spec"]
 
     @pytest.mark.parametrize("title,ai,cn", [
         ("非AI破解 4.8 GB", False, False), ("未破解 无中字", False, False),

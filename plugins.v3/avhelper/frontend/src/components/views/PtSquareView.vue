@@ -38,10 +38,8 @@ import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSee
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
   filterKey,
-  loadWashMode,
   mergeSquareItems,
   rememberSquare,
-  saveWashMode,
   squareCache,
   squareFilter,
   squareSites,
@@ -52,7 +50,6 @@ import {
   type PtSquarePage,
   type PtSquareSite,
   type PtTorrent,
-  type WashMode,
 } from '../../composables/ptSquareCache'
 import type { PluginStore } from '../../composables/usePluginStore'
 import type { DeliveryOverride, DownloaderOption } from '../../composables/settingsModel'
@@ -471,20 +468,11 @@ const pickOpen = ref(false)
 const pickCard = ref<PtSquareCard | null>(null)
 /** 选种弹层每行的提交态：键 = 票据。 */
 const pickRowState = ref<Record<string, 'busy' | 'done'>>({})
-/** 洗版方式：弹层内切换即写 `localStorage`，下次打开沿用。 */
-const washMode = ref<WashMode>(loadWashMode())
 
 function openPick(card: PtSquareCard): void {
   pickCard.value = card
   pickRowState.value = {}
-  washMode.value = loadWashMode()
   pickOpen.value = true
-}
-
-/** 弹层里切换洗版方式：写入记忆。 */
-function onWashModeChange(mode: WashMode): void {
-  washMode.value = mode
-  saveWashMode(mode)
 }
 
 /**
@@ -494,12 +482,12 @@ function onWashModeChange(mode: WashMode): void {
  * 没填就没有这个键 —— 后端保持既有行为（完全按全局规则投递）。
  */
 async function onPickSubmit(
-  payload: { token: string; washMode: WashMode; delivery?: DeliveryOverride },
+  payload: { token: string; delivery?: DeliveryOverride },
 ): Promise<void> {
   const token = String(payload?.token || '')
   if (!token || pickRowState.value[token]) return
   pickRowState.value = { ...pickRowState.value, [token]: 'busy' }
-  const mode: WashMode | '' = pickCard.value?.lib ? (payload.washMode || washMode.value) : ''
+  const mode = pickCard.value?.lib ? 'merge' : ''
   const res = await submitPtDownload(props.api, token, mode, payload.delivery || null)
   if (!res.ok) {
     const next = { ...pickRowState.value }
@@ -732,11 +720,9 @@ watch(cards, list => {
       v-if="pickOpen"
       v-model="pickOpen"
       :item="pickCard"
-      :wash-mode="washMode"
       :row-state="pickRowState"
       :downloader-options="downloaderOptions"
       :default-delivery="defaultDelivery"
-      @update:wash-mode="onWashModeChange"
       @submit="onPickSubmit"
     />
 

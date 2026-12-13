@@ -104,6 +104,28 @@ class TestContainerPath:
 
 
 class TestSafeDelete:
+    @staticmethod
+    def _new_video(root):
+        path = root / "SNIS-896-LTX.mkv"
+        path.write_bytes(b"new")
+        return [str(path)]
+
+    def test_requires_new_video(self, tasks_mod, tmp_path):
+        old = tmp_path / "SNIS-896.mkv"
+        old.write_bytes(b"old")
+        result = tasks_mod.safe_delete_old_media([str(old)], allowed_roots=[str(tmp_path)])
+        assert not result["deleted"]
+        assert old.read_bytes() == b"old"
+
+    def test_same_stem_keeps_shared_nfo(self, tasks_mod, tmp_path):
+        old = tmp_path / "SNIS-896.mkv"
+        new = tmp_path / "SNIS-896.mp4"
+        shared = tmp_path / "SNIS-896.nfo"
+        for path in (old, new, shared):
+            path.write_bytes(b"video")
+        tasks_mod.safe_delete_old_media([str(old)], new_paths=[str(new)], allowed_roots=[str(tmp_path)])
+        assert new.exists() and shared.exists() and not old.exists()
+
     def test_deletes_video_and_companion_nfo(self, tasks_mod, tmp_path):
         root = tmp_path / "media"
         folder = root / "SNIS-896"
@@ -115,7 +137,8 @@ class TestSafeDelete:
         keep = folder / "SNIS-896.srt"
         keep.write_bytes(b"srt")
 
-        result = tasks_mod.safe_delete_old_media([str(old)], allowed_roots=[str(root)])
+        result = tasks_mod.safe_delete_old_media([str(old)], new_paths=self._new_video(root),
+                                                 allowed_roots=[str(root)])
         assert result["deleted"] == [str(old.resolve()), str(nfo.resolve())]
         assert not old.exists() and not nfo.exists()
         # 同目录的非目标文件不动
@@ -128,7 +151,8 @@ class TestSafeDelete:
         folder.mkdir(parents=True)
         old = folder / "SNIS-896.mkv"
         old.write_bytes(b"old")
-        result = tasks_mod.safe_delete_old_media([str(old)], allowed_roots=[str(root)])
+        result = tasks_mod.safe_delete_old_media([str(old)], new_paths=self._new_video(root),
+                                                 allowed_roots=[str(root)])
         assert result["deleted"] == [str(old.resolve())]
         assert not folder.exists()
 
@@ -197,7 +221,8 @@ class TestSafeDelete:
         root.mkdir()
         old = root / "SNIS-896.mkv"
         old.write_bytes(b"old")
-        result = tasks_mod.safe_delete_old_media([str(old)], allowed_roots=[str(root)])
+        result = tasks_mod.safe_delete_old_media([str(old)], new_paths=self._new_video(root),
+                                                 allowed_roots=[str(root)])
         assert result["message"] == "已删除 1 个旧文件"
 
 
@@ -295,6 +320,21 @@ class TestDownloadDirect:
         assert row["replace_old_paths"] == ["/media/9kg/avi/old.mkv"]
         assert row["old_emby_ids"] == ["900"]
 
+    def test_snapshot_precedes_external_submission(self, tasks_mod, store, tmp_path):
+        old = tmp_path / "SNIS-896.mkv"
+        old.write_bytes(b"initial")
+        plugin = FakePlugin(lookup={"id": "1", "versions": [{"path": str(old)}]})
+        engine = make_engine(tasks_mod, store, plugin)
+
+        def accept(**kwargs):
+            old.write_bytes(b"changed during submission")
+            return "qb", "HASH123", "", "ok"
+
+        plugin.chain.download = accept
+        assert engine.download_direct(self._ticket(), wash_mode="replace")["ok"]
+        entry = store.kv_get(tasks_mod.QUEUE_KEY, [])[0]
+        assert entry["old_file_ids"][old.as_posix()][2] == len(b"initial")
+
     def test_downloader_rejection_reports_failure(self, tasks_mod, store):
         plugin = FakePlugin(chain=FakeChain(result=None))
         engine = make_engine(tasks_mod, store, plugin)
@@ -310,7 +350,8 @@ class TestDownloadDirect:
 
 
 class TestWashAfterDone:
-    def test_replace_deletes_old_and_refreshes(self, tasks_mod, store, tmp_path):
+    def test_legacy_replace_preserves_old(self, tasks_mod, store, tmp_path, monkeypatch):
+        monkeypatch.setattr(tasks_mod, "safe_delete_old_media", lambda *a, **kw: pytest.fail("旧记录不得删旧"))
         root = tmp_path / "media"
         root.mkdir()
         old = root / "SNIS-896.mkv"
@@ -322,8 +363,46 @@ class TestWashAfterDone:
             "number": "SNIS-896", "wash_mode": "replace",
             "replace_old_paths": [str(old)], "savePath": str(root), "hash": "",
         })
-        assert not old.exists()
-        assert client.refreshed == 1
+        assert old.exists()
+        assert client.refreshed == 0
+
+    @pytest.mark.parametrize("case", [
+        "query_failed", "directory", "empty", "hardlink", "same", "wrong_number",
+        "truncated", "incomplete", "old_changed", "title_only", "multiple_old", "valid",
+    ])
+    def test_verify_files_before_cleanup(self, tasks_mod, store, tmp_path, monkeypatch, case):
+        old = tmp_path / "SNIS-896.mkv"
+        old.write_bytes(b"old")
+        new = tmp_path / ("ABF-125.mkv" if case == "wrong_number" else "SNIS-896-LTX.mkv")
+        if case == "hardlink":
+            new.hardlink_to(old)
+        elif case == "directory":
+            new.mkdir()
+        elif case == "same":
+            new = old
+        else:
+            new.write_bytes(b"" if case == "empty" else b"new")
+        lookup = {"id": "900", "versions": [{"path": str(old)}]}
+        if case == "multiple_old":
+            lookup["versions"].append({"path": str(tmp_path / "SNIS-896-C.mkv")})
+        engine = make_engine(tasks_mod, store, FakePlugin(lookup=lookup))
+        entry = dict(engine._prepare_wash("SNIS-896", "replace"),
+                     number="SNIS-896", savePath=str(tmp_path), hash="ABC")
+        if case == "old_changed":
+            old.write_bytes(b"replacement")
+        torrent = {"content_path": "" if case == "title_only" else str(new), "name": new.name,
+                   "amount_left": int(case == "incomplete"), "size": 4 if case == "truncated" else 3}
+        engine._query_torrents = lambda hashes: ({"abc": torrent}, case != "query_failed")
+        calls = []
+
+        def capture(paths, **kwargs):
+            calls.append((paths, kwargs["new_paths"]))
+            return {}
+
+        monkeypatch.setattr(tasks_mod, "safe_delete_old_media", capture)
+        engine._wash_after_done(entry)
+        assert calls == ([([str(old)], [str(new)])] if case == "valid" else [])
+        assert old.exists() and new.exists()
 
     def test_merge_refreshes_and_schedules(self, tasks_mod, store):
         client = FakeEmbyClient()

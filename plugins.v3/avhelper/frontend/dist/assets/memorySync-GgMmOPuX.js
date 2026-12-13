@@ -1,6 +1,6 @@
 import { c as cachedDetail } from './prefetchDetail-DW8O6dPH.js';
 import { r as rankCache } from './discoverCache-mytJEKlS.js';
-import { s as squareCache } from './ptSquareCache-BkbfuTlq.js';
+import { s as squareCache } from './ptSquareCache-CtsoI1-B.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
 import { n as normKey } from './downloadHistory-Bm1WahWP.js';
 

@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-tMb4OAOI.js","./__federation_fn_import-JrT3xvdd.js","./ptSquareCache-BkbfuTlq.js","./usePluginApi-BloxvG9w.js","./cacheScope-Clc5Ia5R.js","./filmMemory-bAgBG8op.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-Dr2uD0c2.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-C7cYgVmU.js","./__federation_fn_import-JrT3xvdd.js","./ptSquareCache-CtsoI1-B.js","./usePluginApi-BloxvG9w.js","./cacheScope-Clc5Ia5R.js","./filmMemory-bAgBG8op.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-CH28HdZc.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BGVM6hS5.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { B as BackToTop } from './BackToTop-eioH5Qmq.js';
@@ -13,7 +13,7 @@ import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { a as seenBadge, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
-import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, l as loadWashMode, c as saveWashMode, d as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-BkbfuTlq.js';
+import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, c as submitPtDownload, r as rememberSquare, m as mergeSquareItems } from './ptSquareCache-CtsoI1-B.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -86,7 +86,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: ["openMovie", "refreshSide"],
   setup(__props, { emit: __emit }) {
-    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-tMb4OAOI.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
+    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-C7cYgVmU.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
@@ -354,22 +354,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const pickOpen = ref(false);
     const pickCard = ref(null);
     const pickRowState = ref({});
-    const washMode = ref(loadWashMode());
     function openPick(card) {
       pickCard.value = card;
       pickRowState.value = {};
-      washMode.value = loadWashMode();
       pickOpen.value = true;
-    }
-    function onWashModeChange(mode) {
-      washMode.value = mode;
-      saveWashMode(mode);
     }
     async function onPickSubmit(payload) {
       const token = String(payload?.token || "");
       if (!token || pickRowState.value[token]) return;
       pickRowState.value = { ...pickRowState.value, [token]: "busy" };
-      const mode = pickCard.value?.lib ? payload.washMode || washMode.value : "";
+      const mode = pickCard.value?.lib ? "merge" : "";
       const res = await submitPtDownload(props.api, token, mode, payload.delivery || null);
       if (!res.ok) {
         const next = { ...pickRowState.value };
@@ -599,19 +593,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           modelValue: pickOpen.value,
           "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => pickOpen.value = $event),
           item: pickCard.value,
-          "wash-mode": washMode.value,
           "row-state": pickRowState.value,
           "downloader-options": downloaderOptions.value,
           "default-delivery": defaultDelivery.value,
-          "onUpdate:washMode": onWashModeChange,
           onSubmit: onPickSubmit
-        }, null, 8, ["modelValue", "item", "wash-mode", "row-state", "downloader-options", "default-delivery"])) : _createCommentVNode("", true),
+        }, null, 8, ["modelValue", "item", "row-state", "downloader-options", "default-delivery"])) : _createCommentVNode("", true),
         _createVNode(BackToTop)
       ]);
     };
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6b36b5df"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-22543d7d"]]);
 
 export { PtSquareView as default };

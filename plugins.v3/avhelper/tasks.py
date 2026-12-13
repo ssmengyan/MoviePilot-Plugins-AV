@@ -641,8 +641,23 @@ def _path_under(real: Path, root: Path) -> bool:
         return False
 
 
+def _video_identity(path: Path) -> List[int]:
+    """只接受路径可直接定位、可读且非空的普通视频。身份随队列以 JSON 列表保存。"""
+    try:
+        if (not path.is_absolute() or path.resolve(strict=True) != path or not path.is_file()
+                or not emby._MEDIA_EXT.search(path.name)):
+            return []
+        with path.open("rb") as video:
+            info = os.fstat(video.fileno())
+            if not info.st_ino or info.st_size <= 0 or not video.read(1):
+                return []
+            return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
+    except (OSError, RuntimeError, ValueError):
+        return []
+
+
 def safe_delete_old_media(old_paths: Any, *, new_paths: Any = (),
-                          allowed_roots: Any = ()) -> Dict[str, Any]:
+                          allowed_roots: Any = (), expected: Optional[Dict[str, List[int]]] = None) -> Dict[str, Any]:
     """洗版完成后删除旧版媒体文件：四重校验，只删旧视频与同名 `.nfo`。
 
     四重校验（任何一重不过就跳过这一条，记进 `skipped`）：
@@ -666,16 +681,9 @@ def safe_delete_old_media(old_paths: Any, *, new_paths: Any = (),
         except Exception:
             continue
     roots = list(dict.fromkeys(roots))
-    new_set: Set[Path] = set()
-    for item in (new_paths or []):
-        text = container_media_path(item)
-        if not text:
-            continue
-        try:
-            new_set.add(Path(text).resolve())
-        except Exception:
-            continue
-
+    candidates = [Path(container_media_path(item)) for item in (new_paths or [])]
+    new = candidates[0] if len(candidates) == 1 else None
+    identity = _video_identity(new) if new and any(_path_under(new, r) for r in roots) else []
     result: Dict[str, Any] = {"deleted": [], "skipped": [], "message": ""}
     if not roots:
         result["message"] = "没有可用的媒体根目录，已跳过删除"
@@ -700,8 +708,18 @@ def safe_delete_old_media(old_paths: Any, *, new_paths: Any = (),
         if not emby._MEDIA_EXT.search(real.name):
             result["skipped"].append({"path": text, "reason": "不是媒体文件"})
             continue
-        if real in new_set:
+        if real == new:
             result["skipped"].append({"path": text, "reason": "与新下载文件同路径"})
+            continue
+        old = _video_identity(Path(text))
+        if not identity or not old or old[:2] == identity[:2]:
+            result["skipped"].append({"path": text, "reason": "无法确认新旧视频为不同的有效文件"})
+            continue
+        if expected is not None and (expected.get(text) != old or expected.get(str(new)) != identity):
+            result["skipped"].append({"path": text, "reason": "旧文件已变更或缺少下单快照"})
+            continue
+        if _video_identity(new) != identity or _video_identity(real) != old:
+            result["skipped"].append({"path": text, "reason": "核验期间文件发生变化"})
             continue
         try:
             os.unlink(real)
@@ -711,11 +729,12 @@ def safe_delete_old_media(old_paths: Any, *, new_paths: Any = (),
         result["deleted"].append(str(real))
         nfo = real.with_suffix(".nfo")
         try:
-            if nfo.is_file():
+            shared = any(p.stem == real.stem and emby._MEDIA_EXT.search(p.name) for p in real.parent.iterdir())
+            if not shared and not nfo.is_symlink() and nfo.is_file() and nfo.stat().st_nlink == 1:
                 os.unlink(nfo)
                 result["deleted"].append(str(nfo))
         except OSError as error:
-            logger.warning(f"AVHelper 删除旧版伴生字幕失败：{nfo}（{error}）")
+            logger.warning(f"AVHelper 清理旧版 NFO 失败：{nfo}（{error}）")
         if real.parent != root:
             try:
                 if not any(real.parent.iterdir()):
@@ -1079,6 +1098,7 @@ class TaskEngine:
             return {"ok": False, "message": "该任务没有可下载的候选", "notice": None}
 
         rule = merge_rule(task.get("rule"))
+        wash = self._prepare_wash(str(task.get("number") or ""), wash_mode)
         pushed = self._resolve_and_download(self._with_enclosure(task, cand), rule,
                                            delivery=delivery)
         if not pushed.get("ok"):
@@ -1103,7 +1123,7 @@ class TaskEngine:
             torrent_hash=str(pushed.get("hash") or ""),
             downloader_name=str(pushed.get("downloader") or ""),
             message=str(pushed.get("message") or ""),
-            wash_mode=wash_mode,
+            wash=wash,
             image_base=image_base,
             delivery=delivery,
         )
@@ -1229,9 +1249,20 @@ class TaskEngine:
             ids = [str(entry.get("id"))]
         return (mode or "merge"), paths, ids
 
+    def _prepare_wash(self, number: str, wash_mode: str) -> Dict[str, Any]:
+        """在下载器受理前固定旧文件身份，无法证明归属时仅保留合并信息。"""
+        mode, paths, ids = self._wash_snapshot(number, wash_mode)
+        if not mode:
+            return {}
+        state = {"wash_mode": mode, "replace_old_paths": paths, "old_emby_ids": ids}
+        if mode == "replace" and len(paths) == 1:
+            path = container_media_path(paths[0])
+            state["old_file_ids"] = {path: _video_identity(Path(path))}
+        return state
+
     def _record_download(self, cand: Dict[str, Any], *, number: str, actor: str, thumb: str,
                          rule: Dict[str, Any], torrent_hash: str, downloader_name: str,
-                         message: str, wash_mode: str = "",
+                         message: str, wash: Dict[str, Any],
                          image_base: str = "",
                          delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """下载器已接受之后的收尾：写下载队列、写台账、发开始下载通知。
@@ -1241,7 +1272,6 @@ class TaskEngine:
         把用户自定义目录里的旧版本当成越界路径跳过。归一仍然只走 `resolve_delivery()`。
         """
         _dir, _arg, _downloader, save_path, category = resolve_delivery(rule, delivery)
-        mode, old_paths, old_ids = self._wash_snapshot(number, wash_mode)
         entry = {
             "id": "q" + uuid.uuid4().hex[:8],
             "number": number,
@@ -1257,11 +1287,7 @@ class TaskEngine:
             "progress": 0,
             "added": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
-        if mode:
-            # 洗版快照：`_flush_done()` 首次确认下载完成时按这个口径收尾
-            entry["wash_mode"] = mode
-            entry["replace_old_paths"] = old_paths
-            entry["old_emby_ids"] = old_ids
+        entry.update(wash)
         # 队列与「进度刷新」共写：插入必须走原子读改写，别拿旧快照整份覆盖；
         # 上限只裁灰行（`_trim_queue`），活动项一条都不丢（0.9.2 A2）。
         self.store.kv_update(QUEUE_KEY, lambda cur: _trim_queue([entry] + (cur or [])))
@@ -1306,6 +1332,7 @@ class TaskEngine:
         if not isinstance(cand, dict) or not number:
             return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
         rule = merge_rule(self.plugin.global_rule())
+        wash = self._prepare_wash(number, wash_mode)
         pushed = self._resolve_and_download(cand, rule, delivery=delivery)
         if not pushed.get("ok"):
             pushed["success"] = False
@@ -1319,7 +1346,7 @@ class TaskEngine:
             torrent_hash=str(pushed.get("hash") or ""),
             downloader_name=str(pushed.get("downloader") or ""),
             message=str(pushed.get("message") or ""),
-            wash_mode=wash_mode,
+            wash=wash,
             image_base=image_base,
             delivery=delivery,
         )
@@ -1337,30 +1364,30 @@ class TaskEngine:
         return roots
 
     def _new_media_paths(self, entry: Dict[str, Any]) -> List[str]:
-        """新种子在下载器上报的落盘路径（只用于「新旧互斥」那一重校验）。"""
-        paths: List[str] = []
-        hash_key = str((entry or {}).get("hash") or "").strip().lower()
-        torrent: Any = {}
-        if hash_key:
-            try:
-                torrents, _ok = self._query_torrents([hash_key])
-                torrent = torrents.get(hash_key) or {}
-            except Exception as error:
-                logger.error(f"AVHelper 查询新种子落盘路径失败：{error}")
-                torrent = {}
-        for name in ("content_path", "save_path", "path", "name", "title"):
-            value = getattr(torrent, name, None)
-            if value in (None, "") and isinstance(torrent, dict):
-                value = torrent.get(name)
-            if value:
-                paths.append(str(value))
-        save = str((entry or {}).get("savePath") or "").strip()
-        name = getattr(torrent, "name", None)
-        if name in (None, "") and isinstance(torrent, dict):
-            name = torrent.get("name")
-        if save and name:
-            paths.append(str(Path(save) / str(name)))
-        return paths
+        """仅接受按本次哈希查到的已完成单文件，目录、标题与保存位置不能证明文件归属。"""
+        digest = str(entry.get("hash") or "").strip().lower()
+        if not digest:
+            return []
+        try:
+            torrents, ok = self._query_torrents([digest])
+            row = torrents.get(digest) if ok else None
+            if not row:
+                return []
+            def field(key: str) -> Any:
+                return row.get(key) if isinstance(row, dict) else getattr(row, key, None)
+
+            path = Path(container_media_path(field("content_path")))
+            identity = _video_identity(path)
+            if not identity or emby.parse_av_number(path.name).norm_key != emby.canon_key(entry["number"]):
+                return []
+            if int(field("total_size") or field("size") or 0) != identity[2]:
+                return []
+            if field("amount_left") != 0:
+                return []
+            return [str(path)]
+        except Exception as error:
+            logger.warning(f"AVHelper 新文件核验失败，保留旧版（{error}）")
+            return []
 
     def _schedule_merge(self, number: str, old_ids: Any = None) -> None:
         """把「合并多版本」排进后台延迟任务（插件侧实现，缺失时只记日志）。"""
@@ -1386,10 +1413,20 @@ class TaskEngine:
             logger.error(f"AVHelper 取 Emby 客户端失败（{number}）：{error}")
         if mode == "replace":
             old_paths = [str(item) for item in (entry.get("replace_old_paths") or []) if str(item)]
-            if not old_paths:
+            snapshot = entry.get("old_file_ids")
+            new_paths = self._new_media_paths(entry) if snapshot else []
+            if len(old_paths) != 1 or len(new_paths) != 1 or not isinstance(snapshot, dict):
+                logger.warning(f"AVHelper 保留旧版（{number}）：缺少下单快照或新文件不能核实")
                 return
-            result = safe_delete_old_media(old_paths,
-                                           new_paths=self._new_media_paths(entry),
+            path = container_media_path(old_paths[0])
+            old_id = _video_identity(Path(path))
+            new_id = _video_identity(Path(new_paths[0]))
+            if (not new_id or not old_id or snapshot.get(path) != old_id or old_id[:2] == new_id[:2]
+                    or emby.parse_av_number(Path(path).name).norm_key != emby.canon_key(number)):
+                logger.warning(f"AVHelper 保留旧版（{number}）：文件身份或番号校验失败")
+                return
+            result = safe_delete_old_media(old_paths, new_paths=new_paths,
+                                           expected={path: old_id, new_paths[0]: new_id},
                                            allowed_roots=self._media_roots(entry))
             logger.info(f"AVHelper 洗版删旧 {number}：{result.get('message')}")
             for item in result.get("skipped") or []:

@@ -176,27 +176,6 @@ function squareOf(number) {
   if (!key) return null;
   return squareTable.get(key) || null;
 }
-const WASH_MODE_KEY = "avhelper.pt.washMode";
-function normalizeWashMode(value) {
-  return String(value ?? "") === "replace" ? "replace" : "merge";
-}
-function loadWashMode() {
-  try {
-    const store = typeof globalThis === "undefined" ? null : globalThis.localStorage;
-    if (!store || typeof store.getItem !== "function") return "merge";
-    return normalizeWashMode(store.getItem(WASH_MODE_KEY));
-  } catch {
-    return "merge";
-  }
-}
-function saveWashMode(mode) {
-  try {
-    const store = typeof globalThis === "undefined" ? null : globalThis.localStorage;
-    if (!store || typeof store.setItem !== "function") return;
-    store.setItem(WASH_MODE_KEY, normalizeWashMode(mode));
-  } catch {
-  }
-}
 function deliveryPayload(delivery) {
   const out = {};
   if (!delivery || typeof delivery !== "object") return out;
@@ -218,7 +197,7 @@ async function submitPtDownload(api, token, washMode = "", delivery = null) {
   try {
     raw = await client.post("plugin/pt-square/download", {
       token: ticket,
-      washMode: washMode || "",
+      washMode: washMode ? "merge" : "",
       ...deliveryPayload(delivery)
     });
   } catch (err) {
@@ -232,4 +211,4 @@ async function submitPtDownload(api, token, washMode = "", delivery = null) {
   return { ok: true, message: String(data.message || "已提交下载"), data };
 }
 
-export { squareSites as a, squareFilter as b, saveWashMode as c, submitPtDownload as d, comparisonLabel as e, filterKey as f, squareOf as g, loadWashMode as l, mergeSquareItems as m, rememberSquare as r, squareCache as s, torrent4k as t };
+export { squareSites as a, squareFilter as b, submitPtDownload as c, comparisonLabel as d, squareOf as e, filterKey as f, mergeSquareItems as m, rememberSquare as r, squareCache as s, torrent4k as t };

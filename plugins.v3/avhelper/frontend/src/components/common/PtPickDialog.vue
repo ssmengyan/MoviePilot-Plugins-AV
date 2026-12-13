@@ -1,21 +1,9 @@
 <script setup lang="ts">
 /**
- * 同番号选种弹层（方案 §4.1 的情况 B）。
- *
- * 只在两种情况下由 `PtSquareView.vue` 打开：该番号聚合了 2 条及以上种子，
- * 或该番号已在 Emby 库中（此时需要先确定洗版方式）。
- *
- * 三个约定：
- * 1. **弹层不自己发请求**：点行内按钮只发 `submit({token, washMode})`，
- *    由视图提交下载并决定提示文案（与详情抽屉、卡片按钮同一条链）；
- * 2. **行内转圈由 props 驱动**：`rowState` 记录每个票据的状态。弹层被
- *    `definePluginAsync` 包成异步组件，模板 `ref` 取不到内部方法（见
- *    `composables/asyncComponent.ts`），因此状态只能经属性下行；
- * 3. **洗版方式切换即落盘**：`update:washMode` 交给视图写 `localStorage`，
- *    弹层自身不读写存储，保持纯展示。
+ * 同番号多条资源或已有本地版本时，展示逐条比较结果。父视图按票据提交并维护按钮状态。
  */
 import { computed, reactive, ref, watch } from 'vue'
-import { comparisonLabel, torrent4k, type PtSquareCard, type PtTorrent, type WashMode } from '../../composables/ptSquareCache'
+import { comparisonLabel, torrent4k, type PtSquareCard, type PtTorrent } from '../../composables/ptSquareCache'
 import type { DeliveryOverride, DownloaderOption } from '../../composables/settingsModel'
 import { seenBadge } from '../../composables/filmMemory'
 
@@ -25,8 +13,6 @@ const props = withDefaults(
     modelValue?: boolean
     /** 当前番号卡片（含全部种子与库内信息）。 */
     item?: PtSquareCard | null
-    /** 当前洗版方式：`merge` 合并保留多版本、`replace` 下完后删除旧版文件。 */
-    washMode?: WashMode
     /** 每个票据的提交状态：`busy` 转圈、`done` 停在已提交。 */
     rowState?: Record<string, 'busy' | 'done'>
     /** 宿主已启用的下载器清单（`/bootstrap.downloaders`）；空表时只留「跟随规则」。 */
@@ -36,7 +22,6 @@ const props = withDefaults(
   }>(),
   {
     modelValue: false,
-    washMode: 'merge',
     rowState: () => ({}),
     downloaderOptions: () => [],
     defaultDelivery: null,
@@ -46,15 +31,13 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** 开合变化。 */
   (event: 'update:modelValue', value: boolean): void
-  /** 洗版方式变化（视图负责写 `localStorage`）。 */
-  (event: 'update:washMode', value: WashMode): void
   /** 选中一条种子：由视图提交下载；`delivery` 只在用户填了本次覆盖时才有。 */
-  (event: 'submit', payload: { token: string; washMode: WashMode; delivery?: DeliveryOverride }): void
+  (event: 'submit', payload: { token: string; delivery?: DeliveryOverride }): void
 }>()
 
 /** 该番号的全部种子。 */
 const torrents = computed<PtTorrent[]>(() => props.item?.torrents || [])
-/** 已入库信息；非空时顶部展示库内版本并给出洗版方式。 */
+/** 已入库信息，顶部展示库内版本。 */
 const lib = computed(() => props.item?.lib || null)
 /** 弹层标题里的番号。 */
 const number = computed(() => String(props.item?.number || props.item?.key || ''))
@@ -148,12 +131,6 @@ function onToggle(value: boolean): void {
   emit('update:modelValue', value)
 }
 
-/** 切换洗版方式：先回传，再由视图落盘。 */
-function pickWash(mode: WashMode): void {
-  if (props.washMode === mode) return
-  emit('update:washMode', mode)
-}
-
 /** 做种数：缺省显示 `—`。 */
 function seedersOf(torrent: PtTorrent): string {
   const value = torrent.seeders
@@ -180,14 +157,11 @@ function rowDisabled(torrent: PtTorrent): boolean {
   return state === 'busy' || state === 'done'
 }
 
-/** 点行内按钮：把票据、当前洗版方式与（可选的）本次投递覆盖交给视图。 */
+/** 行内按钮提交当前票据与本次投递覆盖。 */
 function submit(torrent: PtTorrent): void {
   const token = String(torrent.token || '')
   if (!token || rowDisabled(torrent)) return
-  const payload: { token: string; washMode: WashMode; delivery?: DeliveryOverride } = {
-    token,
-    washMode: props.washMode,
-  }
+  const payload: { token: string; delivery?: DeliveryOverride } = { token }
   const delivery = deliveryOf()
   if (delivery) payload.delivery = delivery
   emit('submit', payload)
@@ -223,24 +197,13 @@ function submit(torrent: PtTorrent): void {
           <span class="avh-pick__memory-hint">要重温 / 洗版直接选种即可，这里只是提醒</span>
         </div>
 
-        <!-- 已在库：先看清库内版本，再选洗版方式 -->
+        <!-- 已在库时显示各个版本的规格 -->
         <div v-if="lib" class="avh-pick__lib">
           <div class="avh-pick__lib-row">
             <span class="avh-pick__lib-label">当前库内版本</span>
             <span class="avh-pick__lib-ver">{{ lib.versionSummary || '未记录版本' }}</span>
           </div>
-          <div class="avh-pills">
-            <button
-              type="button"
-              :class="{ 'avh-pills__on': washMode === 'merge' }"
-              @click="pickWash('merge')"
-            >合并保留多版本</button>
-            <button
-              type="button"
-              :class="{ 'avh-pills__on': washMode === 'replace' }"
-              @click="pickWash('replace')"
-            >下完后删除旧版文件</button>
-          </div>
+          <span class="avh-pick__hint">下载后保留已有文件，合并为多个版本</span>
         </div>
 
         <!-- 本次投递设置：默认折叠，展开才出现三个覆盖输入 -->

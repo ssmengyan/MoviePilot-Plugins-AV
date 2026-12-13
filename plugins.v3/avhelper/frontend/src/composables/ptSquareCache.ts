@@ -12,7 +12,7 @@
  * 4. `squareTable`：番号 → 现货快照（`rememberSquare` / `squareOf`）。详情抽屉据此渲染
  *    「PT 站点现货」区块，不必再次请求站点。
  *
- * 洗版方式记忆走 `localStorage`（键名带 `avhelper.` 前缀）；读取失败或取值非法时回退 `merge`。
+ * 不读取浏览器保存的旧版删除偏好。所有在库资源默认保留。
  */
 import { reactive, ref } from 'vue'
 import { errorText, unwrap, type PluginApi } from './usePluginApi'
@@ -24,8 +24,6 @@ export type PtKind = 'all' | 'censored' | 'uncensored'
 /** 库状态：全部 / 未入库 / 已入库。 */
 /** 库状态筛选：`fresh` = 未看过（在库 / 已下载 / 有影片记忆一律滤掉，影片记忆 §4.2）。 */
 export type PtLibFilter = 'all' | 'fresh' | 'unowned' | 'owned'
-/** 洗版方式：合并保留多版本 / 下完后删除旧版文件。 */
-export type WashMode = 'merge' | 'replace'
 
 /** 筛选状态（模块级单例，切换栏目后保持不变）。 */
 export interface PtSquareFilter {
@@ -400,41 +398,6 @@ export function squareOf(number: unknown): PtSquareSnapshot | null {
   return squareTable.get(key) || null
 }
 
-/** 洗版方式在 `localStorage` 里的键名。 */
-export const WASH_MODE_KEY = 'avhelper.pt.washMode'
-
-/** 洗版方式归一：只认 `replace`，其余（含空值与非法值）一律回退 `merge`。 */
-export function normalizeWashMode(value: unknown): WashMode {
-  return String(value ?? '') === 'replace' ? 'replace' : 'merge'
-}
-
-/**
- * 读取洗版方式。
- *
- * 浏览器禁用本地存储、隐私模式拒绝写入、以及存了非法值时都必须给出可用值，
- * 因此三处失败统一回退 `merge`（方案 §4.1 的默认值）。
- */
-export function loadWashMode(): WashMode {
-  try {
-    const store = typeof globalThis === 'undefined' ? null : globalThis.localStorage
-    if (!store || typeof store.getItem !== 'function') return 'merge'
-    return normalizeWashMode(store.getItem(WASH_MODE_KEY))
-  } catch {
-    return 'merge'
-  }
-}
-
-/** 写入洗版方式；本地存储不可用时静默放弃（只影响记忆，不影响本次下载）。 */
-export function saveWashMode(mode: WashMode): void {
-  try {
-    const store = typeof globalThis === 'undefined' ? null : globalThis.localStorage
-    if (!store || typeof store.setItem !== 'function') return
-    store.setItem(WASH_MODE_KEY, normalizeWashMode(mode))
-  } catch {
-    /* 本地存储被拒绝：保持默认值，不打扰用户 */
-  }
-}
-
 /** 一次直下提交的归一结果。 */
 export interface PtDownloadResult {
   ok: boolean
@@ -467,7 +430,7 @@ function deliveryPayload(delivery: DeliveryOverride | null | undefined): Deliver
 export async function submitPtDownload(
   api: PluginApi | null | undefined,
   token: string,
-  washMode: WashMode | '' = '',
+  washMode: 'merge' | '' = '',
   delivery: DeliveryOverride | null | undefined = null,
 ): Promise<PtDownloadResult> {
   const ticket = String(token || '').trim()
@@ -480,7 +443,7 @@ export async function submitPtDownload(
   try {
     raw = await client.post('plugin/pt-square/download', {
       token: ticket,
-      washMode: washMode || '',
+      washMode: washMode ? 'merge' : '',
       ...deliveryPayload(delivery),
     })
   } catch (err) {

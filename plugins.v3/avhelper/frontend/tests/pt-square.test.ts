@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  WASH_MODE_KEY,
   filterKey,
-  loadWashMode,
   mergeSquareItems,
   rememberSquare,
-  saveWashMode,
+  submitPtDownload,
   squareOf,
   type PtSquareCard,
   type PtTorrent,
@@ -137,50 +135,15 @@ describe('filterKey：筛选键的顺序与稳定性', () => {
   })
 })
 
-describe('洗版方式记忆：默认值与非法值回落', () => {
-  it('无记录时为 merge，写入 replace 后可读回', () => {
-    const store = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value)
-      },
-      removeItem: (key: string) => {
-        store.delete(key)
-      },
+describe('PT 直下保留已有版本', () => {
+  it('浏览器存在历史 replace 偏好时仍然提交合并保留，并绑定选定票据', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'replace' })
+    const api = { get: vi.fn(), post: vi.fn().mockResolvedValue({ success: true, ok: true }) }
+    const result = await submitPtDownload(api, 'pt_selected', 'merge', { category: 'video' })
+    expect(result.ok).toBe(true)
+    expect(api.post).toHaveBeenCalledWith('plugin/pt-square/download', {
+      token: 'pt_selected', washMode: 'merge', category: 'video',
     })
-    expect(loadWashMode()).toBe('merge')
-    saveWashMode('replace')
-    expect(store.get(WASH_MODE_KEY)).toBe('replace')
-    expect(loadWashMode()).toBe('replace')
-  })
-
-  it('存储里的非法值回落到 merge', () => {
-    const store = new Map<string, string>([[WASH_MODE_KEY, 'replace-old']])
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value)
-      },
-    })
-    expect(loadWashMode()).toBe('merge')
-    // 写入非法值同样归一：记忆里不会留下第三个取值
-    saveWashMode('删除旧版' as any)
-    expect(store.get(WASH_MODE_KEY)).toBe('merge')
-  })
-
-  it('本地存储不可用（抛错）时读为 merge、写入不抛错', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('SecurityError')
-      },
-      setItem: () => {
-        throw new Error('QuotaExceededError')
-      },
-    })
-    expect(loadWashMode()).toBe('merge')
-    expect(saveWashMode('replace')).toBeUndefined()
-    expect(loadWashMode()).toBe('merge')
   })
 })
 

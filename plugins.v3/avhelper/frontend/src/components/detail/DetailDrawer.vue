@@ -75,14 +75,11 @@ import { mergeSeed, type DetailSeed } from '../../composables/detailSeed'
 import { duplicateConfirmMessage, memoryResponse, seenBadge, seenTooltip, type SeenInfo } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
-  loadWashMode,
-  saveWashMode,
   squareOf,
   submitPtDownload,
   comparisonLabel,
   torrent4k,
   type PtTorrent,
-  type WashMode,
 } from '../../composables/ptSquareCache'
 import type { PluginStore } from '../../composables/usePluginStore'
 import type { MovieSiteSearch } from '../../composables/movieSiteSearch'
@@ -826,15 +823,6 @@ const libServerName = computed(() =>
   String(movie.value.lib?.url || '').includes('/details?id=') ? 'Jellyfin' : 'Emby',
 )
 
-/** 洗版方式：打开抽屉时读取记忆，切换即写入。 */
-const spotWashMode = ref<WashMode>(loadWashMode())
-
-function pickSpotWash(mode: WashMode): void {
-  if (spotWashMode.value === mode) return
-  spotWashMode.value = mode
-  saveWashMode(mode)
-}
-
 /** 每条现货的提交态：键 = 票据，按行独立转圈。 */
 const spotDlState = ref<Record<string, 'busy' | 'done'>>({})
 
@@ -861,7 +849,7 @@ async function downloadSpot(torrent: PtTorrent): Promise<void> {
   // 软确认（影片记忆 §5.3）：不在库但曾下载 / 有记忆时先弹确认框；在库洗版由 guard 自动放行
   if (!(await guardDuplicateDownload())) return
   spotDlState.value = { ...spotDlState.value, [token]: 'busy' }
-  const mode: WashMode | '' = spotLib.value ? spotWashMode.value : ''
+  const mode = spotLib.value ? 'merge' : ''
   const res = await submitPtDownload(props.api, token, mode)
   if (!res.ok) {
     const next = { ...spotDlState.value }
@@ -1952,24 +1940,13 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
         <!--
           PT 站点现货（方案 §4.2）：数据来自 `ptSquareCache.squareOf(番号)`，由「PT 广场」
-          点卡片时登记，这里不再请求站点。已在库时区块头附洗版方式切换胶囊。
+          点卡片时登记，这里不再请求站点。已有本地版本时保留旧文件。
           没有现货数据时整块不渲染。
         -->
         <template v-if="spotTorrents.length">
           <div class="avh-secttl avh-secttl--row">
             <span>PT 站点现货（{{ spotTorrents.length }} 条）</span>
-            <div v-if="spotLib" class="avh-pills">
-              <button
-                type="button"
-                :class="{ 'avh-pills__on': spotWashMode === 'merge' }"
-                @click="pickSpotWash('merge')"
-              >合并保留</button>
-              <button
-                type="button"
-                :class="{ 'avh-pills__on': spotWashMode === 'replace' }"
-                @click="pickSpotWash('replace')"
-              >下完删旧文件</button>
-            </div>
+            <span v-if="spotLib" class="avh-hint">保留已有版本</span>
           </div>
           <div class="avh-spot">
             <div v-for="torrent in spotTorrents" :key="torrent.token" class="avh-spot__row">
