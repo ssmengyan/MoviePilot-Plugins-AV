@@ -505,11 +505,11 @@ if (restoreFromCache() && viewCache.isFresh()) {
   margin-bottom: 10px;
 }
 
-/* 对齐 `.grid`：`repeat(auto-fill,minmax(172px,1fr))`，卡片本体是 `NumCard`（库模式） */
+/* 与发现页和骨架屏共用列宽。 */
 .avh-library__grid {
   display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: var(--avh-grid-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));
 }
 
 /* 卡片定位盒子（版本角标要贴在卡片右上角）：`flex` 列让卡片撑满同一行的高度，观感与原来一致 */

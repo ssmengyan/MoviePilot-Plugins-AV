@@ -468,15 +468,18 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
+  padding: 5px 9px;
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: var(--avh-muted);
   cursor: pointer;
   user-select: none;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 999px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
-  transition: color 0.18s var(--avh-ease), background 0.18s var(--avh-ease);
+  border-radius: var(--avh-radius-sm);
+  transition: color var(--avh-feedback), background-color var(--avh-feedback);
+}
+
+.avh-discover__hide:has(:checked) {
+  background: var(--avh-tint);
+  color: var(--avh-accent);
 }
 
 .avh-discover__hide:hover {
@@ -494,38 +497,29 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 /* 对齐 `.hint` */
 .avh-discover__hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-variant-numeric: tabular-nums;
+  color: var(--avh-muted);
 }
 
-/* 对齐 `.tabs`：胶囊容器 + 选中那颗走主色（写法照演员页的 `.avh-filmyears`） */
-.avh-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 8px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
+@media (max-width: 480px) {
+  .avh-discover__toolbar {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .avh-discover__toolbar .avh-tabs button {
+    padding-inline: 7px;
+  }
+
+  .avh-discover__hide {
+    padding-inline: 2px;
+  }
 }
 
-.avh-tabs button {
-  padding: 4px 12px;
-  font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.avh-tabs__on {
-  color: rgb(var(--v-theme-on-primary)) !important;
-  background: rgb(var(--v-theme-primary)) !important;
-}
-
-/* 对齐 `.grid`：`repeat(auto-fill,minmax(172px,1fr))`，卡片本体是 `NumCard` */
+/* 与库页和骨架屏共用列宽。 */
 .avh-discover__grid {
   display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: var(--avh-grid-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));
 }
 </style>

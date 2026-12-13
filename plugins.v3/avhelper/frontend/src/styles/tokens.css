@@ -4,7 +4,10 @@
  * 全部颜色都由宿主的 `--v-theme-*` 派生，深浅主题自动跟随；组件里不再写死深色十六进制值。
  * 由 `Console.vue` 以副作用导入，随联邦产物的 CSS 一起加载。
  */
-:root {
+:root,
+.avh-console,
+.avh-dialog {
+  /* 在插件容器重新计算，跟随局部主题与独立挂载的对话框。 */
   /* 圆角层级 */
   --avh-radius-sm: 6px;
   --avh-radius-md: 10px;
@@ -12,16 +15,164 @@
 
   /* 描边与表面 */
   --avh-border: rgba(var(--v-theme-on-surface), 0.1);
-  --avh-border-hover: rgba(var(--v-theme-primary), 0.55);
+  --avh-border-hover: rgba(var(--v-theme-primary), 0.44);
+  --avh-muted: rgba(var(--v-theme-on-surface), 0.66);
+  --avh-tint: rgba(var(--v-theme-primary), 0.1);
+  --avh-accent: color-mix(in srgb, rgb(var(--v-theme-primary)) 68%, rgb(var(--v-theme-on-surface)));
+  --avh-grid-gap: 14px;
+  --avh-poster-min: 172px;
+  --avh-card-meta: 76px;
   --avh-surface-subtle: rgba(var(--v-theme-on-surface), 0.035);
 
   /* 动效与阴影 */
   --avh-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --avh-card-hover-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  --avh-feedback: 150ms ease-out;
+  --avh-lift: 180ms var(--avh-ease);
+  --avh-reveal: 240ms var(--avh-ease);
+  --avh-card-hover-shadow: 0 2px 5px rgba(0, 0, 0, 0.06), 0 9px 20px rgba(0, 0, 0, 0.11);
 
   /* 滚动条滑块 */
   --avh-scroll-thumb: rgba(var(--v-theme-on-surface), 0.18);
   --avh-scroll-thumb-hover: rgba(var(--v-theme-on-surface), 0.32);
+}
+
+/* 次要操作使用细描边，保留警示按钮的颜色和 Vuetify 的禁用态。 */
+.avh-console :is(.avh-acts, .avh-discover__toolbar, .avh-pt__toolbar, .avh-downloads__toolbar,
+  .avh-library__toolbar, .avh-tasks__toolbar, .avh-detail__head) > .v-btn--variant-outlined:not(.text-error, .v-btn--disabled) {
+  color: var(--avh-accent) !important;
+  border-color: rgba(var(--v-theme-primary), 0.32);
+  border-radius: var(--avh-radius-md);
+  letter-spacing: normal;
+}
+
+.avh-console :is(.avh-acts, .avh-pt__row) > .v-btn--variant-flat {
+  border-radius: var(--avh-radius-md);
+  letter-spacing: normal;
+}
+
+/* 影片网格共用悬停反馈。键盘不移动卡片，触屏不会在点按后保留悬停。 */
+.avh-console :is(.avh-card, .avh-pt__card, .avh-film) {
+  overflow: hidden;
+  cursor: pointer;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
+  background: rgb(var(--v-theme-surface));
+  transition: border-color var(--avh-feedback), box-shadow var(--avh-lift), transform var(--avh-lift);
+}
+
+.avh-console :is(.avh-card__thumb, .avh-pt__cover, .avh-film__pic) .avh-thumb {
+  transition: opacity var(--avh-feedback), transform var(--avh-reveal);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .avh-console :is(.avh-card, .avh-pt__card, .avh-film):hover {
+    border-color: var(--avh-border-hover);
+    box-shadow: var(--avh-card-hover-shadow);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .avh-console :is(.avh-card, .avh-pt__card, .avh-film):hover {
+    transform: translateY(-2px);
+  }
+
+  .avh-console :is(.avh-card, .avh-pt__card, .avh-film):hover .avh-thumb {
+    transform: scale(1.02);
+  }
+}
+
+/* 封面上的小字用实底，按状态混入主题色，避免浅色图片透过文字。 */
+:where(.avh-console) :is(.avh-badge, .avh-pt__badge) {
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  border-radius: var(--avh-radius-sm);
+  border: 1px solid transparent;
+  overflow-wrap: anywhere;
+  color: rgb(var(--v-theme-on-surface));
+  background: rgb(var(--v-theme-surface));
+  color: color-mix(in srgb, rgb(var(--avh-tone, var(--v-theme-on-surface))) 28%, rgb(var(--v-theme-on-surface)));
+  background: color-mix(in srgb, rgb(var(--avh-tone, var(--v-theme-surface))) 24%, rgb(var(--v-theme-surface)));
+}
+
+/* 发现、广场和下载共用分段按钮，选中项用浅底和高对比文字。 */
+.avh-console .avh-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
+  background: var(--avh-surface-subtle);
+}
+
+.avh-console .avh-tabs button {
+  padding: 4px 12px;
+  border-radius: var(--avh-radius-sm);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--avh-muted);
+  cursor: pointer;
+  transition: color var(--avh-feedback), background-color var(--avh-feedback),
+    box-shadow var(--avh-feedback), transform 100ms ease-out;
+}
+
+.avh-console .avh-tabs .avh-tabs__on {
+  color: var(--avh-accent);
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), inset 0 0 0 1px rgba(var(--v-theme-primary), 0.24);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .avh-console .avh-tabs button:not(.avh-tabs__on):hover {
+    color: rgb(var(--v-theme-on-surface));
+    background: rgba(var(--v-theme-on-surface), 0.05);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .avh-console .avh-tabs button:active,
+  .avh-console .avh-pt__pills button:active,
+  .avh-console .avh-metric:active {
+    transform: scale(0.97);
+  }
+}
+
+@media (max-width: 768px) {
+  .avh-console {
+    --avh-grid-gap: 10px;
+    --avh-poster-min: 148px;
+  }
+
+  .avh-console .avh-tabs button {
+    padding: 6px 9px;
+  }
+
+  /* 双列时为较长的收藏与记忆标签各保留一行。 */
+  .avh-console :is(.avh-badge, .avh-pt__badge) {
+    font-size: 10px;
+    padding-inline: 4px;
+  }
+}
+
+/* 弹层挂在 body 下，单独限定作用域。遮罩继续使用 Vuetify 的处理。 */
+.avh-dialog .v-overlay__content > .v-card {
+  border-radius: var(--avh-radius-lg);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.09), 0 18px 54px rgba(0, 0, 0, 0.18);
+}
+
+.avh-dialog-enter-active,
+.avh-dialog-leave-active {
+  transition: opacity 200ms ease-out, transform 200ms var(--avh-ease);
+}
+
+.avh-dialog-enter-from,
+.avh-dialog-leave-to {
+  opacity: 0;
+  transform: scale(0.985);
 }
 
 /*
@@ -78,6 +229,8 @@
  * 用 `outline` 而不是 `box-shadow`：不会被卡片的 `overflow: hidden` 裁掉，也不改布局。
  */
 .avh-console :focus-visible,
+.avh-dialog :focus-visible,
+.avh-lb-overlay :focus-visible,
 .avh-console [role='button']:focus-visible,
 [data-avh='bottom-toast'] :focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
@@ -91,6 +244,9 @@
  * 用 `0.001ms` 而不是 `none`：保留 `transitionend/animationend` 事件，逻辑里等事件的代码不会卡住。
  */
 @media (prefers-reduced-motion: reduce) {
+  :is(.avh-dialog, .avh-lb-overlay) *,
+  :is(.avh-dialog, .avh-lb-overlay) *::before,
+  :is(.avh-dialog, .avh-lb-overlay) *::after,
   .avh-console *,
   .avh-console *::before,
   .avh-console *::after,

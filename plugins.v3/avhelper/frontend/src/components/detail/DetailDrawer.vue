@@ -2117,7 +2117,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
       影片记忆备注小弹窗（影片记忆 §5.2）：可选一句简短备注，一键直标也行。
       不走宿主 `moviepilot:confirm`（它只回布尔、没法输入）；`attach="body"` 不受抽屉裁切。
     -->
-    <v-dialog v-model="memoryDialog" max-width="440" attach="body">
+    <v-dialog v-model="memoryDialog" class="avh-dialog" max-width="440" attach="body">
       <v-card class="avh-mem">
         <v-card-title class="avh-mem__title">
           <v-icon icon="mdi-bookmark-minus-outline" size="20" class="me-2" />
@@ -2197,6 +2197,8 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   height: 100% !important;
   max-width: calc(100% - 44px) !important;
   overflow: visible;
+  transition-duration: 240ms;
+  transition-timing-function: var(--avh-ease);
 }
 
 .avh-detail:not(.v-navigation-drawer--active) {
@@ -2285,10 +2287,8 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 .avh-detail__head {
   display: flex;
   align-items: center;
-  /* 窄屏换行（FND-011）：标题 + 复制 + 站点搜索 + 刷新 + 关闭 排不进一行时折成两行，
-     而不是把最右边的关闭按钮挤出抽屉 */
+  /* 窄屏标题可换行，操作按钮始终可见。 */
   flex-wrap: wrap;
-  row-gap: 6px;
   gap: 8px;
   flex: none;
   padding: 10px 16px;
@@ -2303,7 +2303,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   flex: none;
   font-size: 11px;
   letter-spacing: 0.4px;
-  color: rgba(var(--v-theme-on-surface), 0.45);
+  color: var(--avh-muted);
 }
 
 /* 番号作为标题栏主标题 */
@@ -2384,7 +2384,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 }
 
 .avh-hero__big {
-  width: min(420px, 46vw);
+  width: min(420px, 46vw, 100%);
   flex: none;
 }
 
@@ -2398,18 +2398,70 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 .avh-hero__info {
   flex: 1;
-  min-width: 260px;
+  min-width: min(260px, 100%);
+  overflow-wrap: anywhere;
 }
 
 .avh-hero__num {
-  margin: 0 0 8px;
-  font-size: 24px;
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 
 .avh-hero__ttl {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
-  color: rgba(var(--v-theme-on-surface), 0.68);
+  color: rgba(var(--v-theme-on-surface), 0.85);
+}
+
+@media (max-width: 600px) {
+  .avh-detail__head {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+
+  .avh-detail__body {
+    padding: 12px;
+  }
+
+  .avh-hero {
+    padding: 12px;
+    gap: 14px;
+  }
+
+  .avh-hero__big {
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 500px) {
+  .avh-detail__head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    column-gap: 6px;
+  }
+
+  .avh-detail__title {
+    grid-column: 2 / 4;
+  }
+
+  .avh-detail__spacer {
+    display: none;
+  }
+
+  .avh-detail__search {
+    grid-column: 1 / 3;
+    justify-self: start;
+  }
+
+  .avh-acts > .v-btn {
+    flex: 1 1 105px;
+    min-height: 34px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
 }
 
 /* 老 `.librow`：已入库横幅 */
@@ -2603,22 +2655,25 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 }
 
 /*
- * 胶囊（Info Pill）：柔和底色 + 极浅描边 + 全圆角。
+ * 参数使用轻底色，键名与数值通过字重和明暗区分。
  * 键与值之间的间距由 `gap` 承担，因此模板里 `<b>` 与值之间不必保留空格文本节点。
  */
 .avh-kv > span {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
-  padding: 3px 10px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  border-radius: 999px;
-  background: rgba(var(--v-theme-on-surface), 0.05);
+  padding: 4px 8px;
+  max-width: 100%;
+  border-radius: var(--avh-radius-sm);
+  background: rgba(var(--v-theme-on-surface), 0.045);
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .avh-kv b {
+  flex: none;
   font-weight: 400;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
 }
 
 .avh-acts {
@@ -2630,10 +2685,10 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 
 /* 老 `.secttl` */
 .avh-secttl {
-  margin: 20px 0 8px;
-  font-size: 12px;
-  letter-spacing: 0.4px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  margin: 20px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.88);
 }
 
 /* 磁力区标题行：标题在左，筛选与排序胶囊在右 */
@@ -2647,6 +2702,8 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 /* 胶囊切换组（口径与 `DiscoverView.vue` 的 `.avh-tabs` 相同，尺寸更小一号） */
 .avh-pills {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 2px;
   padding: 2px;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
@@ -2657,11 +2714,12 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 .avh-pills button {
   padding: 2px 10px;
   font-size: 11px;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: var(--avh-muted);
   background: none;
   border: 0;
   border-radius: 999px;
   cursor: pointer;
+  transition: color var(--avh-feedback), background-color var(--avh-feedback);
 }
 
 .avh-pills button:hover {
@@ -2677,7 +2735,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
 .avh-shots {
   display: grid;
   gap: 10px;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
   margin-top: 6px;
 }
 
@@ -2687,8 +2745,15 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   aspect-ratio: 16 / 9;
   overflow: hidden;
   cursor: zoom-in;
-  border-radius: 8px;
+  border-radius: var(--avh-radius-md);
   background: rgba(var(--v-theme-on-surface), 0.1);
+  transition: box-shadow var(--avh-feedback);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .avh-shot:hover {
+    box-shadow: 0 0 0 2px var(--avh-border-hover);
+  }
 }
 
 /* 图压在暗底之上；`Thumb` 里的 img 默认 `object-fit:cover`，这里改成 contain（不裁切） */

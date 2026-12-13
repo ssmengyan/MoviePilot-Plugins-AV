@@ -457,8 +457,12 @@ function onScopeClick(): void {
 }
 
 .avh-sitesearch__input {
-  min-width: 280px;
+  min-width: min(280px, 100%);
   flex: 0 1 360px;
+}
+
+.avh-sitesearch__input :deep(.v-field) {
+  border-radius: var(--avh-radius-md);
 }
 
 .avh-sitesearch__spacer {
@@ -467,7 +471,7 @@ function onScopeClick(): void {
 
 .avh-sitesearch__hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
 }
 
 /* 老实现是 `.fld > label + .chips`；这里只回显一行文本（站点不平铺成可点 chips）。 */
@@ -481,7 +485,7 @@ function onScopeClick(): void {
 
 .avh-sitesearch__label {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
 }
 
 .avh-sitesearch__scope {
@@ -493,9 +497,14 @@ function onScopeClick(): void {
   max-width: 46rem;
   padding: 5px 10px;
   font-size: 12.5px;
-  border-radius: 8px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  border-radius: var(--avh-radius-md);
+  border: 1px solid var(--avh-border);
+  background: var(--avh-surface-subtle);
   cursor: pointer;
+  transition: border-color var(--avh-feedback);
+}
+
+.avh-sitesearch__scope:hover {
+  border-color: var(--avh-border-hover);
 }
 </style>

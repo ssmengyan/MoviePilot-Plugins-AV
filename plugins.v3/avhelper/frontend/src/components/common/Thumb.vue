@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 图片铺满容器，并在加载完成时由 `opacity: 0` 过渡到 `1`（0.22s ease）。
+ * 图片铺满容器，并在加载完成时由 `opacity: 0` 过渡到 `1`。
  *
  * 加载期间的可见反馈由外层容器的底色承担（`.avh-thumb` 的 8% on-surface），
  * 因此淡入不会留下空白块；`loaded` 由 `@load` 与挂载时的 `complete` 判定共同置位，
@@ -374,7 +374,7 @@ onBeforeUnmount(() => {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 0.22s ease;
+  transition: opacity 200ms ease-out;
 }
 
 .avh-thumb img.avh-thumb__img--loaded {
@@ -417,7 +417,16 @@ onBeforeUnmount(() => {
   padding: 8px;
   text-align: center;
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
+  background: linear-gradient(145deg, var(--avh-surface-subtle), transparent);
+  overflow-wrap: anywhere;
+}
+
+.avh-thumb--av .avh-thumb__noimg {
+  padding: 0 2px;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 /* 失败态：文案 + 「↻ 重试」上下排（160px 高的预览格里也放得下） */

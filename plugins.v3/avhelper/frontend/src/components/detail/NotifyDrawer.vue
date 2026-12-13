@@ -263,6 +263,8 @@ const rows = computed(() =>
   right: 0 !important;
   height: 100% !important;
   max-width: calc(100% - 24px) !important;
+  transition-duration: 240ms;
+  transition-timing-function: var(--avh-ease);
 }
 
 .avh-notify:not(.v-navigation-drawer--active) {

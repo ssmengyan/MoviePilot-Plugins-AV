@@ -1,0 +1,249 @@
+
+.avh-pt[data-v-92f8500d] {
+  --avh-card-meta: 94px;
+}
+@media (pointer: coarse) {
+.avh-pt[data-v-92f8500d] {
+    --avh-card-meta: 102px;
+}
+}
+
+/* 筛选栏：一行放下四组控件 + 关键词 + 计数 + 刷新，窄屏自然折行 */
+.avh-pt__toolbar[data-v-92f8500d] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.avh-pt__spacer[data-v-92f8500d] {
+  flex: 1;
+}
+.avh-pt__hint[data-v-92f8500d] {
+  font-size: 12px;
+  color: var(--avh-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 标签多选胶囊：未点亮是描边，点亮走主色 */
+.avh-pt__pills[data-v-92f8500d] {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.avh-pt__pills button[data-v-92f8500d] {
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--avh-muted);
+  background: none;
+  border: 1px solid var(--avh-border);
+  transition: background-color var(--avh-feedback), border-color var(--avh-feedback),
+    color var(--avh-feedback), transform 100ms ease-out;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.avh-pt__pills button[data-v-92f8500d]:hover {
+  border-color: var(--avh-border-hover);
+}
+.avh-pt__pills .avh-pt__pill--on[data-v-92f8500d] {
+  color: var(--avh-accent);
+  border-color: var(--avh-border-hover);
+  background: var(--avh-tint);
+  font-weight: 600;
+}
+.avh-pt__q[data-v-92f8500d] {
+  flex: 0 1 180px;
+  min-width: 120px;
+}
+.avh-pt__q[data-v-92f8500d] .v-field {
+  border-radius: var(--avh-radius-md);
+}
+@media (max-width: 480px) {
+.avh-pt__toolbar[data-v-92f8500d] {
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.avh-pt__toolbar .avh-tabs button[data-v-92f8500d] {
+    padding-inline: 7px;
+}
+.avh-pt__q[data-v-92f8500d] {
+    flex-grow: 1;
+}
+.avh-pt__spacer[data-v-92f8500d] {
+    display: none;
+}
+}
+
+/* 卡片墙与发现榜单共用列宽，封面比例 377/538。 */
+.avh-pt__grid[data-v-92f8500d] {
+  display: grid;
+  gap: var(--avh-grid-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));
+}
+.avh-pt__card[data-v-92f8500d] {
+  display: flex;
+  flex-direction: column;
+}
+.avh-pt__cover[data-v-92f8500d] {
+  position: relative;
+  aspect-ratio: 377 / 538;
+  overflow: hidden;
+}
+.avh-pt__cover[data-v-92f8500d] .avh-thumb {
+  height: 100%;
+}
+.avh-pt__badges[data-v-92f8500d] {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+.avh-pt__badge-group[data-v-92f8500d] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.avh-pt__badge-group--state[data-v-92f8500d] {
+  flex-shrink: 0;
+  max-width: 62%;
+  justify-content: flex-end;
+  text-align: right;
+}
+.avh-pt__badge--cn[data-v-92f8500d] {
+  --avh-tone: var(--v-theme-success);
+}
+
+/* AI 破解使用主色，与普通破解的次要色区分。 */
+.avh-pt__badge--ai[data-v-92f8500d],
+.avh-pt__badge--lib[data-v-92f8500d] {
+  --avh-tone: var(--v-theme-primary);
+}
+.avh-pt__badge--4k[data-v-92f8500d],
+.avh-pt__badge--dl[data-v-92f8500d] {
+  --avh-tone: var(--v-theme-info);
+}
+.avh-pt__badge--star[data-v-92f8500d],
+.avh-pt__badge--up[data-v-92f8500d],
+.avh-pt__badge--dlg[data-v-92f8500d] {
+  --avh-tone: var(--v-theme-warning);
+}
+
+/* 影片记忆的三颗（影片记忆 §5.2）：与 `NumCard` 徽标同一套语义色 */
+/*
+ * 「✔已看过」（FND-010）：前景与底色必须来自**不同通道**。
+ * 以前 fg = `on-surface`、bg = `rgba(on-surface, .55)` —— 同一通道叠色，徽标几乎读不出来
+ * （深色主题是深字上深底，浅色主题是浅字上浅底）。现在底色用 `surface`、字用 `on-surface`，
+ * 与卡片底图形成明确对比；再加一圈实线描边把边界画出来。
+ */
+.avh-pt__badge--seen[data-v-92f8500d] {
+  color: rgb(var(--v-theme-on-surface));
+  background: rgba(var(--v-theme-surface), 0.92);
+  border-color: rgba(var(--v-theme-on-surface), 0.36);
+}
+.avh-pt__badge--del[data-v-92f8500d] {
+  --avh-tone: var(--v-theme-secondary);
+}
+.avh-pt__badge--disc[data-v-92f8500d] {
+  --avh-tone: var(--v-theme-error);
+}
+.avh-pt__badge--count[data-v-92f8500d] {
+  background: rgba(var(--v-theme-surface), 0.9);
+}
+.avh-pt__meta[data-v-92f8500d] {
+  padding: 8px 10px 10px;
+  min-height: var(--avh-card-meta);
+}
+.avh-pt__row[data-v-92f8500d] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+}
+.avh-pt__row--num[data-v-92f8500d] {
+  margin-top: 0;
+}
+.avh-pt__num[data-v-92f8500d] {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 促销标：`FREE` 绿标、其余折扣橙标 */
+.avh-pt__discount[data-v-92f8500d] {
+  flex: none;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.avh-pt__discount--free[data-v-92f8500d] {
+  color: rgb(var(--v-theme-on-success));
+  background: rgb(var(--v-theme-success));
+}
+.avh-pt__discount--cut[data-v-92f8500d] {
+  color: rgb(var(--v-theme-on-warning));
+  background: rgb(var(--v-theme-warning));
+}
+
+/* 副标题：单行省略，全文看 `title` 属性 */
+.avh-pt__sub[data-v-92f8500d] {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--avh-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avh-pt__spec[data-v-92f8500d] {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  column-gap: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.avh-pt__spec > span[data-v-92f8500d] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.avh-pt__dl[data-v-92f8500d] {
+  flex: none;
+  padding-inline: 9px;
+  min-height: 32px;
+  min-width: 60px;
+  font-size: 12px;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+.avh-pt__dl.v-btn--disabled[data-v-92f8500d]:not(.v-btn--loading) {
+  opacity: 1;
+  color: rgba(var(--v-theme-on-surface), 0.8) !important;
+  background: rgba(var(--v-theme-on-surface), 0.08) !important;
+}
+@media (pointer: coarse) {
+.avh-pt__dl[data-v-92f8500d] {
+    min-height: 40px;
+}
+}
+.avh-pt__more[data-v-92f8500d] {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 4px;
+}

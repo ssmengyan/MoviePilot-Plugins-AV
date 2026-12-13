@@ -223,7 +223,7 @@ function selectCard(): void {
 /** 可访问名：图标 + 番号 + 片名（读屏器读得出一张卡片是什么）。 */
 const cardLabel = computed(() => accessibleLabel('打开影片详情', number(), props.movie.title))
 
-/** 降噪：不在库、但曾下载 / 有记忆的卡片整张微降透明度（悬停恢复 1）。 */
+/** 仅淡化封面，保留状态、番号和操作的对比度。 */
 const dimmed = computed(() => {
   if (props.movie.lib) return false
   const badge = stateBadge.value
@@ -326,26 +326,9 @@ const dimmed = computed(() => {
 </template>
 
 <style scoped>
-/* 对齐 `app.css` 的 `.card`（网格列由父级 `.grid` 提供） */
 .avh-card {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  cursor: pointer;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
-  background: rgb(var(--v-theme-surface));
-  transition:
-    transform 0.28s var(--avh-ease),
-    box-shadow 0.28s var(--avh-ease),
-    border-color 0.2s ease;
-}
-
-/* 悬停：上浮 3px + 卡片阴影 + 主色描边，封面另做微缩放（见 `.avh-card__thumb`） */
-.avh-card:hover {
-  border-color: var(--avh-border-hover);
-  transform: translateY(-3px);
-  box-shadow: var(--avh-card-hover-shadow);
 }
 
 /* `.thumb`：3:4 竖版封面 + 渐变底（缺图时不至于一片死黑） */
@@ -394,15 +377,6 @@ const dimmed = computed(() => {
  */
 .avh-card__thumb :deep(.avh-thumb) {
   height: 100%;
-  transition: transform 0.28s var(--avh-ease);
-}
-
-/*
- * 封面微缩放：等比放大 1.025，裁切比例不变（`object-position: 100% 50%` 的贴右取景仍成立），
- * 缩放范围由 `.avh-card__thumb` 的 `overflow: hidden` 裁掉，因此不会溢出卡片圆角。
- */
-.avh-card:hover .avh-card__thumb :deep(.avh-thumb) {
-  transform: scale(1.025);
 }
 
 /* 徽标行：铺满封面宽度，左组贴左、右组贴右，中间留出封面主体 */
@@ -426,6 +400,8 @@ const dimmed = computed(() => {
 
 /* 右组：状态与多版本徽标（✔已入库 / ⏬下载中 / ✔已下载 / 库页版本角标） */
 .avh-card__badges-group--state {
+  flex-shrink: 0;
+  max-width: 60%;
   justify-content: flex-end;
   text-align: right;
 }
@@ -443,8 +419,8 @@ const dimmed = computed(() => {
   opacity: 0;
   transform: translateY(4px);
   transition:
-    opacity 0.2s ease,
-    transform 0.28s var(--avh-ease);
+    opacity var(--avh-feedback),
+    transform var(--avh-lift);
 }
 
 .avh-card:hover .avh-card__overlay,
@@ -455,41 +431,25 @@ const dimmed = computed(() => {
 
 @media (hover: none) {
   .avh-card__overlay {
-    opacity: 0.55;
+    opacity: 0.85;
     transform: none;
   }
 }
 
-/* `.badge` 系列：底色走主题语义色 + 半透明，不写死深色值 */
-.avh-badge {
-  padding: 1px 6px;
-  font-size: 10px;
-  font-weight: 500;
-  border-radius: 4px;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(0, 0, 0, 0.55);
-  /* 毛玻璃：底色半透明 + 6px 模糊，叠在封面上仍保持文字可读 */
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  /* 微弱内发光描边 */
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
 .avh-badge--cn {
-  background: rgba(var(--v-theme-success), 0.78);
+  --avh-tone: var(--v-theme-success);
 }
 
 .avh-badge--uc {
-  background: rgba(var(--v-theme-secondary), 0.78);
+  --avh-tone: var(--v-theme-secondary);
 }
 
 .avh-badge--new {
-  background: rgba(var(--v-theme-warning), 0.78);
+  --avh-tone: var(--v-theme-warning);
 }
 
 .avh-badge--lib {
-  background: rgba(var(--v-theme-primary), 0.78);
+  --avh-tone: var(--v-theme-primary);
 }
 
 /*
@@ -501,7 +461,7 @@ const dimmed = computed(() => {
  * 其余四颗已占用 success / secondary / warning / primary，`info` 是唯一没被用掉的语义色。
  */
 .avh-badge--dl {
-  background: rgba(var(--v-theme-info), 0.78);
+  --avh-tone: var(--v-theme-info);
 }
 
 /*
@@ -509,7 +469,7 @@ const dimmed = computed(() => {
  * 一眼分开。"还在下"是个**进行时**状态，用暖色比冷色更符合直觉，也与下载页那根进度条的主色同族。
  */
 .avh-badge--dlg {
-  background: rgba(var(--v-theme-warning), 0.82);
+  --avh-tone: var(--v-theme-warning);
 }
 
 /*
@@ -518,38 +478,46 @@ const dimmed = computed(() => {
  * `--disc`（⊘不收藏）取 `error` 的柔化版 —— 用户自己标的，一眼要认得出但不必刺眼。
  */
 .avh-badge--seen {
-  background: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgb(var(--v-theme-on-surface));
+  background: rgba(var(--v-theme-surface), 0.94);
+  border-color: rgba(var(--v-theme-on-surface), 0.26);
 }
 
 .avh-badge--del {
-  background: rgba(var(--v-theme-secondary), 0.72);
+  --avh-tone: var(--v-theme-secondary);
 }
 
 .avh-badge--disc {
-  background: rgba(var(--v-theme-error), 0.68);
+  --avh-tone: var(--v-theme-error);
 }
 
-/* 降噪：曾下载 / 有记忆的卡片微降透明度，悬停恢复 1（与 `.avh-card:hover` 的上浮叠加，不另写过渡） */
-.avh-card--dim {
+.avh-card--dim:not(:focus-within) .avh-card__thumb :deep(.avh-thumb) {
   opacity: 0.72;
 }
 
-.avh-card--dim:hover {
-  opacity: 1;
+@media (hover: hover) {
+  .avh-card--dim:not(:focus-within):hover .avh-card__thumb :deep(.avh-thumb) {
+    opacity: 1;
+  }
 }
 
-/* 库页版本角标（v4.1 §9.2-6）：与 `--uc` 同族但更淡，避免与「中字」徽标混淆 */
+/* 库页版本角标使用中性色，避免与「中字」徽标混淆。 */
 .avh-badge--ver {
-  background: rgba(var(--v-theme-secondary), 0.62);
+  color: rgb(var(--v-theme-on-surface));
+  background: rgba(var(--v-theme-surface), 0.94);
 }
 
 .avh-card__meta {
-  padding: 8px 9px 10px;
+  padding: 8px 10px 10px;
+  min-height: var(--avh-card-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .avh-card__num {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .avh-card__sub {
@@ -557,8 +525,13 @@ const dimmed = computed(() => {
   justify-content: space-between;
   gap: 6px;
   margin-top: 3px;
-  font-size: 11px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--avh-muted);
+}
+
+.avh-card__num + .avh-card__sub {
+  color: rgba(var(--v-theme-on-surface), 0.8);
 }
 
 .avh-card__sub span {
@@ -575,7 +548,7 @@ const dimmed = computed(() => {
 .avh-card__watch {
   flex: none;
   font-size: 11px;
-  color: rgb(var(--v-theme-primary));
+  color: var(--avh-accent);
   text-decoration: none;
   white-space: nowrap;
 }

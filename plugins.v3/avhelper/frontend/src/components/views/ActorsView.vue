@@ -1599,10 +1599,10 @@ watch(
   border-color: var(--avh-border-hover);
 }
 
-.avh-favsort__on {
-  color: rgb(var(--v-theme-on-primary)) !important;
-  background: rgb(var(--v-theme-primary)) !important;
-  border-color: rgb(var(--v-theme-primary)) !important;
+.avh-favsort .avh-favsort__on {
+  color: var(--avh-accent);
+  background: var(--avh-tint);
+  border-color: var(--avh-border-hover);
 }
 
 /* 对齐 `.loading`：弱化色、居中、上下留白 */
@@ -1671,7 +1671,8 @@ watch(
 
 .avh-profile__main {
   flex: 1;
-  min-width: 240px;
+  min-width: min(240px, 100%);
+  overflow-wrap: anywhere;
 }
 
 .avh-profile__name {
@@ -1769,23 +1770,8 @@ watch(
 /* 对齐 `.films` */
 .avh-films {
   display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
-}
-
-/* 对齐 `.film` */
-.avh-film {
-  overflow: hidden;
-  cursor: pointer;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
-  transition: 0.15s;
-}
-
-.avh-film:hover {
-  border-color: rgb(var(--v-theme-primary));
-  transform: translateY(-2px);
+  gap: var(--avh-grid-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr));
 }
 
 /* 对齐 `.film .pic` + `.pic::before`（同图模糊底，横竖混排也不裁切）。
@@ -1822,8 +1808,9 @@ watch(
 }
 
 .avh-film__fn {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 对齐 `.ftt`：两行截断 */
@@ -1844,7 +1831,7 @@ watch(
   flex-wrap: wrap;
   margin-top: 4px;
   font-size: 11px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
 }
 
 /* `.tag` / `.tag.on` / `.tag.lib` 的等价样式（老 `app.css` 同名规则；

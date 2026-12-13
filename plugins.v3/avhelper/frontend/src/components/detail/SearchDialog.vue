@@ -224,6 +224,8 @@ defineExpose({ search })
 <template>
   <v-dialog
     :model-value="open"
+    class="avh-dialog"
+    transition="avh-dialog"
     max-width="920"
     scrollable
     attach="body"
@@ -312,7 +314,7 @@ defineExpose({ search })
 <style scoped>
 .avh-hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
 }
 
 .avh-search__title {
@@ -349,13 +351,15 @@ defineExpose({ search })
   padding: 9px 12px;
   margin-bottom: 8px;
   cursor: pointer;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 8px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
+  background: var(--avh-surface-subtle);
+  transition: border-color var(--avh-feedback), background-color var(--avh-feedback);
 }
 
 .avh-searchrow:hover {
-  border-color: rgb(var(--v-theme-primary));
+  border-color: var(--avh-border-hover);
+  background: var(--avh-tint);
 }
 
 /* 老 `.searchrow .mini`：74×100 竖版小图 */

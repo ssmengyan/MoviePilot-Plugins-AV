@@ -6,10 +6,9 @@
  * 使加载态与数据到位后的网格保持同一列宽与同一行高，避免由一行文字直接跳变为整屏网格。
  *
  * 尺寸口径：
- * - 列宽由 `minWidth` 决定，调用方按所在网格的 `minmax()` 传入（发现榜单与已入库是 172px、
- *   演员作品史是 216px），骨架与数据到位后的列数一致，不会出现换行位置跳变；
+ * - 列宽和间距跟随海报墙的主题变量，演员作品史单独传入 216px；
  * - 封面占位盒使用 `aspect-ratio: 377 / 538`，与 `NumCard` 的封套展开图裁切比例同值；
- * - 封面下方保留两条文本占位条，分别对应番号行与演员行。
+ * - 文字区预留正文高度，PT 广场通过变量额外预留操作行。
  *
  * 颜色全部由 `--v-theme-*` 派生；脉冲动画只改变透明度，不触发重排。
  */
@@ -20,14 +19,14 @@ const props = withDefaults(
     /** 网格列的最小宽度（px），与调用方真实网格的 `minmax()` 保持一致。 */
     minWidth?: number
   }>(),
-  { count: 12, minWidth: 172 },
+  { count: 12 },
 )
 </script>
 
 <template>
   <div
     class="avh-poster-skeleton"
-    :style="{ gridTemplateColumns: `repeat(auto-fill, minmax(${props.minWidth}px, 1fr))` }"
+    :style="props.minWidth ? { '--avh-poster-min': props.minWidth + 'px' } : undefined"
     role="status"
     aria-live="polite"
     aria-label="正在加载海报"
@@ -45,8 +44,8 @@ const props = withDefaults(
 <style scoped>
 .avh-poster-skeleton {
   display: grid;
-  gap: 12px;
-  /* 列宽由组件内联样式按 `minWidth` 给出 */
+  gap: var(--avh-grid-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));
 }
 
 .avh-poster-skeleton__card {
@@ -65,8 +64,9 @@ const props = withDefaults(
 .avh-poster-skeleton__meta {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 9px;
+  gap: 8px;
+  padding: 12px 10px;
+  min-height: var(--avh-card-meta);
 }
 
 .avh-poster-skeleton__line {

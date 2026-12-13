@@ -812,9 +812,21 @@ const poster = computed(() => {
 .avh-cand__table th {
   padding: 8px;
   text-align: left;
-  font-weight: 500;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  font-weight: 600;
+  color: var(--avh-muted);
+  background: var(--avh-surface-subtle);
+  border-bottom: 1px solid var(--avh-border);
+}
+
+/* 在行底部叠加轻微背景，推荐行与候选状态仍由单元格自身着色。 */
+.avh-cand__table tbody tr {
+  transition: background-color var(--avh-feedback);
+}
+
+@media (hover: hover) {
+  .avh-cand__table tbody tr:hover {
+    background-color: rgba(var(--v-theme-primary), 0.055);
+  }
 }
 
 .avh-cand__table td {
@@ -823,7 +835,8 @@ const poster = computed(() => {
   height: 38px;
   padding: 9px 8px;
   vertical-align: middle;
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.065);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 「操作」列：右对齐 + 按钮不换行，保证按钮完整贴右边界显示 */

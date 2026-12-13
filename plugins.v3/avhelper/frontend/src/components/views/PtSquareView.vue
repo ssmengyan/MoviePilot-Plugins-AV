@@ -701,6 +701,16 @@ watch(cards, list => {
 </template>
 
 <style scoped>
+.avh-pt {
+  --avh-card-meta: 94px;
+}
+
+@media (pointer: coarse) {
+  .avh-pt {
+    --avh-card-meta: 102px;
+  }
+}
+
 /* 筛选栏：一行放下四组控件 + 关键词 + 计数 + 刷新，窄屏自然折行 */
 .avh-pt__toolbar {
   display: flex;
@@ -716,34 +726,8 @@ watch(cards, list => {
 
 .avh-pt__hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
   font-variant-numeric: tabular-nums;
-}
-
-/* 页签容器：与发现榜单的 `.avh-tabs` 同一套观感 */
-.avh-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 8px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
-}
-
-.avh-tabs button {
-  padding: 4px 12px;
-  font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.avh-tabs__on {
-  color: rgb(var(--v-theme-on-primary)) !important;
-  background: rgb(var(--v-theme-primary)) !important;
 }
 
 /* 标签多选胶囊：未点亮是描边，点亮走主色 */
@@ -754,11 +738,13 @@ watch(cards, list => {
 }
 
 .avh-pt__pills button {
-  padding: 4px 10px;
+  padding: 5px 9px;
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: var(--avh-muted);
   background: none;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  border: 1px solid var(--avh-border);
+  transition: background-color var(--avh-feedback), border-color var(--avh-feedback),
+    color var(--avh-feedback), transform 100ms ease-out;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -768,10 +754,11 @@ watch(cards, list => {
   border-color: var(--avh-border-hover);
 }
 
-.avh-pt__pill--on {
-  color: rgb(var(--v-theme-on-primary)) !important;
-  border-color: rgb(var(--v-theme-primary)) !important;
-  background: rgb(var(--v-theme-primary)) !important;
+.avh-pt__pills .avh-pt__pill--on {
+  color: var(--avh-accent);
+  border-color: var(--avh-border-hover);
+  background: var(--avh-tint);
+  font-weight: 600;
 }
 
 .avh-pt__q {
@@ -779,31 +766,39 @@ watch(cards, list => {
   min-width: 120px;
 }
 
-/* 卡片墙：列宽与发现榜单一致（172px 起），封面比例 377/538 */
+.avh-pt__q :deep(.v-field) {
+  border-radius: var(--avh-radius-md);
+}
+
+@media (max-width: 480px) {
+  .avh-pt__toolbar {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .avh-pt__toolbar .avh-tabs button {
+    padding-inline: 7px;
+  }
+
+  .avh-pt__q {
+    flex-grow: 1;
+  }
+
+  .avh-pt__spacer {
+    display: none;
+  }
+}
+
+/* 卡片墙与发现榜单共用列宽，封面比例 377/538。 */
 .avh-pt__grid {
   display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: var(--avh-grid-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));
 }
 
 .avh-pt__card {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  cursor: pointer;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
-  background: rgb(var(--v-theme-surface));
-  transition:
-    transform 0.28s var(--avh-ease),
-    box-shadow 0.28s var(--avh-ease),
-    border-color 0.2s ease;
-}
-
-.avh-pt__card:hover {
-  border-color: var(--avh-border-hover);
-  transform: translateY(-3px);
-  box-shadow: var(--avh-card-hover-shadow);
 }
 
 .avh-pt__cover {
@@ -831,65 +826,35 @@ watch(cards, list => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  min-width: min-content;
+  min-width: 0;
 }
 
 .avh-pt__badge-group--state {
+  flex-shrink: 0;
+  max-width: 62%;
   justify-content: flex-end;
   text-align: right;
 }
 
-/* 徽标：底色走主题语义色，不写死色值；文字色取对应的 on-* 通道 */
-.avh-pt__badge {
-  padding: 1px 6px;
-  white-space: nowrap;
-  font-size: 10px;
-  font-weight: 500;
-  border-radius: 4px;
-  color: rgb(var(--v-theme-on-surface));
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
-  background: rgba(var(--v-theme-surface), 0.82);
-}
-
 .avh-pt__badge--cn {
-  color: rgb(var(--v-theme-on-success));
-  background: rgba(var(--v-theme-success), 0.88);
+  --avh-tone: var(--v-theme-success);
 }
 
-/* AI 破解：主色，与普通「破解」（次要色）区分 */
-.avh-pt__badge--ai {
-  color: rgb(var(--v-theme-on-primary));
-  background: rgba(var(--v-theme-primary), 0.9);
-}
-
-.avh-pt__badge--4k {
-  color: rgb(var(--v-theme-on-info));
-  background: rgba(var(--v-theme-info), 0.88);
-}
-
-.avh-pt__badge--star {
-  color: rgb(var(--v-theme-on-warning));
-  background: rgba(var(--v-theme-warning), 0.88);
-}
-
+/* AI 破解使用主色，与普通破解的次要色区分。 */
+.avh-pt__badge--ai,
 .avh-pt__badge--lib {
-  color: rgb(var(--v-theme-on-primary));
-  background: rgba(var(--v-theme-primary), 0.88);
+  --avh-tone: var(--v-theme-primary);
 }
 
-.avh-pt__badge--up {
-  color: rgb(var(--v-theme-on-warning));
-  background: rgba(var(--v-theme-warning), 0.88);
-}
-
-.avh-pt__badge--dlg {
-  color: rgb(var(--v-theme-on-warning));
-  background: rgba(var(--v-theme-warning), 0.88);
-}
-
+.avh-pt__badge--4k,
 .avh-pt__badge--dl {
-  color: rgb(var(--v-theme-on-info));
-  background: rgba(var(--v-theme-info), 0.88);
+  --avh-tone: var(--v-theme-info);
+}
+
+.avh-pt__badge--star,
+.avh-pt__badge--up,
+.avh-pt__badge--dlg {
+  --avh-tone: var(--v-theme-warning);
 }
 
 /* 影片记忆的三颗（影片记忆 §5.2）：与 `NumCard` 徽标同一套语义色 */
@@ -906,13 +871,11 @@ watch(cards, list => {
 }
 
 .avh-pt__badge--del {
-  color: rgb(var(--v-theme-on-secondary));
-  background: rgba(var(--v-theme-secondary), 0.72);
+  --avh-tone: var(--v-theme-secondary);
 }
 
 .avh-pt__badge--disc {
-  color: rgb(var(--v-theme-on-error));
-  background: rgba(var(--v-theme-error), 0.68);
+  --avh-tone: var(--v-theme-error);
 }
 
 .avh-pt__badge--count {
@@ -920,7 +883,8 @@ watch(cards, list => {
 }
 
 .avh-pt__meta {
-  padding: 8px 9px 10px;
+  padding: 8px 10px 10px;
+  min-height: var(--avh-card-meta);
 }
 
 .avh-pt__row {
@@ -936,8 +900,10 @@ watch(cards, list => {
 }
 
 .avh-pt__num {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -968,9 +934,9 @@ watch(cards, list => {
 .avh-pt__sub {
   margin-top: 4px;
   overflow: hidden;
-  font-size: 11px;
-  line-height: 1.5;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--avh-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -978,7 +944,8 @@ watch(cards, list => {
 .avh-pt__spec {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 7px;
+  min-width: 0;
+  column-gap: 6px;
   font-size: 11px;
   line-height: 1.45;
   color: rgba(var(--v-theme-on-surface), 0.7);
@@ -986,8 +953,14 @@ watch(cards, list => {
   font-variant-numeric: tabular-nums;
 }
 
+.avh-pt__spec > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .avh-pt__dl {
   flex: none;
+  padding-inline: 9px;
   min-height: 32px;
   min-width: 60px;
   font-size: 12px;

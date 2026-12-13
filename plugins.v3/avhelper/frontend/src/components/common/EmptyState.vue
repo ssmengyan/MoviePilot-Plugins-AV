@@ -50,13 +50,20 @@ const lines = computed(() =>
 </template>
 
 <style scoped>
-/* 对齐 `app.css` 的 `.empty`：居中、上下留白、行高 2 */
+/* 首行给出当前状态，后续说明降低一档。 */
 .avh-empty {
-  padding: 48px 20px;
+  padding: clamp(32px, 8vh, 80px) 20px;
   text-align: center;
   font-size: 13px;
   line-height: 2;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
+}
+
+.avh-empty__text > :first-child {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.86);
 }
 
 .avh-empty__hint {

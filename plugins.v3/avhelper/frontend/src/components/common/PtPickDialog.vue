@@ -170,7 +170,14 @@ function submit(torrent: PtTorrent): void {
 </script>
 
 <template>
-  <v-dialog :model-value="modelValue" max-width="760" scrollable @update:model-value="onToggle">
+  <v-dialog
+    :model-value="modelValue"
+    class="avh-dialog"
+    transition="avh-dialog"
+    max-width="760"
+    scrollable
+    @update:model-value="onToggle"
+  >
     <v-card class="avh-pick">
       <v-toolbar density="comfortable" color="surface" class="avh-pick__bar">
         <v-icon icon="mdi-download-multiple" color="primary" class="ms-2" />
@@ -379,8 +386,15 @@ function submit(torrent: PtTorrent): void {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--avh-border);
+  transition: background-color var(--avh-feedback);
+}
+
+@media (hover: hover) {
+  .avh-pick__row:hover {
+    background: var(--avh-surface-subtle);
+  }
 }
 
 .avh-pick__row:last-of-type {

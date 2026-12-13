@@ -1257,6 +1257,8 @@ onBeforeUnmount(() => {
     -->
     <v-dialog
       :model-value="settingsOpen"
+      class="avh-dialog"
+      transition="avh-dialog"
       max-width="1120"
       scrollable
       @update:model-value="(value: any) => { if (!value) void closeSettings() }"
@@ -1619,7 +1621,15 @@ onBeforeUnmount(() => {
 
 .avh-topbar {
   flex: 0 0 auto;
-  padding-inline: 0;
+  padding-inline: 6px;
+}
+
+.avh-topbar__right :deep(.v-btn.v-btn--variant-text) {
+  color: var(--avh-muted) !important;
+}
+
+.avh-topbar__right :deep(.v-btn:hover) {
+  color: var(--avh-accent) !important;
 }
 
 /* 三段式顶栏的左块：与右块等宽（flex-basis 0）、内容左对齐。
@@ -1661,6 +1671,25 @@ onBeforeUnmount(() => {
   margin-right: 0;
 }
 
+.avh-searchbox__input :deep(.v-field) {
+  background: var(--avh-surface-subtle);
+  border-radius: var(--avh-radius-md);
+  transition: box-shadow var(--avh-feedback), background-color var(--avh-feedback);
+}
+
+.avh-searchbox__input :deep(.v-field:not(.v-field--focused) .v-field__outline) {
+  --v-field-border-opacity: 0.2;
+}
+
+.avh-searchbox__input :deep(.v-field--focused) {
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 0 0 3px var(--avh-tint);
+}
+
+.avh-searchbox__input :deep(input) {
+  font-size: 14px;
+}
+
 .avh-searchbox__input {
   flex: 1 1 auto;
   min-width: 120px;
@@ -1673,7 +1702,12 @@ onBeforeUnmount(() => {
 }
 
 .avh-searchbox__btn {
-  margin-inline-start: 4px;
+  margin-inline: 4px -6px;
+  min-height: 28px;
+  padding-inline: 14px;
+  border-radius: var(--avh-radius-sm);
+  font-size: 12px;
+  letter-spacing: normal;
 }
 
 /* 顶栏通知按钮：图标化后与右侧「关闭」同一风格；角标绝对定位到右上角。 */
@@ -1700,10 +1734,7 @@ onBeforeUnmount(() => {
   background: rgb(var(--v-theme-error));
 }
 
-/* 左栏数量角标：几何值照抄老 `nav .pill`（`ui/app.css`）——
-   圆角 999px、字号 11px、内边距 `0 6px`、行高 16px、最小宽 16px、文字居中。
-   配色不搬老界面的写死值（`--acc2:#2f6fd0` / `--warn:#d29922` / `#fff` / `#2b2100`），
-   改走 Vuetify 主题变量：普通态 = 老那颗蓝（`primary`），warn 态 = 老那颗琥珀（`warning`）。 */
+/* 常规计数保持中性，只有当前栏目与待确认任务着色。 */
 .avh-pill {
   display: inline-block;
   min-width: 16px;
@@ -1712,11 +1743,18 @@ onBeforeUnmount(() => {
   font-size: 11px;
   line-height: 16px;
   text-align: center;
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+  color: var(--avh-muted);
 }
 
-/* 老 `.pill.warn`：只有「任务」栏那一颗。 */
+.v-list-item--active .avh-pill:not(.avh-pill--warn) {
+  color: var(--avh-accent);
+  background: var(--avh-tint);
+}
+
+/* 只有「任务」栏使用警示色。 */
 .avh-pill--warn {
   background: rgb(var(--v-theme-warning));
   color: rgb(var(--v-theme-on-warning));
@@ -1764,6 +1802,38 @@ onBeforeUnmount(() => {
   min-height: 34px;
 }
 
+.avh-nav__scroll,
+.avh-settings__nav {
+  --avh-nav-color: rgba(var(--v-theme-on-surface), 0.8);
+}
+
+:is(.avh-nav__scroll, .avh-settings__nav) :deep(.v-list-item) {
+  color: var(--avh-nav-color);
+  border-radius: var(--avh-radius-md);
+  transition: color var(--avh-feedback), background-color var(--avh-feedback);
+}
+
+:is(.avh-nav__scroll, .avh-settings__nav) :deep(.v-list-item__prepend .v-icon) {
+  font-size: 20px;
+}
+
+:is(.avh-nav__scroll, .avh-settings__nav) :deep(.v-list-item__prepend .v-list-item__spacer) {
+  width: 12px;
+}
+
+:is(.avh-nav__scroll, .avh-settings__nav) :deep(.v-list-item--active) {
+  color: var(--avh-accent) !important;
+  background-color: var(--avh-tint);
+}
+
+:is(.avh-nav__scroll, .avh-settings__nav) :deep(.v-list-item--active .v-list-item__overlay) {
+  opacity: 0;
+}
+
+:is(.avh-nav__scroll, .avh-settings__nav) :deep(.v-list-item--active .v-list-item-title) {
+  font-weight: 600;
+}
+
 /* 「打开设置」：`margin-top: auto` 把它钉在左栏最底部，`flex: 0 0 auto` 保证它不被滚动区挤压。
    位置/样式是本轮唯一改动 —— 它的 `@click="openSettings"` 与文案一字未改。 */
 .avh-nav__switch {
@@ -1785,6 +1855,18 @@ onBeforeUnmount(() => {
  * 这里**没有** `position: sticky`（右栏那版有）：卡片现在是滚动区里的最后一项，
  * sticky 只会让它在滚动时浮到顶部盖住栏目列表（outlined 卡片还是透明底，会糊在一起）。
  */
+.avh-overview.v-card {
+  border-color: var(--avh-border);
+  border-radius: var(--avh-radius-lg);
+  background: var(--avh-surface-subtle);
+}
+
+.avh-overview :deep(.v-card-subtitle) {
+  padding-inline: 12px;
+  color: var(--avh-muted);
+  opacity: 1;
+}
+
 .avh-overview :deep(.v-card-item) {
   padding: 8px 10px 4px;
 }
@@ -1813,18 +1895,18 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 6px 8px;
-  border: 1px solid var(--avh-border);
-  border-radius: var(--avh-radius-md);
-  background: var(--avh-surface-subtle);
+  padding: 7px 8px;
+  border-radius: var(--avh-radius-sm);
   color: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color 0.18s var(--avh-ease), background 0.18s var(--avh-ease);
+  transition: background-color var(--avh-feedback), transform 100ms ease-out;
 }
 
-.avh-metric:hover {
-  border-color: var(--avh-border-hover);
+@media (hover: hover) {
+  .avh-metric:hover {
+    background: var(--avh-tint);
+  }
 }
 
 .avh-metric:focus-visible {
@@ -1840,9 +1922,9 @@ onBeforeUnmount(() => {
 }
 
 .avh-metric__label {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.3;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: var(--avh-muted);
 }
 
 /* 有待确认任务时高亮 warning，有下载时高亮 primary —— 与左栏角标同一套语义色 */
@@ -1851,7 +1933,7 @@ onBeforeUnmount(() => {
 }
 
 .avh-metric--primary .avh-metric__num {
-  color: rgb(var(--v-theme-primary));
+  color: var(--avh-accent);
 }
 
 /* 辅助状态两行：标签在左、值在右，值不换行 */
@@ -1862,7 +1944,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-top: 8px;
   font-size: 11px;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: var(--avh-muted);
 }
 
 .avh-overview__value {
@@ -1954,13 +2036,22 @@ onBeforeUnmount(() => {
 }
 
 .avh-settings__title {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .avh-settings__hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
+}
+
+.avh-settings__content :deep(.avh-panel) {
+  border-radius: var(--avh-radius-md);
+  border: 1px solid var(--avh-border);
+}
+
+.avh-settings__content :deep(.avh-panel > .v-card__underlay) {
+  opacity: 0.025;
 }
 
 /*
@@ -2035,15 +2126,30 @@ onBeforeUnmount(() => {
   }
 
   /* 顶栏两行：第一行标题 + 通知 + 关闭，第二行全宽搜索框 */
-  .avh-topbar {
-    height: auto;
+  /* Vuetify 为工具条写入内联高度，双行布局要让内容决定高度。 */
+  .avh-topbar,
+  .avh-topbar :deep(.v-toolbar__content) {
+    height: auto !important;
   }
 
   .avh-topbar :deep(.v-toolbar__content) {
     flex-wrap: wrap;
     row-gap: 4px;
-    height: auto;
-    padding-block: 4px;
+    padding: 3px 2px 8px;
+  }
+
+  .avh-topbar__left :deep(.v-toolbar-title) {
+    margin-inline-start: 0;
+  }
+
+  .avh-title .text-h6 {
+    font-size: 16px !important;
+  }
+
+  .avh-topbar__right :deep(.v-btn) {
+    min-width: 0;
+    padding-inline: 6px;
+    margin-inline-end: 0 !important;
   }
 
   .avh-topbar__left,
@@ -2108,10 +2214,13 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  .avh-nav__switch {
+  /* 覆盖桌面 block 按钮的 100% 最小宽度，为左侧横向导航留出空间。 */
+  .avh-nav__switch.v-btn {
     margin-top: 0;
     flex: 0 0 auto;
     width: auto;
+    min-width: 0;
+    padding-inline: 8px;
   }
 
   .avh-content {
@@ -2122,6 +2231,8 @@ onBeforeUnmount(() => {
 
   /* 设置窗口：左栏同样改为纵向排列，右栏吃满剩余高度 */
   .avh-settings__body {
+    /* 导航以下的正文以 0 为 flex-basis，父容器必须先占满剩余高度。 */
+    flex: 1 1 auto;
     flex-direction: column;
     flex-wrap: nowrap;
     padding: 8px;
@@ -2161,6 +2272,14 @@ onBeforeUnmount(() => {
     min-height: 0;
     max-height: none;
     padding-inline: 0;
+  }
+
+  .avh-settings__content :deep(.avh-panel > .v-card-text) {
+    padding-inline: 12px;
+  }
+
+  .avh-settings__head {
+    gap: 5px;
   }
 }
 </style>

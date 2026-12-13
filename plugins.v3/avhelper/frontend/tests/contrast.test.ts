@@ -40,6 +40,21 @@ describe('PT 广场「✔已看过」徽标：前景与底色不同通道', () =
   })
 })
 
+describe('海报墙的已看状态', () => {
+  const card = readFileSync(new URL('../src/components/common/NumCard.vue', import.meta.url), 'utf8')
+
+  it('已看过徽标保持独立的前景和背景通道', () => {
+    const block = ruleBlock(card, '.avh-badge--seen {')
+    expect(block).toContain('color: rgb(var(--v-theme-on-surface))')
+    expect(block).toContain('background: rgba(var(--v-theme-surface)')
+  })
+
+  it('仅降低封面图片的不透明度，编号、徽标和操作保持原有对比度', () => {
+    expect(card).not.toMatch(/\.avh-card--dim\s*\{[^}]*opacity:/)
+    expect(card).toMatch(/\.avh-card--dim[^{}]*\.avh-thumb\)[^{]*\{[^}]*opacity:\s*0\./)
+  })
+})
+
 describe('候选表淘汰行：只弱化文字，操作按钮保持全对比度', () => {
   it('不再出现整行 opacity: 0.42', () => {
     expect(candTableCss).not.toMatch(/^\s*opacity:\s*0\.42/m)

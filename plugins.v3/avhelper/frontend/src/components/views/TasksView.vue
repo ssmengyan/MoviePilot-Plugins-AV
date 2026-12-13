@@ -406,18 +406,17 @@ onBeforeUnmount(() => {
 
 .avh-tasks__hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
 }
 
 .avh-tasks__spacer {
   flex: 1;
 }
 
-/* 对齐 `.secttl`：12px、弱化色、字距 .4px（`margin-top` 与工具条的 margin-bottom 相叠） */
 .avh-tasks__secttl {
   margin: 20px 0 8px;
-  font-size: 12px;
-  letter-spacing: 0.4px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--avh-muted);
 }
 </style>

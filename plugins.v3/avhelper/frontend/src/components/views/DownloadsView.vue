@@ -842,41 +842,15 @@ onBeforeUnmount(() => {
   flex: 1;
 }
 
-/* 页签：与发现榜单那组 tabs 同一套几何（胶囊容器 + 选中那颗走主色，写法照 `DiscoverView`）。
-   两份 scoped CSS 各有各的作用域，抄这一小段比抽公共件划算（本项目的既有做法）。 */
-.avh-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 8px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
-}
-
-.avh-tabs button {
-  padding: 4px 12px;
-  font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.avh-tabs__on {
-  color: rgb(var(--v-theme-on-primary)) !important;
-  background: rgb(var(--v-theme-primary)) !important;
-}
-
-/* 对齐 `app.css` 的 `.secttl`：12px、弱化色、字距 .4px（与 `TasksView` 的小标题同一套口径） */
+/* 与任务页共用分区标题层级。 */
 .avh-downloads__secttl {
   display: flex;
   align-items: baseline;
   gap: 10px;
   margin: 20px 0 8px;
-  font-size: 12px;
-  letter-spacing: 0.4px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--avh-muted);
 }
 
 /* 对齐 `.q`：卡片底色 + 描边 + 10px 圆角。
@@ -885,9 +859,9 @@ onBeforeUnmount(() => {
   position: relative;
   padding: 12px;
   margin-bottom: 10px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
+  background: var(--avh-surface-subtle);
 }
 
 /* 失败行：描边与底色走 error 通道（与"下载中""已完成"一眼分得开） */
@@ -907,9 +881,9 @@ onBeforeUnmount(() => {
   font-weight: 500;
   line-height: 1.6;
   border-radius: 4px;
-  color: #fff;
-  background: rgba(var(--v-theme-secondary), 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgb(var(--v-theme-on-secondary));
+  background: rgba(var(--v-theme-secondary), 0.94);
+  border: 1px solid transparent;
   pointer-events: none;
 }
 
@@ -974,6 +948,29 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+.avh-q__main .avh-q__no {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 500px) {
+  .avh-q__hd {
+    gap: 8px;
+  }
+
+  .avh-q__right {
+    max-width: 36%;
+  }
+
+  .avh-q__right .avh-q__hint {
+    white-space: normal;
+  }
+
+  .avh-q__exits {
+    flex-wrap: wrap;
+    padding-left: 0;
+  }
+}
+
 /* 小封面与番号是打开详情抽屉的入口：指针与悬停主色过渡 */
 .avh-q__open {
   cursor: pointer;
@@ -990,7 +987,8 @@ onBeforeUnmount(() => {
 
 .avh-q__hint {
   font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: var(--avh-muted);
+  overflow-wrap: anywhere;
 }
 
 .avh-q__meta {
@@ -1011,6 +1009,7 @@ onBeforeUnmount(() => {
 
 /* 对齐 `.qhd .right` */
 .avh-q__right {
+  font-variant-numeric: tabular-nums;
   margin-left: auto;
   text-align: right;
   white-space: nowrap;
@@ -1020,17 +1019,18 @@ onBeforeUnmount(() => {
    只有「下载中」那一节画进度条：完成行是静态历史行，契约 §5.3 明确要去掉进度，
    所以老实现的 `.bar.done i` 换绿那条规则已随之下线（没有使用者了）。 */
 .avh-bar {
-  height: 7px;
+  height: 5px;
   border-radius: 99px;
   overflow: hidden;
-  background: rgba(var(--v-theme-on-surface), 0.12);
+  background: rgba(var(--v-theme-on-surface), 0.09);
 }
 
 .avh-bar i {
   display: block;
   width: 0;
   height: 100%;
-  transition: width 0.3s;
+  border-radius: inherit;
+  transition: width 300ms var(--avh-ease);
   background: linear-gradient(
     90deg,
     rgba(var(--v-theme-primary), 0.6),

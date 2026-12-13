@@ -55,9 +55,38 @@ describe('Console 窄屏：报错与刷新入口仍可达', () => {
     expect(consoleSrc).toContain('.avh-settings__nav :deep(.v-list-item)')
   })
 
+  it('双行顶栏覆盖 Vuetify 内联高度，设置按钮释放 block 默认宽度', () => {
+    const mobile = consoleSrc.slice(consoleSrc.indexOf('@media (max-width: 768px)'))
+    expect(mobile).toMatch(/\.avh-topbar :deep\(\.v-toolbar__content\)\s*\{[^}]*height: auto !important/)
+    expect(mobile).toMatch(/\.avh-nav__switch[^{}]*\{[^}]*min-width: 0/)
+  })
+
+  it('设置正文的父容器在窄屏占满剩余高度，避免正文收缩为零', () => {
+    const mobile = consoleSrc.slice(consoleSrc.indexOf('@media (max-width: 768px)'))
+    expect(mobile).toMatch(/\.avh-settings__body\s*\{[^}]*flex: 1 1 auto/)
+  })
+
   it('写死的 min-height: 520px 改为 min(520px, 86vh)', () => {
     expect(consoleSrc).toContain('min-height: min(520px, 86vh)')
     expect(consoleSrc).not.toContain('min-height: 520px;')
+  })
+})
+
+describe('骨架屏与真实海报墙在同一宽度换列', () => {
+  const skeleton = source('components/common/PosterGridSkeleton.vue')
+  const grid = (css: string, name: string) => {
+    const block = css.split('.' + name + ' {')[1]?.split('}')[0] || ''
+    return ['gap', 'grid-template-columns'].map(prop =>
+      block.match(new RegExp(prop + ': ([^;]+);'))?.[1],
+    )
+  }
+
+  it.each(['Discover', 'Library', 'PtSquare'])('%s 的列宽和间距与骨架一致', view => {
+    const expected = grid(skeleton, 'avh-poster-skeleton')
+    expect(expected[0]).toBe('var(--avh-grid-gap)')
+    expect(expected[1]).toContain('var(--avh-poster-min)')
+    const name = view === 'PtSquare' ? 'pt' : view.toLowerCase()
+    expect(grid(source('components/views/' + view + 'View.vue'), 'avh-' + name + '__grid')).toEqual(expected)
   })
 })
 
@@ -65,6 +94,13 @@ describe('头部与搜索框不横向溢出', () => {
   it('详情抽屉头部可换行，标题可收缩', () => {
     expect(drawer).toMatch(/\.avh-detail__head \{[^}]*flex-wrap: wrap/)
     expect(drawer).toMatch(/\.avh-detail__title \{[^}]*min-width: 0/)
+  })
+
+  it('320px 视口下站点搜索、演员资料与详情的最小宽度受父容器约束', () => {
+    const siteSearch = source('components/views/SiteSearchView.vue')
+    expect(siteSearch).toMatch(/\.avh-sitesearch__input \{[^}]*min-width: min\(280px, 100%\)/)
+    expect(actors).toMatch(/\.avh-profile__main \{[^}]*min-width: min\(240px, 100%\)/)
+    expect(drawer).toMatch(/\.avh-hero__info \{[^}]*min-width: min\(260px, 100%\)/)
   })
 
   it('演员页搜索框有 max-width: 100% 且可收缩', () => {
