@@ -1,7 +1,6 @@
 """JavDB 图形验证码登录（`javdbauth.py`）与两条新端点。
 
-为什么这份用例重要：JavDB 现在「不带验证码字段就一律 `UpgradeRequired`」，账号密码根本
-没被校验（2026-12 实测四个 host 一致）。所以这里逐条钉死：
+App 取图、选线和登录都可能返回 UpgradeRequired。登录失败与版本不兼容分开处理。
 
 1. 签名与 App API 参数口径（golden，对齐 javdb-cli 的 `sign_test.go`）；
 2. 验证码只认 `captcha_type == image` + 合法 GIF，不做 OCR、不缓存；
@@ -413,10 +412,10 @@ class TestWriteAuth:
 
 
 class TestMessages:
-    def test_upgrade_message_blames_captcha_not_password(self, javdbauth_mod):
+    def test_upgrade_message_does_not_diagnose_missing_captcha(self, javdbauth_mod):
         text = javdbauth_mod.message_for("upgrade_required")
-        assert "图形验证码" in text
-        assert "不是账号密码或代理的问题" in text
+        assert "UpgradeRequired" in text
+        assert "图形验证码" not in text and "已失效" not in text
         assert "检查账号密码" not in text
 
     def test_invalid_captcha_asks_for_new_image(self, javdbauth_mod):
@@ -669,11 +668,12 @@ class TestCaptchaLoginRoute:
         assert payload["success"] is False and payload["reason"] == "write_failed"
         assert "Permission denied" in payload["detail"]
 
-    def test_half_captcha_never_falls_back_to_cli(self, plugin, api_mod):
+    @pytest.mark.parametrize("fields", [{"captchaKey": "k"}, {"captcha": "abcd"}, {"captchaKey": "", "captcha": ""}])
+    def test_half_captcha_never_falls_back_to_cli(self, plugin, api_mod, fields):
         stub = _StubClient()
         plugin._client = stub
         payload = _call(plugin.api_javdb_login(_FakeRequest({
-            "username": "u", "password": PASSWORD, "captchaKey": "k",
+            "username": "u", "password": PASSWORD, **fields,
         })))
         assert payload["success"] is False and payload["reason"] == "invalid_captcha"
         assert "不完整" in payload["message"]
@@ -702,8 +702,8 @@ class TestLegacyCliLoginRoute:
             "username": "u", "password": PASSWORD,
         })))
         assert payload["reason"] == "upgrade_required"
-        assert "图形验证码" in payload["message"]
-        assert "不是账号密码或代理的问题" in payload["message"]
+        assert "接口要求升级" in payload["message"]
+        assert "密码" not in payload["message"] and "验证码" not in payload["message"]
         assert PASSWORD not in json.dumps(payload, ensure_ascii=False)
 
 
@@ -739,6 +739,51 @@ class TestTokenRoute:
 
 
 class TestAuthCheckObservation:
+    def test_unknown_is_not_expired_or_cached(self, plugin, api_mod, monkeypatch):
+        monkeypatch.setattr(api_mod.javdbweb, "has_session", lambda: False)
+        stub = _StubClient(check={"logged_in": False, "ok": False, "reason": "upgrade_required"})
+        plugin._client = stub
+        result = plugin._check_javdb_auth()
+        assert result["success"] is False
+        assert result["javdb_ready"] and result["reason"] == "upgrade_required"
+        assert "失效" not in result["message"] and "密码" not in result["message"]
+        stub.check = {"ok": True, "logged_in": True, "username": "recovered"}
+        assert plugin._check_javdb_auth()["username"] == "recovered"
+
+    def test_web_captcha_never_submits_to_app(self, plugin, api_mod, monkeypatch, tmp_path):
+        path = tmp_path / "auth.json"
+        path.write_bytes(b"unchanged")
+        plugin._client = _StubClient()
+        monkeypatch.setattr(api_mod.javdbauth, "captcha", lambda **kw: {"ok": False, "reason": "upgrade_required"})
+        monkeypatch.setattr(api_mod.javdbweb, "captcha", lambda proxy: {
+            "ok": True, "source": "web", "host": "https://javdb.com", "captchaKey": "web:test",
+            "image": "data:image/gif;base64,R0lGOD", "expiresIn": 300,
+        })
+        monkeypatch.setattr(api_mod.javdbauth, "login", lambda *args, **kw: pytest.fail("App 不可接收官网验证码"))
+        seen = []
+        def submit(user, password, key, code, proxy):
+            seen.append((user, key, code, proxy))
+            return {"ok": True, "logged_in": True}
+
+        monkeypatch.setattr(api_mod.javdbweb, "login", submit)
+        image = _call(plugin.api_javdb_captcha(_FakeRequest({})))
+        assert image["source"] == "web" and image["success"]
+        result = _call(plugin.api_javdb_login(_FakeRequest({
+            "username": "viewer", "password": PASSWORD, "captchaKey": image["captchaKey"], "captcha": "abcde",
+        })))
+        assert seen == [("viewer", "web:test", "abcde", "")]
+        assert result["logged_in"] and result["source"] == "web"
+        assert PASSWORD not in str(result) and path.read_bytes() == b"unchanged"
+
+    def test_web_cannot_verify_imported_app_token(self, plugin, api_mod, monkeypatch, tmp_path):
+        plugin._client = _StubClient(check={"ok": False, "logged_in": False, "reason": "upgrade_required"})
+        monkeypatch.setattr(api_mod.javdbweb, "has_session", lambda: True)
+        monkeypatch.setattr(api_mod.javdbweb, "check", lambda proxy: {"ok": True, "logged_in": True, "source": "web"})
+        assert plugin._check_javdb_auth()["source"] == "web"
+        result = _call(plugin.api_javdb_token(_FakeRequest({"token": TOKEN})))
+        assert result["success"] is False and result["reason"] == "upgrade_required"
+        assert TOKEN not in str(result) and not (tmp_path / "auth.json").exists()
+
     def test_payload_carries_client_state_and_account(self, plugin):
         plugin._client = _StubClient(check={"ok": True, "logged_in": True, "reason": "",
                                             "detail": "ok\t3491531\tssmengyan",

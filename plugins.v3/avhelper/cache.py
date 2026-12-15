@@ -14,6 +14,7 @@ from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
 
 from . import imgproxy, paths
+from .client import is_auth_error, is_upgrade_required
 
 THUMB_KEY = "num2thumb"      # 番号 → 封面原图的本地索引（任务/下载队列补图用）
 
@@ -22,7 +23,7 @@ TTL_RANK = 6 * 3600        # 榜单 6 小时
 TTL_DETAIL = 7 * 86400     # 番号详情 7 天
 TTL_ACTOR = 24 * 3600      # 演员作品史 24 小时
 TTL_LONG = 7 * 86400       # 长图 URL 7 天
-FAIL_TTL = 120             # 抓取失败后的负缓存：这段时间内不再重试
+FAIL_TTL = 30              # 普通抓取失败的短暂退避
 CACHE_SIZE_TTL = 60        # 缓存体积的内存缓存时长（秒）
 
 # 启动预热（§8.2）
@@ -145,25 +146,37 @@ def cache_forget(plugin: Any, key: str) -> None:
     plugin.store.cache_drop([key])
 
 
+def _client_key(key: str) -> str:
+    if key == "actors":
+        return "actors_rank"
+    if key.startswith("magnets:"):
+        return key + ":False"
+    return key
+
+
 def cached(plugin: Any, key: str, ttl: int, loader: Any) -> Any:
     """带文件缓存的读取；失败写 FAIL_TTL 负缓存，避免每次重开都重付抓取时间。"""
     hit = cache_read(key, ttl)
     if hit is not None:
         return hit
     fail_key = f"fail:{key}"
-    if cache_read(fail_key, FAIL_TTL) is not None:
+    failure = cache_read(fail_key, FAIL_TTL)
+    if failure is not None and not is_upgrade_required(failure) and not is_auth_error(failure):
         return None
     data = loader()
     if data is not None:
         cache_write(plugin, key, data, ttl)
         cache_forget(plugin, fail_key)
     else:
+        reason = plugin.cli().last_error(_client_key(key))
+        if is_upgrade_required(reason) or is_auth_error(reason):
+            return None
         cache_write(
             plugin,
             fail_key,
             {
                 "at": time.strftime("%Y-%m-%d %H:%M:%S"),
-                "reason": plugin.cli().last_error(key),
+                "reason": reason,
             },
             FAIL_TTL,
         )
@@ -190,16 +203,17 @@ def drop_fail_cache(plugin: Any) -> int:
 
 def fetch_error(plugin: Any, key: str, default: str) -> str:
     """把发现层的失败原因翻成一句能贴到界面上的话（含冷却剩余时间）。"""
-    reason = plugin.cli().last_error(key)
+    client_key = _client_key(key)
+    reason = plugin.cli().last_error(client_key)
     if not reason:
         marker = cache_read(f"fail:{key}", FAIL_TTL)
         if isinstance(marker, dict):
             reason = str(marker.get("reason") or "")
     reason = reason or default
-    left = plugin.cli().cooldown_left(key)
+    left = plugin.cli().cooldown_left(client_key)
     if left <= 0:
         return reason
-    return f"{reason}（冷却中，约 {max(1, left // 60)} 分钟后自动重试）"
+    return f"{reason}（约 {left} 秒后可重试）"
 
 
 #: 后台扫描线程的并发闸门：同一个插件实例同一时刻只允许一个扫描在飞

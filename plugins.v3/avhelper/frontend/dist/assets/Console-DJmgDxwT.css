@@ -276,44 +276,44 @@
   border: 0;
 }
 
-.avh-panel[data-v-98b4978c] {
+.avh-panel[data-v-c4736059] {
   margin-bottom: 12px;
 }
-.avh-auth[data-v-98b4978c] {
+.avh-auth[data-v-c4736059] {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
-.avh-auth__main[data-v-98b4978c] {
+.avh-auth__main[data-v-c4736059] {
   flex: 1 1 260px;
   min-width: 0;
 }
-.avh-auth__head[data-v-98b4978c] {
+.avh-auth__head[data-v-c4736059] {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.avh-login__head[data-v-98b4978c] {
+.avh-login__head[data-v-c4736059] {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.avh-login__actions[data-v-98b4978c] {
+.avh-login__actions[data-v-c4736059] {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.avh-captcha[data-v-98b4978c] {
+.avh-captcha[data-v-c4736059] {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex-wrap: wrap;
 }
-.avh-captcha__frame[data-v-98b4978c] {
+.avh-captcha__frame[data-v-c4736059] {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -323,22 +323,22 @@
   border-radius: 4px;
   overflow: hidden;
 }
-.avh-captcha__img[data-v-98b4978c] {
+.avh-captcha__img[data-v-c4736059] {
   display: block;
   width: 200px;
   height: 70px;
   cursor: pointer;
   image-rendering: auto;
 }
-.avh-captcha__empty[data-v-98b4978c] {
+.avh-captcha__empty[data-v-c4736059] {
   padding: 8px;
   text-align: center;
 }
-.avh-captcha__side[data-v-98b4978c] {
+.avh-captcha__side[data-v-c4736059] {
   flex: 1 1 200px;
   min-width: 0;
 }
-.avh-login__advanced[data-v-98b4978c] {
+.avh-login__advanced[data-v-c4736059] {
   padding-top: 4px;
 }
 

@@ -143,6 +143,33 @@ describe('JavDB 账号登录（createJavdbAuthChecker().login）', () => {
 const CAPTCHA_GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
 
 describe('JavDB 图形验证码（fetchCaptcha / 带码登录 / token 导入）', () => {
+  it('升级拒绝为检测失败，官网取图不产生登录成功或失效状态', async () => {
+    const post = vi.fn().mockResolvedValue({ success: true, source: 'web', captchaKey: 'web:once', image: CAPTCHA_GIF })
+    const get = vi.fn().mockResolvedValue({ success: false, logged_in: false, javdb_ready: true, reason: 'upgrade_required' })
+    const checker = createJavdbAuthChecker(() => makeApi(post, get))
+    expect((await checker.check()).status).toBe('error')
+    expect(await checker.fetchCaptcha()).toBe(true)
+    expect(checker.webCaptcha.value).toBe(true)
+    expect(checker.state.value.status).toBe('error')
+    checker.clearCaptcha()
+    expect(checker.webCaptcha.value).toBe(false)
+    expect(checker.captchaKey.value).toBe('')
+    expect(checker.captchaExpiresAt.value).toBe(0)
+  })
+
+  it('提交不完整的验证码时不发送密码，切换账号失败保留已验证的会话', async () => {
+    const get = vi.fn().mockResolvedValue({ success: true, logged_in: true, username: 'saved' })
+    const post = vi.fn().mockResolvedValue({ success: false, reason: 'network', message: '网络故障' })
+    const checker = createJavdbAuthChecker(() => makeApi(post, get))
+    await checker.check()
+    await checker.login('new', PASSWORD, { captchaKey: '', captcha: 'abc' })
+    expect(post).not.toHaveBeenCalled()
+    await checker.login('new', PASSWORD, { captchaKey: 'web:once', captcha: 'abc' })
+    expect(checker.loginError.value).toBe('网络故障')
+    expect(checker.state.value.account).toBe('saved')
+    expect(checker.state.value.status).toBe('valid')
+  })
+
   it('取图成功：image 与 key 都进内存，图片缺失时什么都不渲染', async () => {
     const post = vi.fn().mockResolvedValue({
       success: true,

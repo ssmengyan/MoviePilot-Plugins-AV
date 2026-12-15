@@ -20,27 +20,33 @@ from typing import Any, Dict, List, Optional
 
 from app.sdk.logging import logger
 
-from . import paths
+from . import javdbweb, paths
 
 # 默认不内置任何代理：内地以外直连即可，内地用户在插件设置里填自己的代理
 DEFAULT_PROXY = ""
 TIMEOUT = 60
-# 连续失败冷却：同一命令连续 2 次失败 → 冷却 1 小时（§8.2）
+# 普通网络故障只短暂退避。登录失效、版本不兼容单独处理。
 COOLDOWN_AFTER = 2
-COOLDOWN_SECONDS = 3600
+COOLDOWN_SECONDS = 30
+WEB_RECHECK_SECONDS = 300
 LOGIN_ERROR_MARKERS = (
     "JWTVerificationError",
     "Invalid Signature",
     "請登錄帳號",
     "请登录账号",
-    "javdb auth login",
+    "You need to sign in",
+    "LoginRequired",
+    "TokenExpired",
+    "TokenInvalid",
 )
-# 服务端把「客户端不支持图形验证码」统一回这两句（2026-12 实测四个 host 一致）。
-# 它**不是**登录态失效、更不是账号密码错误：命中时只说是「缺验证码字段」。
+# 选线、取图、账号复核、业务请求都可能出现这个错误。
 UPGRADE_MARKERS = (
     "UpgradeRequired",
     "Please update the app",
+    "請更新 App",
+    "请更新 App",
 )
+UPGRADE_MESSAGE = "JavDB App 接口要求升级（UpgradeRequired），暂时无法通过 App 确认登录态。"
 _FAIL_COUNT: Dict[str, int] = {}
 _COOLDOWN_UNTIL: Dict[str, float] = {}
 _LAST_ERROR: Dict[str, str] = {}       # key → 最近一次失败原因（进程内，重启即清）
@@ -49,16 +55,16 @@ _AUTH_EXPIRED: bool = False
 
 
 def is_auth_error(text: Any) -> bool:
-    """识别 javdb-cli 的登录失效错误（命中时不进 1h 冷却）。"""
+    """CLI 的通用建议也可能包含 javdb auth login，优先识别协议错误。"""
     s = str(text or "")
-    if not s:
+    if not s or is_upgrade_required(s):
         return False
     lower = s.lower()
     return any(marker.lower() in lower for marker in LOGIN_ERROR_MARKERS)
 
 
 def is_upgrade_required(text: Any) -> bool:
-    """识别「服务端要新版客户端」的兜底文案（= 这次登录没带图形验证码字段）。"""
+    """识别 App 接口要求升级。"""
     s = str(text or "")
     if not s:
         return False
@@ -143,7 +149,7 @@ def reset() -> None:
     """清空失败计数与冷却（`init_plugin` 每次都会调）。
 
     冷却挂在模块级，改代理 / 换网络后必然重跑 `init_plugin`：不在这里清零，用户
-    「改完代理点重试」会继续吃上一个代理留下的 1 小时冷却，把「已经修好了」误判成没修好。
+    改完代理后需要立刻允许重新请求。
     """
     global _AUTH_EXPIRED
     _FAIL_COUNT.clear()
@@ -164,6 +170,7 @@ class JavdbClient:
     def __init__(self, bin_path: Optional[str] = None, proxy: str = DEFAULT_PROXY):
         self.bin_path = bin_path or paths.javdb_bin()
         self.proxy = proxy
+        self._web_until = 0.0
 
     def last_error(self, key: str) -> str:
         """最近一次失败原因（转发模块级函数，方便调用方只持有 client）。"""
@@ -185,6 +192,13 @@ class JavdbClient:
         """清除进程内登录失效标记。"""
         clear_auth_expired()
 
+    def prefer_web(self) -> bool:
+        return time.monotonic() < self._web_until
+
+    def use_web_temporarily(self) -> None:
+        clear_auth_expired()
+        self._web_until = time.monotonic() + WEB_RECHECK_SECONDS
+
     def _auth_fail(self, key: str, reason: str) -> None:
         """记一次登录失效：写日志、存原因、置位 _AUTH_EXPIRED，但绝不累失败计数或进冷却。"""
         global _AUTH_EXPIRED
@@ -194,7 +208,7 @@ class JavdbClient:
         logger.warning(f"AVHelper javdb 登录失效（不进冷却）：{key}；原因：{reason}")
 
     def _fail(self, key: str, reason: str) -> None:
-        """记一次失败：留日志、存原因、连续 2 次就进 1 小时冷却。"""
+        """记录普通故障，并在连续失败后短暂退避。"""
         _LAST_ERROR[key] = reason
         _LAST_FAIL_AT[key] = time.time()
         _FAIL_COUNT[key] = _FAIL_COUNT.get(key, 0) + 1
@@ -203,9 +217,27 @@ class JavdbClient:
             _COOLDOWN_UNTIL[key] = time.time() + COOLDOWN_SECONDS
             _FAIL_COUNT[key] = 0
             logger.warning(f"AVHelper javdb 连续 {COOLDOWN_AFTER} 次失败，冷却 "
-                           f"{COOLDOWN_SECONDS // 60} 分钟：{key}；原因：{reason}")
+                           f"{COOLDOWN_SECONDS} 秒：{key}；原因：{reason}")
         else:
             logger.warning(f"AVHelper javdb 调用失败（第 {count} 次）：{key}；原因：{reason}")
+
+    def _web(self, key: str, args: List[str]) -> Optional[Dict]:
+        """CLI 无法处理当前 App 协议时读取官网。网页公开数据不能证明 App 登录有效。"""
+        try:
+            data = javdbweb.read(self.proxy, args)
+        except javdbweb.WebError as error:
+            if error.reason == "rate_limited":
+                _COOLDOWN_UNTIL[key] = time.time() + COOLDOWN_SECONDS
+            prefix = "JavDB App 接口要求升级（UpgradeRequired）。" if self.prefer_web() else ""
+            _LAST_ERROR[key] = prefix + str(error)
+            _LAST_FAIL_AT[key] = time.time()
+            logger.warning(f"AVHelper {key}：{_LAST_ERROR[key]}")
+            return None
+        _FAIL_COUNT.pop(key, None)
+        _COOLDOWN_UNTIL.pop(key, None)
+        _LAST_ERROR.pop(key, None)
+        _LAST_FAIL_AT.pop(key, None)
+        return data
 
     def _run(self, key: str, args: List[str], force: bool = False,
              timeout: Optional[int] = None) -> Optional[Any]:
@@ -218,9 +250,11 @@ class JavdbClient:
         if not force:
             left = cooldown_left(key)
             if left > 0:
-                logger.info(f"AVHelper javdb 冷却中（{left // 60} 分钟后才重试）：{key}；"
+                logger.info(f"AVHelper javdb 冷却中（{left} 秒后才重试）：{key}；"
                             f"上次失败：{_LAST_ERROR.get(key, '未知')}")
                 return None
+            if self.prefer_web():
+                return self._web(key, args)
         # 代理留空就不传 --proxy：显式传空串会把 javdb-cli 自己的环境变量/配置一并压掉
         cmd = [self.bin_path] + (["--proxy", self.proxy] if self.proxy else []) + args + ["--json"]
         shown = mask(" ".join(cmd))
@@ -251,34 +285,44 @@ class JavdbClient:
         out_raw = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, (bytes, bytearray)) else str(proc.stdout or "")
         err_raw = proc.stderr.decode("utf-8", "replace") if isinstance(proc.stderr, (bytes, bytearray)) else str(proc.stderr or "")
         combined = f"{err_raw}\n{out_raw}"
+        try:
+            data = json.loads(out_raw)
+        except ValueError:
+            data = None
+        error = combined if proc.returncode != 0 or data is None else ""
+        if not error and isinstance(data, dict) and (data.get("error") or data.get("success") in (False, 0, "0")):
+            error = " ".join(str(data.get(k) or "") for k in ("error", "action", "message"))
+        if is_upgrade_required(error):
+            self.use_web_temporarily()
+            logger.info("AVHelper JavDB App 接口要求升级，本次使用官网，5 分钟后重新检测 App 接口")
+            return self._web(key, args)
+        if is_auth_error(error):
+            if javdbweb.has_session():
+                return self._web(key, args)
+            self._auth_fail(key, f"javdb 登录已失效（{elapsed:.1f}s）：{_tail(error)}；请在设置台重新登录")
+            return None
         if proc.returncode != 0:
-            err_tail = _tail(err_raw if err_raw.strip() else out_raw)
-            if is_auth_error(combined):
-                self._auth_fail(key, f"javdb 登录已失效（{elapsed:.1f}s）：{err_tail}；请重新登录（javdb auth login）")
-                return None
             self._fail(key, f"javdb 退出码 {proc.returncode}（{elapsed:.1f}s）："
                             f"{_tail(proc.stderr)}；命令：{shown}")
             return None
-        try:
-            data = json.loads(out_raw)
-        except Exception:
-            if is_auth_error(combined):
-                self._auth_fail(key, f"javdb 登录已失效（{elapsed:.1f}s）：{_tail(combined)}；请重新登录（javdb auth login）")
-                return None
+        if data is None:
             self._fail(key, f"javdb 输出不是合法 JSON（{elapsed:.1f}s，退出码 0）："
                             f"{_tail(proc.stdout)}；命令：{shown}")
             return None
-        if isinstance(data, dict) and data.get("error") and is_auth_error(data.get("error")):
-            self._auth_fail(key, f"javdb 登录已失效（{elapsed:.1f}s）：{_tail(data.get('error'))}；请重新登录（javdb auth login）")
+        if error:
+            self._fail(key, f"javdb 请求失败（{elapsed:.1f}s）：{_tail(error)}")
             return None
         if _LAST_ERROR.pop(key, None):
             logger.info(f"AVHelper javdb 恢复正常：{key}（{elapsed:.1f}s）")
+        _COOLDOWN_UNTIL.pop(key, None)
+        _LAST_FAIL_AT.pop(key, None)
+        self._web_until = 0
         clear_auth_expired()
         _FAIL_COUNT[key] = 0
         return data
 
     def auth_check(self, timeout: int = 20) -> Dict[str, Any]:
-        """主动检测 javdb-cli 登录态（不走 1 小时冷却）。"""
+        """主动检测 javdb-cli 登录态，始终绕过冷却。"""
         wait = int(timeout or 20)
         cmd = [self.bin_path] + (["--proxy", self.proxy] if self.proxy else []) + ["auth", "check"]
         try:
@@ -304,6 +348,9 @@ class JavdbClient:
         out_raw = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, (bytes, bytearray)) else str(proc.stdout or "")
         err_raw = proc.stderr.decode("utf-8", "replace") if isinstance(proc.stderr, (bytes, bytearray)) else str(proc.stderr or "")
         combined = f"{out_raw}\n{err_raw}"
+        if is_upgrade_required(combined):
+            self.use_web_temporarily()
+            return {"ok": False, "logged_in": False, "reason": "upgrade_required", "detail": UPGRADE_MESSAGE}
         if is_auth_error(combined):
             global _AUTH_EXPIRED
             _AUTH_EXPIRED = True
@@ -318,6 +365,7 @@ class JavdbClient:
             logged = bool(parsed.get("logged_in", parsed.get("authenticated", parsed.get("valid"))))
             detail = str(parsed.get("detail") or parsed.get("message") or "").strip()
             if logged:
+                self._web_until = 0
                 clear_auth_expired()
                 return {"ok": True, "logged_in": True, "reason": "", "detail": detail or "已登录"}
             _AUTH_EXPIRED = True
@@ -329,6 +377,7 @@ class JavdbClient:
                 _AUTH_EXPIRED = True
                 return {"ok": True, "logged_in": False, "reason": "auth_expired",
                         "detail": detail or "未登录"}
+            self._web_until = 0
             clear_auth_expired()
             out = {"ok": True, "logged_in": True, "reason": "", "detail": detail or "已登录"}
             # 0.8.5 的 `auth check` 成功时输出 `ok\t<user_id>\t<username>`：顺手解析出来，
@@ -346,7 +395,7 @@ class JavdbClient:
                   timeout: int = 30) -> Dict[str, Any]:
         """执行一次 `javdb auth login`（免命令行登录）。
 
-        **不进 1 小时冷却**：登录失败与网络异常都只回一句脱敏后的失败原因，让用户在设置台
+        **不进入冷却**：登录失败与网络异常都只回一句脱敏后的失败原因，让用户在设置台
         立刻重试，而不是被上一个错误代理留下的冷却挡住。密码原文绝不落日志、绝不回传。
         """
         user = str(username or "").strip()
@@ -401,8 +450,7 @@ class JavdbClient:
             detail = "账号或密码错误，或代理不可达"
         else:
             detail = _redact_secret(err_tail, pwd) or "账号或密码错误，或代理不可达"
-        # 「要求新版客户端」= 这次登录没带图形验证码字段，**不是**账号密码的问题：
-        # 单独一档，端点据此给准确文案（换 host / 改密码都不会变，见 pitfalls「取数与站点」）
+        # 协议错误不能推断为密码错误。
         reason = "upgrade_required" if is_upgrade_required(combined) else "login_failed"
         logger.warning(f"AVHelper javdb 账号登录失败（{reason}，退出码 {proc.returncode}）：{detail}")
         return {"ok": False, "logged_in": False, "reason": reason, "detail": detail}

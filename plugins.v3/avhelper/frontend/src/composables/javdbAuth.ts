@@ -5,6 +5,7 @@ export type JavdbAuthStatus = 'unknown' | 'valid' | 'invalid' | 'unavailable' | 
 
 export interface JavdbAuthState {
   status: JavdbAuthStatus
+  reason?: string
   loggedIn: boolean
   javdbReady: boolean
   checkedAt?: number
@@ -33,9 +34,11 @@ export function parseJavdbAuthPayload(raw: unknown): JavdbAuthState {
   const message = String(src.message ?? '').trim()
   const account = String(src.username ?? src.account ?? '').trim()
 
-  if (src.success === false) {
+  const reason = String(src.reason ?? '')
+  if (src.success === false || reason === 'upgrade_required') {
     return {
       status: 'error',
+      reason,
       loggedIn: false,
       javdbReady: src.javdb_ready === true,
       checkedAt,
@@ -122,6 +125,7 @@ export function createJavdbAuthChecker(
   const loggingIn = ref(false)
   const loginError = ref('')
   const captchaKey = ref('')
+  const webCaptcha = ref(false)
   const captchaImage = ref('')
   const captchaExpiresAt = ref(0)
   const captchaLoading = ref(false)
@@ -189,6 +193,7 @@ export function createJavdbAuthChecker(
     }
     captchaLoading.value = true
     captchaError.value = ''
+    clearCaptcha()
     try {
       const body: Record<string, unknown> = {}
       const value = String(proxy ?? '').trim()
@@ -199,21 +204,16 @@ export function createJavdbAuthChecker(
       const image = String(src.image ?? '').trim()
       const key = String(src.captchaKey ?? src.captcha_key ?? '').trim()
       if (src.success === false || !image || !key) {
-        captchaKey.value = ''
-        captchaImage.value = ''
-        captchaExpiresAt.value = 0
         captchaError.value = String(src.message ?? '').trim() || '取验证码失败：服务端没有返回图片'
         return false
       }
       const ttl = Number(src.expiresIn ?? src.expires_in ?? 0)
+      webCaptcha.value = src.source === 'web'
       captchaKey.value = key
       captchaImage.value = image
       captchaExpiresAt.value = Date.now() + (Number.isFinite(ttl) && ttl > 0 ? ttl : 300) * 1000
       return true
     } catch (err) {
-      captchaKey.value = ''
-      captchaImage.value = ''
-      captchaExpiresAt.value = 0
       captchaError.value = `取验证码失败：${errorText(err)}`
       return false
     } finally {
@@ -223,6 +223,7 @@ export function createJavdbAuthChecker(
 
   /** 清掉当前验证码（登录用过 / 失败后要换图时调）。 */
   function clearCaptcha(): void {
+    webCaptcha.value = false
     captchaKey.value = ''
     captchaImage.value = ''
     captchaExpiresAt.value = 0
@@ -249,9 +250,14 @@ export function createJavdbAuthChecker(
     const detail = String(src.detail ?? '').trim()
     const message = String(src.message ?? '').trim()
     const text = message || detail || fallback
+    const reason = String(src.reason ?? '').trim()
     loginError.value = text
+    // 切换账号失败时，原登录态仍由服务器保留。
+    if (state.value.status === 'valid') return { ok: false, reason, message: text }
+    const failed = ['upgrade_required', 'timeout', 'network', 'protocol', 'web_denied', 'rate_limited', 'write_failed'].includes(reason)
     state.value = {
-      status: state.value.status === 'unavailable' ? 'unavailable' : 'invalid',
+      status: state.value.status === 'unavailable' ? 'unavailable' : failed ? 'error' : 'invalid',
+      reason,
       loggedIn: false,
       javdbReady: state.value.javdbReady,
       checkedAt: state.value.checkedAt,
@@ -259,7 +265,7 @@ export function createJavdbAuthChecker(
       message: text,
       detail,
     }
-    return { ok: false, reason: String(src.reason ?? '').trim(), message: text }
+    return { ok: false, reason, message: text }
   }
 
   /**
@@ -298,6 +304,10 @@ export function createJavdbAuthChecker(
       if (proxy) body.proxy = proxy
       const key = String(options.captchaKey ?? '').trim()
       const code = String(options.captcha ?? '').trim()
+      if ((options.captchaKey !== undefined || options.captcha !== undefined) && (!key || !code)) {
+        loginError.value = '验证码不完整，请重新取图并填写验证码。'
+        return { ok: false, reason: 'invalid_captcha', message: loginError.value }
+      }
       if (key && code) {
         body.captchaKey = key
         body.captcha = code
@@ -366,6 +376,7 @@ export function createJavdbAuthChecker(
     loginError,
     state,
     captchaKey,
+    webCaptcha,
     captchaImage,
     captchaExpiresAt,
     captchaLoading,

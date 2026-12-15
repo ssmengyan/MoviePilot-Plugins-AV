@@ -1,12 +1,7 @@
 """JavDB App API 的图形验证码登录（设置台「JavDB 登录」面板的落点）。
 
-**为什么要在这里自己实现登录**（2026-12 实测，见 `docs/agent/pitfalls.md`「取数与站点」）：
-JavDB 把 App API 的登录改成了**强制图形验证码**——请求里没有 `captcha_key`/`captcha` 时，
-四个 host（`apidd.spthgb.com` / `apidd.czssdgz.com` / `jdforrepam.com` / `javdb.com`）一致回
-`UpgradeRequired: Please update the app to the latest version`，**且判定发生在校验账号密码之前**；
-补上两个字段（哪怕值是空的）就改回 `InvalidCaptcha`。javdb-cli 0.8.5 里没有任何验证码代码，
-所以 `javdb auth login` 在任何 host 上都走不通，只能由插件按 App API 的口径走两步：
-先 `POST /api/v1/auth/captcha` 取图，再 `POST /api/v1/sessions` 带着码与设备参数换 token。
+App 登录先取图，再提交验证码。取图本身也可能返回 UpgradeRequired，此时由
+设置台切换至 javdbweb 的独立官网会话。已有验证码只能用于对应的登录流程。
 
 **签名常量**来自 javdb-cli `internal/javdb/protocol/signature/sign.go`（`PREFIX` / `SUFFIX`）：
 `jdsignature = "<ts>.<SUFFIX>.<md5(ts + PREFIX)>"`。这里刻意**不做成配置项**——暴露出去只会让
@@ -40,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.sdk.logging import logger
 
-from .client import redact_secret
+from .client import UPGRADE_MESSAGE, is_upgrade_required, redact_secret
 
 # javdb-cli `internal/javdb/protocol/signature/sign.go` 的同名常量（服务端改常量时这里要跟）
 PREFIX = (
@@ -57,8 +52,8 @@ HOSTS = (
     "https://apidd.czssdgz.com",
     "https://jdforrepam.com",
 )
-APP_VERSION = "1.9.43"
-APP_VERSION_NUMBER = "10943"
+APP_VERSION = "1.9.44"
+APP_VERSION_NUMBER = "10944"
 CAPTCHA_TTL = 300
 TIMEOUT = 20
 
@@ -68,7 +63,6 @@ _LOGIN_LOCK = threading.Lock()
 #: 读取失败时的设备号兜底（进程内固定，不落盘：device_uuid 由 CLI 自己维护）
 _DEVICE_UUID = ""
 
-UPGRADE_MARKERS = ("UpgradeRequired", "Please update the app")
 CAPTCHA_MARKERS = ("InvalidCaptcha", "验证码错误", "驗證碼錯誤")
 CREDENTIAL_MARKERS = (
     "InvalidCredentials",
@@ -85,10 +79,7 @@ CREDENTIAL_MARKERS = (
 #: reason → 中文可操作文案。`detail` 只放脱敏后的原始 action，界面以小字附在文案下面。
 MESSAGES: Dict[str, str] = {
     "invalid_captcha": "验证码错误或已过期，点「换一张」重新取图后再登录。",
-    "upgrade_required": (
-        "JavDB 已把登录改成必须带图形验证码：这不是账号密码或代理的问题，"
-        "命令行的账号密码登录已经不可用，请在上面的图形验证码里登录。"
-    ),
+    "upgrade_required": UPGRADE_MESSAGE,
     "bad_credentials": "账号或密码不对，请核对后重试（验证码 5 分钟内有效）。",
     "network": "连不上 JavDB：检查代理与网络后重试（验证码需要重新获取）。",
     "write_failed": "已经拿到 token，但写入登录态失败：请检查容器内 ~/.javdb-cli 的挂载与权限。",
@@ -98,7 +89,7 @@ MESSAGES: Dict[str, str] = {
     "busy": "上一次取图或登录还没结束，请稍候再试。",
     "invalid_input": "请填写账号和密码。",
     "invalid_token": "这串内容不像 JavDB 的登录 token（不是合法 JWT），未写入登录态。",
-    "protocol": "JavDB 返回了未预期的响应，可能又改了协议：请稍后重试或按报告里的手工脚本处理。",
+    "protocol": "JavDB 返回了无法识别的响应，请稍后重试。",
     "login_failed": "登录失败：核对账号密码与代理后重试；详细原因见下方。",
 }
 ERROR_REASONS = frozenset(MESSAGES)
@@ -283,7 +274,7 @@ def classify(text: Any) -> str:
     """把服务端的原始 action 归到 reason 档（顺序要紧：验证码先于通用凭据）。"""
     blob = str(text or "")
     lower = blob.lower()
-    if any(marker.lower() in lower for marker in UPGRADE_MARKERS):
+    if is_upgrade_required(blob):
         return "upgrade_required"
     if any(marker.lower() in lower for marker in CAPTCHA_MARKERS):
         return "invalid_captcha"
@@ -380,7 +371,6 @@ def captcha(proxy: str = "", host: str = "", home: Optional[str] = None,
                 return parsed
             last = parsed
             if parsed.get("reason") == "upgrade_required":
-                # 客户端被判「需要升级」时换 host 也没用（2026-12 实测四个 host 一致），别白跑
                 break
         return {"ok": False, **last}
     finally:
@@ -421,7 +411,9 @@ def login(username: str, password: str, captcha_key: str, code: str, proxy: str 
         return {"ok": False, "reason": "busy", "detail": "上一次登录还没结束"}
     try:
         fields = public_params(device or device_uuid(home))
-        fields.update({"username": user, "password": pwd,
+        # 与上游 LoginWithCaptcha 的字段语义一致，sessions 使用渠道和点分版本。
+        fields.update({"app_version": "official", "app_version_number": APP_VERSION,
+                       "username": user, "password": pwd,
                        "captcha_key": key, "captcha": value})
         candidates = hosts(home, host)
         if not candidates:

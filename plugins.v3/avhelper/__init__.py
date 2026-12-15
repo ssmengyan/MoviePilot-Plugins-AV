@@ -29,7 +29,7 @@ from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
-from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, notify, paths, projection,
+from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, javdbweb, notify, paths, projection,
                ptsquare, recipevault, scoring)
 from .client import (JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask,
                      reset as reset_javdb_state)
@@ -213,7 +213,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "1.1.9"
+    plugin_version = "1.1.10"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -1108,7 +1108,7 @@ class AVHelper(_PluginBase):
                 "summary": "登录 JavDB 账号",
                 "description": (
                     "POST {username, password, captchaKey, captcha, autoRelogin?, proxy?}：带验证码时走 "
-                    "App API 两步登录（写 auth.json 并复核）；不带验证码时保持旧的 `javdb auth login` 路径"
+                    "发图时选择的 App 或官网登录流程并复核；不带验证码时使用 javdb auth login"
                 ),
             },
             {
@@ -2148,6 +2148,20 @@ class AVHelper(_PluginBase):
             "message": "" if rows else "没有读到媒体库：请检查地址、密钥与类型（或服务器上确实没有库）",
         }
 
+    def _current_javdb_session(self) -> Dict[str, Any]:
+        """用户状态可以来自官网。写入 App 凭据时仍只允许 CLI 复核。"""
+        cli = self.cli()
+        saved = javdbweb.has_session()
+        if saved and isinstance(cli, JavdbClient) and cli.prefer_web():
+            return javdbweb.check(self._javdb_proxy())
+        res = cli.auth_check()
+        if not res.get("logged_in") and saved:
+            web = javdbweb.check(self._javdb_proxy())
+            if web.get("reason") != "auth_expired":
+                clear_javdb_auth_expired()
+            return web
+        return res
+
     def _check_javdb_auth(self, fresh: bool = False) -> Dict[str, Any]:
         """检测 javdb-cli 登录态（默认 60s 内存缓存，`fresh=True` 强制实测）。"""
         now = time.time()
@@ -2165,27 +2179,26 @@ class AVHelper(_PluginBase):
         ):
             return dict(cached)
 
-        res = cli.auth_check()
+        res = self._current_javdb_session()
         checked_at = int(time.time())
         reason = str(res.get("reason") or "")
         logged_in = bool(res.get("logged_in"))
-        javdb_ready = bool(
-            paths.javdb_ready()
-            or (reason not in ("bin_missing", "permission_denied") and res.get("ok"))
-            or logged_in
-        )
+        javdb_ready = reason not in ("bin_missing", "permission_denied")
+        unknown = not logged_in and javdb_ready and reason != "auth_expired"
         detail = str(res.get("detail") or "").strip()
         if logged_in:
             self.drop_fail_cache()
-            message = "JavDB 已登录"
+            message = "JavDB 官网已登录" if res.get("source") == "web" else "JavDB 已登录"
         elif not javdb_ready:
             message = "javdb 二进制未就绪"
-        elif reason == "auth_expired" or cli.auth_expired():
-            message = "JavDB 登录已失效：请到设置台用图形验证码重新登录"
+        elif reason == "auth_expired":
+            message = "JavDB 未登录或登录已失效，请使用图形验证码登录"
         else:
-            message = detail or "JavDB 登录态检测失败"
+            message = res.get("message") or javdbauth.MESSAGES.get(reason) or "暂时无法确认 JavDB 登录态，请稍后重新检测。"
         out = {
-            "success": True,
+            "success": not unknown,
+            "reason": reason,
+            "source": res.get("source", "app"),
             "logged_in": logged_in,
             "javdb_ready": javdb_ready,
             "checked_at": checked_at,
@@ -2201,7 +2214,7 @@ class AVHelper(_PluginBase):
             if user_id or username:
                 out["user_id"] = user_id
                 out["username"] = username
-        self._javdb_auth_cache = (time.time(), dict(out))
+        self._javdb_auth_cache = (0.0, {}) if unknown else (time.time(), dict(out))
         return out
 
     async def api_javdb_auth(self, request: Request, fresh: int = 0) -> Dict[str, Any]:
@@ -2264,6 +2277,16 @@ class AVHelper(_PluginBase):
         复核不过就把 `auth.json` 还原成写之前的样子（不能因为一次失败把原本能用的登录态换掉）；
         复核通过才算成功，并清负缓存、刷新登录态快照。
         """
+        if captcha_key.startswith(javdbweb.KEY_PREFIX):
+            result = javdbweb.login(username, password, captcha_key, code, self._javdb_proxy(proxy))
+            if not result.get("ok"):
+                return result
+            self.drop_fail_cache()
+            clear_javdb_auth_expired()
+            out = self._auth_snapshot("JavDB 官网已登录", username=username)
+            out.update(ok=True, source="web")
+            self._javdb_auth_cache = (time.time(), dict(out))
+            return out
         host = str(getattr(self, "_javdb_captcha_host", "") or "")
         result = javdbauth.login(
             username, password, captcha_key, code, proxy=self._javdb_proxy(proxy), host=host,
@@ -2293,6 +2316,8 @@ class AVHelper(_PluginBase):
                 str(check.get("detail") or check.get("reason") or "javdb auth check 未通过"),
                 password, token,
             )
+            if check.get("reason") == "upgrade_required":
+                return {"ok": False, "reason": "upgrade_required", "detail": detail}
             logger.warning(f"AVHelper JavDB 登录态复核未通过（已还原 auth.json）：{detail}")
             return {"success": False, "ok": False, "logged_in": False, "reason": "write_failed",
                     "message": javdbauth.message_for("write_failed", detail), "detail": detail}
@@ -2331,6 +2356,9 @@ class AVHelper(_PluginBase):
             detail = javdbauth.redact(
                 str(check.get("detail") or check.get("reason") or "javdb auth check 未通过"), value,
             )
+            if check.get("reason") == "upgrade_required":
+                return {"success": False, "ok": False, "logged_in": False, "reason": "upgrade_required",
+                        "message": javdbauth.message_for("upgrade_required"), "detail": detail}
             logger.warning(f"AVHelper JavDB token 复核未通过（已还原 auth.json）：{detail}")
             return {"success": False, "ok": False, "logged_in": False, "reason": "invalid_token",
                     "message": f"{javdbauth.message_for('invalid_token')}复核未通过：{detail}",
@@ -2346,7 +2374,20 @@ class AVHelper(_PluginBase):
 
     def _fetch_javdb_captcha(self, proxy: str = "") -> Dict[str, Any]:
         """取一张验证码并记住发图的 host（登录必须回到同一个 host）。"""
-        result = javdbauth.captcha(proxy=self._javdb_proxy(proxy))
+        value = self._javdb_proxy(proxy)
+        cli = self.cli()
+        same_route = isinstance(cli, JavdbClient) and cli.proxy == value
+        result = ({"reason": "upgrade_required"} if same_route and cli.prefer_web()
+                  else javdbauth.captcha(proxy=value))
+        if result.get("reason") == "upgrade_required":
+            if same_route and not cli.prefer_web():
+                cli.use_web_temporarily()
+            web = javdbweb.captcha(value)
+            if web.get("ok"):
+                return {"success": True, **{k: web[k] for k in ("captchaKey", "image", "expiresIn", "host", "source")}}
+            return {"success": False, "reason": web["reason"], "source": "web",
+                    "message": "JavDB App 要求升级，官网取图也未完成。" + web["message"],
+                    "detail": web["detail"]}
         if result.get("ok"):
             self._javdb_captcha_host = str(result.get("host") or "")
             return {
@@ -2407,7 +2448,7 @@ class AVHelper(_PluginBase):
         proxy = str(body.get("proxy") or "").strip()
         captcha_key = str(body.get("captchaKey") or "").strip()
         captcha_code = str(body.get("captcha") or "").strip()
-        if captcha_key or captcha_code:
+        if "captchaKey" in body or "captcha" in body:
             if not captcha_key or not captcha_code:
                 # 只带一半时绝不能落到 CLI 分支：那会把「验证码过期」误报成账号密码问题
                 return {"success": False, "ok": False, "logged_in": False,
@@ -2435,10 +2476,10 @@ class AVHelper(_PluginBase):
                 "logged_in": True,
                 "javdb_ready": True,
                 "checked_at": int(result.get("checked_at") or time.time()),
-                "message": "JavDB 登录成功",
+                "message": "JavDB 官网已登录" if result.get("source") == "web" else "JavDB 登录成功",
                 "detail": str(result.get("detail") or ""),
             }
-            for key in ("user_id", "username"):
+            for key in ("user_id", "username", "source"):
                 if result.get(key):
                     out[key] = result[key]
             return out
@@ -2449,7 +2490,7 @@ class AVHelper(_PluginBase):
             "ok": False,
             "logged_in": False,
             "reason": reason,
-            "message": javdbauth.message_for(reason, detail),
+            "message": result.get("message") or javdbauth.message_for(reason, detail),
             "detail": detail,
         }
 
@@ -3106,7 +3147,7 @@ class AVHelper(_PluginBase):
 
     def _probe_javdb_auth_idle(self) -> None:
         """无订阅时的登录态探测：失效就交给引擎的「每天最多一条」通知（只探网络校验这一种）。"""
-        res = self.cli().auth_check()
+        res = self._current_javdb_session()
         if res.get("logged_in") or str(res.get("reason") or "") != "auth_expired":
             return
         detail = str(res.get("detail") or "")

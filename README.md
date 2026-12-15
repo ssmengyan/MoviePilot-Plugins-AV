@@ -5,7 +5,7 @@
 番号发现、PT 广场、订阅、选种洗版与入库联动的一体化插件
 
 [![MoviePilot](https://img.shields.io/badge/MoviePilot-v3.x-4c6ef5?style=flat-square)](https://github.com/jxxghp/MoviePilot)
-[![Plugin Version](https://img.shields.io/badge/plugin-1.1.9-7048e8?style=flat-square)](package.v3.json)
+[![Plugin Version](https://img.shields.io/badge/plugin-1.1.10-7048e8?style=flat-square)](package.v3.json)
 [![Release](https://img.shields.io/github/v/release/ssmengyan/MoviePilot-Plugins-AV?style=flat-square&label=release)](https://github.com/ssmengyan/MoviePilot-Plugins-AV/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3da639?style=flat-square)](LICENSE)
 
@@ -65,14 +65,16 @@ https://github.com/ssmengyan/MoviePilot-Plugins-AV
 
 安装后进入插件 →「打开设置」，七栏里通常只需要动前几栏：
 
-1. **常规**：内地网络请填 HTTP 代理（榜单拉不出来基本都是代理没配）；JavDB 登录态可在同栏直接填账号密码一键登录（支持自动重登）；其余路径项可留空。
+1. 在**常规**中按需填写 HTTP 代理，确认 JavDB 登录状态。登录时填写账号、密码和图片里的验证码。其余路径项可留空。
 2. **下载规则**：确认默认规则（分辨率、中字、做种数下限、下载器、保存目录与分类，以及外部 BT 策略）。
 3. **搜索站点**：勾选参与搜种的 PT 站点，可按需添加外部 BT / Torznab 源并测试连通性；「PT 广场」需要再指定成人区所在的站点。
 4. **媒体库与通知**：选择 Emby 或 Jellyfin（支持自动识别），填写地址与密钥并点击「读取媒体库」勾选目标库；选择通知渠道与推送分类。
 5. **洗版与 AI 破解**：按需打开「AI 破解（LTX）优先」与洗版策略。
 
 > [!TIP]
-> **JavDB 自 2026-11 起对 App API 的榜单 / 搜索 / 详情 / 演员接口要求登录**。现在可以直接在插件「设置 → 常规 → JavDB 登录态」中填写账号密码一键登录（也支持在容器内运行 `javdb auth login`），请确保 `~/.javdb-cli/` 目录已持久化为持久卷；未登录时相关接口会返回 `JWTVerificationError: Invalid Signature`。插件内置登录态自检与失效提醒，不会在失效后反复无效重试。
+> JavDB 优先使用 javdb-cli 的 App 登录态。请持久化 `~/.javdb-cli/`。如果 App 接口返回 `UpgradeRequired`，插件会使用 JavDB 官网获取榜单和验证码。进入「设置 → 常规 → 登录 JavDB」，根据页面提示手动填写官网验证码。部分分类和搜索需要有效的网页会话及相应访问权限。
+>
+> 官网登录成功后，插件在数据目录的 `sessions/javdb-web.json` 中保存账号和会话 Cookie，供后续官网请求使用。该文件属于敏感凭据，请勿上传或分享。官网登录不会保存密码或替换 App 的 `auth.json`。官网与 App 分别验证登录状态。出现“检测失败”时，请保留原登录文件。
 
 ## 许可与免责声明
 
