@@ -1,4 +1,4 @@
-"""JavDB 官网兼容路径，供 App 接口要求升级期间使用。
+"""JavDB 官网登录与数据读取，也用于 App 接口要求升级期间的公开页面。
 
 请求只发往固定的 HTTPS 站点。网页会话和 CLI 的 App 凭据分开存放。
 验证码由用户填写，浏览器只收到图片和一次性引用，Cookie 与 CSRF 均留在服务端。
@@ -54,7 +54,7 @@ def _load() -> dict:
         data = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    if not isinstance(data, dict) or not isinstance(data.get("cookies"), dict):
+    if not isinstance(data, dict) or data.get("active") is False or not isinstance(data.get("cookies"), dict):
         return {}
     cookies = data["cookies"]
     if not cookies or not all(isinstance(k, str) and isinstance(v, str) for k, v in cookies.items()):
@@ -66,19 +66,28 @@ def has_session() -> bool:
     return bool(_load())
 
 
-def _save(username: str, cookies: dict) -> None:
+def _save(username: str, cookies: dict, *, active: bool = True) -> None:
     target = _path()
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     tmp = tempfile.NamedTemporaryFile(dir=target.parent, mode="w", encoding="utf-8", delete=False)
     try:
         with tmp:
-            json.dump({"username": username, "cookies": cookies}, tmp)
+            json.dump({"username": username, "cookies": cookies, "active": active}, tmp)
+            os.chmod(tmp.name, 0o600)
             tmp.flush()
             os.fsync(tmp.fileno())
         os.replace(tmp.name, target)
     finally:
         with contextlib.suppress(OSError):
             os.unlink(tmp.name)
+
+
+def deactivate() -> None:
+    """用户成功切换到 App 账号后保留官网凭据，禁止再自动使用旧账号。"""
+    with _LOGIN_LOCK:
+        data = _load()
+        if data:
+            _save(data.get("username", ""), data["cookies"], active=False)
 
 
 def _session(proxy: str, cookies: dict) -> requests.Session:
@@ -201,8 +210,10 @@ def login(username: str, password: str, key: str, code: str, proxy: str) -> dict
     try:
         with _LOCK:
             item = _PENDING.pop(key, None)
-        if not item or item[0] <= time.monotonic() or item[1] != proxy:
-            raise WebError("验证码已使用、已过期或代理已变更，请重新取图。", "invalid_captcha")
+        if not item or item[0] <= time.monotonic():
+            raise WebError("验证码已使用或已过期，请重新取图。", "invalid_captcha")
+        if item[1] != proxy:
+            raise WebError("取图后代理已更改，请使用当前代理重新取图。", "invalid_captcha")
         _, _, csrf, cookies = item
         with _session(proxy, cookies) as session:
             response = _request(session, "/auth/signin", csrf=csrf, form={
@@ -217,15 +228,22 @@ def login(username: str, password: str, key: str, code: str, proxy: str) -> dict
                 raise WebError("无法确认 JavDB 网页登录结果，原登录态未变更。")
             if not result["ok"]:
                 errors = result.get("errors") if isinstance(result.get("errors"), dict) else {}
-                if "captcha" in errors or "_rucaptcha" in errors or result.get("code") == "session_expired":
-                    raise WebError("验证码错误或已过期，请重新取图。", "invalid_captcha")
+                if result.get("code") == "session_expired":
+                    raise WebError("官网登录页面已过期，请使用新验证码重新登录。", "session_expired")
+                if "captcha" in errors or "_rucaptcha" in errors:
+                    raise WebError("官网未通过验证码校验，请填写新图中的字符。", "invalid_captcha")
                 if "password" in errors or "email" in errors:
                     raise WebError("JavDB 官网未接受账号或密码，请核对后重试。", "bad_credentials")
                 raise WebError("JavDB 官网未接受本次登录，请前往官网确认账号状态。", "login_failed")
-            _verify(session)
             verified = _cookies(session)
             if not verified.get("_jdb_session"):
                 raise WebError("JavDB 官网未返回可保存的登录会话，原登录态未变更。")
+            # 用后续请求实际能读取的 Cookie 复核，避免依赖本次取图的临时会话。
+            with _session(proxy, verified) as probe:
+                _verify(probe)
+                verified = _cookies(probe)
+                if not verified.get("_jdb_session"):
+                    raise WebError("官网复核后会话失效，原登录态未变更。")
             try:
                 _save(username, verified)
             except OSError:

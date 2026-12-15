@@ -91,6 +91,15 @@ def test_upgrade_precedes_cli_login_hint_and_recovers(web, client_mod, monkeypat
     assert cli.rankings()["movies"][0]["number"] == "APP"
 
 
+def test_active_website_does_not_require_cli_after_reload(web, client_mod, monkeypatch):
+    web._save("viewer", {"_jdb_session": "signed-private"})
+    monkeypatch.setattr(client_mod.subprocess, "run", lambda *a, **kw: pytest.fail("调用了旧账号"))
+    monkeypatch.setattr(web.requests.Session, "request", lambda *a, **kw: Reply(_html("rank.html")))
+    cli = client_mod.JavdbClient(bin_path="/missing")
+    assert not cli.prefer_web()
+    assert cli.rankings()["source"] == "web"
+
+
 def test_web_error_not_cached_as_empty_ranking(web, client_mod, cache_mod, monkeypatch):
     cli = client_mod.JavdbClient()
     key = "rank:week:censored"
@@ -161,6 +170,8 @@ def _serve(web, monkeypatch, accepted):
         assert kw["headers"]["X-CSRF-Token"] == "example-csrf"
         assert kw["files"]["_rucaptcha"] == (None, "abcde")
         assert kw["files"]["password"] == (None, "private-password")
+        if accepted == "expired":
+            return Reply(b'{"ok":false,"code":"session_expired","errors":{"captcha":"private"}}')
         if not accepted:
             return Reply(b'{"ok":false,"errors":{"captcha":"private-password"}}')
         self.cookies.set("_jdb_session", "signed-private", domain="javdb.com")
@@ -176,7 +187,11 @@ def test_one_use_login_verify_and_save_only_cookies(web, monkeypatch):
     assert "session-private" not in str(challenge)
     assert challenge["image"].startswith("data:image/gif;base64,")
     verified = []
-    monkeypatch.setattr(web, "_verify", lambda session: verified.append(session.cookies.get("_jdb_session")))
+    def verify(session):
+        assert "_rucaptcha_session_id" not in session.cookies
+        verified.append(session.cookies.get("_jdb_session"))
+
+    monkeypatch.setattr(web, "_verify", verify)
     args = ("viewer", "private-password", challenge["captchaKey"], "abcde", "")
     result = web.login(*args)
     assert verified == ["signed-private"]
@@ -187,6 +202,14 @@ def test_one_use_login_verify_and_save_only_cookies(web, monkeypatch):
     assert web.check("")["username"] == "viewer"
     assert web.login(*args)["reason"] == "invalid_captcha"
     assert [method for method, _ in calls] == ["GET", "GET", "POST"]
+
+
+def test_website_session_expired_is_not_a_wrong_code(web, monkeypatch):
+    _serve(web, monkeypatch, "expired")
+    key = web.captcha("")["captchaKey"]
+    result = web.login("viewer", "private-password", key, "abcde", "")
+    assert result["reason"] == "session_expired"
+    assert "private" not in str(result) and not web.has_session()
 
 
 @pytest.mark.parametrize("scenario", ["wrong", "expired", "proxy", "verify"])

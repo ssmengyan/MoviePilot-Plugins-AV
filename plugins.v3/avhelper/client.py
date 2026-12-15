@@ -199,6 +199,10 @@ class JavdbClient:
         clear_auth_expired()
         self._web_until = time.monotonic() + WEB_RECHECK_SECONDS
 
+    def use_app(self) -> None:
+        self._web_until = 0.0
+        clear_auth_expired()
+
     def _auth_fail(self, key: str, reason: str) -> None:
         """记一次登录失效：写日志、存原因、置位 _AUTH_EXPIRED，但绝不累失败计数或进冷却。"""
         global _AUTH_EXPIRED
@@ -253,7 +257,8 @@ class JavdbClient:
                 logger.info(f"AVHelper javdb 冷却中（{left} 秒后才重试）：{key}；"
                             f"上次失败：{_LAST_ERROR.get(key, '未知')}")
                 return None
-            if self.prefer_web():
+            # 用户选择官网账号后，不能因 App 重试窗口到期而切回另一个账号。
+            if self.prefer_web() or javdbweb.has_session():
                 return self._web(key, args)
         # 代理留空就不传 --proxy：显式传空串会把 javdb-cli 自己的环境变量/配置一并压掉
         cmd = [self.bin_path] + (["--proxy", self.proxy] if self.proxy else []) + args + ["--json"]

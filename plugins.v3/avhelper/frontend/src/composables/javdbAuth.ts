@@ -1,5 +1,11 @@
 import { ref } from 'vue'
 import { errorText, unwrap, type HostToast, type PluginApi } from './usePluginApi'
+import { resetRanksAfterLogin } from './discoverCache'
+
+/** 官网表单接受最多 5 个英文字母或数字。全角输入与官网使用相同的归一化规则。 */
+export function webCaptchaText(value: string): string {
+  return value.normalize('NFKC').replace(/[^A-Za-z0-9]/g, '').slice(0, 5)
+}
 
 export type JavdbAuthStatus = 'unknown' | 'valid' | 'invalid' | 'unavailable' | 'error'
 
@@ -130,6 +136,8 @@ export function createJavdbAuthChecker(
   const captchaExpiresAt = ref(0)
   const captchaLoading = ref(false)
   const captchaError = ref('')
+  let captchaRevision = 0
+  let loginRevision = 0
   const state = ref<JavdbAuthState>({
     status: 'unknown',
     loggedIn: false,
@@ -147,12 +155,14 @@ export function createJavdbAuthChecker(
       return state.value
     }
     checking.value = true
+    const revision = loginRevision
     try {
       const res: any = await client.get(
         'plugin/javdb/auth',
         fresh ? { params: { fresh: 1 } } : undefined,
       )
       const payload = unwrap<any>(res)
+      if (revision !== loginRevision) return state.value
       const parsed = parseJavdbAuthPayload(payload)
       state.value = parsed
       if (fresh) {
@@ -161,6 +171,7 @@ export function createJavdbAuthChecker(
       }
       return parsed
     } catch (err) {
+      if (revision !== loginRevision) return state.value
       const msg = errorText(err)
       const next: JavdbAuthState = {
         status: 'error',
@@ -184,21 +195,23 @@ export function createJavdbAuthChecker(
    * 图片只在内存里以 data URI 形式过一下，**不缓存、不落本地存储**；`image` 缺失时什么都不渲染
    * （避免把「破图」当成可用的验证码）。空 `proxy` 不带字段（后端用自己的配置）。
    */
-  async function fetchCaptcha(proxy = ''): Promise<boolean> {
+  async function fetchCaptcha(proxy = '', source?: 'web' | 'app'): Promise<boolean> {
     if (captchaLoading.value) return false
     const client = getApi()
     if (!client || typeof client.post !== 'function') {
       captchaError.value = '宿主 api 不可用，无法获取验证码'
       return false
     }
-    captchaLoading.value = true
-    captchaError.value = ''
     clearCaptcha()
+    captchaLoading.value = true
+    const revision = captchaRevision
     try {
       const body: Record<string, unknown> = {}
+      if (source) body.source = source
       const value = String(proxy ?? '').trim()
       if (value) body.proxy = value
       const res: any = await client.post('plugin/javdb/captcha', body)
+      if (revision !== captchaRevision) return false
       const payload = unwrap<any>(res)
       const src = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
       const image = String(src.image ?? '').trim()
@@ -208,13 +221,17 @@ export function createJavdbAuthChecker(
         return false
       }
       const ttl = Number(src.expiresIn ?? src.expires_in ?? 0)
+      if (source && (src.source ?? 'app') !== source) {
+        captchaError.value = '验证码来源与登录方式不一致，请刷新插件后重试。'
+        return false
+      }
       webCaptcha.value = src.source === 'web'
       captchaKey.value = key
       captchaImage.value = image
       captchaExpiresAt.value = Date.now() + (Number.isFinite(ttl) && ttl > 0 ? ttl : 300) * 1000
       return true
     } catch (err) {
-      captchaError.value = `取验证码失败：${errorText(err)}`
+      if (revision === captchaRevision) captchaError.value = `取验证码失败：${errorText(err)}`
       return false
     } finally {
       captchaLoading.value = false
@@ -223,6 +240,8 @@ export function createJavdbAuthChecker(
 
   /** 清掉当前验证码（登录用过 / 失败后要换图时调）。 */
   function clearCaptcha(): void {
+    captchaRevision++
+    captchaError.value = ''
     webCaptcha.value = false
     captchaKey.value = ''
     captchaImage.value = ''
@@ -231,6 +250,9 @@ export function createJavdbAuthChecker(
 
   /** 把一次成功结果写入 state（登录 / 导入 token 共用），返回新的 state。 */
   function applySuccess(src: Record<string, unknown>, fallback: string): JavdbAuthState {
+    loginRevision++
+    clearCaptcha()
+    resetRanksAfterLogin()
     const checkedNum = Number(src.checked_at)
     state.value = {
       status: 'valid',
@@ -252,11 +274,11 @@ export function createJavdbAuthChecker(
     const text = message || detail || fallback
     const reason = String(src.reason ?? '').trim()
     loginError.value = text
-    // 切换账号失败时，原登录态仍由服务器保留。
-    if (state.value.status === 'valid') return { ok: false, reason, message: text }
+    // 本次提交的错误只显示在表单内，不覆盖已检测到的会话状态。
+    if (state.value.status !== 'unknown') return { ok: false, reason, message: text }
     const failed = ['upgrade_required', 'timeout', 'network', 'protocol', 'web_denied', 'rate_limited', 'write_failed'].includes(reason)
     state.value = {
-      status: state.value.status === 'unavailable' ? 'unavailable' : failed ? 'error' : 'invalid',
+      status: failed ? 'error' : 'invalid',
       reason,
       loggedIn: false,
       javdbReady: state.value.javdbReady,

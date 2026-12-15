@@ -213,7 +213,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "1.1.10"
+    plugin_version = "1.1.11"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -841,7 +841,7 @@ class AVHelper(_PluginBase):
                 "methods": ["GET"],
                 "auth": "bear",
                 "summary": "榜单",
-                "description": "日/周/月 × 有码/无码/FC2",
+                "description": "日/周/月 × 有码/无码/FC2。fresh=1 跳过榜单缓存。",
             },
             {
                 "path": "/actors",
@@ -1098,7 +1098,7 @@ class AVHelper(_PluginBase):
                 "methods": ["GET", "POST"],
                 "auth": "bear",
                 "summary": "检测 JavDB 登录态",
-                "description": "GET(?fresh=0|1) 或 POST 强制实测 javdb auth check",
+                "description": "GET 缓存 60 秒，fresh=1 或 POST 强制复核当前官网或 App 会话。",
             },
             {
                 "path": "/javdb/login",
@@ -1117,7 +1117,7 @@ class AVHelper(_PluginBase):
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "取 JavDB 图形验证码",
-                "description": "POST {}（可选 proxy 草稿）→ {captchaKey, image(data URI GIF), expiresIn, host}；不缓存不落盘",
+                "description": "POST {source?, proxy?} 指定 web 或 app 取图，省略来源时自动选择。图片不落盘。",
             },
             {
                 "path": "/javdb/token",
@@ -1674,10 +1674,11 @@ class AVHelper(_PluginBase):
         payload["rev"] = current_rev
         return payload
 
-    def api_rankings(self, period: str = "week", kind: str = "censored") -> Dict[str, Any]:
+    def api_rankings(self, period: str = "week", kind: str = "censored", fresh: int = 0) -> Dict[str, Any]:
         """榜单：period=day/week/month，kind=censored/uncensored/fc2。"""
         key = f"rank:{period}:{kind}"
-        data = self._cached(key, TTL_RANK, lambda: self.cli().rankings(period=period, kind=kind))
+        data = cache.cached(self, key, TTL_RANK, lambda: self.cli().rankings(period=period, kind=kind),
+                            fresh=bool(fresh))
         if data is None:
             message = self.fetch_error(key, "榜单抓取失败（站点超时或代理不可达）")
             logger.warning(f"AVHelper 榜单抓取失败（{period}/{kind}）：{message}")
@@ -2152,18 +2153,15 @@ class AVHelper(_PluginBase):
         """用户状态可以来自官网。写入 App 凭据时仍只允许 CLI 复核。"""
         cli = self.cli()
         saved = javdbweb.has_session()
-        if saved and isinstance(cli, JavdbClient) and cli.prefer_web():
-            return javdbweb.check(self._javdb_proxy())
-        res = cli.auth_check()
-        if not res.get("logged_in") and saved:
+        if saved:
             web = javdbweb.check(self._javdb_proxy())
-            if web.get("reason") != "auth_expired":
+            if web.get("logged_in"):
                 clear_javdb_auth_expired()
             return web
-        return res
+        return cli.auth_check()
 
     def _check_javdb_auth(self, fresh: bool = False) -> Dict[str, Any]:
-        """检测 javdb-cli 登录态（默认 60s 内存缓存，`fresh=True` 强制实测）。"""
+        """检测当前官网或 App 登录态（默认 60s 内存缓存，`fresh=True` 强制实测）。"""
         now = time.time()
         cli = self.cli()
         state_of = getattr(cli, "state", None)
@@ -2253,6 +2251,17 @@ class AVHelper(_PluginBase):
         self._javdb_auth_cache = (time.time(), dict(out))
         return out
 
+    def _activate_app(self) -> bool:
+        """仅在 App 登录成功后切换来源，清除之前的临时官网路由。"""
+        try:
+            javdbweb.deactivate()
+        except OSError:
+            logger.warning("AVHelper 无法停用旧的 JavDB 网页会话，请检查数据目录写入权限")
+            return False
+        if isinstance(self.cli(), JavdbClient):
+            self.cli().use_app()
+        return True
+
     def _login_javdb(self, username: str, password: str,
                      auto_relogin: Optional[bool] = None, proxy: str = "") -> Dict[str, Any]:
         """命令行账号登录（`javdb auth login` 回退分支），并刷新进程内登录态缓存。
@@ -2264,6 +2273,8 @@ class AVHelper(_PluginBase):
             username, password, auto_relogin=auto_relogin,
         )
         if result.get("ok") and result.get("logged_in"):
+            if not self._activate_app():
+                return {"ok": False, "reason": "write_failed", "message": "无法切换到 App，请检查数据目录写入权限。"}
             # 登录成功即清掉既有 `fail:` 负缓存，并写入最新登录态快照
             self.drop_fail_cache()
             self._auth_snapshot("JavDB 登录成功", str(result.get("detail") or ""))
@@ -2272,7 +2283,7 @@ class AVHelper(_PluginBase):
     def _login_javdb_captcha(self, username: str, password: str, captcha_key: str, code: str,
                              auto_relogin: Optional[bool] = None,
                              proxy: str = "") -> Dict[str, Any]:
-        """两步验证码登录：`/api/v1/sessions` → 写 `auth.json` → 跑一次 `auth check` 复核。
+        """官网验证码独立复核和保存。App 验证码换取 token 后写入 auth.json 并运行 auth check。
 
         复核不过就把 `auth.json` 还原成写之前的样子（不能因为一次失败把原本能用的登录态换掉）；
         复核通过才算成功，并清负缓存、刷新登录态快照。
@@ -2321,6 +2332,9 @@ class AVHelper(_PluginBase):
             logger.warning(f"AVHelper JavDB 登录态复核未通过（已还原 auth.json）：{detail}")
             return {"success": False, "ok": False, "logged_in": False, "reason": "write_failed",
                     "message": javdbauth.message_for("write_failed", detail), "detail": detail}
+        if not self._activate_app():
+            javdbauth.restore(target, before)
+            return {"ok": False, "reason": "write_failed", "message": "无法切换到 App，请检查数据目录写入权限。"}
         if isinstance(auto_relogin, bool):
             self._javdb_probe_client(proxy).set_auto_relogin(auto_relogin)
         self.drop_fail_cache()
@@ -2363,6 +2377,10 @@ class AVHelper(_PluginBase):
             return {"success": False, "ok": False, "logged_in": False, "reason": "invalid_token",
                     "message": f"{javdbauth.message_for('invalid_token')}复核未通过：{detail}",
                     "detail": detail}
+        if not self._activate_app():
+            javdbauth.restore(target, before)
+            return {"success": False, "ok": False, "logged_in": False, "reason": "write_failed",
+                    "message": "无法切换到 App，请检查数据目录写入权限。"}
         if isinstance(auto_relogin, bool):
             self._javdb_probe_client(proxy).set_auto_relogin(auto_relogin)
         self.drop_fail_cache()
@@ -2372,21 +2390,24 @@ class AVHelper(_PluginBase):
         out["ok"] = True
         return out
 
-    def _fetch_javdb_captcha(self, proxy: str = "") -> Dict[str, Any]:
+    def _fetch_javdb_captcha(self, proxy: str = "", source: str = "") -> Dict[str, Any]:
         """取一张验证码并记住发图的 host（登录必须回到同一个 host）。"""
         value = self._javdb_proxy(proxy)
         cli = self.cli()
         same_route = isinstance(cli, JavdbClient) and cli.proxy == value
-        result = ({"reason": "upgrade_required"} if same_route and cli.prefer_web()
-                  else javdbauth.captcha(proxy=value))
-        if result.get("reason") == "upgrade_required":
-            if same_route and not cli.prefer_web():
+        if source not in ("", "web", "app"):
+            return {"success": False, "reason": "invalid_input", "message": "请选择官网或 App 验证码。"}
+        use_web = source == "web" or (not source and same_route and cli.prefer_web())
+        result = {} if use_web else javdbauth.captcha(proxy=value)
+        if use_web or (not source and result.get("reason") == "upgrade_required"):
+            if not use_web and same_route:
                 cli.use_web_temporarily()
             web = javdbweb.captcha(value)
             if web.get("ok"):
                 return {"success": True, **{k: web[k] for k in ("captchaKey", "image", "expiresIn", "host", "source")}}
+            prefix = "" if source == "web" else "JavDB App 要求升级，官网取图也未完成。"
             return {"success": False, "reason": web["reason"], "source": "web",
-                    "message": "JavDB App 要求升级，官网取图也未完成。" + web["message"],
+                    "message": prefix + web["message"],
                     "detail": web["detail"]}
         if result.get("ok"):
             self._javdb_captcha_host = str(result.get("host") or "")
@@ -2425,7 +2446,8 @@ class AVHelper(_PluginBase):
         """`POST /javdb/captcha`：取一张图形验证码（不缓存、不落盘、不做 OCR）。"""
         body = await self._javdb_body(request)
         proxy = str(body.get("proxy") or "").strip()
-        return await asyncio.to_thread(self._fetch_javdb_captcha, proxy)
+        source = str(body.get("source") or "").strip()
+        return await asyncio.to_thread(self._fetch_javdb_captcha, proxy, source)
 
     async def api_javdb_token(self, request: Request) -> Dict[str, Any]:
         """`POST /javdb/token`：粘贴 token 导入（高级回退；与验证码登录共用写盘器）。"""

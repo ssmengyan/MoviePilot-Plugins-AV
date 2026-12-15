@@ -276,44 +276,44 @@
   border: 0;
 }
 
-.avh-panel[data-v-c4736059] {
+.avh-panel[data-v-7009c9f9] {
   margin-bottom: 12px;
 }
-.avh-auth[data-v-c4736059] {
+.avh-auth[data-v-7009c9f9] {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
-.avh-auth__main[data-v-c4736059] {
+.avh-auth__main[data-v-7009c9f9] {
   flex: 1 1 260px;
   min-width: 0;
 }
-.avh-auth__head[data-v-c4736059] {
+.avh-auth__head[data-v-7009c9f9] {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.avh-login__head[data-v-c4736059] {
+.avh-login__head[data-v-7009c9f9] {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.avh-login__actions[data-v-c4736059] {
+.avh-login__actions[data-v-7009c9f9] {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.avh-captcha[data-v-c4736059] {
+.avh-captcha[data-v-7009c9f9] {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex-wrap: wrap;
 }
-.avh-captcha__frame[data-v-c4736059] {
+.avh-captcha__frame[data-v-7009c9f9] {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -323,39 +323,39 @@
   border-radius: 4px;
   overflow: hidden;
 }
-.avh-captcha__img[data-v-c4736059] {
+.avh-captcha__img[data-v-7009c9f9] {
   display: block;
   width: 200px;
   height: 70px;
   cursor: pointer;
   image-rendering: auto;
 }
-.avh-captcha__empty[data-v-c4736059] {
+.avh-captcha__empty[data-v-7009c9f9] {
   padding: 8px;
   text-align: center;
 }
-.avh-captcha__side[data-v-c4736059] {
+.avh-captcha__side[data-v-7009c9f9] {
   flex: 1 1 200px;
   min-width: 0;
 }
-.avh-login__advanced[data-v-c4736059] {
+.avh-login__advanced[data-v-7009c9f9] {
   padding-top: 4px;
 }
 
 /* 对齐 `.toolbar`：一行放两组 tabs + 计数 + 右侧按钮 */
-.avh-discover__toolbar[data-v-832f766e] {
+.avh-discover__toolbar[data-v-ddf5c54f] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.avh-discover__spacer[data-v-832f766e] {
+.avh-discover__spacer[data-v-ddf5c54f] {
   flex: 1;
 }
 
 /* 「隐藏已看/在库」：与 `.avh-tabs` 同一套胶囊语汇，小一号、弱化色 */
-.avh-discover__hide[data-v-832f766e] {
+.avh-discover__hide[data-v-ddf5c54f] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -367,14 +367,14 @@
   border-radius: var(--avh-radius-sm);
   transition: color var(--avh-feedback), background-color var(--avh-feedback);
 }
-.avh-discover__hide[data-v-832f766e]:has(:checked) {
+.avh-discover__hide[data-v-ddf5c54f]:has(:checked) {
   background: var(--avh-tint);
   color: var(--avh-accent);
 }
-.avh-discover__hide[data-v-832f766e]:hover {
+.avh-discover__hide[data-v-ddf5c54f]:hover {
   color: rgb(var(--v-theme-on-surface));
 }
-.avh-discover__hidebox[data-v-832f766e] {
+.avh-discover__hidebox[data-v-ddf5c54f] {
   width: 14px;
   height: 14px;
   margin: 0;
@@ -383,26 +383,26 @@
 }
 
 /* 对齐 `.hint` */
-.avh-discover__hint[data-v-832f766e] {
+.avh-discover__hint[data-v-ddf5c54f] {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--avh-muted);
 }
 @media (max-width: 480px) {
-.avh-discover__toolbar[data-v-832f766e] {
+.avh-discover__toolbar[data-v-ddf5c54f] {
     gap: 6px;
     margin-bottom: 10px;
 }
-.avh-discover__toolbar .avh-tabs button[data-v-832f766e] {
+.avh-discover__toolbar .avh-tabs button[data-v-ddf5c54f] {
     padding-inline: 7px;
 }
-.avh-discover__hide[data-v-832f766e] {
+.avh-discover__hide[data-v-ddf5c54f] {
     padding-inline: 2px;
 }
 }
 
 /* 与库页和骨架屏共用列宽。 */
-.avh-discover__grid[data-v-832f766e] {
+.avh-discover__grid[data-v-ddf5c54f] {
   display: grid;
   gap: var(--avh-grid-gap);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));

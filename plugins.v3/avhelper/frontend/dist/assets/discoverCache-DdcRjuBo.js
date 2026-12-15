@@ -34,6 +34,14 @@ function clearRankCache() {
   rankStore.clear();
 }
 registerCache("rank", clearRankCache);
+const rankRevision = ref(0);
+function resetRanksAfterLogin() {
+  const prefix = scopedKey("rank:");
+  for (const key of rankStore.keys()) {
+    if (key.startsWith(prefix)) rankStore.delete(key);
+  }
+  rankRevision.value++;
+}
 const periodState = ref("week");
 const kindState = ref("censored");
 const rankPrefetcher = createDetailPrefetcher(() => hostApi);
@@ -49,4 +57,4 @@ function prefetchCards(api, movies, n = PREFETCH_N) {
   rankPrefetcher.enqueueMany(movies, n);
 }
 
-export { prefetchCards as a, prefetchDetail as b, kindState as k, periodState as p, rankCache as r };
+export { resetRanksAfterLogin as a, rankRevision as b, prefetchCards as c, prefetchDetail as d, kindState as k, periodState as p, rankCache as r };

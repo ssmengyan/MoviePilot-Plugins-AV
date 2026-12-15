@@ -555,6 +555,19 @@ class TestRoutes:
 
 
 class TestCaptchaRoute:
+    def test_explicit_web_skips_app_even_with_no_cli(self, plugin, api_mod, monkeypatch):
+        monkeypatch.setattr(api_mod.javdbauth, "captcha", lambda **kw: pytest.fail("不应请求 App"))
+        seen = []
+        def website(proxy):
+            seen.append(proxy)
+            return {"ok": True, "source": "web", "host": "https://javdb.com",
+                    "captchaKey": "web:once", "image": "data:image/gif;base64,R0lGOD", "expiresIn": 300}
+        monkeypatch.setattr(api_mod.javdbweb, "captcha", website)
+        result = _call(plugin.api_javdb_captcha(_FakeRequest({"source": "web", "proxy": "http://draft"})))
+        assert result["success"] and result["captchaKey"] == "web:once" and result["source"] == "web"
+        assert _call(plugin.api_javdb_captcha(_FakeRequest({"source": "other"})))["reason"] == "invalid_input"
+        assert seen == ["http://draft"]
+
     def test_success_shape(self, plugin, api_mod, monkeypatch):
         monkeypatch.setattr(api_mod.javdbauth, "captcha", lambda proxy="": {
             "ok": True, "captchaKey": "k-9", "image": "data:image/gif;base64,R0lGOD",
@@ -739,6 +752,33 @@ class TestTokenRoute:
 
 
 class TestAuthCheckObservation:
+    def test_active_website_wins_until_verified_app_switch(self, plugin, api_mod, monkeypatch, sandbox_paths):
+        web = api_mod.javdbweb
+        web._save("current", {"_jdb_session": "current-session"})
+        monkeypatch.setattr(web, "_verify", lambda s: None)
+        plugin._client = _StubClient(check={"ok": True, "logged_in": True, "username": "app"})
+        assert plugin._check_javdb_auth(fresh=True)["username"] == "current"
+        plugin._client.check = {"ok": False, "logged_in": False, "reason": "upgrade_required"}
+        assert not plugin._import_javdb_token(TOKEN)["success"]
+        assert web.has_session()
+        plugin._client.check = {"ok": True, "logged_in": True, "username": "app"}
+        assert plugin._import_javdb_token(TOKEN)["success"]
+        assert not web.has_session()
+        assert plugin._check_javdb_auth(fresh=True)["username"] == "app"
+
+    def test_refresh_rankings_bypasses_cache_and_keeps_last_success(self, plugin, api_mod, monkeypatch, sandbox_paths):
+        responses = iter([{"movies": [{"number": "A"}]}, {"movies": [{"number": "B"}]}, None])
+        client = api_mod.JavdbClient()
+        plugin._client = client
+        monkeypatch.setattr(client, "rankings", lambda **kw: next(responses))
+        monkeypatch.setattr(plugin, "_movie", lambda movie, kind: movie)
+        monkeypatch.setattr(plugin, "remember_thumbs", lambda movies: None)
+        assert plugin.api_rankings()["movies"][0]["number"] == "A"
+        assert plugin.api_rankings()["movies"][0]["number"] == "A"
+        assert plugin.api_rankings(fresh=1)["movies"][0]["number"] == "B"
+        assert not plugin.api_rankings(fresh=1)["success"]
+        assert plugin.api_rankings()["movies"][0]["number"] == "B"
+
     def test_unknown_is_not_expired_or_cached(self, plugin, api_mod, monkeypatch):
         monkeypatch.setattr(api_mod.javdbweb, "has_session", lambda: False)
         stub = _StubClient(check={"logged_in": False, "ok": False, "reason": "upgrade_required"})

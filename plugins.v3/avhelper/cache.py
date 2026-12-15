@@ -154,15 +154,16 @@ def _client_key(key: str) -> str:
     return key
 
 
-def cached(plugin: Any, key: str, ttl: int, loader: Any) -> Any:
-    """带文件缓存的读取；失败写 FAIL_TTL 负缓存，避免每次重开都重付抓取时间。"""
-    hit = cache_read(key, ttl)
-    if hit is not None:
-        return hit
+def cached(plugin: Any, key: str, ttl: int, loader: Any, *, fresh: bool = False) -> Any:
+    """主动刷新跳过文件缓存，仍遵守客户端限流。抓取成功才替换旧数据。"""
     fail_key = f"fail:{key}"
-    failure = cache_read(fail_key, FAIL_TTL)
-    if failure is not None and not is_upgrade_required(failure) and not is_auth_error(failure):
-        return None
+    if not fresh:
+        hit = cache_read(key, ttl)
+        if hit is not None:
+            return hit
+        failure = cache_read(fail_key, FAIL_TTL)
+        if failure is not None and not is_upgrade_required(failure) and not is_auth_error(failure):
+            return None
     data = loader()
     if data is not None:
         cache_write(plugin, key, data, ttl)

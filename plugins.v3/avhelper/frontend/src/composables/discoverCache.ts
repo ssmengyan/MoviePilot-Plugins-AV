@@ -119,6 +119,17 @@ export function clearRankCache(): void {
 
 registerCache('rank', clearRankCache)
 
+/** 登录前被拒绝的榜单需要重新加载，旧请求返回时也不能覆盖新账号的结果。 */
+export const rankRevision = ref(0)
+
+export function resetRanksAfterLogin(): void {
+  const prefix = scopedKey('rank:')
+  for (const key of rankStore.keys()) {
+    if (key.startsWith(prefix)) rankStore.delete(key)
+  }
+  rankRevision.value++
+}
+
 /**
  * 当前榜单周期：老 `S.period`（默认 `week`，全局存活，切栏目回来不变）。
  * `<script setup>` 的模板绑定只能在 setup 里声明，所以视图里再取一个计算属性。

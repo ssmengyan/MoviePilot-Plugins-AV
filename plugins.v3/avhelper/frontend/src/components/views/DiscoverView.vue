@@ -100,6 +100,7 @@ import {
   prefetchDetail,
   putDetail,
   rankCache,
+  rankRevision,
   unwrap,
 } from '../../composables/discoverCache'
 import type { RankEntry, RankMovie } from '../../composables/discoverCache'
@@ -194,7 +195,7 @@ const visibleMovies = computed<RankMovie[]>(() =>
 )
 
 /** 在途的榜单请求 key：同一个 key 不重复发（差异 3）。 */
-const inflight = new Set<string>()
+const inflight = ref(new Map<string, number>())
 
 /** 「重试」按钮的转圈态（老实现没有，是 `ErrorState` 的既有能力）。 */
 const retrying = ref(false)
@@ -212,28 +213,32 @@ const reloading = ref(false)
  * 抓一次榜单（老 `loadDiscover(force)`）：`GET plugin/rankings?period=&kind=`。
  *
  * - 成功了只认 `movies`（老 `(r.data && r.data.movies) || []`，空数组就是空态）；
- * - 业务失败（`success:false`）/ HTTP 失败 / 网络异常都会写一条**只有 error 的**缓存条目，
- *   老实现同样如此（那正是工具条「n 部」在错误态下不显示的原因）。
+ * - 手动刷新失败时保留已有列表。首次加载失败时显示错误和重试入口。
  */
 async function loadRank(p: string, k: string, force: boolean): Promise<void> {
   const key = `rank:${p}:${k}`
   if (!force && rankCache.has(key)) return
-  if (inflight.has(key)) return
-  inflight.add(key)
+  const revision = rankRevision.value
+  if (inflight.value.get(key) === revision) return
+  inflight.value.set(key, revision)
+  const failed = (message: string) => {
+    if (!rankCache.get(key)?.data) rankCache.set(key, { error: message })
+    t.warning(force ? '重新抓取失败' : '榜单抓取失败')
+    t.info(message)
+  }
   try {
-    const res = await fetchRank(p, k)
+    const res = await fetchRank(p, k, force)
+    if (revision !== rankRevision.value) return
     if (!res.ok) {
-      rankCache.set(key, { error: res.message || '抓取失败，请稍后重试' })
-      t.warning('榜单抓取失败')
-      t.info(res.message || '抓取失败，请稍后重试')
+      failed(res.message || '抓取失败，请稍后重试')
       return
     }
     rankCache.set(key, { error: '', data: res.movies })
+    if (force) t.success(`榜单已更新，共 ${res.movies.length} 条`)
   } catch (err) {
-    // 老 `renderDiscover` 的 `.catch`：拼成一条错误条目，**不 toast**。
-    rankCache.set(key, { error: `抓取失败，请稍后重试（${errorText(err)}）` })
+    if (revision === rankRevision.value) failed(`抓取失败，请稍后重试（${errorText(err)}）`)
   } finally {
-    inflight.delete(key)
+    if (inflight.value.get(key) === revision) inflight.value.delete(key)
   }
 }
 
@@ -251,12 +256,13 @@ function transportMessage(err: unknown): string {
 async function fetchRank(
   p: string,
   k: string,
+  fresh: boolean,
 ): Promise<{ ok: true; movies: RankMovie[] } | { ok: false; message: string }> {
   const api = props.api
   if (!api || typeof api.get !== 'function') return { ok: false, message: '宿主请求器不可用' }
   let raw: any
   try {
-    raw = await api.get('plugin/rankings', { params: { period: p, kind: k } })
+    raw = await api.get('plugin/rankings', { params: { period: p, kind: k, ...(fresh ? { fresh: 1 } : {}) } })
   } catch (err) {
     return { ok: false, message: transportMessage(err) }
   }
@@ -268,7 +274,8 @@ async function fetchRank(
     ? payload.movies
     : Array.isArray(payload?.data?.movies)
       ? payload.data.movies
-      : []
+      : null
+  if (!list) return { ok: false, message: '服务端没有返回有效榜单' }
   return { ok: true, movies: list as RankMovie[] }
 }
 
@@ -284,20 +291,9 @@ async function reloadRank(): Promise<void> {
   reloading.value = true
   const p = period.value
   const k = kind.value
-  const key = `rank:${p}:${k}`
   try {
-    rankCache.delete(key)
-    t.info('javdb-cli')
     t.info('正在重新抓取榜单…')
     await loadRank(p, k, true)
-    const done = rankCache.get(key)
-    if (done && !done.error) {
-      t.success('榜单已更新')
-      t.info(`${(done.data || []).length} 条`)
-    } else {
-      t.warning('重新抓取失败')
-      t.info((done && done.error) || '')
-    }
   } finally {
     reloading.value = false
   }
@@ -349,6 +345,9 @@ function hoverCard(movie: RankMovie): void {
 
 /** 状态到位或切档之后：有缓存立刻画，没有就抓（老 `renderDiscover` 的分支）。 */
 watch([booted, bootError, rankKey], () => void ensureRank(), { immediate: true })
+watch(rankRevision, () => {
+  if (booted.value && !bootError.value) void loadRank(period.value, kind.value, true)
+})
 
 /** paint 之后预热前 `PREFETCH_N` 张（老 `paint()` 末尾的 `prefetchCards(body, PREFETCH_N)`）。 */
 watch(movies, list => prefetchCards(props.api, list), { immediate: true })
@@ -400,7 +399,7 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
           variant="outlined"
           size="small"
           :loading="reloading"
-          :disabled="reloading"
+          :disabled="reloading || inflight.has(rankKey)"
           @click="reloadRank"
         >↻ 重新抓取</v-btn>
       </div>

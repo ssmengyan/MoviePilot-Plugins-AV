@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createJavdbAuthChecker, parseJavdbAuthPayload } from '../src/composables/javdbAuth'
+import { createJavdbAuthChecker, parseJavdbAuthPayload, webCaptchaText } from '../src/composables/javdbAuth'
+import { rankCache } from '../src/composables/discoverCache'
 import type { PluginApi } from '../src/composables/usePluginApi'
 
 const PASSWORD = 's3cr3t-Passw0rd'
@@ -141,6 +142,42 @@ describe('JavDB 账号登录（createJavdbAuthChecker().login）', () => {
 })
 
 const CAPTCHA_GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+
+describe('官网登录与榜单', () => {
+  it('用官网表单规则处理全角字符、空格和长度', () => {
+    expect(webCaptchaText('ａ Ｂ-1２c9')).toBe('aB12c')
+  })
+
+  it('明确选择官网，切换代理后忽略之前的图片', async () => {
+    const post = vi.fn().mockResolvedValue({ success: true, source: 'web', captchaKey: 'web:one', image: CAPTCHA_GIF })
+    const checker = createJavdbAuthChecker(() => makeApi(post))
+    const old = checker.fetchCaptcha('http://draft', 'web')
+    expect(post).toHaveBeenCalledWith('plugin/javdb/captcha', { source: 'web', proxy: 'http://draft' })
+    checker.clearCaptcha()
+    expect(await old).toBe(false)
+    expect(checker.captchaKey.value).toBe('')
+    expect(await checker.fetchCaptcha('', 'app')).toBe(false)
+    expect(await checker.fetchCaptcha('', 'web')).toBe(true)
+    expect(checker.webCaptcha.value).toBe(true)
+  })
+
+  it('提交失败不覆盖检测结果，成功后清除登录之前的榜单错误', async () => {
+    const get = vi.fn().mockResolvedValue({ success: false, reason: 'upgrade_required', javdb_ready: true })
+    const post = vi.fn().mockResolvedValueOnce({ success: false, reason: 'session_expired', message: '登录页面过期' })
+      .mockResolvedValueOnce({ success: true, source: 'web', logged_in: true })
+    const checker = createJavdbAuthChecker(() => makeApi(post, get))
+    const key = 'rank:week:fc2'
+    rankCache.set(key, { error: '需要登录' })
+    await checker.check()
+    await checker.login('viewer', PASSWORD, { captchaKey: 'web:one', captcha: 'abcde' })
+    expect(checker.state.value.reason).toBe('upgrade_required')
+    expect(checker.loginError.value).toBe('登录页面过期')
+    expect(rankCache.has(key)).toBe(true)
+    await checker.login('viewer', PASSWORD, { captchaKey: 'web:two', captcha: 'xyzab' })
+    expect(rankCache.has(key)).toBe(false)
+    expect(checker.state.value.status).toBe('valid')
+  })
+})
 
 describe('JavDB 图形验证码（fetchCaptcha / 带码登录 / token 导入）', () => {
   it('升级拒绝为检测失败，官网取图不产生登录成功或失效状态', async () => {

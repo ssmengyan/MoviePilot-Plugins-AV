@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-0v5QT3Yi.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-BgZYe_kh.js","./settingsPolicy-DBiOCUov.js","./btSourcesDraft-c3sT_I8H.js","./usePluginApi-BloxvG9w.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-B4SpDaR1.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-CMf0_Vit.js","./noticesSeen-CXMnD16x.js","./panels-308ClkY-.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-CnhwEbxJ.js","./LibraryPanel-DndpMP5Q.css","./RuntimePanel-CVnrwv00.js","./RuntimePanel-BQgWdWrG.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-Bpim-fmZ.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DW8O6dPH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-B-DDkXXs.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-Le4dMP8t.css","./TasksView-C8-uT-0S.js","./CandTable-A3hPK3zd.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-BP-s24B0.css","./bottomToast-C087uttk.js","./downloadHistory-Bm1WahWP.js","./TasksView-Da1Uzmfg.css","./DownloadsView-BPjzkEf1.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-DiAe2SWI.js","./discoverCache-mytJEKlS.js","./ptSquareCache-C6AdOLFA.js","./DownloadsView-DkoEZwle.css","./LibraryView-Cd7gg06b.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-3K6Ka3Tp.js","./LibraryView-CVOMWDdv.css","./SiteSearchView-gYwQTomh.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-_v2nfO7t.css","./PtSquareView-B4RS2RXw.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-BEOAbCfp.css","./DetailDrawer-CFBcfOs7.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-RQhdjD7t.css","./NotifyDrawer-CSTR_Ofk.js","./NotifyDrawer-baXc4RSo.css","./SearchDialog-Bb0rWzhI.js","./SearchDialog-DNPiNU7F.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-0v5QT3Yi.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-BgZYe_kh.js","./settingsPolicy-DBiOCUov.js","./btSourcesDraft-c3sT_I8H.js","./usePluginApi-BloxvG9w.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-B4SpDaR1.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-CMf0_Vit.js","./noticesSeen-CXMnD16x.js","./panels-308ClkY-.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-CnhwEbxJ.js","./LibraryPanel-DndpMP5Q.css","./RuntimePanel-CVnrwv00.js","./RuntimePanel-BQgWdWrG.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-Bpim-fmZ.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DW8O6dPH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-B-DDkXXs.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-Le4dMP8t.css","./TasksView-C8-uT-0S.js","./CandTable-A3hPK3zd.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-BP-s24B0.css","./bottomToast-C087uttk.js","./downloadHistory-Bm1WahWP.js","./TasksView-Da1Uzmfg.css","./DownloadsView-CmGTGbyk.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-DrJwEX48.js","./discoverCache-DdcRjuBo.js","./ptSquareCache-C6AdOLFA.js","./DownloadsView-DkoEZwle.css","./LibraryView-Cd7gg06b.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-3K6Ka3Tp.js","./LibraryView-CVOMWDdv.css","./SiteSearchView-gYwQTomh.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-_v2nfO7t.css","./PtSquareView-B4RS2RXw.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-BEOAbCfp.css","./DetailDrawer-Dwwj8-iG.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-RQhdjD7t.css","./NotifyDrawer-CSTR_Ofk.js","./NotifyDrawer-baXc4RSo.css","./SearchDialog-Bb0rWzhI.js","./SearchDialog-DNPiNU7F.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BhG1azQZ.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, r as resolveApi, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BloxvG9w.js';
@@ -9,12 +9,12 @@ import { c as btDirty, n as resetBtSourcesDraft } from './btSourcesDraft-c3sT_I8
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-eioH5Qmq.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
+import { a as resetRanksAfterLogin, p as periodState, k as kindState, r as rankCache, b as rankRevision, c as prefetchCards, d as prefetchDetail } from './discoverCache-DdcRjuBo.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
 import { N as NumCard } from './NumCard-BJJxiOoH.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-BM7SzNbl.js';
-import { p as periodState, k as kindState, r as rankCache, a as prefetchCards, b as prefetchDetail } from './discoverCache-mytJEKlS.js';
 import { i as isSeenOrOwned } from './filmMemory-bAgBG8op.js';
 import { c as clearBottomToasts, b as bottomToasts, d as dismissBottomToast } from './bottomToast-C087uttk.js';
 import { c as configureNoticesScope, a as countUnread } from './noticesSeen-CXMnD16x.js';
@@ -551,6 +551,9 @@ function useSettingsDraft(options) {
 }
 
 const {ref: ref$5} = await importShared('vue');
+function webCaptchaText(value) {
+  return value.normalize("NFKC").replace(/[^A-Za-z0-9]/g, "").slice(0, 5);
+}
 function parseJavdbAuthPayload(raw) {
   if (!raw || typeof raw !== "object") {
     return {
@@ -623,6 +626,8 @@ function createJavdbAuthChecker(getApi, toast) {
   const captchaExpiresAt = ref$5(0);
   const captchaLoading = ref$5(false);
   const captchaError = ref$5("");
+  let captchaRevision = 0;
+  let loginRevision = 0;
   const state = ref$5({
     status: "unknown",
     loggedIn: false,
@@ -639,12 +644,14 @@ function createJavdbAuthChecker(getApi, toast) {
       return state.value;
     }
     checking.value = true;
+    const revision = loginRevision;
     try {
       const res = await client.get(
         "plugin/javdb/auth",
         fresh ? { params: { fresh: 1 } } : void 0
       );
       const payload = unwrap(res);
+      if (revision !== loginRevision) return state.value;
       const parsed = parseJavdbAuthPayload(payload);
       state.value = parsed;
       if (fresh) {
@@ -653,6 +660,7 @@ function createJavdbAuthChecker(getApi, toast) {
       }
       return parsed;
     } catch (err) {
+      if (revision !== loginRevision) return state.value;
       const msg = errorText(err);
       const next = {
         status: "error",
@@ -669,21 +677,23 @@ function createJavdbAuthChecker(getApi, toast) {
       checking.value = false;
     }
   }
-  async function fetchCaptcha(proxy = "") {
+  async function fetchCaptcha(proxy = "", source) {
     if (captchaLoading.value) return false;
     const client = getApi();
     if (!client || typeof client.post !== "function") {
       captchaError.value = "宿主 api 不可用，无法获取验证码";
       return false;
     }
-    captchaLoading.value = true;
-    captchaError.value = "";
     clearCaptcha();
+    captchaLoading.value = true;
+    const revision = captchaRevision;
     try {
       const body = {};
+      if (source) body.source = source;
       const value = String(proxy ?? "").trim();
       if (value) body.proxy = value;
       const res = await client.post("plugin/javdb/captcha", body);
+      if (revision !== captchaRevision) return false;
       const payload = unwrap(res);
       const src = payload && typeof payload === "object" ? payload : {};
       const image = String(src.image ?? "").trim();
@@ -693,25 +703,34 @@ function createJavdbAuthChecker(getApi, toast) {
         return false;
       }
       const ttl = Number(src.expiresIn ?? src.expires_in ?? 0);
+      if (source && (src.source ?? "app") !== source) {
+        captchaError.value = "验证码来源与登录方式不一致，请刷新插件后重试。";
+        return false;
+      }
       webCaptcha.value = src.source === "web";
       captchaKey.value = key;
       captchaImage.value = image;
       captchaExpiresAt.value = Date.now() + (Number.isFinite(ttl) && ttl > 0 ? ttl : 300) * 1e3;
       return true;
     } catch (err) {
-      captchaError.value = `取验证码失败：${errorText(err)}`;
+      if (revision === captchaRevision) captchaError.value = `取验证码失败：${errorText(err)}`;
       return false;
     } finally {
       captchaLoading.value = false;
     }
   }
   function clearCaptcha() {
+    captchaRevision++;
+    captchaError.value = "";
     webCaptcha.value = false;
     captchaKey.value = "";
     captchaImage.value = "";
     captchaExpiresAt.value = 0;
   }
   function applySuccess(src, fallback) {
+    loginRevision++;
+    clearCaptcha();
+    resetRanksAfterLogin();
     const checkedNum = Number(src.checked_at);
     state.value = {
       status: "valid",
@@ -731,10 +750,10 @@ function createJavdbAuthChecker(getApi, toast) {
     const text = message || detail || fallback;
     const reason = String(src.reason ?? "").trim();
     loginError.value = text;
-    if (state.value.status === "valid") return { ok: false, reason, message: text };
+    if (state.value.status !== "unknown") return { ok: false, reason, message: text };
     const failed = ["upgrade_required", "timeout", "network", "protocol", "web_denied", "rate_limited", "write_failed"].includes(reason);
     state.value = {
-      status: state.value.status === "unavailable" ? "unavailable" : failed ? "error" : "invalid",
+      status: failed ? "error" : "invalid",
       reason,
       loggedIn: false,
       javdbReady: state.value.javdbReady,
@@ -895,21 +914,21 @@ const _hoisted_18$1 = {
   class: "text-caption text-medium-emphasis mt-2"
 };
 const _hoisted_19$1 = {
-  key: 4,
+  key: 2,
+  class: "text-caption text-medium-emphasis mt-2"
+};
+const _hoisted_20$1 = {
+  key: 5,
   class: "text-caption text-medium-emphasis"
 };
-const _hoisted_20$1 = { class: "avh-login__actions mt-3" };
-const _hoisted_21$1 = { class: "avh-login__actions mt-2" };
-const _hoisted_22$1 = {
+const _hoisted_21$1 = { class: "avh-login__actions mt-3" };
+const _hoisted_22$1 = { class: "avh-login__actions mt-2" };
+const _hoisted_23$1 = {
   key: 1,
   class: "avh-login__advanced mt-2"
 };
-const _hoisted_23$1 = { class: "avh-login__actions" };
-const _hoisted_24$1 = {
-  key: 2,
-  class: "text-caption text-medium-emphasis mt-1"
-};
-const {computed: computed$4,onBeforeUnmount: onBeforeUnmount$2,onMounted: onMounted$1,ref: ref$4} = await importShared('vue');
+const _hoisted_24$1 = { class: "avh-login__actions" };
+const {computed: computed$4,onBeforeUnmount: onBeforeUnmount$2,onMounted: onMounted$1,ref: ref$4,watch: watch$2} = await importShared('vue');
 const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   __name: "GeneralPanel",
   props: {
@@ -946,8 +965,13 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
     const showPassword = ref$4(false);
     const autoRelogin = ref$4(false);
     const captchaCode = ref$4("");
-    const cliMode = ref$4(false);
-    const cliHintOpen = ref$4(false);
+    const loginMode = ref$4("web");
+    const loginMethods = [
+      { title: "官网验证码", value: "web" },
+      { title: "App 验证码", value: "app" },
+      { title: "命令行登录（高级）", value: "cli" }
+    ];
+    const cliMode = computed$4(() => loginMode.value === "cli");
     const tokenOpen = ref$4(false);
     const tokenInput = ref$4("");
     const now = ref$4(Date.now());
@@ -964,7 +988,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       if (left <= 0) return "";
       const minutes = Math.floor(left / 60);
       const seconds = left % 60;
-      return `${minutes}:${String(seconds).padStart(2, "0")} 内有效`;
+      return `${minutes}:${String(seconds).padStart(2, "0")} 后需换图`;
     });
     const canSubmitLogin = computed$4(() => {
       if (authLoggingIn.value || !loginUser.value.trim() || !loginPassword.value) return false;
@@ -981,11 +1005,19 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       if (authLoggingIn.value || authCaptchaLoading.value) return;
       clearJavdbCaptcha();
       captchaCode.value = "";
-      await fetchJavdbCaptcha(String(props.config.proxy ?? "").trim());
+      if (loginMode.value !== "cli") await fetchJavdbCaptcha(String(props.config.proxy ?? "").trim(), loginMode.value);
     }
+    watch$2(loginMode, () => {
+      authLoginError.value = "";
+      void refreshCaptcha();
+    });
+    watch$2(() => props.config.proxy, () => {
+      clearJavdbCaptcha();
+      captchaCode.value = "";
+    });
     async function openLoginForm() {
       loginFormOpen.value = true;
-      if (!cliMode.value && !authCaptchaImage.value) await refreshCaptcha();
+      if (!cliMode.value && (!authCaptchaImage.value || captchaExpired.value)) await refreshCaptcha();
     }
     async function submitLogin() {
       if (authLoggingIn.value) return;
@@ -1022,7 +1054,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       if (!cliMode.value && res.reason !== "invalid_input" && res.reason !== "busy") {
         clearJavdbCaptcha();
         captchaCode.value = "";
-        if (["invalid_captcha", "bad_credentials", "login_failed"].includes(res.reason)) await refreshCaptcha();
+        if (["invalid_captcha", "session_expired", "bad_credentials", "login_failed"].includes(res.reason)) await refreshCaptcha();
       }
     }
     async function submitToken() {
@@ -1073,7 +1105,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       if (props.api && typeof props.api.get === "function") {
         void checkAuth(false).then((state) => {
           loginFormOpen.value = state.status !== "valid";
-          if (state.status === "invalid" || state.status === "unknown" || state.reason === "upgrade_required") void refreshCaptcha();
+          if (loginFormOpen.value && !authCaptchaImage.value) void refreshCaptcha();
         });
       }
     });
@@ -1094,6 +1126,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       const _component_v_chip = _resolveComponent$3("v-chip");
       const _component_v_btn = _resolveComponent$3("v-btn");
       const _component_v_alert = _resolveComponent$3("v-alert");
+      const _component_v_select = _resolveComponent$3("v-select");
       const _component_v_checkbox = _resolveComponent$3("v-checkbox");
       const _component_v_textarea = _resolveComponent$3("v-textarea");
       const _component_v_card_text = _resolveComponent$3("v-card-text");
@@ -1112,7 +1145,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
             ]),
             default: _withCtx$3(() => [
               _createVNode$3(_component_v_card_title, null, {
-                default: _withCtx$3(() => _cache[15] || (_cache[15] = [
+                default: _withCtx$3(() => _cache[14] || (_cache[14] = [
                   _createTextVNode$2("常规")
                 ])),
                 _: 1
@@ -1131,7 +1164,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                 class: "mb-2",
                 "onUpdate:modelValue": _cache[0] || (_cache[0] = (value) => patch("enabled", value === true))
               }, null, 8, ["model-value"]),
-              _cache[29] || (_cache[29] = _createElementVNode$3("p", { class: "text-caption text-medium-emphasis mb-4" }, " 关闭后定时与手动订阅检查均不执行，界面仍可正常浏览。 ", -1)),
+              _cache[26] || (_cache[26] = _createElementVNode$3("p", { class: "text-caption text-medium-emphasis mb-4" }, " 关闭后定时与手动订阅检查均不执行，界面仍可正常浏览。 ", -1)),
               _createVNode$3(_component_v_text_field, {
                 "model-value": props.config.proxy,
                 label: "javdb 代理地址",
@@ -1171,7 +1204,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
               _createElementVNode$3("div", _hoisted_1$3, [
                 _createElementVNode$3("div", _hoisted_2$3, [
                   _createElementVNode$3("div", _hoisted_3$2, [
-                    _cache[16] || (_cache[16] = _createElementVNode$3("span", { class: "text-subtitle-2" }, "JavDB 登录态", -1)),
+                    _cache[15] || (_cache[15] = _createElementVNode$3("span", { class: "text-subtitle-2" }, "JavDB 登录态", -1)),
                     _createVNode$3(_component_v_chip, {
                       color: authChipColor.value,
                       variant: "tonal",
@@ -1195,7 +1228,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                   loading: _unref$2(authChecking),
                   onClick: _cache[4] || (_cache[4] = ($event) => _unref$2(checkAuth)(true))
                 }, {
-                  default: _withCtx$3(() => _cache[17] || (_cache[17] = [
+                  default: _withCtx$3(() => _cache[16] || (_cache[16] = [
                     _createTextVNode$2("检测登录态")
                   ])),
                   _: 1
@@ -1209,14 +1242,14 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                 class: "text-caption mt-3"
               }, {
                 default: _withCtx$3(() => [
-                  _cache[18] || (_cache[18] = _createTextVNode$2(" 部分榜单和搜索需要登录。请在下方填写账号、密码和图片中的验证码。 ")),
+                  _cache[17] || (_cache[17] = _createTextVNode$2(" 部分榜单和搜索需要登录。请在下方填写账号、密码和图片中的验证码。 ")),
                   _unref$2(authState).detail ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_7$2, _toDisplayString$3(_unref$2(authState).detail), 1)) : _createCommentVNode$2("", true)
                 ]),
                 _: 1
               })) : _createCommentVNode$2("", true),
               _createElementVNode$3("div", _hoisted_8$2, [
                 _createElementVNode$3("div", _hoisted_9$2, [
-                  _cache[20] || (_cache[20] = _createElementVNode$3("span", { class: "text-subtitle-2" }, "登录 JavDB", -1)),
+                  _cache[19] || (_cache[19] = _createElementVNode$3("span", { class: "text-subtitle-2" }, "登录 JavDB", -1)),
                   _unref$2(authState).status === "valid" && !loginFormOpen.value ? (_openBlock$3(), _createBlock$3(_component_v_btn, {
                     key: 0,
                     variant: "text",
@@ -1224,22 +1257,23 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                     "prepend-icon": "mdi-account-switch-outline",
                     onClick: openLoginForm
                   }, {
-                    default: _withCtx$3(() => _cache[19] || (_cache[19] = [
+                    default: _withCtx$3(() => _cache[18] || (_cache[18] = [
                       _createTextVNode$2("切换 / 重新登录账号")
                     ])),
                     _: 1
                   })) : _createCommentVNode$2("", true)
                 ]),
                 loginFormVisible.value ? (_openBlock$3(), _createElementBlock$3(_Fragment$3, { key: 0 }, [
-                  _createVNode$3(_component_v_checkbox, {
-                    modelValue: cliMode.value,
-                    "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => cliMode.value = $event),
-                    label: "改走命令行登录（回退，常用场景用不到）",
+                  _createVNode$3(_component_v_select, {
+                    modelValue: loginMode.value,
+                    "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => loginMode.value = $event),
+                    items: loginMethods,
+                    label: "登录方式",
+                    variant: "outlined",
                     density: "compact",
                     "hide-details": "",
-                    color: "primary",
-                    class: "mt-1",
-                    disabled: _unref$2(authLoggingIn)
+                    class: "mt-2",
+                    disabled: _unref$2(authLoggingIn) || _unref$2(authCaptchaLoading)
                   }, null, 8, ["modelValue", "disabled"]),
                   !cliMode.value ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_10$1, [
                     _createElementVNode$3("div", _hoisted_11$1, [
@@ -1254,18 +1288,20 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                     ]),
                     _createElementVNode$3("div", _hoisted_14$1, [
                       _createVNode$3(_component_v_text_field, {
-                        modelValue: captchaCode.value,
-                        "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => captchaCode.value = $event),
+                        "model-value": captchaCode.value,
+                        "onUpdate:modelValue": _cache[6] || (_cache[6] = (value) => captchaCode.value = _unref$2(webCaptcha) ? _unref$2(webCaptchaText)(value || "") : value || ""),
                         label: "验证码",
                         placeholder: "请输入图片中的字符",
-                        maxlength: "8",
+                        maxlength: _unref$2(webCaptcha) ? 5 : 8,
+                        autocapitalize: "off",
+                        spellcheck: "false",
                         autocomplete: "off",
                         variant: "outlined",
                         density: "comfortable",
                         "prepend-inner-icon": "mdi-image-text",
-                        disabled: _unref$2(authLoggingIn),
+                        disabled: _unref$2(authLoggingIn) || !_unref$2(authCaptchaImage) || captchaExpired.value,
                         onKeyup: _withKeys$1(onLoginEnter, ["enter"])
-                      }, null, 8, ["modelValue", "disabled"]),
+                      }, null, 8, ["model-value", "maxlength", "disabled"]),
                       _createElementVNode$3("div", _hoisted_15$1, [
                         _createVNode$3(_component_v_btn, {
                           variant: "text",
@@ -1284,9 +1320,9 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                       ])
                     ])
                   ])) : _createCommentVNode$2("", true),
-                  _unref$2(webCaptcha) && !cliMode.value ? (_openBlock$3(), _createElementBlock$3("p", _hoisted_18$1, " 当前使用 JavDB 官网验证码。登录后仅保存网页会话，原有 App 登录文件保持不变。 ")) : _createCommentVNode$2("", true),
+                  loginMode.value === "web" ? (_openBlock$3(), _createElementBlock$3("p", _hoisted_18$1, " 登录后使用官网账号读取榜单、搜索和详情。仅保存网页会话，保留原 App 登录文件。 ")) : cliMode.value ? (_openBlock$3(), _createElementBlock$3("p", _hoisted_19$1, " 命令行登录不支持在此填写验证码。App 要求升级时请选择官网验证码。 ")) : _createCommentVNode$2("", true),
                   _unref$2(authCaptchaError) && !cliMode.value ? (_openBlock$3(), _createBlock$3(_component_v_alert, {
-                    key: 2,
+                    key: 3,
                     type: "warning",
                     variant: "tonal",
                     density: "compact",
@@ -1325,8 +1361,8 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                     "onClick:appendInner": _cache[9] || (_cache[9] = ($event) => showPassword.value = !showPassword.value),
                     onKeyup: _withKeys$1(onLoginEnter, ["enter"])
                   }, null, 8, ["modelValue", "append-inner-icon", "type", "disabled"]),
-                  !_unref$2(webCaptcha) || cliMode.value ? (_openBlock$3(), _createBlock$3(_component_v_checkbox, {
-                    key: 3,
+                  loginMode.value !== "web" ? (_openBlock$3(), _createBlock$3(_component_v_checkbox, {
+                    key: 4,
                     modelValue: autoRelogin.value,
                     "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => autoRelogin.value = $event),
                     label: "Token 过期时自动重登（开启 javdb-cli auto_relogin）",
@@ -1336,8 +1372,8 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                     class: "mt-1",
                     disabled: _unref$2(authLoggingIn)
                   }, null, 8, ["modelValue", "disabled"])) : _createCommentVNode$2("", true),
-                  !_unref$2(webCaptcha) || cliMode.value ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_19$1, " 默认关闭。需要验证码时，请手动登录。 ")) : _createCommentVNode$2("", true),
-                  _createElementVNode$3("div", _hoisted_20$1, [
+                  loginMode.value !== "web" ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_20$1, " 默认关闭。需要验证码时，请手动登录。 ")) : _createCommentVNode$2("", true),
+                  _createElementVNode$3("div", _hoisted_21$1, [
                     _createVNode$3(_component_v_btn, {
                       color: "primary",
                       variant: "flat",
@@ -1346,7 +1382,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                       disabled: !canSubmitLogin.value,
                       onClick: submitLogin
                     }, {
-                      default: _withCtx$3(() => _cache[21] || (_cache[21] = [
+                      default: _withCtx$3(() => _cache[20] || (_cache[20] = [
                         _createTextVNode$2("登录 JavDB")
                       ])),
                       _: 1
@@ -1357,15 +1393,15 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                       size: "small",
                       onClick: _cache[11] || (_cache[11] = ($event) => loginFormOpen.value = false)
                     }, {
-                      default: _withCtx$3(() => _cache[22] || (_cache[22] = [
+                      default: _withCtx$3(() => _cache[21] || (_cache[21] = [
                         _createTextVNode$2("收起")
                       ])),
                       _: 1
                     })) : _createCommentVNode$2("", true)
                   ]),
-                  _cache[23] || (_cache[23] = _createElementVNode$3("div", { class: "text-caption text-medium-emphasis mt-2" }, " 密码仅用于所选登录流程。App 登录使用 javdb-cli 凭据文件，网页登录不保存密码。 ", -1)),
+                  _cache[22] || (_cache[22] = _createElementVNode$3("div", { class: "text-caption text-medium-emphasis mt-2" }, " 密码仅用于所选登录流程。App 登录使用 javdb-cli 凭据文件，网页登录不保存密码。 ", -1)),
                   _unref$2(authLoginError) ? (_openBlock$3(), _createBlock$3(_component_v_alert, {
-                    key: 5,
+                    key: 6,
                     type: "error",
                     variant: "tonal",
                     density: "compact",
@@ -1377,34 +1413,23 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                     _: 1
                   })) : _createCommentVNode$2("", true)
                 ], 64)) : _createCommentVNode$2("", true),
-                _createElementVNode$3("div", _hoisted_21$1, [
+                _createElementVNode$3("div", _hoisted_22$1, [
                   _createVNode$3(_component_v_btn, {
                     variant: "text",
                     size: "x-small",
                     "prepend-icon": tokenOpen.value ? "mdi-chevron-up" : "mdi-chevron-down",
                     onClick: _cache[12] || (_cache[12] = ($event) => tokenOpen.value = !tokenOpen.value)
                   }, {
-                    default: _withCtx$3(() => _cache[24] || (_cache[24] = [
+                    default: _withCtx$3(() => _cache[23] || (_cache[23] = [
                       _createTextVNode$2("高级：粘贴 token 导入")
-                    ])),
-                    _: 1
-                  }, 8, ["prepend-icon"]),
-                  _createVNode$3(_component_v_btn, {
-                    variant: "text",
-                    size: "x-small",
-                    "prepend-icon": cliHintOpen.value ? "mdi-chevron-up" : "mdi-chevron-down",
-                    onClick: _cache[13] || (_cache[13] = ($event) => cliHintOpen.value = !cliHintOpen.value)
-                  }, {
-                    default: _withCtx$3(() => _cache[25] || (_cache[25] = [
-                      _createTextVNode$2("命令行登录（兜底）")
                     ])),
                     _: 1
                   }, 8, ["prepend-icon"])
                 ]),
-                tokenOpen.value ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_22$1, [
+                tokenOpen.value ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_23$1, [
                   _createVNode$3(_component_v_textarea, {
                     modelValue: tokenInput.value,
-                    "onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => tokenInput.value = $event),
+                    "onUpdate:modelValue": _cache[13] || (_cache[13] = ($event) => tokenInput.value = $event),
                     label: "JavDB token",
                     placeholder: "粘贴 auth.json 里的 token（JWT）",
                     rows: "2",
@@ -1413,7 +1438,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                     density: "comfortable",
                     disabled: _unref$2(authLoggingIn)
                   }, null, 8, ["modelValue", "disabled"]),
-                  _createElementVNode$3("div", _hoisted_23$1, [
+                  _createElementVNode$3("div", _hoisted_24$1, [
                     _createVNode$3(_component_v_btn, {
                       size: "small",
                       variant: "flat",
@@ -1422,23 +1447,18 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                       disabled: !tokenInput.value.trim(),
                       onClick: submitToken
                     }, {
-                      default: _withCtx$3(() => _cache[26] || (_cache[26] = [
+                      default: _withCtx$3(() => _cache[24] || (_cache[24] = [
                         _createTextVNode$2("导入 token")
                       ])),
                       _: 1
                     }, 8, ["loading", "disabled"])
                   ]),
-                  _cache[27] || (_cache[27] = _createElementVNode$3("div", { class: "text-caption text-medium-emphasis mt-1" }, [
+                  _cache[25] || (_cache[25] = _createElementVNode$3("div", { class: "text-caption text-medium-emphasis mt-1" }, [
                     _createTextVNode$2(" 一般用不到。导入后会立刻跑一次 "),
                     _createElementVNode$3("code", null, "javdb auth check"),
                     _createTextVNode$2(" 复核，失败会把登录态还原成导入前的样子。 ")
                   ], -1))
-                ])) : _createCommentVNode$2("", true),
-                cliHintOpen.value ? (_openBlock$3(), _createElementBlock$3("div", _hoisted_24$1, _cache[28] || (_cache[28] = [
-                  _createTextVNode$2(" 命令行登录使用 "),
-                  _createElementVNode$3("code", null, "javdb auth login", -1),
-                  _createTextVNode$2("，不会使用上方的验证码。App 接口要求升级时请使用官网验证码。 ")
-                ]))) : _createCommentVNode$2("", true)
+                ])) : _createCommentVNode$2("", true)
               ])
             ]),
             _: 1
@@ -1450,7 +1470,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   }
 });
 
-const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-c4736059"]]);
+const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-7009c9f9"]]);
 
 const {defineComponent:_defineComponent$2} = await importShared('vue');
 
@@ -1516,27 +1536,33 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
     const visibleMovies = computed$3(
       () => hideSeen.value ? movies.value.filter((mv) => !isSeenOrOwned(mv)) : movies.value
     );
-    const inflight = /* @__PURE__ */ new Set();
+    const inflight = ref$3(/* @__PURE__ */ new Map());
     const retrying = ref$3(false);
     const reloading = ref$3(false);
     async function loadRank(p, k, force) {
       const key = `rank:${p}:${k}`;
       if (!force && rankCache.has(key)) return;
-      if (inflight.has(key)) return;
-      inflight.add(key);
+      const revision = rankRevision.value;
+      if (inflight.value.get(key) === revision) return;
+      inflight.value.set(key, revision);
+      const failed = (message) => {
+        if (!rankCache.get(key)?.data) rankCache.set(key, { error: message });
+        t.warning(force ? "重新抓取失败" : "榜单抓取失败");
+        t.info(message);
+      };
       try {
-        const res = await fetchRank(p, k);
+        const res = await fetchRank(p, k, force);
+        if (revision !== rankRevision.value) return;
         if (!res.ok) {
-          rankCache.set(key, { error: res.message || "抓取失败，请稍后重试" });
-          t.warning("榜单抓取失败");
-          t.info(res.message || "抓取失败，请稍后重试");
+          failed(res.message || "抓取失败，请稍后重试");
           return;
         }
         rankCache.set(key, { error: "", data: res.movies });
+        if (force) t.success(`榜单已更新，共 ${res.movies.length} 条`);
       } catch (err) {
-        rankCache.set(key, { error: `抓取失败，请稍后重试（${errorText(err)}）` });
+        if (revision === rankRevision.value) failed(`抓取失败，请稍后重试（${errorText(err)}）`);
       } finally {
-        inflight.delete(key);
+        if (inflight.value.get(key) === revision) inflight.value.delete(key);
       }
     }
     function transportMessage(err) {
@@ -1544,12 +1570,12 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
       if (status) return `请求失败（HTTP ${status}）`;
       return `网络请求失败：${errorText(err)}`;
     }
-    async function fetchRank(p, k) {
+    async function fetchRank(p, k, fresh) {
       const api = props.api;
       if (!api || typeof api.get !== "function") return { ok: false, message: "宿主请求器不可用" };
       let raw;
       try {
-        raw = await api.get("plugin/rankings", { params: { period: p, kind: k } });
+        raw = await api.get("plugin/rankings", { params: { period: p, kind: k, ...fresh ? { fresh: 1 } : {} } });
       } catch (err) {
         return { ok: false, message: transportMessage(err) };
       }
@@ -1557,7 +1583,8 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
       if (payload && typeof payload === "object" && payload.success === false) {
         return { ok: false, message: String(payload.message || payload.detail || "") };
       }
-      const list = Array.isArray(payload?.movies) ? payload.movies : Array.isArray(payload?.data?.movies) ? payload.data.movies : [];
+      const list = Array.isArray(payload?.movies) ? payload.movies : Array.isArray(payload?.data?.movies) ? payload.data.movies : null;
+      if (!list) return { ok: false, message: "服务端没有返回有效榜单" };
       return { ok: true, movies: list };
     }
     async function ensureRank() {
@@ -1569,20 +1596,9 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
       reloading.value = true;
       const p = period.value;
       const k = kind.value;
-      const key = `rank:${p}:${k}`;
       try {
-        rankCache.delete(key);
-        t.info("javdb-cli");
         t.info("正在重新抓取榜单…");
         await loadRank(p, k, true);
-        const done = rankCache.get(key);
-        if (done && !done.error) {
-          t.success("榜单已更新");
-          t.info(`${(done.data || []).length} 条`);
-        } else {
-          t.warning("重新抓取失败");
-          t.info(done && done.error || "");
-        }
       } finally {
         reloading.value = false;
       }
@@ -1614,6 +1630,9 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
       prefetchDetail(props.api, movie.number, movie.id);
     }
     watch$1([booted, bootError, rankKey], () => void ensureRank(), { immediate: true });
+    watch$1(rankRevision, () => {
+      if (booted.value && !bootError.value) void loadRank(period.value, kind.value, true);
+    });
     watch$1(movies, (list) => prefetchCards(props.api, list), { immediate: true });
     return (_ctx, _cache) => {
       const _component_v_btn = _resolveComponent$2("v-btn");
@@ -1665,7 +1684,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
               variant: "outlined",
               size: "small",
               loading: reloading.value,
-              disabled: reloading.value,
+              disabled: reloading.value || inflight.value.has(rankKey.value),
               onClick: reloadRank
             }, {
               default: _withCtx$2(() => _cache[2] || (_cache[2] = [
@@ -1715,7 +1734,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
   }
 });
 
-const DiscoverView = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-832f766e"]]);
+const DiscoverView = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-ddf5c54f"]]);
 
 const {defineComponent:_defineComponent$1} = await importShared('vue');
 
@@ -2625,11 +2644,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-Bpim-fmZ.js'),true?__vite__mapDeps([20,1,21,22,23,24,6,25,26,27,28,29,30,31,32,33,34,5,35,36,37,38,39,40,41]):void 0,import.meta.url));
     const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-B-DDkXXs.js'),true?__vite__mapDeps([42,1,29,6,30,5,43,44,2,3,45,46]):void 0,import.meta.url));
     const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-C8-uT-0S.js'),true?__vite__mapDeps([47,1,48,24,6,25,49,38,50,40,51,29,30,52,5,53,43,45,54]):void 0,import.meta.url));
-    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-BPjzkEf1.js'),true?__vite__mapDeps([55,1,29,6,30,24,25,31,32,5,43,36,56,57,38,58,37,59,60,53,39,50,40,49,52,61]):void 0,import.meta.url));
+    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-CmGTGbyk.js'),true?__vite__mapDeps([55,1,29,6,30,24,25,31,32,5,43,36,56,57,38,58,37,59,60,53,39,50,40,49,52,61]):void 0,import.meta.url));
     const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-Cd7gg06b.js'),true?__vite__mapDeps([62,1,29,6,30,31,32,63,22,24,25,50,40,64,33,34,37,38,5,65,36,57,39,53,66]):void 0,import.meta.url));
     const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-gYwQTomh.js'),true?__vite__mapDeps([67,1,48,24,6,25,49,38,50,40,51,29,30,31,32,52,5,44,45,56,43,68,69]):void 0,import.meta.url));
     const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-B4RS2RXw.js'),true?__vite__mapDeps([70,71,1,6,31,32,72,27,22,28,29,30,33,34,24,25,49,38,52,5,56,40,36,43,60,73]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-CFBcfOs7.js'),true?__vite__mapDeps([74,1,29,6,30,31,32,24,25,75,5,23,65,52,35,50,37,38,59,56,53,58,60,57,36,40,43,76]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-Dwwj8-iG.js'),true?__vite__mapDeps([74,1,29,6,30,31,32,24,25,75,5,23,65,52,35,50,37,38,59,56,53,58,60,57,36,40,43,76]):void 0,import.meta.url));
     const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-CSTR_Ofk.js'),true?__vite__mapDeps([77,1,29,6,30,24,25,75,43,11,45,78]):void 0,import.meta.url));
     const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-Bb0rWzhI.js'),true?__vite__mapDeps([79,1,21,22,23,24,6,25,26,29,30,31,32,5,40,36,80]):void 0,import.meta.url));
     const props = __props;

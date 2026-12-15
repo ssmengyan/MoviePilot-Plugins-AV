@@ -7,8 +7,8 @@
  * 数据归属：宿主配置，点「保存修改」时走 `emit('save', config)`。
  */
 import { enterWithoutComposition } from '../../composables/ime'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { createJavdbAuthChecker } from '../../composables/javdbAuth'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { createJavdbAuthChecker, webCaptchaText } from '../../composables/javdbAuth'
 import { epochSecondsToMs, formatMoment, type HostConfigDraft } from '../../composables/settingsModel'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 
@@ -59,10 +59,13 @@ const showPassword = ref(false)
 const autoRelogin = ref(false)
 /** 用户看图填的验证码。 */
 const captchaCode = ref('')
-/** 命令行回退分支：服务端若回退或上游支持验证码时用它。 */
-const cliMode = ref(false)
-/** 命令行兵底说明的折叠状态（默认收起）。 */
-const cliHintOpen = ref(false)
+const loginMode = ref<'web' | 'app' | 'cli'>('web')
+const loginMethods = [
+  { title: '官网验证码', value: 'web' },
+  { title: 'App 验证码', value: 'app' },
+  { title: '命令行登录（高级）', value: 'cli' },
+]
+const cliMode = computed(() => loginMode.value === 'cli')
 /** 「高级：粘贴 token 导入」折叠区。 */
 const tokenOpen = ref(false)
 const tokenInput = ref('')
@@ -85,7 +88,7 @@ const captchaCountdown = computed(() => {
   if (left <= 0) return ''
   const minutes = Math.floor(left / 60)
   const seconds = left % 60
-  return `${minutes}:${String(seconds).padStart(2, '0')} 内有效`
+  return `${minutes}:${String(seconds).padStart(2, '0')} 后需换图`
 })
 
 const canSubmitLogin = computed(() => {
@@ -109,13 +112,24 @@ async function refreshCaptcha(): Promise<void> {
   if (authLoggingIn.value || authCaptchaLoading.value) return
   clearJavdbCaptcha()
   captchaCode.value = ''
-  await fetchJavdbCaptcha(String(props.config.proxy ?? '').trim())
+  if (loginMode.value !== 'cli') await fetchJavdbCaptcha(String(props.config.proxy ?? '').trim(), loginMode.value)
 }
+
+watch(loginMode, () => {
+  authLoginError.value = ''
+  void refreshCaptcha()
+})
+
+watch(() => props.config.proxy, () => {
+  // 取图和登录必须走同一代理。输入代理时不逐字发请求。
+  clearJavdbCaptcha()
+  captchaCode.value = ''
+})
 
 /** 展开账号表单（已登录时的「切换账号」入口）：顺手取一张新图。 */
 async function openLoginForm(): Promise<void> {
   loginFormOpen.value = true
-  if (!cliMode.value && !authCaptchaImage.value) await refreshCaptcha()
+  if (!cliMode.value && (!authCaptchaImage.value || captchaExpired.value)) await refreshCaptcha()
 }
 
 async function submitLogin(): Promise<void> {
@@ -157,7 +171,7 @@ async function submitLogin(): Promise<void> {
   if (!cliMode.value && res.reason !== 'invalid_input' && res.reason !== 'busy') {
     clearJavdbCaptcha()
     captchaCode.value = ''
-    if (['invalid_captcha', 'bad_credentials', 'login_failed'].includes(res.reason)) await refreshCaptcha()
+    if (['invalid_captcha', 'session_expired', 'bad_credentials', 'login_failed'].includes(res.reason)) await refreshCaptcha()
   }
 }
 
@@ -220,8 +234,7 @@ onMounted(() => {
     void checkAuth(false).then(state => {
       // 已登录时把表单收起：用户平时只需看一个 chip，需要换账号时再展开
       loginFormOpen.value = state.status !== 'valid'
-      // 未登录或 App 要求升级时，直接取一张可用的验证码。
-      if (state.status === 'invalid' || state.status === 'unknown' || state.reason === 'upgrade_required') void refreshCaptcha()
+      if (loginFormOpen.value && !authCaptchaImage.value) void refreshCaptcha()
     })
   }
 })
@@ -351,14 +364,15 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
         </div>
 
         <template v-if="loginFormVisible">
-          <v-checkbox
-            v-model="cliMode"
-            label="改走命令行登录（回退，常用场景用不到）"
+          <v-select
+            v-model="loginMode"
+            :items="loginMethods"
+            label="登录方式"
+            variant="outlined"
             density="compact"
             hide-details
-            color="primary"
-            class="mt-1"
-            :disabled="authLoggingIn"
+            class="mt-2"
+            :disabled="authLoggingIn || authCaptchaLoading"
           />
 
           <!-- 图片与登录请求必须使用同一条登录流程。 -->
@@ -378,15 +392,18 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             </div>
             <div class="avh-captcha__side">
               <v-text-field
-                v-model="captchaCode"
+                :model-value="captchaCode"
+                @update:model-value="(value: string | null) => captchaCode = webCaptcha ? webCaptchaText(value || '') : value || ''"
                 label="验证码"
                 placeholder="请输入图片中的字符"
-                maxlength="8"
+                :maxlength="webCaptcha ? 5 : 8"
+                autocapitalize="off"
+                spellcheck="false"
                 autocomplete="off"
                 variant="outlined"
                 density="comfortable"
                 prepend-inner-icon="mdi-image-text"
-                :disabled="authLoggingIn"
+                :disabled="authLoggingIn || !authCaptchaImage || captchaExpired"
                 @keyup.enter="onLoginEnter"
               />
               <div class="avh-login__actions">
@@ -403,8 +420,11 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
               </div>
             </div>
           </div>
-          <p v-if="webCaptcha && !cliMode" class="text-caption text-medium-emphasis mt-2">
-            当前使用 JavDB 官网验证码。登录后仅保存网页会话，原有 App 登录文件保持不变。
+          <p v-if="loginMode === 'web'" class="text-caption text-medium-emphasis mt-2">
+            登录后使用官网账号读取榜单、搜索和详情。仅保存网页会话，保留原 App 登录文件。
+          </p>
+          <p v-else-if="cliMode" class="text-caption text-medium-emphasis mt-2">
+            命令行登录不支持在此填写验证码。App 要求升级时请选择官网验证码。
           </p>
           <v-alert
             v-if="authCaptchaError && !cliMode"
@@ -441,7 +461,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             @keyup.enter="onLoginEnter"
           />
           <v-checkbox
-            v-if="!webCaptcha || cliMode"
+            v-if="loginMode !== 'web'"
             v-model="autoRelogin"
             label="Token 过期时自动重登（开启 javdb-cli auto_relogin）"
             density="compact"
@@ -450,7 +470,7 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             class="mt-1"
             :disabled="authLoggingIn"
           />
-          <div v-if="!webCaptcha || cliMode" class="text-caption text-medium-emphasis">
+          <div v-if="loginMode !== 'web'" class="text-caption text-medium-emphasis">
             默认关闭。需要验证码时，请手动登录。
           </div>
           <div class="avh-login__actions mt-3">
@@ -488,12 +508,6 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
             :prepend-icon="tokenOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
             @click="tokenOpen = !tokenOpen"
           >高级：粘贴 token 导入</v-btn>
-          <v-btn
-            variant="text"
-            size="x-small"
-            :prepend-icon="cliHintOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-            @click="cliHintOpen = !cliHintOpen"
-          >命令行登录（兜底）</v-btn>
         </div>
 
         <div v-if="tokenOpen" class="avh-login__advanced mt-2">
@@ -522,9 +536,6 @@ function patch<K extends keyof HostConfigDraft>(key: K, value: HostConfigDraft[K
           </div>
         </div>
 
-        <div v-if="cliHintOpen" class="text-caption text-medium-emphasis mt-1">
-          命令行登录使用 <code>javdb auth login</code>，不会使用上方的验证码。App 接口要求升级时请使用官网验证码。
-        </div>
       </div>
     </v-card-text>
   </v-card>

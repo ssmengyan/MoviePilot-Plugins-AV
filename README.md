@@ -5,7 +5,7 @@
 番号发现、PT 广场、订阅、选种洗版与入库联动的一体化插件
 
 [![MoviePilot](https://img.shields.io/badge/MoviePilot-v3.x-4c6ef5?style=flat-square)](https://github.com/jxxghp/MoviePilot)
-[![Plugin Version](https://img.shields.io/badge/plugin-1.1.10-7048e8?style=flat-square)](package.v3.json)
+[![Plugin Version](https://img.shields.io/badge/plugin-1.1.11-7048e8?style=flat-square)](package.v3.json)
 [![Release](https://img.shields.io/github/v/release/ssmengyan/MoviePilot-Plugins-AV?style=flat-square&label=release)](https://github.com/ssmengyan/MoviePilot-Plugins-AV/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3da639?style=flat-square)](LICENSE)
 
@@ -72,9 +72,9 @@ https://github.com/ssmengyan/MoviePilot-Plugins-AV
 5. **洗版与 AI 破解**：按需打开「AI 破解（LTX）优先」与洗版策略。
 
 > [!TIP]
-> JavDB 优先使用 javdb-cli 的 App 登录态。请持久化 `~/.javdb-cli/`。如果 App 接口返回 `UpgradeRequired`，插件会使用 JavDB 官网获取榜单和验证码。进入「设置 → 常规 → 登录 JavDB」，根据页面提示手动填写官网验证码。部分分类和搜索需要有效的网页会话及相应访问权限。
+> 在「设置 → 常规 → 登录 JavDB」选择「官网验证码」，填写自己的账号、密码和图中字符。官网取图与登录不依赖 javdb-cli。登录成功后点击「检测登录态」可以复核当前会话。在「发现榜单」点击「重新抓取」可跳过 6 小时缓存。部分分类和搜索需要官网账号具备相应权限。
 >
-> 官网登录成功后，插件在数据目录的 `sessions/javdb-web.json` 中保存账号和会话 Cookie，供后续官网请求使用。该文件属于敏感凭据，请勿上传或分享。官网登录不会保存密码或替换 App 的 `auth.json`。官网与 App 分别验证登录状态。出现“检测失败”时，请保留原登录文件。
+> 每个插件数据目录共用一个当前登录账号。官网登录通过复核后，插件在 `sessions/javdb-web.json` 保存账号和会话 Cookie，不保存网页密码。请持久化数据目录，勿上传或分享凭据文件。使用 App 的用户还需持久化 `~/.javdb-cli/`。已登录官网时，检测与读取均沿用该会话，直至成功切换到 App。原 App 的 `auth.json` 保留。遇到 `UpgradeRequired` 可直接选择官网验证码。
 
 ## 许可与免责声明
 
