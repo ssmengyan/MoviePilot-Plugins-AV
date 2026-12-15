@@ -976,6 +976,9 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
     const tokenInput = ref$4("");
     const now = ref$4(Date.now());
     let ticker = null;
+    watch$2(authCaptchaExpiresAt, () => {
+      now.value = Date.now();
+    }, { flush: "sync" });
     const captchaRemaining = computed$4(() => {
       const left = authCaptchaExpiresAt.value - now.value;
       return left > 0 ? Math.ceil(left / 1e3) : 0;
@@ -1021,6 +1024,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
     }
     async function submitLogin() {
       if (authLoggingIn.value) return;
+      now.value = Date.now();
       if (!loginUser.value.trim() || !loginPassword.value) {
         authLoginError.value = "请填写账号和密码";
         return;
@@ -1470,7 +1474,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   }
 });
 
-const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-7009c9f9"]]);
+const GeneralPanel = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-9524fbd8"]]);
 
 const {defineComponent:_defineComponent$2} = await importShared('vue');
 

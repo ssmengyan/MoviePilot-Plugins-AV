@@ -73,6 +73,9 @@ const tokenInput = ref('')
 const now = ref(Date.now())
 let ticker: ReturnType<typeof setInterval> | null = null
 
+// 取图可能在两次计时之间完成，立即校准，避免新图多显示一秒。
+watch(authCaptchaExpiresAt, () => { now.value = Date.now() }, { flush: 'sync' })
+
 const captchaRemaining = computed(() => {
   const left = authCaptchaExpiresAt.value - now.value
   return left > 0 ? Math.ceil(left / 1000) : 0
@@ -134,6 +137,8 @@ async function openLoginForm(): Promise<void> {
 
 async function submitLogin(): Promise<void> {
   if (authLoggingIn.value) return
+  // 后台标签页的计时器可能被暂停，提交前按当前时间复核。
+  now.value = Date.now()
   if (!loginUser.value.trim() || !loginPassword.value) {
     authLoginError.value = '请填写账号和密码'
     return
