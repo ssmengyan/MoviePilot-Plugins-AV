@@ -14,6 +14,7 @@
  * 不需要宿主托管的复杂表单；宿主弹窗只留给「确认」这种简单场景（见 useHostDialogs）。
  */
 import { computed, onMounted, ref } from 'vue'
+import SitePickerDialog from './SitePickerDialog.vue'
 import {
   BT_SOURCE_MAPPING_KEYS,
   blankBtSource,
@@ -389,47 +390,12 @@ onMounted(() => {
 
 /* ---------- 选择站点弹窗 ---------- */
 const pickOpen = ref(false)
-const pickQuery = ref('')
-const pickDraft = ref<string[]>([])
-
-const filteredOptions = computed(() => {
-  const keyword = pickQuery.value.trim().toLowerCase()
-  const list = props.options.filter(item => item.name)
-  if (!keyword) return list
-  return list.filter(item =>
-    `${item.name} ${item.adapter || ''} ${item.adapterLabel || ''}`.toLowerCase().includes(keyword),
-  )
-})
-
-function openPick(): void {
-  pickDraft.value = [...props.sites]
-  pickQuery.value = ''
-  pickOpen.value = true
-}
-
-function pickToggle(name: string): void {
-  const index = pickDraft.value.indexOf(name)
-  if (index >= 0) pickDraft.value.splice(index, 1)
-  else pickDraft.value.push(name)
-}
-
-function pickAll(): void {
-  // 只对「当前筛选出来的」做全选，方便先筛再选。
-  const names = filteredOptions.value.map(item => item.name)
-  pickDraft.value = Array.from(new Set([...pickDraft.value, ...names]))
-}
-
-function pickNone(): void {
-  const names = new Set(filteredOptions.value.map(item => item.name))
-  pickDraft.value = pickDraft.value.filter(name => !names.has(name))
-}
-
-function pickConfirm(): void {
-  // 顺序按站点清单排，免得勾选顺序影响存库内容。
-  const order = new Map(props.options.map((item, index) => [item.name, index]))
-  emit('update:sites', [...pickDraft.value].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)))
-  pickOpen.value = false
-}
+const pickerOptions = computed(() => props.options.filter(site => site.name).map(site => ({
+  id: site.name,
+  name: site.name,
+  description: site.adapterLabel || site.adapter,
+  searchText: site.adapter,
+})))
 
 /* ---------- 优先站点弹窗 ---------- */
 
@@ -492,7 +458,7 @@ function prefConfirm(): void {
             variant="tonal"
             prepend-icon="mdi-checkbox-multiple-marked-outline"
             class="mb-2"
-            @click="openPick"
+            @click="pickOpen = true"
           >选择站点</v-btn>
           <v-btn
             color="primary"
@@ -879,59 +845,13 @@ function prefConfirm(): void {
     </v-card>
   </v-dialog>
 
-  <!-- 选择站点 -->
-  <v-dialog v-model="pickOpen" max-width="640" scrollable attach="body">
-    <v-card>
-      <v-card-title class="d-flex align-center">
-        <v-icon icon="mdi-checkbox-multiple-marked-outline" color="primary" class="me-2" />
-        选择站点
-      </v-card-title>
-      <v-card-subtitle>不勾任何站点 = 搜索全部已配置站点（{{ props.options.length }} 个）</v-card-subtitle>
-      <v-card-text>
-        <v-text-field
-          v-model="pickQuery"
-          label="按名字筛选"
-          prepend-inner-icon="mdi-magnify"
-          variant="outlined"
-          density="compact"
-          clearable
-          hide-details
-          class="mb-3"
-        />
-        <div class="d-flex align-center mb-2">
-          <v-btn size="small" variant="text" @click="pickAll">全选（当前筛选）</v-btn>
-          <v-btn size="small" variant="text" @click="pickNone">全不选（当前筛选）</v-btn>
-          <v-spacer />
-          <span class="text-caption text-medium-emphasis">已选 {{ pickDraft.length }}</span>
-        </div>
-        <v-divider class="mb-1" />
-        <div class="avh-list">
-          <v-checkbox
-            v-for="item in filteredOptions"
-            :key="item.name"
-            :model-value="pickDraft.includes(item.name)"
-            :label="item.name"
-            density="compact"
-            hide-details
-            color="primary"
-            @update:model-value="() => pickToggle(item.name)"
-          >
-            <template #append>
-              <span class="text-caption text-medium-emphasis">{{ item.adapterLabel || item.adapter || '' }}</span>
-            </template>
-          </v-checkbox>
-          <div v-if="!filteredOptions.length" class="text-caption text-medium-emphasis pa-2">
-            没有匹配的站点。
-          </div>
-        </div>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn variant="text" @click="pickOpen = false">取消</v-btn>
-        <v-btn color="primary" variant="flat" @click="pickConfirm">确定</v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <SitePickerDialog
+    v-model="pickOpen"
+    :options="pickerOptions"
+    :selected="props.sites"
+    :hint="`不勾任何站点 = 搜索全部已配置站点（${props.options.length} 个）`"
+    @confirm="emit('update:sites', $event)"
+  />
 
   <!-- 优先站点（勾选 + 上下移排序） -->
   <v-dialog v-model="prefOpen" max-width="640" scrollable attach="body">

@@ -36,6 +36,7 @@ import type { OpenMoviePayload } from '../composables/detailSeed'
 // 统一走 `definePluginAsync`：带加载占位、错误提示与「重试」出口，分包加载失败不会
 // 静默渲染成空白（裸 `defineAsyncComponent` 会把失败态缓存到会话结束，见该文件说明）。
 const SitesPanel = definePluginAsync(() => import('./settings/SitesPanel.vue'))
+const SubtitlesPanel = definePluginAsync(() => import('./settings/SubtitlesPanel.vue'))
 const RulePanel = definePluginAsync(() => import('./settings/RulePanel.vue'))
 const NotifyPanel = definePluginAsync(() => import('./settings/NotifyPanel.vue'))
 const LibraryPanel = definePluginAsync(() => import('./settings/LibraryPanel.vue'))
@@ -48,6 +49,7 @@ const TasksView = definePluginAsync(() => import('./views/TasksView.vue'))
 const DownloadsView = definePluginAsync(() => import('./views/DownloadsView.vue'))
 const LibraryView = definePluginAsync(() => import('./views/LibraryView.vue'))
 const SiteSearchView = definePluginAsync(() => import('./views/SiteSearchView.vue'))
+const SubtitleSearchView = definePluginAsync(() => import('./views/SubtitleSearchView.vue'))
 const PtSquareView = definePluginAsync(() => import('./views/PtSquareView.vue'))
 
 const DetailDrawer = definePluginAsync(() => import('./detail/DetailDrawer.vue'))
@@ -101,6 +103,7 @@ const DATA_SECTIONS: SectionItem[] = [
   // 与「下载历史」分工明确：这一栏答"库里有什么"，那一栏答"插件下过什么"。
   { key: 'library', title: '已入库的番号', icon: 'mdi-library-shelves' },
   { key: 'sitesearch', title: '站点搜索', icon: 'mdi-magnify' },
+  { key: 'subtitles', title: '字幕搜索', icon: 'mdi-subtitles-outline' },
 ]
 
 const pluginId = computed(() => props.pluginId || props.sourcePluginId || '')
@@ -119,6 +122,7 @@ const NATIVE_VIEWS: Record<string, Component> = {
   discover: DiscoverView,
   ptsquare: PtSquareView,
   sitesearch: SiteSearchView,
+  subtitles: SubtitleSearchView,
   downloads: DownloadsView,
   library: LibraryView,
   tasks: TasksView,
@@ -156,6 +160,8 @@ const contentEl = ref<HTMLElement | null>(null)
  */
 const siteSearchVisited = ref(section.value === 'sitesearch')
 const siteSearchRequest = ref<MovieSiteSearch | null>(null)
+const subtitleSearchVisited = ref(false)
+const subtitleSearchRequest = ref<MovieSiteSearch | null>(null)
 
 watch(section, (next, prev) => {
   if (!prev || prev === next) return
@@ -166,6 +172,7 @@ watch(section, (next, prev) => {
 /** 第一次切到「站点搜索」时把视图挂上，之后一直保活（`v-show` 只切显隐）。 */
 watch(section, value => {
   if (value === 'sitesearch') siteSearchVisited.value = true
+  if (value === 'subtitles') subtitleSearchVisited.value = true
 }, { flush: 'sync' })
 /**
  * 设置窗口开合。
@@ -574,6 +581,18 @@ function consumeSiteSearch(): void {
   siteSearchRequest.value = null
 }
 
+function openSubtitleSearchFromDetail(movie: MovieSiteSearch): void {
+  drawerState.dockDrawer('manual')
+  searchOpen.value = false
+  notifyOpen.value = false
+  subtitleSearchRequest.value = movie
+  section.value = 'subtitles'
+}
+
+function consumeSubtitleSearch(): void {
+  subtitleSearchRequest.value = null
+}
+
 /**
  * 停靠侧签是否展示（抽屉收起、右缘留一颗「影片详情」）。
  *
@@ -754,6 +773,11 @@ async function clearNotices(): Promise<void> {
 
 function closePanel(): void {
   emit('close')
+}
+
+function openSubtitleSettings(): void {
+  openSettings()
+  settingsSection.value = 'subtitles'
 }
 
 /**
@@ -1218,9 +1242,22 @@ onBeforeUnmount(() => {
           @open-actor="openActorFromOverlay"
         />
 
+        <SubtitleSearchView
+          v-if="subtitleSearchVisited && framePluginId"
+          v-show="section === 'subtitles'"
+          :api="currentApi()"
+          :toast="injectedToast"
+          :search-request="subtitleSearchRequest"
+          :plugin-id="framePluginId"
+          :active="section === 'subtitles' && !settingsOpen"
+          @search-consumed="consumeSubtitleSearch"
+          @settings="openSubtitleSettings"
+          @open-movie="onOpenMovie"
+        />
+
         <component
           :is="nativeView"
-          v-if="nativeView && framePluginId && section !== 'sitesearch'"
+          v-if="nativeView && framePluginId && section !== 'sitesearch' && section !== 'subtitles'"
           :key="section === 'actors' ? `actors:${actorNonce}` : section"
           :store="store"
           :plugin-id="framePluginId"
@@ -1373,6 +1410,14 @@ onBeforeUnmount(() => {
               @update:pref-sites="(value: string[]) => patchRule({ prefSites: value })"
             />
 
+            <SubtitlesPanel
+              v-else-if="settingsSection === 'subtitles'"
+              :api="currentApi()"
+              :config="hostConfig"
+              :disabled="!hostLoaded || draftSaving"
+              @patch="(patch: Partial<typeof hostConfig>) => Object.assign(hostConfig, patch)"
+            />
+
             <RulePanel
               v-else-if="settingsSection === 'rule' && ruleView"
               :rule="ruleView"
@@ -1491,6 +1536,7 @@ onBeforeUnmount(() => {
       @open-actor="openActorFromDetail"
       @refresh-side="refreshRuntime(true)"
       @site-search="openSiteSearchFromDetail"
+      @subtitle-search="openSubtitleSearchFromDetail"
     />
 
     <SearchDialog

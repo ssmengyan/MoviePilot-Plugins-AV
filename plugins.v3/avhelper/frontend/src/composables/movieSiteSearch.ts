@@ -15,6 +15,8 @@ export interface MovieSiteSearch {
   thumb?: string
 }
 
+export const MOVIE_SEARCH_PLACEHOLDER = '番号或关键词（如 MIDV-946）…'
+
 /** 规则里参与「同条件结果复用」判据的关键字段（改动任一字段都该重搜）。 */
 const RULE_KEY_FIELDS = [
   'res',

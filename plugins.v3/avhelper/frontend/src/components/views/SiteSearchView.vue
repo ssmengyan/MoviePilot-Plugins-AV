@@ -33,7 +33,7 @@ import type { SearchTask, SiteOption } from '../../composables/storeTypes'
 import { enterWithoutComposition } from '../../composables/ime'
 import { duplicateConfirmMessage, shouldConfirmDuplicate } from '../../composables/filmMemory'
 import { useHostConfirm } from '../../composables/useHostDialogs'
-import { siteSearchResultKey, type MovieSiteSearch } from '../../composables/movieSiteSearch'
+import { MOVIE_SEARCH_PLACEHOLDER, siteSearchResultKey, type MovieSiteSearch } from '../../composables/movieSiteSearch'
 import type { CandDownloadPayload } from '../../composables/candKey'
 
 const props = withDefaults(
@@ -382,7 +382,7 @@ function onScopeClick(): void {
       <v-text-field
         v-model="keyword"
         class="avh-sitesearch__input"
-        placeholder="番号或关键词（如 MIDV-946）…"
+        :placeholder="MOVIE_SEARCH_PLACEHOLDER"
         autocomplete="off"
         density="compact"
         variant="outlined"

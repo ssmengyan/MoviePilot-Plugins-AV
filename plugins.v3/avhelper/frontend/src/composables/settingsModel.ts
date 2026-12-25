@@ -6,6 +6,7 @@
  * 归一逻辑只能有一份，否则两边会各自解释字段。
  */
 import { POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN } from './settingsPolicy'
+import { normalizeExternalSubtitleSources, type ExternalSubtitleSource } from './subtitleOptions'
 
 /** 后端 `POST/GET /rule` 的规则对象（字段名照抄后端，不许改名）。 */
 export interface RuleState {
@@ -412,6 +413,9 @@ export interface HostConfigDraft {
   img_rate_limit: string
   /** `/img` 的全局同时回源上限（默认 8）。归一在 `toImgConcurrencyText()`，后端 `imgproxy.concurrency_of()`。 */
   img_concurrency: string
+  subtitle_mp_sites: string[]
+  subtitle_external_sources: ExternalSubtitleSource[]
+  subtitle_languages: string[]
 }
 
 /** `/bootstrap` 里用得到的字段（`cacheSize*` 与 `check` 是后端正在补的，取不到就 `—`）。 */
@@ -725,8 +729,17 @@ export function sameHost(a: HostConfigDraft | null, b: HostConfigDraft | null): 
     a.media_library_filter === b.media_library_filter &&
     a.cache_max_gb === b.cache_max_gb &&
     a.img_rate_limit === b.img_rate_limit &&
-    a.img_concurrency === b.img_concurrency
+    a.img_concurrency === b.img_concurrency &&
+    sameValue(a.subtitle_mp_sites, b.subtitle_mp_sites) &&
+    sameValue(a.subtitle_external_sources, b.subtitle_external_sources) &&
+    sameValue(a.subtitle_languages, b.subtitle_languages)
   )
+}
+
+function configSelection(value: unknown, defaults: string[]): string[] {
+  return Array.isArray(value)
+    ? [...new Set(value.filter((item): item is string => typeof item === 'string' && !!item))]
+    : defaults
 }
 
 /**
@@ -751,6 +764,9 @@ export function normalizeHostConfig(raw: unknown): HostConfigDraft {
     // 否则草稿初始化/hydrate/读回对账三处都拿不到这两个字段（合并时补上）。
     img_rate_limit: toImgRateText(src.img_rate_limit),
     img_concurrency: toImgConcurrencyText(src.img_concurrency),
+    subtitle_mp_sites: configSelection(src.subtitle_mp_sites, []).filter(id => /^mp:[1-9]\d*$/.test(id)),
+    subtitle_external_sources: normalizeExternalSubtitleSources(src.subtitle_external_sources, src.subtitle_sites),
+    subtitle_languages: configSelection(src.subtitle_languages, ['zh-CN', 'zh-TW']),
   }
 }
 

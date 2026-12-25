@@ -1,0 +1,66 @@
+"""Shared subtitle metadata and file handling for tracker and JSON sources."""
+
+import base64
+import re
+from email.message import Message
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
+
+MAX_DOWNLOAD = 16 * 1024 * 1024
+LANGUAGE_CODES = {
+    "zh-CN": ("zh-cn", "zh-hans", "chs", "sc", "简体中文", "简体", "简中", "简"),
+    "zh-TW": ("zh-tw", "zh-hant", "cht", "tc", "繁體中文", "繁体中文", "繁體", "繁体", "繁中", "繁"),
+    "zh": ("zh", "zho", "chi", "cn", "chinese", "中文"),
+    "en": ("en", "eng", "english", "英文", "英语"),
+    "ja": ("ja", "jpn", "japanese", "日文", "日语"),
+    "ko": ("ko", "kor", "korean", "韩文", "韓文", "韩语"),
+}
+FILE_TYPES = {".srt", ".ass", ".ssa", ".vtt", ".sub", ".smi", ".sup", ".idx"}
+ARCHIVES = {".zip": (b"PK\x03\x04",), ".rar": (b"Rar!\x1a\x07",), ".7z": (b"7z\xbc\xaf\x27\x1c",)}
+
+
+class SubtitleError(ValueError):
+    """A search or download problem safe to display in the plugin."""
+
+
+def language_code(value) -> str:
+    text = str(value or "").strip().lower().replace("_", "-")
+    return next((code for code, aliases in LANGUAGE_CODES.items() if text in aliases), "und")
+
+
+def language_allowed(code: str, languages: list[str]) -> bool:
+    return not languages or code in languages or (code == "zh" and any(
+        language in languages for language in ("zh-CN", "zh-TW")
+    ))
+
+
+def upload_time(value) -> str:
+    text = str(value or "")
+    return text if re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}", text) else ""
+
+
+def subtitle_filename(filename: str, disposition: str, url: str, title: str, content: bytes) -> str:
+    message = Message()
+    message["Content-Disposition"] = disposition
+    for name in (filename, message.get_filename() or "", unquote(urlsplit(url).path.rsplit("/", 1)[-1])):
+        name = PurePosixPath(name.replace("\\", "/")).name
+        suffix = PurePosixPath(name).suffix.lower()
+        if suffix in FILE_TYPES or suffix in ARCHIVES:
+            break
+    else:
+        suffix = next((ext for ext, magic in ARCHIVES.items() if content.startswith(magic)), ".srt" if b"-->" in content else "")
+        name = title[:120] + suffix
+    sample = content[:512]
+    if sample.startswith((b"\xff\xfe", b"\xfe\xff")):
+        sample = sample.decode("utf-16", errors="ignore").encode("utf-8")
+    markup = sample.lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    if (not suffix or markup.startswith((b"<!doctype", b"<html", b"<head", b"<body", b"{"))
+            or suffix in ARCHIVES and not content.startswith(ARCHIVES[suffix])
+            or suffix == ".srt" and b"-->" not in content and "-->".encode("utf-16-le") not in content
+            and "-->".encode("utf-16-be") not in content):
+        raise SubtitleError("站点没有返回有效的字幕文件。")
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
+
+
+def browser_file(filename: str, content: bytes) -> dict:
+    return {"filename": filename, "content": base64.b64encode(content).decode("ascii")}

@@ -31,10 +31,11 @@ function makeApi(overrides: Partial<PluginApi> = {}): PluginApi {
 }
 
 describe('settings panels & unified dirty state', () => {
-  it('SETTINGS_SECTIONS 与 DIRTY_GROUPS 收口为 7 栏，无 scrape/actor 残留', () => {
+  it('SETTINGS_SECTIONS 与 DIRTY_GROUPS 包含字幕设置，无 scrape/actor 残留', () => {
     expect(SETTINGS_SECTIONS.map(item => item.key)).toEqual([
       'general',
       'sites',
+      'subtitles',
       'rule',
       'notify',
       'library',
@@ -49,8 +50,32 @@ describe('settings panels & unified dirty state', () => {
       'rule',
       'runtime',
       'sites',
+      'subtitles',
     ])
     expect(DIRTY_GROUPS.notify).toBe('notify')
+    expect(DIRTY_GROUPS.subtitles).toBe('host')
+  })
+
+  it('迁移旧字幕站点设置并保存 PT 站点、外部来源和多选语言', async () => {
+    const onSaveHost = vi.fn()
+    const draft = useSettingsDraft({
+      api: makeApi(),
+      initialConfig: { enabled: true, subtitle_sites: [] },
+      onSaveHost,
+    })
+    await draft.load()
+    expect(draft.hostConfig.subtitle_external_sources).toEqual([{ type: 'subtitlecat', enabled: false }])
+    expect(draft.hostConfig.subtitle_mp_sites).toEqual([])
+    expect(draft.hostConfig.subtitle_languages).toEqual(['zh-CN', 'zh-TW'])
+    draft.hostConfig.subtitle_mp_sites = ['mp:42']
+    draft.hostConfig.subtitle_external_sources = []
+    draft.hostConfig.subtitle_languages = ['ja', 'en']
+    expect(draft.sectionDirty('subtitles')).toBe(true)
+    expect(await draft.save()).toBe(true)
+    expect(onSaveHost).toHaveBeenCalledWith(expect.objectContaining({
+      subtitle_mp_sites: ['mp:42'], subtitle_external_sources: [], subtitle_languages: ['ja', 'en'],
+    }))
+    expect(draft.sectionDirty('subtitles')).toBe(false)
   })
 
   it('notify 草稿纳入统一 dirty 与 sectionDirty，回退修改后自动消除脏标记', async () => {

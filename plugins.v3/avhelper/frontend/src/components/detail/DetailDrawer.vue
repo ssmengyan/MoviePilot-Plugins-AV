@@ -138,6 +138,7 @@ const emit = defineEmits<{
   (event: 'refreshSide'): void
   /** 标题栏「站点搜索」：把当前影片交给壳，由壳切到「站点搜索」栏并带上这次的目标编号。 */
   (event: 'siteSearch', movie: MovieSiteSearch): void
+  (event: 'subtitleSearch', movie: MovieSiteSearch): void
 }>()
 
 /**
@@ -1718,6 +1719,15 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
         aria-label="站点搜索"
         @click="searchSites"
       >站点搜索</v-btn>
+      <v-btn
+        v-if="activeNumber"
+        icon="mdi-subtitles-outline"
+        variant="text"
+        size="small"
+        title="搜索这个番号的字幕"
+        aria-label="字幕搜索"
+        @click="emit('subtitleSearch', { number: activeNumber, thumb: coverSrc })"
+      />
       <v-btn
         v-if="activeNumber"
         icon="mdi-refresh"

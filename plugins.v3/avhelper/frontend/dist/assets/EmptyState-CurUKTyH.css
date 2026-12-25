@@ -1,0 +1,23 @@
+
+/* 首行给出当前状态，后续说明降低一档。 */
+.avh-empty[data-v-c9b0b38c] {
+  padding: clamp(32px, 8vh, 80px) 20px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 2;
+  color: var(--avh-muted);
+}
+.avh-empty__text[data-v-c9b0b38c] > :first-child {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.86);
+}
+.avh-empty__hint[data-v-c9b0b38c] {
+  font-size: 12px;
+  line-height: 1.8;
+}
+.avh-empty__slot[data-v-c9b0b38c] {
+  margin-top: 12px;
+  line-height: 1.5;
+}

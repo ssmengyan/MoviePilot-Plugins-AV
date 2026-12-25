@@ -30,7 +30,7 @@ from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
 from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, javdbweb, notify, paths, projection,
-               ptsquare, recipevault, scoring)
+               ptsquare, recipevault, scoring, subtitles)
 from .client import (JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask,
                      reset as reset_javdb_state)
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
@@ -222,6 +222,7 @@ class AVHelper(_PluginBase):
 
     _enabled = False
     _proxy = DEFAULT_PROXY
+    _subtitle_config = subtitles.settings({})
     _javdb_bin = ""
     _data_root = ""
     #: `data_root` 配置被拒收时的原因（空串 = 配置可用）；`init_plugin()` 写日志 + 发通知
@@ -277,6 +278,7 @@ class AVHelper(_PluginBase):
         self._cache_max_gb = paths.DEFAULT_CACHE_MAX_GB
         self._img_rate_limit = None
         self._img_concurrency = None
+        self._subtitle_config = subtitles.settings(config or {})
         if config:
             self._enabled = bool(config.get("enabled"))
             self._proxy = str(config.get("proxy") or "")
@@ -728,6 +730,10 @@ class AVHelper(_PluginBase):
         return form, {
             "enabled": self._enabled,
             "proxy": self._proxy,
+            "subtitle_sites": self._subtitle_config["sites"],
+            "subtitle_mp_sites": self._subtitle_config["moviePilotSites"],
+            "subtitle_external_sources": self._subtitle_config["externalSources"],
+            "subtitle_languages": self._subtitle_config["languages"],
             "javdb_bin": self._javdb_bin,
             "data_root": self._data_root,
             "emby_host": self._emby_host,
@@ -913,6 +919,34 @@ class AVHelper(_PluginBase):
                 "methods": ["GET"],
                 "auth": "bear",
                 "summary": "任务与下载队列",
+            },
+            {
+                "path": "/subtitles/options",
+                "endpoint": self.api_subtitles_options,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "字幕搜索站点及语言选项",
+            },
+            {
+                "path": "/subtitles/search",
+                "endpoint": self.api_subtitles_search,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "按番号或关键词搜索字幕",
+            },
+            {
+                "path": "/subtitles/continue",
+                "endpoint": self.api_subtitles_continue,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "继续检查字幕搜索结果",
+            },
+            {
+                "path": "/subtitles/download",
+                "endpoint": self.api_subtitles_download,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "下载字幕文件",
             },
             {
                 "path": "/tasks/search",
@@ -2802,6 +2836,42 @@ class AVHelper(_PluginBase):
             await asyncio.to_thread(self.store.kv_set, GLOBAL_RULE_KEY, rule)
             return {"success": True, "rule": self.global_rule(), "message": "默认规则已保存"}
         return {"success": True, "rule": self.global_rule()}
+
+    async def api_subtitles_options(self) -> Dict[str, Any]:
+        return {"success": True, "data": await asyncio.to_thread(subtitles.options, self._subtitle_config)}
+
+    async def api_subtitles_search(self, number: str = "", sites: Optional[str] = None) -> Dict[str, Any]:
+        try:
+            data = await subtitles.search_all(
+                number, self._subtitle_config,
+                requested=sites.split(",") if sites is not None else None, proxy=self._proxy,
+            )
+        except subtitles.SubtitleError as exc:
+            return {"success": False, "message": str(exc)}
+        return {"success": True, "data": data}
+
+    async def api_subtitles_continue(self, request: Request) -> Dict[str, Any]:
+        payload = await self._json_body(request)
+        try:
+            data = await asyncio.to_thread(
+                subtitles.continue_search, payload.get("site"), payload.get("cursor"),
+                self._subtitle_config, proxy=self._proxy,
+            )
+        except subtitles.SubtitleError as exc:
+            return {"success": False, "message": str(exc)}
+        return {"success": True, "data": data}
+
+    async def api_subtitles_download(self, request: Request) -> Dict[str, Any]:
+        payload = await self._json_body(request)
+        path = payload.get("path")
+        try:
+            data = await asyncio.to_thread(
+                subtitles.download, payload.get("site", "subtitlecat"),
+                path if isinstance(path, str) else "", self._subtitle_config, proxy=self._proxy,
+            )
+        except subtitles.SubtitleError as exc:
+            return {"success": False, "message": str(exc)}
+        return {"success": True, "data": data}
 
     async def api_task_search(self, request: Request) -> Dict[str, Any]:
         """按番号/关键词搜索站点并打分。"""
