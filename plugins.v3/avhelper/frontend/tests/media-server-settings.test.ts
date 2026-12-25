@@ -41,6 +41,9 @@ function draftOf(overrides: Partial<HostConfigDraft> = {}): HostConfigDraft {
     cache_max_gb: '1',
     img_rate_limit: '20',
     img_concurrency: '8',
+    subtitle_mp_sites: [],
+    subtitle_external_sources: [{ type: 'subtitlecat', enabled: true }],
+    subtitle_languages: ['zh-CN', 'zh-TW'],
     ...overrides,
   }
 }

@@ -1,0 +1,10 @@
+
+.avh-async-loading[data-v-80893a08] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}

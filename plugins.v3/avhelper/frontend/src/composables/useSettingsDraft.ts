@@ -494,6 +494,9 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       // 同理：`/img` 的两道闸也存「真正生效的那个数」，否则 GET 回来是空串，界面看不出当前口径。
       img_rate_limit: toImgRateText(str(from.img_rate_limit).trim()),
       img_concurrency: toImgConcurrencyText(str(from.img_concurrency).trim()),
+      subtitle_mp_sites: [...from.subtitle_mp_sites],
+      subtitle_external_sources: from.subtitle_external_sources.map(source => ({ ...source })),
+      subtitle_languages: [...from.subtitle_languages],
     }
   }
 

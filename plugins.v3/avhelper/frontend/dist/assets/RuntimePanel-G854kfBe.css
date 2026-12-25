@@ -1,0 +1,17 @@
+
+.avh-panel[data-v-66e9042c] {
+  margin-bottom: 12px;
+}
+.avh-cache[data-v-66e9042c] {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.avh-cache-actions[data-v-66e9042c] {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin-left: auto;
+}
