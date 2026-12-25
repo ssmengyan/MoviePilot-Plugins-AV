@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _sfc_main$1 } from './SitePickerDialog.vue_vue_type_script_setup_true_lang-S8R9qOga.js';
-import { l as loadSubtitleOptions } from './subtitleOptions-CA2_oGI1.js';
+import { v as validateSubtitleSearchUrl, l as loadSubtitleOptions } from './subtitleOptions-D9wcboiX.js';
 import { e as errorText } from './usePluginApi-BrvGqySZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
@@ -60,6 +60,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const fieldPaths = ref({ ...defaultPaths });
     const optionalFieldGroup = ref();
     const customError = ref("");
+    const searchUrlError = ref("");
+    const validatingUrl = ref(false);
     const nativeSites = computed(() => options.value?.moviePilotSiteOptions ?? []);
     const selectedNative = computed(() => props.config.subtitle_mp_sites.filter(
       (id) => nativeSites.value.some((site) => site.id === id)
@@ -94,6 +96,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       };
       fieldPaths.value = { ...defaultPaths };
       customError.value = "";
+      searchUrlError.value = "";
       try {
         const saved = JSON.parse(source?.fields?.trim() || "{}");
         for (const field of mappingFields) {
@@ -106,20 +109,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (optionalFieldGroup.value) optionalFieldGroup.value.open = false;
       customOpen.value = true;
     }
-    function saveCustom() {
+    async function saveCustom() {
+      if (validatingUrl.value || props.disabled) return;
+      customError.value = "";
+      searchUrlError.value = "";
       const name = custom.value.name.trim();
-      const searchUrl = custom.value.searchUrl.trim();
       const existing = custom.value.type;
       if (!name || name.length > 80 || !existing && props.config.subtitle_external_sources.length >= 24) {
         customError.value = "填写 1 到 80 个字符的名称，最多可配置 24 个外部源。";
-        return;
-      }
-      try {
-        const marker = "avh-number-placeholder";
-        const url = new URL(searchUrl.replaceAll("{number}", marker));
-        if (url.protocol !== "https:" || url.port && url.port !== "443" || !url.hostname.includes(".") || url.username || url.password || url.hash || searchUrl.length > 1500 || !searchUrl.includes("{number}") || !(url.pathname + url.search).includes(marker) || /[\s\\]/.test(searchUrl)) throw new Error();
-      } catch {
-        customError.value = "填写 HTTPS 搜索接口，并在路径或查询参数中加入 {number}。";
         return;
       }
       const mapping = {};
@@ -143,6 +140,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         customError.value = "字段映射太长，请缩短字段路径。";
         return;
       }
+      let searchUrl;
+      validatingUrl.value = true;
+      try {
+        searchUrl = await validateSubtitleSearchUrl(props.api, custom.value.searchUrl);
+      } catch (error2) {
+        searchUrlError.value = errorText(error2);
+        return;
+      } finally {
+        validatingUrl.value = false;
+      }
+      if (!customOpen.value || props.disabled) return;
       const type = existing || "json-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
       const enabled = props.config.subtitle_external_sources.find((source2) => source2.type === type)?.enabled ?? true;
       const source = { type, enabled, name, searchUrl, fields };
@@ -196,7 +204,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               variant: "text",
               onClick: load
             }, {
-              default: _withCtx(() => _cache[9] || (_cache[9] = [
+              default: _withCtx(() => _cache[10] || (_cache[10] = [
                 _createTextVNode("重试")
               ])),
               _: 1
@@ -217,7 +225,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     color: "primary",
                     class: "me-2"
                   }),
-                  _cache[10] || (_cache[10] = _createTextVNode(" MoviePilot 字幕站点 "))
+                  _cache[11] || (_cache[11] = _createTextVNode(" MoviePilot 字幕站点 "))
                 ]),
                 _: 1
               }),
@@ -230,7 +238,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     disabled: _ctx.disabled || !nativeSites.value.length && !_ctx.config.subtitle_mp_sites.length,
                     onClick: _cache[0] || (_cache[0] = ($event) => pickOpen.value = true)
                   }, {
-                    default: _withCtx(() => _cache[11] || (_cache[11] = [
+                    default: _withCtx(() => _cache[12] || (_cache[12] = [
                       _createTextVNode("选择站点")
                     ])),
                     _: 1
@@ -261,7 +269,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     color: "primary",
                     class: "me-2"
                   }),
-                  _cache[12] || (_cache[12] = _createTextVNode(" 外部字幕源 "))
+                  _cache[13] || (_cache[13] = _createTextVNode(" 外部字幕源 "))
                 ]),
                 _: 1
               }),
@@ -312,7 +320,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 ]),
                 _: 1
               })) : (_openBlock(), _createBlock(_component_v_card_text, { key: 1 }, {
-                default: _withCtx(() => _cache[13] || (_cache[13] = [
+                default: _withCtx(() => _cache[14] || (_cache[14] = [
                   _createTextVNode("未添加外部字幕源。")
                 ])),
                 _: 1
@@ -327,7 +335,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         slim: false,
                         disabled: _ctx.disabled
                       }), {
-                        default: _withCtx(() => _cache[14] || (_cache[14] = [
+                        default: _withCtx(() => _cache[15] || (_cache[15] = [
                           _createTextVNode(" 添加源 ")
                         ])),
                         _: 2
@@ -363,13 +371,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           }),
           _createVNode(_component_v_dialog, {
             modelValue: customOpen.value,
-            "onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => customOpen.value = $event),
+            "onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => customOpen.value = $event),
+            persistent: validatingUrl.value,
             "max-width": "640",
             scrollable: "",
             attach: "body"
           }, {
             default: _withCtx(() => [
               _createVNode(_component_v_form, {
+                disabled: validatingUrl.value || _ctx.disabled,
                 onSubmit: _withModifiers(saveCustom, ["prevent"])
               }, {
                 default: _withCtx(() => [
@@ -391,21 +401,25 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           _createElementVNode("div", _hoisted_6, [
                             _createVNode(_component_v_text_field, {
                               modelValue: custom.value.searchUrl,
-                              "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => custom.value.searchUrl = $event),
+                              "onUpdate:modelValue": [
+                                _cache[5] || (_cache[5] = ($event) => custom.value.searchUrl = $event),
+                                _cache[6] || (_cache[6] = ($event) => searchUrlError.value = "")
+                              ],
                               label: "搜索接口",
                               placeholder: urlExample,
                               variant: "outlined",
                               density: "comfortable",
-                              "hide-details": "",
+                              "hide-details": !searchUrlError.value,
+                              "error-messages": searchUrlError.value,
                               "aria-describedby": "subtitle-source-url-hint"
-                            }, null, 8, ["modelValue"]),
-                            _cache[15] || (_cache[15] = _createElementVNode("p", {
+                            }, null, 8, ["modelValue", "hide-details", "error-messages"]),
+                            _cache[16] || (_cache[16] = _createElementVNode("p", {
                               id: "subtitle-source-url-hint",
                               class: "custom-source-form__hint text-caption text-medium-emphasis"
                             }, " 用 {number} 代入搜索词。接口返回 JSON，下载地址与接口同域。 ", -1))
                           ]),
                           _createElementVNode("section", _hoisted_7, [
-                            _cache[18] || (_cache[18] = _createElementVNode("div", { class: "custom-source-form__intro" }, [
+                            _cache[19] || (_cache[19] = _createElementVNode("div", { class: "custom-source-form__intro" }, [
                               _createElementVNode("h3", {
                                 id: "subtitle-source-fields-title",
                                 class: "text-subtitle-2"
@@ -437,9 +451,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               ref: optionalFieldGroup,
                               class: "custom-source-form__optional"
                             }, [
-                              _cache[17] || (_cache[17] = _createElementVNode("summary", { class: "text-subtitle-2 custom-source-form__summary" }, "可选字段", -1)),
+                              _cache[18] || (_cache[18] = _createElementVNode("summary", { class: "text-subtitle-2 custom-source-form__summary" }, "可选字段", -1)),
                               _createElementVNode("div", _hoisted_9, [
-                                _cache[16] || (_cache[16] = _createElementVNode("p", {
+                                _cache[17] || (_cache[17] = _createElementVNode("p", {
                                   id: "subtitle-source-optional-hint",
                                   class: "custom-source-form__hint text-caption text-medium-emphasis"
                                 }, " 接口没有对应字段时，可以留空。 ", -1)),
@@ -478,24 +492,26 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         default: _withCtx(() => [
                           _createVNode(_component_v_btn, {
                             variant: "text",
-                            onClick: _cache[6] || (_cache[6] = ($event) => customOpen.value = false)
+                            disabled: validatingUrl.value,
+                            onClick: _cache[7] || (_cache[7] = ($event) => customOpen.value = false)
                           }, {
-                            default: _withCtx(() => _cache[19] || (_cache[19] = [
+                            default: _withCtx(() => _cache[20] || (_cache[20] = [
                               _createTextVNode("取消")
                             ])),
                             _: 1
-                          }),
+                          }, 8, ["disabled"]),
                           _createVNode(_component_v_btn, {
                             type: "submit",
                             color: "primary",
                             variant: "flat",
-                            disabled: _ctx.disabled
+                            disabled: _ctx.disabled,
+                            loading: validatingUrl.value
                           }, {
-                            default: _withCtx(() => _cache[20] || (_cache[20] = [
+                            default: _withCtx(() => _cache[21] || (_cache[21] = [
                               _createTextVNode("确定")
                             ])),
                             _: 1
-                          }, 8, ["disabled"])
+                          }, 8, ["disabled", "loading"])
                         ]),
                         _: 1
                       })
@@ -504,14 +520,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }, 8, ["title"])
                 ]),
                 _: 1
-              })
+              }, 8, ["disabled"])
             ]),
             _: 1
-          }, 8, ["modelValue"]),
+          }, 8, ["modelValue", "persistent"]),
           _createVNode(_component_v_card, { variant: "outlined" }, {
             default: _withCtx(() => [
               _createVNode(_component_v_card_title, null, {
-                default: _withCtx(() => _cache[21] || (_cache[21] = [
+                default: _withCtx(() => _cache[22] || (_cache[22] = [
                   _createTextVNode("偏好语言")
                 ])),
                 _: 1
@@ -532,7 +548,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     density: "compact",
                     hint: "搜索只显示所选语言。清空后显示全部支持的语言。",
                     "persistent-hint": "",
-                    "onUpdate:modelValue": _cache[8] || (_cache[8] = (value) => emit("patch", { subtitle_languages: value }))
+                    "onUpdate:modelValue": _cache[9] || (_cache[9] = (value) => emit("patch", { subtitle_languages: value }))
                   }, null, 8, ["model-value", "items", "disabled"])
                 ]),
                 _: 1
@@ -546,6 +562,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SubtitlesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-10b94e81"]]);
+const SubtitlesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-610ef35b"]]);
 
 export { SubtitlesPanel as default };

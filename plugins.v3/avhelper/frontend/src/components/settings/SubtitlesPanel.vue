@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import SitePickerDialog from './SitePickerDialog.vue'
 import type { HostConfigDraft } from '../../composables/settingsModel'
-import { loadSubtitleOptions, type ExternalSubtitleSource, type SubtitleOptions } from '../../composables/subtitleOptions'
+import { loadSubtitleOptions, validateSubtitleSearchUrl, type ExternalSubtitleSource, type SubtitleOptions } from '../../composables/subtitleOptions'
 import { errorText, type PluginApi } from '../../composables/usePluginApi'
 
 type SubtitleConfig = Pick<HostConfigDraft, 'subtitle_mp_sites' | 'subtitle_external_sources' | 'subtitle_languages'>
@@ -31,6 +31,8 @@ const custom = ref({ type: '', name: '', searchUrl: '' })
 const fieldPaths = ref<Record<string, string>>({ ...defaultPaths })
 const optionalFieldGroup = ref<HTMLDetailsElement>()
 const customError = ref('')
+const searchUrlError = ref('')
+const validatingUrl = ref(false)
 const urlExample = 'https://example.com/subtitles?q={number}'
 const nativeSites = computed(() => options.value?.moviePilotSiteOptions ?? [])
 const selectedNative = computed(() => props.config.subtitle_mp_sites.filter(id =>
@@ -70,6 +72,7 @@ function editCustom(source?: ExternalSubtitleSource): void {
     searchUrl: source?.searchUrl ?? '' }
   fieldPaths.value = { ...defaultPaths }
   customError.value = ''
+  searchUrlError.value = ''
   try {
     const saved = JSON.parse(source?.fields?.trim() || '{}')
     for (const field of mappingFields) {
@@ -83,22 +86,14 @@ function editCustom(source?: ExternalSubtitleSource): void {
   customOpen.value = true
 }
 
-function saveCustom(): void {
+async function saveCustom(): Promise<void> {
+  if (validatingUrl.value || props.disabled) return
+  customError.value = ''
+  searchUrlError.value = ''
   const name = custom.value.name.trim()
-  const searchUrl = custom.value.searchUrl.trim()
   const existing = custom.value.type
   if (!name || name.length > 80 || (!existing && props.config.subtitle_external_sources.length >= 24)) {
     customError.value = '填写 1 到 80 个字符的名称，最多可配置 24 个外部源。'
-    return
-  }
-  try {
-    const marker = 'avh-number-placeholder'
-    const url = new URL(searchUrl.replaceAll('{number}', marker))
-    if (url.protocol !== 'https:' || (url.port && url.port !== '443') || !url.hostname.includes('.')
-      || url.username || url.password || url.hash || searchUrl.length > 1500 || !searchUrl.includes('{number}')
-      || !(url.pathname + url.search).includes(marker) || /[\s\\]/.test(searchUrl)) throw new Error()
-  } catch {
-    customError.value = '填写 HTTPS 搜索接口，并在路径或查询参数中加入 {number}。'
     return
   }
   const mapping: Record<string, string> = {}
@@ -122,6 +117,17 @@ function saveCustom(): void {
     customError.value = '字段映射太长，请缩短字段路径。'
     return
   }
+  let searchUrl: string
+  validatingUrl.value = true
+  try {
+    searchUrl = await validateSubtitleSearchUrl(props.api, custom.value.searchUrl)
+  } catch (error) {
+    searchUrlError.value = errorText(error)
+    return
+  } finally {
+    validatingUrl.value = false
+  }
+  if (!customOpen.value || props.disabled) return
   const type = existing || 'json-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), byte =>
     byte.toString(16).padStart(2, '0')).join('')
   const enabled = props.config.subtitle_external_sources.find(source => source.type === type)?.enabled ?? true
@@ -243,15 +249,16 @@ onMounted(load)
       </v-card-actions>
     </v-card>
 
-    <v-dialog v-model="customOpen" max-width="640" scrollable attach="body">
-      <v-form @submit.prevent="saveCustom">
+    <v-dialog v-model="customOpen" :persistent="validatingUrl" max-width="640" scrollable attach="body">
+      <v-form :disabled="validatingUrl || disabled" @submit.prevent="saveCustom">
         <v-card :title="custom.type ? '编辑字幕源' : '添加自定义字幕源'">
           <v-card-text class="custom-source-form">
             <v-text-field v-model="custom.name" label="名称" variant="outlined" maxlength="80"
               density="comfortable" hide-details />
             <div class="custom-source-form__field">
               <v-text-field v-model="custom.searchUrl" label="搜索接口" :placeholder="urlExample" variant="outlined"
-                density="comfortable" hide-details aria-describedby="subtitle-source-url-hint" />
+                density="comfortable" :hide-details="!searchUrlError" :error-messages="searchUrlError"
+                aria-describedby="subtitle-source-url-hint" @update:model-value="searchUrlError = ''" />
               <p id="subtitle-source-url-hint" class="custom-source-form__hint text-caption text-medium-emphasis">
                 用 {number} 代入搜索词。接口返回 JSON，下载地址与接口同域。
               </p>
@@ -288,8 +295,8 @@ onMounted(load)
             <v-alert v-if="customError" type="error" variant="tonal">{{ customError }}</v-alert>
           </v-card-text>
           <v-card-actions class="justify-end">
-            <v-btn variant="text" @click="customOpen = false">取消</v-btn>
-            <v-btn type="submit" color="primary" variant="flat" :disabled="disabled">确定</v-btn>
+            <v-btn variant="text" :disabled="validatingUrl" @click="customOpen = false">取消</v-btn>
+            <v-btn type="submit" color="primary" variant="flat" :disabled="disabled" :loading="validatingUrl">确定</v-btn>
           </v-card-actions>
         </v-card>
       </v-form>

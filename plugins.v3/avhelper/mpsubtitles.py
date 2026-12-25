@@ -11,12 +11,14 @@ from app.sdk.config import settings as host_settings
 from app.sdk.logging import logger
 from app.sdk.network import SitesHelper
 from lxml import etree, html
+from urllib3.exceptions import HTTPError
 
 from .projection import BoundedTTLCache
 from .sitesearch import ADAPTER_MTEAM, UA, detect_adapter, mteam_api_host
 from .subtitlecommon import (MAX_DOWNLOAD, SubtitleError, browser_file, language_allowed,
                              language_code, subtitle_filename, upload_time)
 from .subtitlequery import parse_query
+from .subtitlehttp import public_get
 
 TICKETS = BoundedTTLCache(maxsize=1024, ttl=600)
 MAX_RESULTS_PER_SITE = 30
@@ -83,21 +85,26 @@ def _search_nexus(number: str, site: dict, languages: list[str]) -> list:
         with requests.get(page, headers={"Cookie": site["cookie"], "User-Agent": site.get("ua") or UA},
                           proxies=getattr(host_settings, "PROXY", None) if site.get("proxy") else None,
                           allow_redirects=False, timeout=(5, 12), stream=True) as response:
-            if response.status_code != 200:
-                return []
+            status = response.status_code
+            if 300 <= status < 400:
+                raise SubtitleError(f"字幕页返回跳转（HTTP {status}），请检查 MoviePilot 中的站点地址和登录状态。")
+            if status in (401, 403):
+                raise SubtitleError(f"字幕页拒绝访问（HTTP {status}），请检查 MoviePilot 中的站点登录状态。")
+            if status != 200:
+                raise SubtitleError(f"字幕页请求失败（HTTP {status}）。")
             body = bytearray()
             for chunk in response.iter_content(64 * 1024):
                 body.extend(chunk)
                 if len(body) > 2 * 1024 * 1024:
-                    return []
+                    raise SubtitleError("字幕页超出大小限制。")
     except requests.RequestException as exc:
         raise SubtitleError(f"{site['name']}字幕页请求失败。") from exc
     if not body:
-        return []
+        raise SubtitleError("站点返回了空的字幕页。")
     try:
         tree = html.fromstring(bytes(body), parser=html.HTMLParser(encoding="utf-8"))
-    except etree.ParserError:
-        return []
+    except etree.ParserError as exc:
+        raise SubtitleError("无法读取站点字幕页。") from exc
     rows = []
     seen = set()
     for link in tree.xpath('//a[contains(@href,"downloadsubs.php")]'):
@@ -289,10 +296,13 @@ async def search(number: str, sites: dict, languages: list[str]) -> dict:
         group = page if getattr(row, "group_by_page", True) else ""
         candidate = candidates.setdefault((site_id, group or token), {
             "id": token, "site": site_id, "siteName": site["name"], "title": title,
-            "url": page, "languages": [], "uploadedAt": getattr(row, "uploaded_at", ""),
+            "url": page, "languages": [], "uploadedAt": "",
         })
-        if candidate["uploadedAt"] != getattr(row, "uploaded_at", ""):
-            candidate["uploadedAt"] = ""
+        if not candidate["uploadedAt"]:
+            candidate["uploadedAt"] = (
+                upload_time(getattr(row, "uploaded_at", None))
+                or upload_time(getattr(row, "pubdate", None))
+            )
         candidate["languages"].append(language)
     return {"number": number, "candidates": list(candidates.values()), "truncated": truncated, "errors": errors}
 
@@ -311,26 +321,29 @@ def download(site_id: str, token: str, sites: dict) -> dict:
         query = urlencode({"credential": unquote(credential)})
         url = f"https://{mteam_api_host(site)}/api/subtitle/dlV2?{query}"
     proxy = getattr(host_settings, "PROXY", None) if site.get("proxy") else None
+    site_origin = _origin(_site_url(site))
+    send_cookie = bool(site.get("cookie"))
     try:
         for _ in range(4):
             origin = _origin(url)
             if not origin:
                 break
             headers = {"User-Agent": ua or "Mozilla/5.0"}
-            if site.get("cookie") and origin == _origin(_site_url(site)):
+            send_cookie = send_cookie and origin == site_origin
+            if send_cookie:
                 headers["Cookie"] = site["cookie"]
-            with requests.get(url, headers=headers, proxies=proxy, timeout=(5, 15),
-                              stream=True, allow_redirects=False) as response:
-                if response.is_redirect:
-                    try:
-                        url = urljoin(url, response.headers["Location"])
-                    except ValueError:
+            with public_get(url, headers, proxy) as response:
+                location = response.get_redirect_location()
+                if location:
+                    destination = urljoin(url, location)
+                    if origin[0] == "https" and urlsplit(destination).scheme != "https":
                         break
+                    url = destination
                     continue
-                if response.status_code != 200:
-                    raise SubtitleError(f"字幕下载失败（HTTP {response.status_code}），请重新搜索。")
+                if response.status != 200:
+                    raise SubtitleError(f"字幕下载失败（HTTP {response.status}），请重新搜索。")
                 data = bytearray()
-                for chunk in response.iter_content(64 * 1024):
+                for chunk in response.stream(64 * 1024, decode_content=True):
                     data.extend(chunk)
                     if len(data) > MAX_DOWNLOAD:
                         raise SubtitleError("字幕文件超过 16 MB，下载已停止。")
@@ -339,6 +352,8 @@ def download(site_id: str, token: str, sites: dict) -> dict:
                 content = bytes(data)
                 name = subtitle_filename(filename, response.headers.get("Content-Disposition", ""), url, title, content)
                 return browser_file(name, content)
-    except requests.RequestException as exc:
+    except SubtitleError:
+        raise
+    except (HTTPError, OSError, ImportError, ValueError) as exc:
         raise SubtitleError("无法下载 MoviePilot 站点字幕，请重新搜索。") from exc
     raise SubtitleError("字幕下载地址无效。")

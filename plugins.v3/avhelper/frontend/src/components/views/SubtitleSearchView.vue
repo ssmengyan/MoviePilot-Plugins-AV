@@ -8,6 +8,7 @@ import type { OpenMoviePayload } from '../../composables/detailSeed'
 import { enterWithoutComposition } from '../../composables/ime'
 import { MOVIE_SEARCH_PLACEHOLDER } from '../../composables/movieSiteSearch'
 import { loadSubtitleOptions, type SubtitleOptions } from '../../composables/subtitleOptions'
+import { formatSubtitleUploadTime } from '../../composables/subtitleTime'
 import {
   apiMessage,
   errorText,
@@ -47,6 +48,7 @@ interface SearchScan {
 interface SearchResult {
   number: string
   isNumber?: boolean
+  movieNumber?: string
   candidates: Candidate[]
   truncated: boolean
   scans?: SearchScan[]
@@ -108,10 +110,12 @@ function onSearchEnter(event: KeyboardEvent): void {
 }
 const input = ref('')
 const result = ref<SearchResult | null>(null)
-const canOpenMovie = computed(() => !!result.value?.number && result.value.isNumber !== false)
+const movieNumber = computed(() => result.value?.isNumber === false
+  ? '' : result.value?.movieNumber || result.value?.number || '')
+const canOpenMovie = computed(() => !!movieNumber.value)
 const suppliedThumb = ref('')
 const resultThumb = computed(() => suppliedThumb.value
-  || (result.value?.isNumber !== false ? filledThumbs.value[result.value?.number ?? ''] : '') || '')
+  || filledThumbs.value[movieNumber.value] || '')
 const subtitleCount = computed(() => result.value?.candidates.reduce(
   (count, candidate) => count + candidate.languages.length, 0,
 ) ?? 0)
@@ -125,8 +129,8 @@ const downloadError = ref('')
 let searchId = 0
 
 function openResultMovie(): void {
-  if (!canOpenMovie.value || !result.value) return
-  emit('openMovie', { number: result.value.number, id: '' })
+  if (!movieNumber.value) return
+  emit('openMovie', { number: movieNumber.value, id: '' })
 }
 
 function sizeLabel(bytes?: number): string {
@@ -158,7 +162,7 @@ async function search(thumb = ''): Promise<void> {
     if (id === searchId) {
       suppliedThumb.value = thumb
       result.value = data
-      if (!thumb && data.isNumber !== false && data.candidates.length) queueThumb(props.api, data.number)
+      if (!thumb && movieNumber.value && data.candidates.length) queueThumb(props.api, movieNumber.value)
     }
   } catch (error) {
     if (id === searchId) searchError.value = errorText(error)
@@ -187,8 +191,8 @@ async function continueSearch(scan: SearchScan): Promise<void> {
       candidates: [...current.candidates, ...data.candidates],
       scans: current.scans?.map(item => item.site === scan.site ? nextScan : item),
     }
-    if (!current.candidates.length && data.candidates.length && canOpenMovie.value && !suppliedThumb.value) {
-      queueThumb(props.api, current.number)
+    if (!current.candidates.length && data.candidates.length && movieNumber.value && !suppliedThumb.value) {
+      queueThumb(props.api, movieNumber.value)
     }
   } catch (error) {
     if (id === searchId) continueError.value = errorText(error)
@@ -407,7 +411,9 @@ watch(() => props.searchRequest, request => {
                 <td colspan="6">
                   <div class="avh-subtitle-search__note-content avh-subtitle-search__hint">
                     <span>{{ candidate.title }}</span>
-                    <time v-if="candidate.uploadedAt" title="字幕上传时间">{{ candidate.uploadedAt.replace('T', ' ') }}</time>
+                    <time v-if="candidate.uploadedAt" :datetime="candidate.uploadedAt.replace(' ', 'T')" title="字幕上传时间">
+                      {{ formatSubtitleUploadTime(candidate.uploadedAt) }}
+                    </time>
                   </div>
                 </td>
               </tr>

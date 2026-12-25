@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import mpsubtitles, subtitlecat, subtitlejson
 from .sitesearch import ADAPTER_MTEAM, detect_adapter
 from .subtitlecommon import SubtitleError
-from .subtitlequery import parse_query
+from .subtitlequery import clean_query, movie_number
 
 PROVIDERS = {"subtitlecat": subtitlecat}
 LANGUAGES = {"zh-CN": "简体中文", "zh-TW": "繁体中文", "en": "英语", "ja": "日语", "ko": "韩语"}
@@ -135,7 +135,7 @@ def _combine(results):
 
 async def search_all(number, config, *, requested=None, proxy=""):
     try:
-        number, match = parse_query(number)
+        number = clean_query(number)
     except ValueError as exc:
         raise SubtitleError(str(exc)) from exc
     enabled_native = config["moviePilotSites"]
@@ -157,7 +157,8 @@ async def search_all(number, config, *, requested=None, proxy=""):
         ))
     if not jobs:
         raise SubtitleError("请选择至少一个已启用的字幕搜索站点。")
-    return {**_combine(await asyncio.gather(*jobs)), "isNumber": match is not None}
+    movie = movie_number(number)
+    return {**_combine(await asyncio.gather(*jobs)), "isNumber": bool(movie), "movieNumber": movie}
 
 
 async def _search_group(site, name, job):

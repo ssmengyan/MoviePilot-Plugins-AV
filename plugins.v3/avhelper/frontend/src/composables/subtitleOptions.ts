@@ -27,6 +27,15 @@ export interface SubtitleOptions {
   languageOptions: SubtitleOption[]
 }
 
+export async function validateSubtitleSearchUrl(api: PluginApi, searchUrl: string): Promise<string> {
+  const response = await usePluginApi(api, null).post('subtitles/validate-source', { searchUrl })
+  const data = unwrap<{ searchUrl?: string }>(response)
+  if (response?.success === false || typeof data?.searchUrl !== 'string' || !data.searchUrl) {
+    throw new Error(apiMessage(response) || '无法校验搜索接口地址。')
+  }
+  return data.searchUrl
+}
+
 export function normalizeExternalSubtitleSources(raw: unknown, legacy: unknown): ExternalSubtitleSource[] {
   if (!Array.isArray(raw)) {
     return [{ type: 'subtitlecat', enabled: !Array.isArray(legacy) || legacy.includes('subtitlecat') }]

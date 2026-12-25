@@ -935,6 +935,13 @@ class AVHelper(_PluginBase):
                 "summary": "按番号或关键词搜索字幕",
             },
             {
+                "path": "/subtitles/validate-source",
+                "endpoint": self.api_subtitles_validate_source,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "校验自定义字幕源搜索地址",
+            },
+            {
                 "path": "/subtitles/continue",
                 "endpoint": self.api_subtitles_continue,
                 "methods": ["POST"],
@@ -2839,6 +2846,14 @@ class AVHelper(_PluginBase):
 
     async def api_subtitles_options(self) -> Dict[str, Any]:
         return {"success": True, "data": await asyncio.to_thread(subtitles.options, self._subtitle_config)}
+
+    async def api_subtitles_validate_source(self, request: Request) -> Dict[str, Any]:
+        payload = await self._json_body(request)
+        try:
+            url = subtitles.subtitlejson.normalize_search_url(payload.get("searchUrl"))
+        except subtitles.SubtitleError as exc:
+            return {"success": False, "message": str(exc)}
+        return {"success": True, "data": {"searchUrl": url}}
 
     async def api_subtitles_search(self, number: str = "", sites: Optional[str] = None) -> Dict[str, Any]:
         try:

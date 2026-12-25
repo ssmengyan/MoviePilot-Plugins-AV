@@ -1,5 +1,5 @@
 import { P as POLICY_MIN_INTERVAL_MIN, a as POLICY_MAX_PER_DAY } from './settingsPolicy-DBiOCUov.js';
-import { n as normalizeExternalSubtitleSources } from './subtitleOptions-CA2_oGI1.js';
+import { n as normalizeExternalSubtitleSources } from './subtitleOptions-D9wcboiX.js';
 
 const BT_SOURCE_MAPPING_KEYS = [
   "listPath",

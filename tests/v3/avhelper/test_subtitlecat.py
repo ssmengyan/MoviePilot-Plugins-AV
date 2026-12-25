@@ -1,12 +1,15 @@
 import base64
 import json
+import socket
 import sys
 from contextlib import nullcontext
+from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from urllib3.response import HTTPResponse
 
 from test_api_scrape import _load_entry
 
@@ -37,6 +40,65 @@ def provider():
     return _load_entry().subtitles.PROVIDERS["subtitlecat"]
 
 
+@pytest.mark.parametrize(("url", "normalized", "message"), [
+    ("  https://字幕.example:443/搜索/{number}?q={number}&filter=a%2Bb  ",
+     "https://xn--p8so3e.example/%E6%90%9C%E7%B4%A2/{number}?q={number}&filter=a%2Bb", ""),
+    ("https://sub..example/?q={number}", "", "域名"),
+    ("https://-sub.example/?q={number}", "", "域名"),
+    ("https://{number}.example/", "", "域名"),
+    ("https://subs.example:8443/?q={number}", "", "HTTPS"),
+    ("http://subs.example/?q={number}", "", "HTTPS"),
+    ("https://user:pass@subs.example/?q={number}", "", "HTTPS"),
+    ("https://subs.example/#q={number}", "", "HTTPS"),
+    ("https://subs.example/?q=sample", "", "{number}"),
+    ("https://subs.example/?q={number}&text=" + "中" * 180, "", "1500"),
+])
+def test_validate_json_source_address_uses_config_rules(monkeypatch, url, normalized, message):
+    entry = _load_entry()
+    plugin = entry.AVHelper()
+    route = next(route for route in plugin.get_api() if route["path"] == "/subtitles/validate-source")
+    app = FastAPI()
+    app.add_api_route(route["path"], route["endpoint"], methods=route["methods"])
+
+    def unexpected_network(*args, **kwargs):
+        pytest.fail("Address validation should not resolve or visit the host")
+
+    monkeypatch.setattr(entry.subtitles.subtitlejson, "public_addresses", unexpected_network)
+    result = TestClient(app).post(route["path"], json={"searchUrl": url}).json()
+    source = entry.subtitles.subtitlejson.config({
+        "type": "json-0123456789abcdef", "name": "Fixture", "searchUrl": url, "fields": "",
+    })
+    if normalized:
+        assert result == {"success": True, "data": {"searchUrl": normalized}}
+        assert source["searchUrl"] == normalized
+    else:
+        assert result["success"] is False and message in result["message"]
+        assert source is None
+
+
+@pytest.mark.parametrize(("label", "code"), [
+    ("en-US", "en"), ("en-GB", "en"), ("ja-JP", "ja"), ("ko_KR", "ko"),
+    ("zh-Hans-CN", "zh-CN"), ("zh-Hant-CN", "zh-TW"), ("zh-Hant-HK", "zh-TW"),
+    ("zh-SG", "zh-CN"), ("zh-HK", "zh-TW"), ("zh", "zh"), ("zh-US", "zh"),
+    ("English", "en"), ("fr-CA", "und"), ("en-custom-text", "und"),
+])
+def test_json_source_filters_regional_language_codes(monkeypatch, label, code):
+    provider = _load_entry().subtitles.subtitlejson
+    source = provider.config({
+        "type": "json-0123456789abcdef", "name": "Fixture",
+        "searchUrl": "https://subs.example/api?q={number}", "fields": "",
+    })
+    rows = [{"title": "ABC-123", "language": label, "downloadUrl": "/ABC-123.srt"}]
+    monkeypatch.setattr(provider, "_read", lambda *args: (json.dumps(rows).encode(), ""))
+    selected = ["zh-CN"] if code == "zh" else ["en"] if code == "und" else [code]
+    candidates = provider.search("ABC-123", source, selected)["candidates"]
+    if code == "und":
+        assert not candidates
+        candidates = provider.search("ABC-123", source, [])["candidates"]
+    subtitle, = candidates[0]["languages"]
+    assert subtitle["code"] == code
+
+
 def test_search_and_download_through_registered_routes(provider, monkeypatch):
     entry = _load_entry()
     plugin = entry.AVHelper()
@@ -45,7 +107,7 @@ def test_search_and_download_through_registered_routes(provider, monkeypatch):
     def fake_fetch(path, *, proxy, max_size, params=None):
         assert proxy == plugin._proxy
         if path == "/index.php":
-            assert params == {"search": "ABC-123"}
+            assert params == {"search": "abc123"}
             return SEARCH
         if path == "/subs/123/ABC-123.1.zh.html":
             return DETAIL
@@ -65,7 +127,7 @@ def test_search_and_download_through_registered_routes(provider, monkeypatch):
     monkeypatch.setattr(provider, "_download_size", fake_size)
     app = FastAPI()
     routes = [route for route in plugin.get_api() if route["path"].startswith("/subtitles/")]
-    assert len(routes) == 4
+    assert len(routes) == 5
     for route in routes:
         assert route["auth"] == "bear"
         app.add_api_route(route["path"], route["endpoint"], methods=route["methods"])
@@ -73,7 +135,8 @@ def test_search_and_download_through_registered_routes(provider, monkeypatch):
     client = TestClient(app)
     response = client.get("/subtitles/search", params={"number": "abc123"}).json()
     assert response["success"] is True
-    assert response["data"]["number"] == "ABC-123"
+    assert response["data"]["number"] == "abc123"
+    assert response["data"]["movieNumber"] == "ABC-123"
     regular, extra = response["data"]["candidates"]
     assert regular["site"] == "subtitlecat"
     assert regular["sourceSize"] == "72 KB"
@@ -115,9 +178,9 @@ def test_empty_result(provider, monkeypatch):
     assert provider.search("ABC-123") == {"number": "ABC-123", "candidates": [], "truncated": False}
 
 
-def test_keyword_search_through_subtitle_route(provider, monkeypatch):
+@pytest.mark.parametrize("term", ["示例 作品 & 演员", "Studio 54"])
+def test_keyword_search_through_subtitle_route(provider, monkeypatch, term):
     plugin = _load_entry().AVHelper()
-    term = "示例 作品 & 演员"
 
     def fetch(path, *, proxy, max_size, params=None):
         if path == "/index.php":
@@ -314,7 +377,7 @@ def test_moviepilot_source_search_and_browser_download(monkeypatch):
 
     class SearchChain:
         async def async_search_subtitles_by_title(self, number, *, sites, cache_local):
-            assert (number, sites, cache_local) == ("ABC-123", [7], False)
+            assert (number, sites, cache_local) == ("abc123", [7], False)
             return rows
 
     monkeypatch.setitem(sys.modules, "app.chain.search", SimpleNamespace(SearchChain=SearchChain))
@@ -340,31 +403,58 @@ def test_moviepilot_source_search_and_browser_download(monkeypatch):
     assert response["success"] is True
     candidate, = response["data"]["candidates"]
     assert candidate["url"] == f"{origin}/detail/20"
-    assert "2026-12-25" not in str(candidate)
+    assert candidate["uploadedAt"] == "2026-12-25 08:00:00"
     language, other_language = candidate["languages"]
     assert language["code"] == "zh-CN"
     assert language["sizeBytes"] == 1024
     assert other_language["code"] == "zh-TW"
     assert "secret-download" not in str(response)
 
-    def get_file(url, **kwargs):
-        headers = kwargs["headers"]
-        assert kwargs["allow_redirects"] is False
-        if url == signed_link:
-            assert headers["Cookie"] == "session=secret-cookie"
-            response = SimpleNamespace(is_redirect=True, headers={"Location": "https://cdn.example/file"})
-        else:
-            assert url == "https://cdn.example/file"
-            assert "Cookie" not in headers
-            response = SimpleNamespace(is_redirect=False, status_code=200, headers={}, iter_content=lambda _: [SRT])
-        return nullcontext(response)
+    transport = sys.modules[f"{native.__package__}.subtitlehttp"]
+    addresses = {"tracker.example": "1.1.1.1", "cdn.example": "8.8.8.8"}
+    calls = []
 
-    monkeypatch.setattr(native.requests, "get", get_file)
+    def resolve(host, port, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (addresses[host], port))]
+
+    def pool(**tls):
+        host = tls["server_hostname"]
+        assert host == tls["assert_hostname"]
+
+        def request(method, url, *, headers, **kwargs):
+            assert method == "GET" and kwargs["redirect"] is False
+            assert headers["Host"] == host
+            calls.append(host)
+            if host == "tracker.example":
+                assert url == "https://1.1.1.1/subtitle?token=secret-download"
+                assert headers["Cookie"] == "session=secret-cookie"
+                return HTTPResponse(status=302, headers={"Location": "https://cdn.example/file"})
+            assert url == "https://8.8.8.8/file"
+            assert "Cookie" not in headers
+            return HTTPResponse(status=200, body=BytesIO(SRT), preload_content=False)
+
+        return nullcontext(SimpleNamespace(request=request))
+
+    monkeypatch.setattr(transport.socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(transport, "PoolManager", pool)
     payload = {"path": language["path"], "site": "mp:7"}
     assert client.post("/subtitles/download", json={**payload, "path": signed_link}).json()["success"] is False
     downloaded = client.post("/subtitles/download", json=payload).json()["data"]
     assert downloaded["filename"] == "ABC-123.srt"
     assert base64.b64decode(downloaded["content"]) == SRT
+    assert calls == ["tracker.example", "cdn.example"]
+
+    addresses["cdn.example"] = "10.1.2.3"
+    calls.clear()
+    blocked = client.post("/subtitles/download", json=payload).json()
+    assert blocked["success"] is False and "公网" in blocked["message"]
+    assert calls == ["tracker.example"]
+
+    addresses["tracker.example"] = "10.1.2.4"
+    calls.clear()
+    blocked = client.post("/subtitles/download", json=payload).json()
+    assert blocked["success"] is False and "公网" in blocked["message"]
+    assert calls == []
 
     plugin._subtitle_config = service.settings({"subtitle_mp_sites": ["mp:7"]})
     monkeypatch.setattr(service.PROVIDERS["subtitlecat"], "search", lambda number, **_: {
@@ -372,12 +462,67 @@ def test_moviepilot_source_search_and_browser_download(monkeypatch):
             "title": number, "languages": [{"code": "zh-CN", "path": "/subs/123/file.srt"}],
         }],
     })
-    combined = client.get("/subtitles/search", params={"number": "ABC-123"}).json()["data"]
+    combined = client.get("/subtitles/search", params={"number": "abc123"}).json()["data"]
     assert [candidate["site"] for candidate in combined["candidates"]] == ["subtitlecat", "mp:7"]
 
     plugin._subtitle_config = service.settings({"subtitle_external_sources": []})
     assert client.post("/subtitles/download", json=payload).json()["success"] is False
     assert plugin._subtitle_config["externalSources"] == []
+
+
+@pytest.mark.parametrize(("timestamps", "expected"), [
+    ([{"uploaded_at": "2026-12-25T08:00:00Z", "pubdate": "2026-12-24 08:00:00"},
+      {"pubdate": "2026-12-26 08:00:00"}, {}], "2026-12-25 08:00:00+00:00"),
+    ([{}, {"uploaded_at": "invalid", "pubdate": "2026-12-25 08:00:00+08:00"}],
+     "2026-12-25 08:00:00+08:00"),
+    ([{"pubdate": "invalid"}, {}], ""),
+])
+def test_moviepilot_group_keeps_first_valid_upload_time(monkeypatch, timestamps, expected):
+    import asyncio
+
+    native = _load_entry().subtitles.mpsubtitles
+    site = {"id": 7, "name": "测试 PT", "url": "https://tracker.example", "subtitles": True}
+    rows = [
+        SimpleNamespace(site=7, title="ABC-123 中文", file_name="", language="CHS",
+                        subtitle_id=str(index), size=1024, page_url=f"{site['url']}/detail/20",
+                        enclosure=f"{site['url']}/subtitle?id={index}", site_ua=None, **timestamp)
+        for index, timestamp in enumerate(timestamps, start=1)
+    ]
+
+    async def search_native(number, sites):
+        return rows
+
+    monkeypatch.setattr(native, "_search_native", search_native)
+    result = asyncio.run(native.search("ABC-123", {"mp:7": site}, ["zh-CN"]))
+    candidate, = result["candidates"]
+    assert len(candidate["languages"]) == len(rows)
+    assert candidate["uploadedAt"] == expected
+
+
+def test_subtitle_proxy_connects_to_checked_ip(monkeypatch):
+    native = _load_entry().subtitles.mpsubtitles
+    transport = sys.modules[f"{native.__package__}.subtitlehttp"]
+    proxy = "http://proxy.example:8080"
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 443)),
+    ])
+
+    def pool(proxy_url, **options):
+        assert proxy_url == proxy
+        assert options["server_hostname"] == options["assert_hostname"] == "cdn.example"
+
+        def request(method, url, *, headers, **kwargs):
+            assert url == "https://8.8.8.8/file?credential=sample%2Bvalue%3D"
+            assert headers["Host"] == "cdn.example"
+            assert method == "GET" and kwargs["redirect"] is False
+            return HTTPResponse(status=200, body=BytesIO(SRT), preload_content=False)
+
+        return nullcontext(SimpleNamespace(request=request))
+
+    monkeypatch.setattr(transport, "ProxyManager", pool)
+    with transport.public_get("https://cdn.example/file?credential=sample%2Bvalue%3D",
+                              {}, {"https": proxy}) as response:
+        assert response.read() == SRT
 
 
 def test_moviepilot_mteam_numeric_subtitle_language(monkeypatch):
@@ -397,9 +542,9 @@ def test_moviepilot_mteam_numeric_subtitle_language(monkeypatch):
         assert kwargs["headers"]["x-api-key"] == "fixture-key"
         calls.append(url)
         if url == "https://api.m-team.cc/api/subtitle/search":
-            assert kwargs["json"]["keyword"] == "ABF-412"
+            assert kwargs["json"]["keyword"] == "abf412"
             data = {"data": [{"id": "72240", "name": "ABF-412-LTX", "filename": filename, "lang": "25",
-                              "size": "56920", "createdDate": "2026-12-25 11:52:01", "torrent": {"id": "1"}}]}
+                              "size": "56920", "createdDate": "2026-12-25T11:52:01.250+08:00", "torrent": {"id": "1"}}]}
         else:
             assert url == "https://api.m-team.cc/api/subtitle/genlink"
             assert kwargs["data"] == {"id": "72240"}
@@ -408,28 +553,27 @@ def test_moviepilot_mteam_numeric_subtitle_language(monkeypatch):
 
     class SearchChain:
         async def async_search_subtitles_by_title(self, number, *, sites, cache_local):
-            assert (number, sites, cache_local) == ("ABF-412", [7], False)
+            assert (number, sites, cache_local) == ("abf412", [7], False)
             return [other_row]
 
     monkeypatch.setitem(sys.modules, "app.chain.search", SimpleNamespace(SearchChain=SearchChain))
     monkeypatch.setattr(native.requests, "post", post)
     sites = {"mp:5": site, "mp:7": other_site}
-    result = asyncio.run(native.search("ABF-412", sites, ["zh-CN", "zh-TW"]))
+    result = asyncio.run(native.search("abf412", sites, ["zh-CN", "zh-TW"]))
     candidate, = result["candidates"]
     subtitle, = candidate["languages"]
     assert candidate["site"] == "mp:5"
     assert candidate["url"] == f"{origin}/detail/1"
-    assert candidate["uploadedAt"] == "2026-12-25 11:52:01"
+    assert candidate["uploadedAt"] == "2026-12-25 11:52:01.250000+08:00"
     assert (subtitle["code"], subtitle["sizeBytes"]) == ("zh-CN", 56920)
     assert len(calls) == 1
 
-    def get_file(url, **kwargs):
+    def get_file(url, headers, proxies):
         assert url == "https://api.m-team.cc/api/subtitle/dlV2?credential=fixture%2Btoken%3D"
-        assert "x-api-key" not in kwargs["headers"]
-        return nullcontext(SimpleNamespace(is_redirect=False, status_code=200, headers={},
-                                           iter_content=lambda _: [SRT]))
+        assert "x-api-key" not in headers
+        return nullcontext(HTTPResponse(status=200, body=BytesIO(SRT), preload_content=False))
 
-    monkeypatch.setattr(native.requests, "get", get_file)
+    monkeypatch.setattr(native, "public_get", get_file)
     downloaded = native.download("mp:5", subtitle["path"], sites)
     assert downloaded["filename"] == filename
     assert base64.b64decode(downloaded["content"]) == SRT
@@ -440,7 +584,7 @@ def test_moviepilot_mteam_numeric_subtitle_language(monkeypatch):
 
 
 @pytest.mark.parametrize(("term", "expected_query", "expected_titles"), [
-    ("ARM-987", "ARM-987", ["ARM-987"]),
+    ("arm987", "arm987", ["ARM-987"]),
     ("测试 & 作品", "%E6%B5%8B%E8%AF%95+%26+%E4%BD%9C%E5%93%81", ["ARM-987", "ARM-9870"]),
 ])
 def test_generic_pt_fallback_search_and_language(monkeypatch, term, expected_query, expected_titles):
@@ -484,40 +628,78 @@ def test_generic_pt_fallback_search_and_language(monkeypatch, term, expected_que
     assert subtitle["code"] == "zh-CN"
 
 
-def test_custom_json_source_search_download_and_public_resolution(monkeypatch):
+@pytest.mark.parametrize(("status", "reason"), [(302, "返回跳转"), (401, "拒绝访问"), (403, "拒绝访问"), (404, "请求失败")])
+def test_generic_pt_failure_is_reported_alongside_successful_sites(monkeypatch, status, reason):
+    import asyncio
+
+    native = _load_entry().subtitles.mpsubtitles
+    sites = {
+        "mp:4": {"id": 4, "name": "请求失败的站点", "url": "https://failed.example/", "cookie": "session=fixture"},
+        "mp:5": {"id": 5, "name": "正常站点", "url": "https://ok.example/", "cookie": "session=fixture"},
+    }
+    markup = b'<table><tr><td>English</td><td><a href="downloadsubs.php?subid=5">ARM-987</a></td></tr></table>'
+
+    def get(url, **kwargs):
+        assert kwargs["allow_redirects"] is False
+        if url.startswith(sites["mp:4"]["url"]):
+            return nullcontext(SimpleNamespace(status_code=status))
+        return nullcontext(SimpleNamespace(status_code=200, iter_content=lambda _: [markup]))
+
+    monkeypatch.setattr(native.requests, "get", get)
+    result = asyncio.run(native.search("ARM-987", sites, ["en"]))
+    assert [candidate["site"] for candidate in result["candidates"]] == ["mp:5"]
+    error, = result["errors"]
+    assert (error["site"], error["name"]) == ("mp:4", "请求失败的站点")
+    assert reason in error["error"] and f"HTTP {status}" in error["error"]
+    with pytest.raises(native.SubtitleError, match=f"HTTP {status}"):
+        asyncio.run(native.search("ARM-987", {"mp:4": sites["mp:4"]}, ["en"]))
+
+
+@pytest.mark.parametrize(("configured_host", "request_host", "file_url", "page_url", "expected_page"), [
+    ("subs.example", "subs.example", "/files/ARM-987.srt", "https://[invalid.example/subtitle.html", ""),
+    ("xn--p8so3e.example", "xn--p8so3e.example", "https://字幕.example/files/ARM-987.srt",
+     "//字幕.example/subtitle.html", "https://xn--p8so3e.example/subtitle.html"),
+    ("字幕.example", "xn--p8so3e.example", "https://xn--p8so3e.example/files/ARM-987.srt",
+     "https://字幕.example/subtitle.html", "https://xn--p8so3e.example/subtitle.html"),
+])
+def test_custom_json_source_search_download_and_public_resolution(
+    monkeypatch, configured_host, request_host, file_url, page_url, expected_page,
+):
     service = _load_entry().subtitles
     provider = service.subtitlejson
     site_id = "json-0123456789abcdef"
     config = service.settings({"subtitle_external_sources": [{
-        "type": site_id, "name": "字幕接口", "searchUrl": "https://subs.example/api?q={number}",
+        "type": site_id, "name": "字幕接口", "searchUrl": f"https://{configured_host}/api?q={{number}}",
         "fields": '{"results":"data.items","language":"lang","download":"file"}',
     }]})
     assert config["sites"] == [site_id]
     rows = {"data": {"items": [
         {"title": "ARM-987", "lang": "zh_CN", "file": "https://[invalid.example/subtitle.srt"},
-        {"title": "ARM-987", "lang": "zh_CN", "file": "/files/ARM-987.srt", "sizeBytes": 31,
-         "url": "https://[invalid.example/subtitle.html"},
-        {"title": "ARM-987", "lang": "zh_CN", "file": "https://outside.example/ARM-987.srt"},
+        {"title": "ARM-987", "lang": "zh_CN", "file": file_url, "sizeBytes": 31,
+         "uploadedAt": "2026-12-25T11:52:01Z",
+         "url": page_url},
+        {"title": "ARM-987", "lang": "zh_CN", "file": "https://其他.example/ARM-987.srt"},
     ]}}
-    response_bodies = {"/api?q=ARM-987": json.dumps(rows).encode(), "/files/ARM-987.srt": SRT}
+    response_bodies = {"/api?q=arm987": json.dumps(rows).encode(), "/files/ARM-987.srt": SRT}
 
     def pool(address, **kwargs):
         assert address == "8.8.8.8"
-        assert kwargs["server_hostname"] == kwargs["assert_hostname"] == "subs.example"
+        assert kwargs["server_hostname"] == kwargs["assert_hostname"] == request_host
 
         def get(method, path, **options):
-            assert method == "GET" and options["headers"]["Host"] == "subs.example"
+            assert method == "GET" and options["headers"]["Host"] == request_host
             assert options["redirect"] is False
             return SimpleNamespace(status=200, read=lambda *args, **kw: response_bodies[path],
                                    headers={}, close=lambda: None)
         return nullcontext(SimpleNamespace(request=get))
 
     monkeypatch.setattr(provider, "HTTPSConnectionPool", pool)
-    monkeypatch.setattr(provider.socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("8.8.8.8", 443))])
-    candidate, = service.search("ARM-987", config)["candidates"]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("8.8.8.8", 443))])
+    candidate, = service.search("arm987", config)["candidates"]
     subtitle, = candidate["languages"]
     assert (candidate["site"], subtitle["code"]) == (site_id, "zh-CN")
-    assert candidate["url"] == ""
+    assert candidate["url"] == expected_page
+    assert candidate["uploadedAt"] == "2026-12-25 11:52:01+00:00"
     download = service.download(site_id, subtitle["path"], config)
     assert download["filename"] == "ARM-987.srt"
     assert base64.b64decode(download["content"]) == SRT
@@ -527,11 +709,12 @@ def test_custom_json_source_search_download_and_public_resolution(monkeypatch):
     assert [item["title"] for item in keyword_result["candidates"]] == ["ARM-987"]
 
     monkeypatch.setattr(provider, "MAX_RESULTS", 1)
+    response_bodies["/api?q=ARM-987"] = json.dumps(rows).encode()
     assert service.search("ARM-987", config)["truncated"] is False
     rows["data"]["items"].append({"title": "ARM-987", "lang": "zh_CN", "file": "/files/other.srt"})
     response_bodies["/api?q=ARM-987"] = json.dumps(rows).encode()
     assert service.search("ARM-987", config)["truncated"] is True
 
-    monkeypatch.setattr(provider.socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("127.0.0.1", 443))])
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("127.0.0.1", 443))])
     with pytest.raises(service.SubtitleError, match="不在公网"):
         service.search("ARM-987", config)

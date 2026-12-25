@@ -5,9 +5,22 @@ import { T as Thumb } from './Thumb-BUee9dKk.js';
 import { f as filledThumbs, a as queueThumb } from './common-C2AaNZCh.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { M as MOVIE_SEARCH_PLACEHOLDER } from './movieSiteSearch-CLIi-pTF.js';
-import { l as loadSubtitleOptions } from './subtitleOptions-CA2_oGI1.js';
+import { l as loadSubtitleOptions } from './subtitleOptions-D9wcboiX.js';
 import { e as errorText, a as usePluginApi, u as unwrap, b as apiMessage } from './usePluginApi-BrvGqySZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+
+function formatSubtitleUploadTime(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?$/.exec(value);
+  if (!match) return "";
+  const [, day, time, offset] = match;
+  if (!offset) return `${day} ${time}`;
+  const date = /* @__PURE__ */ new Date(`${day}T${time}${offset}`);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (part) => String(part).padStart(2, "0");
+  const localDay = `${String(date.getFullYear()).padStart(4, "0")}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const localTime = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${localDay} ${localTime}`;
+}
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -53,10 +66,7 @@ const _hoisted_21 = { class: "avh-subtitle-search__action" };
 const _hoisted_22 = { class: "avh-subtitle-search__source-note" };
 const _hoisted_23 = { colspan: "6" };
 const _hoisted_24 = { class: "avh-subtitle-search__note-content avh-subtitle-search__hint" };
-const _hoisted_25 = {
-  key: 0,
-  title: "字幕上传时间"
-};
+const _hoisted_25 = ["datetime"];
 const {computed,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "SubtitleSearchView",
@@ -108,9 +118,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     const input = ref("");
     const result = ref(null);
-    const canOpenMovie = computed(() => !!result.value?.number && result.value.isNumber !== false);
+    const movieNumber = computed(() => result.value?.isNumber === false ? "" : result.value?.movieNumber || result.value?.number || "");
+    const canOpenMovie = computed(() => !!movieNumber.value);
     const suppliedThumb = ref("");
-    const resultThumb = computed(() => suppliedThumb.value || (result.value?.isNumber !== false ? filledThumbs.value[result.value?.number ?? ""] : "") || "");
+    const resultThumb = computed(() => suppliedThumb.value || filledThumbs.value[movieNumber.value] || "");
     const subtitleCount = computed(() => result.value?.candidates.reduce(
       (count, candidate) => count + candidate.languages.length,
       0
@@ -124,8 +135,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const downloadError = ref("");
     let searchId = 0;
     function openResultMovie() {
-      if (!canOpenMovie.value || !result.value) return;
-      emit("openMovie", { number: result.value.number, id: "" });
+      if (!movieNumber.value) return;
+      emit("openMovie", { number: movieNumber.value, id: "" });
     }
     function sizeLabel(bytes) {
       if (!bytes) return "—";
@@ -155,7 +166,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         if (id === searchId) {
           suppliedThumb.value = thumb;
           result.value = data;
-          if (!thumb && data.isNumber !== false && data.candidates.length) queueThumb(props.api, data.number);
+          if (!thumb && movieNumber.value && data.candidates.length) queueThumb(props.api, movieNumber.value);
         }
       } catch (error) {
         if (id === searchId) searchError.value = errorText(error);
@@ -183,8 +194,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           candidates: [...current.candidates, ...data.candidates],
           scans: current.scans?.map((item) => item.site === scan.site ? nextScan : item)
         };
-        if (!current.candidates.length && data.candidates.length && canOpenMovie.value && !suppliedThumb.value) {
-          queueThumb(props.api, current.number);
+        if (!current.candidates.length && data.candidates.length && movieNumber.value && !suppliedThumb.value) {
+          queueThumb(props.api, movieNumber.value);
         }
       } catch (error) {
         if (id === searchId) continueError.value = errorText(error);
@@ -528,7 +539,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createElementVNode("td", _hoisted_23, [
                         _createElementVNode("div", _hoisted_24, [
                           _createElementVNode("span", null, _toDisplayString(candidate.title), 1),
-                          candidate.uploadedAt ? (_openBlock(), _createElementBlock("time", _hoisted_25, _toDisplayString(candidate.uploadedAt.replace("T", " ")), 1)) : _createCommentVNode("", true)
+                          candidate.uploadedAt ? (_openBlock(), _createElementBlock("time", {
+                            key: 0,
+                            datetime: candidate.uploadedAt.replace(" ", "T"),
+                            title: "字幕上传时间"
+                          }, _toDisplayString(_unref(formatSubtitleUploadTime)(candidate.uploadedAt)), 9, _hoisted_25)) : _createCommentVNode("", true)
                         ])
                       ])
                     ])
@@ -546,6 +561,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SubtitleSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-1d26c188"]]);
+const SubtitleSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-665b4c6b"]]);
 
 export { SubtitleSearchView as default };

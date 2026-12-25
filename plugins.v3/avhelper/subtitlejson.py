@@ -1,19 +1,19 @@
 """Public HTTPS JSON subtitle sources configured by the administrator."""
 
-import ipaddress
 import json
 import re
-import socket
 import ssl
 from secrets import token_urlsafe
 from urllib.parse import quote, urljoin, urlsplit
 
+import idna
 from urllib3 import HTTPSConnectionPool
 from urllib3.exceptions import HTTPError
 
 from .projection import BoundedTTLCache
 from .subtitlecommon import (MAX_DOWNLOAD, SubtitleError, browser_file, language_allowed,
                              language_code, subtitle_filename, upload_time)
+from .subtitlehttp import public_addresses
 from .subtitlequery import parse_query
 
 TICKETS = BoundedTTLCache(maxsize=1024, ttl=600)
@@ -22,28 +22,50 @@ FIELDS = {"results": "", "title": "title", "download": "downloadUrl", "language"
           "size": "sizeBytes", "page": "url", "uploadedAt": "uploadedAt", "filename": "filename"}
 
 
-def _host(url):
+def _https_url(url):
     try:
         parts = urlsplit(url)
-        if (parts.scheme == "https" and parts.hostname and parts.port in (None, 443)
-                and not parts.username and not parts.password and not parts.fragment
-                and re.fullmatch(r"[a-z0-9.-]+", parts.hostname, re.I) and "." in parts.hostname
-                and not re.search(r"[\s\\\x00-\x1f]", url)):
-            return parts.hostname
+        if (parts.scheme != "https" or not parts.hostname or parts.port not in (None, 443)
+                or parts.username is not None or parts.password is not None or "#" in url
+                or re.search(r"[\s\\\x00-\x1f\x7f]", url)):
+            return None
+        host = idna.encode(parts.hostname, uts46=True).decode("ascii")
+        if "." in host:
+            return parts._replace(netloc=host)
     except ValueError:
         pass
-    return ""
+    return None
+
+
+def normalize_search_url(value):
+    url = value.strip() if isinstance(value, str) else ""
+    if len(url) > 1500:
+        raise SubtitleError("搜索接口地址不能超过 1500 个字符。")
+    parts = _https_url(url)
+    if not parts:
+        raise SubtitleError("搜索接口地址无效，请检查 HTTPS 地址和域名。")
+    if "{number}" not in parts.path + "?" + parts.query:
+        raise SubtitleError("请在搜索接口的路径或查询参数中加入 {number}。")
+    safe = "/?:@!$&'()*+,;=[]%{}"
+    try:
+        url = parts._replace(path=quote(parts.path or "/", safe=safe),
+                             query=quote(parts.query, safe=safe)).geturl()
+    except UnicodeError as exc:
+        raise SubtitleError("搜索接口地址含有无效字符。") from exc
+    if len(url) > 1500:
+        raise SubtitleError("转换后的搜索接口地址不能超过 1500 个字符。")
+    return url
 
 
 def config(source):
     key, name, url, raw = (source.get(field) for field in ("type", "name", "searchUrl", "fields"))
     if not all(isinstance(value, str) for value in (key, name, url, raw)):
         return None
-    name, url, raw = name.strip(), url.strip(), raw.strip()
-    if not (re.fullmatch(r"json-[a-f0-9]{16}", key) and 0 < len(name) <= 80 and len(url) <= 1500
-            and _host(url) and "{number}" in urlsplit(url).path + "?" + urlsplit(url).query and len(raw) <= 1000):
+    name, raw = name.strip(), raw.strip()
+    if not (re.fullmatch(r"json-[a-f0-9]{16}", key) and 0 < len(name) <= 80 and len(raw) <= 1000):
         return None
     try:
+        url = normalize_search_url(url)
         fields = json.loads(raw) if raw else {}
     except ValueError:
         return None
@@ -58,25 +80,24 @@ def config(source):
 
 
 def origin(source):
-    return f"https://{_host(source['searchUrl'])}"
+    return f"https://{urlsplit(source['searchUrl']).hostname}"
 
 
 def _read(url, ceiling, accept):
-    host = _host(url)
-    if not host:
+    parts = _https_url(url)
+    if not parts:
         raise SubtitleError("自定义源仅支持公开 HTTPS 地址。")
+    host = parts.hostname
     try:
-        addresses = list(dict.fromkeys(item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)))
-        resolved = [ipaddress.ip_address(address) for address in addresses]
-        if not resolved or any(not address.is_global or address.is_multicast for address in resolved):
+        addresses = public_addresses(host, 443)
+        if not addresses:
             raise SubtitleError("自定义源的地址不在公网。")
-        parts = urlsplit(url)
         request_target = parts.path or "/"
         if parts.query:
             request_target += "?" + parts.query
         # Connect to the checked IP while using the original hostname for TLS and HTTP.
         for address in addresses[:4]:
-            with HTTPSConnectionPool(address, port=443, server_hostname=host, assert_hostname=host,
+            with HTTPSConnectionPool(str(address), port=443, server_hostname=host, assert_hostname=host,
                                      ssl_context=ssl.create_default_context()) as pool:
                 try:
                     response = pool.request("GET", request_target, headers={"Host": host, "Accept": accept},
@@ -111,10 +132,10 @@ def _same_host_url(value, base, host):
     if not isinstance(value, str) or not value.strip():
         return ""
     try:
-        address = urljoin(base, value)
+        parts = _https_url(urljoin(base, value))
     except ValueError:
         return ""
-    return address if _host(address) == host else ""
+    return parts.geturl() if parts and parts.hostname == host else ""
 
 
 def search(number, source, languages):
@@ -128,7 +149,7 @@ def search(number, source, languages):
         raise SubtitleError("自定义源没有返回有效的 JSON。") from exc
     if not isinstance(rows, list):
         raise SubtitleError("自定义源的结果字段必须是数组。")
-    host = _host(search_url)
+    host = urlsplit(search_url).hostname
     candidates = []
     for row in rows:
         if not isinstance(row, dict):

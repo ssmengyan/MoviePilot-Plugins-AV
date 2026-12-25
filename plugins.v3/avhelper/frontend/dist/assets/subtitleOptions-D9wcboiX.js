@@ -1,5 +1,13 @@
 import { a as usePluginApi, u as unwrap, b as apiMessage } from './usePluginApi-BrvGqySZ.js';
 
+async function validateSubtitleSearchUrl(api, searchUrl) {
+  const response = await usePluginApi(api, null).post("subtitles/validate-source", { searchUrl });
+  const data = unwrap(response);
+  if (response?.success === false || typeof data?.searchUrl !== "string" || !data.searchUrl) {
+    throw new Error(apiMessage(response) || "无法校验搜索接口地址。");
+  }
+  return data.searchUrl;
+}
 function normalizeExternalSubtitleSources(raw, legacy) {
   if (!Array.isArray(raw)) {
     return [{ type: "subtitlecat", enabled: !Array.isArray(legacy) || legacy.includes("subtitlecat") }];
@@ -27,4 +35,4 @@ async function loadSubtitleOptions(api) {
   return data;
 }
 
-export { loadSubtitleOptions as l, normalizeExternalSubtitleSources as n };
+export { loadSubtitleOptions as l, normalizeExternalSubtitleSources as n, validateSubtitleSearchUrl as v };

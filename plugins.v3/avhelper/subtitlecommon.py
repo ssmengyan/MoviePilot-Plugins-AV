@@ -2,6 +2,7 @@
 
 import base64
 import re
+from datetime import datetime
 from email.message import Message
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
@@ -25,7 +26,22 @@ class SubtitleError(ValueError):
 
 def language_code(value) -> str:
     text = str(value or "").strip().lower().replace("_", "-")
-    return next((code for code, aliases in LANGUAGE_CODES.items() if text in aliases), "und")
+    for code, aliases in LANGUAGE_CODES.items():
+        if text in aliases:
+            return code
+    tag = re.fullmatch(r"(en|ja|ko|zh)(?:-([a-z]{4}))?(?:-([a-z]{2}|[0-9]{3}))?", text)
+    if not tag:
+        return "und"
+    primary, script, region = tag.groups()
+    if primary != "zh":
+        return primary
+    if script:
+        return {"hans": "zh-CN", "hant": "zh-TW"}.get(script, "zh")
+    if region in ("cn", "sg"):
+        return "zh-CN"
+    if region in ("tw", "hk", "mo"):
+        return "zh-TW"
+    return "zh"
 
 
 def language_allowed(code: str, languages: list[str]) -> bool:
@@ -35,8 +51,15 @@ def language_allowed(code: str, languages: list[str]) -> bool:
 
 
 def upload_time(value) -> str:
-    text = str(value or "")
-    return text if re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}", text) else ""
+    text = str(value or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?", text):
+        return ""
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(text).isoformat(sep=" ")
+    except ValueError:
+        return ""
 
 
 def subtitle_filename(filename: str, disposition: str, url: str, title: str, content: bytes) -> str:
