@@ -399,6 +399,69 @@ def signed(api_mod, item_id, img_type: str = "Primary") -> dict:
     return {"e": exp, "s": sig}
 
 
+class TestRankSnapshots:
+    def test_refill_rotation_and_shared_files(self, plugin, api_mod, monkeypatch, sandbox_paths):
+        rank = api_mod.ranking
+        proxy = api_mod.imgproxy
+        worker = plugin._ranks = rank.RankWarmer(plugin)
+        monkeypatch.setattr(worker.stop, "wait", lambda *args: False)
+        a, b = {"number": "X-001", "id": "AA"}, {"number": "X-002", "id": "BB"}
+        shot = "https://tp.mllsh.com/rhe951l4q/samples/aa/aa.jpg"
+        calls = []
+        results = iter([[a], [a], [], [b], [b]])
+        plugin._client.rankings = lambda **kw: {"movies": next(results)}
+
+        def detail(number, mid, with_magnets):
+            calls.append((number, mid, with_magnets))
+            return {"number": number, "actors": [{"name": "演员甲"}], "duration": 99,
+                    "magnets": [], "preview_images": [{"large_url": shot}] if number == "X-001" else []}
+
+        plugin._client.detail = detail
+        monkeypatch.setattr(proxy, "_download", lambda *a, **kw: b"demo")
+        assert not plugin.api_rankings()["movies"][0]["actor"]
+        plugin.api_rankings("day")
+        worker.wake.clear()
+        worker.fill()
+        movie = plugin.api_rankings()["movies"][0]
+        assert movie["actor"] == "演员甲" and movie["duration"] == 99
+        assert calls == [("X-001", "AA", True)]
+        assert proxy.cached_etag(shot)
+        assert Path(proxy.rank_path(shot)).exists()
+        assert not Path(proxy._cache_path(shot)).exists()
+        assert not plugin.api_rankings(fresh=1)["success"]
+        assert plugin.api_rankings()["movies"][0]["number"] == "X-001"
+        assert rank.RankWarmer(plugin).get(("week", "censored"))["movies"] == [a]
+        plugin.api_rankings(fresh=1)
+        worker.wake.clear()
+        worker.fill()
+        assert rank._detail_path("X-001").exists()  # 日榜仍在引用
+        assert plugin._detail_pair("X-001", "AA")[1]["magnets"] == []
+        assert proxy.fetch(shot) == b"demo"
+        plugin.api_rankings("day", fresh=1)
+        worker.wake.clear()
+        worker.fill()
+        assert not rank._detail_path("X-001").exists()
+        assert not Path(proxy.rank_path(shot)).exists()
+        assert Path(proxy._cache_path(shot)).read_bytes() == b"demo"
+        assert plugin._cache_read("detail:X-001", 3600)["duration"] == 99
+        assert calls == [("X-001", "AA", True), ("X-002", "BB", True)]
+
+    def test_cached_cast_and_bad_detail(self, plugin, api_mod, monkeypatch, sandbox_paths):
+        rank = api_mod.ranking
+        worker = plugin._ranks = rank.RankWarmer(plugin)
+        monkeypatch.setattr(worker.stop, "wait", lambda *args: False)
+        plugin._client.rankings = lambda **kw: {"movies": [{"number": "A"}, {"number": "B"}]}
+        plugin._client.detail = lambda *a, **kw: {"number": "C", "actors": [{"name": "错误"}]}
+        plugin._cache_write("detail:A", {"number": "A", "actors": [{"name": "甲"}],
+                                         "magnets": [{"hash": "one"}]}, 60)
+        plugin.api_rankings()
+        worker.wake.clear()
+        worker.fill()
+        a, b = plugin.api_rankings()["movies"]
+        assert a["actor"] == "甲" and a["magnets"] == 1
+        assert not b["actor"] and not rank._detail_path("B").exists()
+
+
 class TestImageProxy:
     def test_web_cover_uses_app_image_even_for_cached_rank(self, plugin, api_mod, monkeypatch):
         url = "https://c0.jdbstatic.com/covers/eb/EbQm8A.jpg"

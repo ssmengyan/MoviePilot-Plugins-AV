@@ -552,9 +552,13 @@ def emby_cache_path(item_id: str, img_type: str = "Primary") -> str:
     return os.path.join(cache_dir(), EMBY_CACHE_PREFIX + digest + ".jpg")
 
 
+def rank_path(url: str) -> str:
+    return os.path.join(cache_dir(), "ranking-v1", os.path.basename(_cache_path(url)))
+
+
 def cached(url: str) -> bool:
     """这张图是否已经在本地缓存里（预热时用来跳过已缓存的那部分，不读文件内容）。"""
-    return bool(url) and os.path.exists(_cache_path(url))
+    return bool(url) and (os.path.exists(_cache_path(url)) or os.path.exists(rank_path(url)))
 
 
 def cached_emby(item_id: str, img_type: str = "Primary") -> bool:
@@ -594,7 +598,7 @@ def cached_etag(url: str = "", emby_id: str = "", img_type: str = "Primary") -> 
     text = str(url or "")
     if not text:
         return None
-    return _stat_etag(_cache_path(text))
+    return _stat_etag(_cache_path(text)) or _stat_etag(rank_path(text))
 
 
 def forget_emby(item_id: str, img_type: str = "Primary") -> bool:
@@ -833,7 +837,7 @@ def _download(url: str, proxy: str, sleep: Callable[[float], Any]) -> Optional[b
     return None
 
 
-def fetch(url: str, proxy: str = PROXY, *,
+def fetch(url: str, proxy: str = PROXY, *, ranking: bool = False,
           sleep: Callable[[float], Any] = time.sleep) -> Optional[bytes]:
     """取图并返回解包后的图片字节；命中缓存直接读文件。失败返回 None。
 
@@ -851,16 +855,31 @@ def fetch(url: str, proxy: str = PROXY, *,
     path = _cache_path(url)
     data = _read_cache(path)
     if data is not None:
-        return data                           # 缓存读失败就当没缓存，往下走网络
+        return data
+    special = rank_path(url)
+
+    def reuse(blob):
+        # 已被前台使用的图片转为共享缓存。硬链接不重复占空间，也不会覆盖已有文件。
+        if blob is not None and not ranking:
+            try:
+                os.link(special, path)
+            except OSError:
+                if not os.path.exists(path) and os.path.isfile(special):
+                    _store(path, blob)
+        return blob
+
+    data = _read_cache(special)
+    if data is not None:
+        return reuse(data)
     leader, ticket = _inflight_join(path)
     if not leader:
-        return _inflight_wait(ticket)
+        return reuse(_inflight_wait(ticket))
     data = None
     try:
         data = _download(url, proxy=proxy, sleep=sleep)
         error = FETCH_OK if data is not None else last_fetch_error()
         if data is not None and cache_write_ok(len(data)):
-            _store(path, data)
+            _store(special if ranking else path, data)
         # 预算用满时**照常回图、只是不落盘**：宁可多回一次源，也不让匿名刷图把卷写满
     except BaseException:                     # pragma: no cover - 防御：异常也要放走后来者
         _inflight_done(path, ticket, None, FETCH_UPSTREAM_ERROR)

@@ -1,15 +1,15 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-OspmwJRk.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-DeYO2U53.js","./settingsPolicy-DBiOCUov.js","./btSourcesDraft-YT9c2i5E.js","./usePluginApi-BloxvG9w.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-Bh3TLR1H.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-CMf0_Vit.js","./noticesSeen-CXMnD16x.js","./panels-308ClkY-.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-CEVDfgNI.js","./LibraryPanel-DX2a3uqA.css","./RuntimePanel-b_QK6eID.js","./RuntimePanel-Cd8Zuh2w.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-Bpim-fmZ.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DW8O6dPH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-cc-Jf34x.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DdhRX0R6.css","./TasksView-Eq0Fks2f.js","./CandTable-oThDTOkb.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-DEyIJiWV.css","./bottomToast-C087uttk.js","./downloadHistory-CjN2bPbL.js","./TasksView-GRHtsd0r.css","./DownloadsView-DbrcWF4z.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-B_DGGsSL.js","./discoverCache-DdcRjuBo.js","./ptSquareCache-b2EjlH0j.js","./DownloadsView-7IfPEkaT.css","./LibraryView-BCDuza3w.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-3K6Ka3Tp.js","./LibraryView-CVOMWDdv.css","./SiteSearchView-BQ7wfei7.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-BFZ9IQVH.css","./PtSquareView-COS58FLS.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-BV6PuwfJ.css","./DetailDrawer-CxwyvzeW.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-BLiDu_P-.css","./NotifyDrawer-C52m0Upx.js","./NotifyDrawer-EmEyfFQw.css","./SearchDialog-BAhnL7be.js","./SearchDialog-Y53OXXbH.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-OspmwJRk.js","./__federation_fn_import-JrT3xvdd.js","./settingsModel-DeYO2U53.js","./settingsPolicy-DBiOCUov.js","./btSourcesDraft-YT9c2i5E.js","./usePluginApi-BloxvG9w.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-Bh3TLR1H.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-DacCZqOH.js","./noticesSeen-CXMnD16x.js","./panels-CSLBDRwi.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-CEVDfgNI.js","./LibraryPanel-DX2a3uqA.css","./RuntimePanel-b_QK6eID.js","./RuntimePanel-Cd8Zuh2w.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-w0EZrXbI.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-DLHtjGF1.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-cc-Jf34x.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DdhRX0R6.css","./TasksView-Eq0Fks2f.js","./CandTable-oThDTOkb.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-DEyIJiWV.css","./bottomToast-C087uttk.js","./downloadHistory-CjN2bPbL.js","./TasksView-GRHtsd0r.css","./DownloadsView-B2ZEJtZC.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-DZdEWmMW.js","./discoverCache-BZs1bAM0.js","./ptSquareCache-b2EjlH0j.js","./DownloadsView-7IfPEkaT.css","./LibraryView-dGaBSuAF.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-3K6Ka3Tp.js","./LibraryView-CVOMWDdv.css","./SiteSearchView-BQ7wfei7.js","./movieSiteSearch-DamJtNsS.js","./SiteSearchView-BFZ9IQVH.css","./PtSquareView-COS58FLS.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-BV6PuwfJ.css","./DetailDrawer-DNGi5ubm.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-BLiDu_P-.css","./NotifyDrawer-C52m0Upx.js","./NotifyDrawer-EmEyfFQw.css","./SearchDialog-BAhnL7be.js","./SearchDialog-Y53OXXbH.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BhG1azQZ.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, r as resolveApi, h as hostToast, u as unwrap, b as bindPluginApi } from './usePluginApi-BloxvG9w.js';
 import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-DxHLbw8X.js';
 import { r as toCheckInfo, n as formatCheckTime, k as formatBytes, u as normalizeHostConfig, v as sameRule, w as sameHost, x as embyHalfFilled, s as str, p as toRuleState, y as toDownloaderOptions, R as RULE_FALLBACK, z as toImgConcurrencyText, A as toImgRateText, D as toCacheGbText, E as toMediaServerType, F as epochSecondsToMs, G as formatMoment } from './settingsModel-DeYO2U53.js';
-import { N as NOTIFY_DEFAULTS, t as toNotifySettings, d as NOTIFY_KEYS, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-308ClkY-.js';
+import { N as NOTIFY_DEFAULTS, t as toNotifySettings, d as NOTIFY_KEYS, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-CSLBDRwi.js';
 import { c as btDirty, n as resetBtSourcesDraft } from './btSourcesDraft-YT9c2i5E.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-eioH5Qmq.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
-import { a as resetRanksAfterLogin, p as periodState, k as kindState, r as rankCache, b as rankRevision, c as prefetchCards, d as prefetchDetail } from './discoverCache-DdcRjuBo.js';
+import { a as resetRanksAfterLogin, p as periodState, k as kindState, r as rankCache, b as rankRevision, c as prefetchCards, d as acceptRank, e as prefetchDetail } from './discoverCache-BZs1bAM0.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
@@ -21,7 +21,7 @@ import { c as clearBottomToasts, b as bottomToasts, d as dismissBottomToast } fr
 import { c as configureNoticesScope, a as countUnread } from './noticesSeen-CXMnD16x.js';
 import { t as toMovieSiteSearch } from './movieSiteSearch-DamJtNsS.js';
 import { b as setCacheScope, c as clearAllCaches } from './cacheScope-Clc5Ia5R.js';
-import { h as clearDetailCache } from './prefetchDetail-DW8O6dPH.js';
+import { h as clearDetailCache } from './prefetchDetail-DLHtjGF1.js';
 import { a as useEscBarrier } from './useEscLayer-DCD9d3z2.js';
 
 const brandUrl = "data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20width='512'%20height='512'%20viewBox='0%200%2036%2036'%3e%3cdefs%3e%3clinearGradient%20id='a'%20x1='0'%20y1='0'%20x2='.84'%20y2='1'%3e%3cstop%20stop-color='%239971ff'/%3e%3cstop%20offset='1'%20stop-color='%236033db'/%3e%3c/linearGradient%3e%3c/defs%3e%3crect%20width='36'%20height='36'%20rx='10'%20fill='url(%23a)'/%3e%3cg%20transform='translate(5%205)%20scale(.9285714)'%3e%3cpath%20d='M2%2023%2011%205h5L7%2023Z'%20fill='white'/%3e%3cpath%20d='m14.4%2015.4%203.1-6.2L24.6%2023h-6.1z'%20fill='%23e2d6ff'/%3e%3cpath%20d='m10%2023%203.3-6.1%203.1%206.1Z'%20fill='%23baa1ff'/%3e%3c/g%3e%3c/svg%3e";
@@ -907,7 +907,7 @@ const _hoisted_10$2 = {
   class: "avh-captcha mt-2"
 };
 const _hoisted_11$2 = { class: "avh-captcha__frame" };
-const _hoisted_12$1 = ["src"];
+const _hoisted_12$2 = ["src"];
 const _hoisted_13$1 = {
   key: 1,
   class: "avh-captcha__empty text-caption text-medium-emphasis"
@@ -941,7 +941,7 @@ const _hoisted_23$1 = {
   class: "avh-login__advanced mt-2"
 };
 const _hoisted_24$1 = { class: "avh-login__actions" };
-const {computed: computed$4,onBeforeUnmount: onBeforeUnmount$2,onMounted: onMounted$1,ref: ref$4,watch: watch$2} = await importShared('vue');
+const {computed: computed$4,onBeforeUnmount: onBeforeUnmount$2,onMounted: onMounted$2,ref: ref$4,watch: watch$2} = await importShared('vue');
 const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
   __name: "GeneralPanel",
   props: {
@@ -1115,7 +1115,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
       return ms ? formatMoment(ms) : "";
     });
     const authAccountText = computed$4(() => authState.value.account || loginUser.value.trim());
-    onMounted$1(() => {
+    onMounted$2(() => {
       ticker = setInterval(() => {
         now.value = Date.now();
       }, 1e3);
@@ -1301,7 +1301,7 @@ const _sfc_main$3 = /* @__PURE__ */ _defineComponent$3({
                         class: "avh-captcha__img",
                         title: "点图也能换一张",
                         onClick: refreshCaptcha
-                      }, null, 8, _hoisted_12$1)) : (_openBlock$3(), _createElementBlock$3("div", _hoisted_13$1, _toDisplayString$3(_unref$2(authCaptchaLoading) ? "正在取验证码…" : "请获取验证码"), 1))
+                      }, null, 8, _hoisted_12$2)) : (_openBlock$3(), _createElementBlock$3("div", _hoisted_13$1, _toDisplayString$3(_unref$2(authCaptchaLoading) ? "正在取验证码…" : "请获取验证码"), 1))
                     ]),
                     _createElementVNode$3("div", _hoisted_14$1, [
                       _createVNode$3(_component_v_text_field, {
@@ -1508,18 +1508,22 @@ const _hoisted_8$1 = {
   class: "avh-discover__hint"
 };
 const _hoisted_9$1 = {
+  key: 1,
+  class: "avh-discover__hint"
+};
+const _hoisted_10$1 = {
   class: "avh-discover__hide",
   title: "隐藏已在库、曾下载或有影片记忆（看过 / 不收藏）的卡片"
 };
-const _hoisted_10$1 = {
+const _hoisted_11$1 = {
   key: 3,
   class: "text-center"
 };
-const _hoisted_11$1 = {
+const _hoisted_12$1 = {
   key: 4,
   class: "avh-discover__grid"
 };
-const {computed: computed$3,ref: ref$3,watch: watch$1} = await importShared('vue');
+const {computed: computed$3,onMounted: onMounted$1,onUnmounted,ref: ref$3,watch: watch$1} = await importShared('vue');
 const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
   __name: "DiscoverView",
   props: {
@@ -1568,11 +1572,16 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
     const reloading = ref$3(false);
     async function loadRank(p, k, force) {
       const key = `rank:${p}:${k}`;
-      if (!force && rankCache.has(key)) return;
+      const previous = rankCache.get(key);
+      if (!force && previous && (!previous.recheckAt || previous.recheckAt > Date.now())) return;
       const revision = rankRevision.value;
       if (inflight.value.get(key) === revision) return;
       inflight.value.set(key, revision);
       const failed = (message) => {
+        if (!force && previous?.data) {
+          previous.recheckAt = Date.now() + 6e4;
+          return;
+        }
         if (!rankCache.get(key)?.data) rankCache.set(key, { error: message });
         t.warning(force ? "重新抓取失败" : "榜单抓取失败");
         t.info(message);
@@ -1584,7 +1593,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
           failed(res.message || "抓取失败，请稍后重试");
           return;
         }
-        rankCache.set(key, { error: "", data: res.movies });
+        acceptRank(key, res.movies, res.stale);
         if (force) t.success(`榜单已更新，共 ${res.movies.length} 条`);
       } catch (err) {
         if (revision === rankRevision.value) failed(`抓取失败，请稍后重试（${errorText(err)}）`);
@@ -1612,7 +1621,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
       }
       const list = Array.isArray(payload?.movies) ? payload.movies : Array.isArray(payload?.data?.movies) ? payload.data.movies : null;
       if (!list) return { ok: false, message: "服务端没有返回有效榜单" };
-      return { ok: true, movies: list };
+      return { ok: true, movies: list, stale: !!(payload?.stale ?? payload?.data?.stale) };
     }
     async function ensureRank() {
       if (bootError.value || !booted.value) return;
@@ -1657,6 +1666,13 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
       prefetchDetail(props.api, movie.number, movie.id);
     }
     watch$1([booted, bootError, rankKey], () => void ensureRank(), { immediate: true });
+    let refreshTimer;
+    onMounted$1(() => {
+      refreshTimer = setInterval(() => {
+        if (!document.hidden && !props.settingsOpen && entry.value?.data) void ensureRank();
+      }, 15e3);
+    });
+    onUnmounted(() => clearInterval(refreshTimer));
     watch$1(rankRevision, () => {
       if (booted.value && !bootError.value) void loadRank(period.value, kind.value, true);
     });
@@ -1804,8 +1820,9 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
                 _createTextVNode$1("（共 " + _toDisplayString$2(entry.value.data.length) + "，隐藏 " + _toDisplayString$2(movies.value.length - visibleMovies.value.length) + "）", 1)
               ], 64)) : _createCommentVNode$1("", true)
             ])) : _createCommentVNode$1("", true),
+            entry.value?.stale ? (_openBlock$2(), _createElementBlock$2("span", _hoisted_9$1, "显示上次成功的榜单")) : _createCommentVNode$1("", true),
             _cache[18] || (_cache[18] = _createElementVNode$2("div", { class: "avh-discover__spacer" }, null, -1)),
-            _createElementVNode$2("label", _hoisted_9$1, [
+            _createElementVNode$2("label", _hoisted_10$1, [
               _withDirectives$1(_createElementVNode$2("input", {
                 "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => hideSeen.value = $event),
                 type: "checkbox",
@@ -1816,7 +1833,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
               _cache[16] || (_cache[16] = _createTextVNode$1(" 隐藏已看/在库 "))
             ]),
             !bootError.value ? (_openBlock$2(), _createBlock$2(_component_v_btn, {
-              key: 1,
+              key: 2,
               variant: "outlined",
               size: "small",
               loading: reloading.value,
@@ -1846,7 +1863,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
             })) : !movies.value.length ? (_openBlock$2(), _createBlock$2(EmptyState, {
               key: 2,
               text: "该榜单暂无数据，换个周期 / 分类试试"
-            })) : !visibleMovies.value.length ? (_openBlock$2(), _createElementBlock$2("div", _hoisted_10$1, [
+            })) : !visibleMovies.value.length ? (_openBlock$2(), _createElementBlock$2("div", _hoisted_11$1, [
               _createVNode$2(EmptyState, { text: "这一档里的卡片都已看过或在库" }),
               _createVNode$2(_component_v_btn, {
                 color: "primary",
@@ -1858,7 +1875,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
                 ])),
                 _: 1
               })
-            ])) : (_openBlock$2(), _createElementBlock$2("div", _hoisted_11$1, [
+            ])) : (_openBlock$2(), _createElementBlock$2("div", _hoisted_12$1, [
               (_openBlock$2(true), _createElementBlock$2(_Fragment$2, null, _renderList$2(visibleMovies.value, (movie, index) => {
                 return _openBlock$2(), _createBlock$2(NumCard, {
                   key: cardKey(movie, index),
@@ -1878,7 +1895,7 @@ const _sfc_main$2 = /* @__PURE__ */ _defineComponent$2({
   }
 });
 
-const DiscoverView = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-1d26439a"]]);
+const DiscoverView = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-8c3acd1a"]]);
 
 const {defineComponent:_defineComponent$1} = await importShared('vue');
 
@@ -2815,18 +2832,18 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   setup(__props, { emit: __emit }) {
     const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-OspmwJRk.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
     const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-CbwxvM2o.js'),true?__vite__mapDeps([8,1,3,6,9]):void 0,import.meta.url));
-    const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-CMf0_Vit.js'),true?__vite__mapDeps([10,1,11,12,6,13]):void 0,import.meta.url));
+    const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-DacCZqOH.js'),true?__vite__mapDeps([10,1,11,12,6,13]):void 0,import.meta.url));
     const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-CEVDfgNI.js'),true?__vite__mapDeps([14,1,2,3,5,6,15]):void 0,import.meta.url));
     const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-b_QK6eID.js'),true?__vite__mapDeps([16,1,2,3,6,17]):void 0,import.meta.url));
     const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([18,1,6,19]):void 0,import.meta.url));
-    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-Bpim-fmZ.js'),true?__vite__mapDeps([20,1,21,22,23,24,6,25,26,27,28,29,30,31,32,33,34,5,35,36,37,38,39,40,41]):void 0,import.meta.url));
+    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-w0EZrXbI.js'),true?__vite__mapDeps([20,1,21,22,23,24,6,25,26,27,28,29,30,31,32,33,34,5,35,36,37,38,39,40,41]):void 0,import.meta.url));
     const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-cc-Jf34x.js'),true?__vite__mapDeps([42,1,8,3,6,9,5,29,30,43,44,2,45,46]):void 0,import.meta.url));
     const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-Eq0Fks2f.js'),true?__vite__mapDeps([47,1,48,24,6,25,49,38,50,40,51,29,30,52,5,53,43,45,54]):void 0,import.meta.url));
-    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-DbrcWF4z.js'),true?__vite__mapDeps([55,1,29,6,30,24,25,31,32,5,43,36,56,57,38,58,37,59,60,53,39,50,40,49,52,61]):void 0,import.meta.url));
-    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-BCDuza3w.js'),true?__vite__mapDeps([62,1,29,6,30,31,32,63,22,24,25,50,40,64,33,34,37,38,5,65,36,57,39,53,66]):void 0,import.meta.url));
+    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-B2ZEJtZC.js'),true?__vite__mapDeps([55,1,29,6,30,24,25,31,32,5,43,36,56,57,38,58,37,59,60,53,39,50,40,49,52,61]):void 0,import.meta.url));
+    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-dGaBSuAF.js'),true?__vite__mapDeps([62,1,29,6,30,31,32,63,22,24,25,50,40,64,33,34,37,38,5,65,36,57,39,53,66]):void 0,import.meta.url));
     const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-BQ7wfei7.js'),true?__vite__mapDeps([67,1,48,24,6,25,49,38,50,40,51,29,30,31,32,52,5,44,45,56,43,68,69]):void 0,import.meta.url));
     const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-COS58FLS.js'),true?__vite__mapDeps([70,71,1,6,31,32,72,27,22,28,29,30,33,34,24,25,49,38,52,5,56,40,36,43,60,73]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-CxwyvzeW.js'),true?__vite__mapDeps([74,1,29,6,30,31,32,24,25,75,5,23,65,53,52,35,50,37,38,59,56,58,60,57,36,40,43,76]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-DNGi5ubm.js'),true?__vite__mapDeps([74,1,29,6,30,31,32,24,25,75,5,23,65,53,52,35,50,37,38,59,56,58,60,57,36,40,43,76]):void 0,import.meta.url));
     const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-C52m0Upx.js'),true?__vite__mapDeps([77,1,29,6,30,24,25,75,43,11,45,78]):void 0,import.meta.url));
     const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-BAhnL7be.js'),true?__vite__mapDeps([79,1,21,22,23,24,6,25,26,29,30,31,32,5,40,36,80]):void 0,import.meta.url));
     const props = __props;

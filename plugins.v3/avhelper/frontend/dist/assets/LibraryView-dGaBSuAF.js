@@ -3,7 +3,7 @@ import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
 import { N as NumCard } from './NumCard-BJJxiOoH.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-BM7SzNbl.js';
-import { a as createDetailPrefetcher } from './prefetchDetail-DW8O6dPH.js';
+import { a as createDetailPrefetcher } from './prefetchDetail-DLHtjGF1.js';
 import { c as createLibraryRefresher } from './libraryRefresh-3K6Ka3Tp.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';

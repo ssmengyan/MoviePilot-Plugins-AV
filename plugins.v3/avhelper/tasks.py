@@ -982,7 +982,8 @@ class TaskEngine:
         rule = merge_rule(rule)
         if auto is None:
             auto = str(rule.get("trigger") or "notify") == "auto"
-        duplicate = self.duplicate_reason(number, source)
+        retry = []
+        duplicate = self.duplicate_reason(number, source, retry=retry)
         if duplicate:
             # 只在订阅那条路上会走到（manual 恒放行）：补写 known 让下一轮作品史差集不再把它
             # 当新片，然后回一条空任务 —— 调用方按 `state == 'skipped'` 给提示（见 `_after_task`）。
@@ -1018,6 +1019,14 @@ class TaskEngine:
             # （口径见 `rule_verdict()`；老任务没有这个字段，前端按空处理）
             "pending": rule_verdict(cands, rule)["pending"],
         }
+        if retry:
+            # 上次没搜到可用资源，保留原任务供手动挑选。命中后才让新任务接替它。
+            if not any(c.get("pass") for c in cands):
+                return task
+            for tid in retry:
+                if (tid in (self.store.kv_get("unverified_tasks", {}) or {})
+                        or not self.store.task_set_state(tid, "failed", only_from=("await",))):
+                    return {**task, "id": "", "state": "skipped", "duplicate": "原任务状态已变化"}
         self.store.task_add(task)
         return task
 
@@ -1154,7 +1163,8 @@ class TaskEngine:
                     pushed["message"] = "下载器已受理，任务状态未同步，请勿重复提交"
             try:
                 return self._record_download(
-                    cand, number=number, actor=str(context.get("actor") or ""),
+                    {**cand, "_subscription": context.get("source") == "sub" and context.get("auto")},
+                    number=number, actor=str(context.get("actor") or ""),
                     thumb=str(context.get("thumb") or ""), rule=rule,
                     torrent_hash=pushed["hash"], downloader_name=pushed["downloader"],
                     message=pushed["message"], wash=wash, image_base=image_base,
@@ -1395,7 +1405,8 @@ class TaskEngine:
         if notify:
             try:
                 public = {k: v for k, v in cand.items() if not k.startswith("_")}
-                notice = self.notifier.download_start(number, {**public, "queueId": entry["id"]}, image=self._absolute(thumb, image_base))
+                public.update(queueId=entry["id"], subscription=bool(cand.get("_subscription")))
+                notice = self.notifier.download_start(number, public, image=self._absolute(thumb, image_base))
             except Exception as error:
                 logger.warning(f"AVHelper 发送下载通知失败（{number}）：{error}")
         # 带上 number：接口层要靠它给「该番号已下载过」的提示（任务页那条路以前拿不到番号）
@@ -2858,7 +2869,7 @@ class TaskEngine:
                 keys.append(key)
         return keys
 
-    def duplicate_reason(self, number: str, source: str = "sub") -> str:
+    def duplicate_reason(self, number: str, source: str = "sub", *, retry=None) -> str:
         """下单前查重：`''` = 放行；非空 = 拦下来的原因（中文，直接进日志/通知）。
 
         三处任一命中就不再下单（v4.1 §9.2 第 2 条），并把命中原因定位到具体那一处：
@@ -2901,14 +2912,21 @@ class TaskEngine:
             if isinstance(row, dict) and str(row.get("state") or "") in DOWNLOAD_TAKEN_STATES:
                 return f"下载台账里已有这个番号（{row.get('state')}）"
         try:
-            tasks = self.store.task_list() or []
+            tasks = self.store.open_tasks()
         except Exception as error:
             logger.error(f"AVHelper 查重读任务列表失败：{error}")
             tasks = []
         for task in tasks:
-            if not isinstance(task, dict) or str(task.get("state") or "") != "await":
+            if not isinstance(task, dict) or task.get("state") not in ("await", "submitting"):
                 continue
             if _same_number(task.get("number"), keys, canon):
+                if retry is not None and task["state"] == "await" and task.get("source") == "sub":
+                    existing = self.store.task_get(task["id"])
+                    if (existing and existing["state"] == "await"
+                            and not any(c.get("pass") for c in existing.get("cands") or [])
+                            and task["id"] not in (self.store.kv_get("unverified_tasks", {}) or {})):
+                        retry.append(task["id"])
+                        continue
                 return "任务页已有这个番号的待确认任务"
         reason = self._memory_reason(keys, canon)
         if reason:
@@ -2985,8 +3003,6 @@ class TaskEngine:
                 if sub.get("type") == "number":
                     task = self.build_task(sub["name"], "", rule, source="sub")
                     self._check_result(task, row)
-                    if row["hit"]:
-                        notices.append(self.notifier.sub_hit_number(sub["name"]))
                     notices.extend(self._after_task(task, sub, rule))
                 elif auth_aborted:
                     row.update(status="skipped", detail="登录失效，已跳过")
@@ -3061,7 +3077,6 @@ class TaskEngine:
             number = str(movie.get("number"))
             thumb = self.plugin.image_url(movie.get("cover_url") or movie.get("thumb_url"))
             self.store.known_add(number, name)
-            notices.append(self.notifier.sub_new_actor(name, number))
             task = self.build_task(number, name, rule, thumb=thumb, source="sub")
             self._check_result(task, row)
             notices.extend(self._after_task(task, sub, rule))
@@ -3084,13 +3099,10 @@ class TaskEngine:
                 "订阅命中但已跳过",
                 f"{task.get('number') or ''}：{task.get('duplicate') or '已存在'}，未重复下单")]
         cands = [c for c in (task.get("cands") or []) if isinstance(c, dict)]
-        best = next((c for c in cands if c.get("picked")), None) \
-            or next((c for c in cands if c.get("pass")), None)
+        count = sum(bool(c.get("pass")) for c in cands)
+        if not count or not task.get("id"):
+            return []
         if str(rule.get("trigger") or "notify") == "auto":
-            if not best or not str(task.get("id") or ""):
-                # 自动下载开着、但一条合格候选都没有：只有进「任务」页这一种可能，照实说。
-                return [self.notifier.candidate_ready(str(task.get("number") or ""),
-                                                      len(cands), task_id=str(task.get("id") or ""))]
             result = self.download(str(task["id"]))
             if result.get("ok"):
                 return [result["notice"]] if result.get("notice") else []
@@ -3098,4 +3110,4 @@ class TaskEngine:
                            f"{result.get('message') or '未知原因'}")
             return [self.notifier.info("自动下载失败", str(result.get("message") or ""))]
         return [self.notifier.candidate_ready(str(task.get("number") or ""),
-                                              len(task.get("cands") or []), task_id=str(task.get("id") or ""))]
+                                              count, task_id=str(task["id"]))]

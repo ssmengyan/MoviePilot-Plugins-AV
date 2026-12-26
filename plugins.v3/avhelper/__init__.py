@@ -30,7 +30,7 @@ from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
 from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, javdbweb, notify, paths, projection,
-               ptsquare, recipevault, scoring)
+               ptsquare, ranking, recipevault, scoring)
 from .client import (JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask,
                      reset as reset_javdb_state)
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
@@ -60,8 +60,6 @@ JAVDB_AUTH_TTL = 60
 
 WARM_RANK_PERIODS = cache.WARM_RANK_PERIODS
 WARM_KIND = cache.WARM_KIND
-WARM_IMAGE_LIMIT = cache.WARM_IMAGE_LIMIT
-WARM_IMAGE_GAP = cache.WARM_IMAGE_GAP
 WARM_MIN_INTERVAL = cache.WARM_MIN_INTERVAL
 WARM_KV_KEY = cache.WARM_KV_KEY
 
@@ -220,7 +218,7 @@ class AVHelper(_PluginBase):
     <path d="m10 23 3.3-6.1 3.1 6.1Z" fill="#baa1ff"/>
   </g>
 </svg>""".encode("utf-8")
-    plugin_version = "1.1.13"
+    plugin_version = "1.1.14"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -264,6 +262,7 @@ class AVHelper(_PluginBase):
     _javdb_auth_cache: Tuple[float, Dict[str, Any]] = (0.0, {})
     #: 上一次「取验证码」用的 host：验证码 key 是那边发的，登录必须回到同一个 host
     _javdb_captcha_host = ""
+    _ranks: Optional[ranking.RankWarmer] = None
     _warm_thread: Optional[threading.Thread] = None
     _warm_stop: Optional[threading.Event] = None
     #: 老台账 → 影片记忆的回填是否已在本进程跑过（`seed_memory()`，每个进程只做一次）
@@ -347,6 +346,9 @@ class AVHelper(_PluginBase):
             logger.warning(f"AVHelper 映射表预热失败（端点首次访问会再试一次）：{error}")
         self.start_javdb_bootstrap()
         self.start_warm_up()
+        if self._enabled:
+            self._ranks = ranking.RankWarmer(self)
+            self._ranks.start()
 
     #: 认领下载后多久还算「正在提交」（秒）
     SUBMITTING_STALE_SECONDS = 600
@@ -385,6 +387,9 @@ class AVHelper(_PluginBase):
 
     def stop_service(self) -> None:
         """释放后台资源：取消挂起的立即检查任务、让启动预热收手。"""
+        if self._ranks is not None:
+            self._ranks.close()
+            self._ranks = None
         if self._warm_stop is not None:
             self._warm_stop.set()
         self._warm_thread = None
@@ -1326,9 +1331,6 @@ class AVHelper(_PluginBase):
     def warm_up(self, stop: threading.Event) -> None:
         cache.warm_up(self, stop)
 
-    def _warm_rank(self, period: str, stop: threading.Event) -> bool:
-        return cache.warm_rank(self, period, stop)
-
     def cache_size(self, force: bool = False) -> int:
         return cache.cache_size(self, force=force)
 
@@ -1554,6 +1556,15 @@ class AVHelper(_PluginBase):
         return True
 
     def _detail_pair(self, number: str, mid: str = "") -> Tuple[Optional[Dict], Optional[Dict]]:
+        """同一部影片与预热共享在途请求，避免重复回源。"""
+        with ranking.detail_lock(number):
+            if self._ranks is not None:
+                data, _ = ranking.local_detail(self, number, mid, promote=True)
+                if isinstance(data.get("magnets"), list):
+                    return data, {"number": number, "magnets": data["magnets"]}
+            return self._load_pair(number, mid)
+
+    def _load_pair(self, number: str, mid: str) -> Tuple[Optional[Dict], Optional[Dict]]:
         """取「详情 + 磁力」，能合并就合并成一次子进程调用。"""
         detail_key, magnet_key = f"detail:{number}", f"magnets:{number}"
         detail = self._cache_read(detail_key, TTL_DETAIL)
@@ -1705,16 +1716,23 @@ class AVHelper(_PluginBase):
     def api_rankings(self, period: str = "week", kind: str = "censored", fresh: int = 0) -> Dict[str, Any]:
         """榜单：period=day/week/month，kind=censored/uncensored/fc2。"""
         key = f"rank:{period}:{kind}"
-        data = cache.cached(self, key, TTL_RANK, lambda: self.cli().rankings(period=period, kind=kind),
-                            fresh=bool(fresh))
+        ranks = self._ranks
+        data = (ranks.get((period, kind), fresh=bool(fresh)) if ranks
+                else ranking.load(self, period, kind, bool(fresh)))
         if data is None:
             message = self.fetch_error(key, "榜单抓取失败（站点超时或代理不可达）")
             logger.warning(f"AVHelper 榜单抓取失败（{period}/{kind}）：{message}")
             return {"success": False, "message": message, "movies": []}
         raw_movies = [m for m in (data.get("movies") or []) if isinstance(m, dict)]
-        self.remember_thumbs(raw_movies)
-        movies = [self._movie(m, kind) for m in raw_movies]
-        return {"success": True, "movies": movies, "period": period, "kind": kind}
+        if not ranks:
+            self.remember_thumbs(raw_movies)
+        movies = []
+        for raw in raw_movies:
+            row, stamp = ranking.card(self, raw)
+            movies.append({**self._movie(row, kind), "detailAt": stamp})
+        return {"success": True, "movies": movies, "period": period, "kind": kind,
+                "updatedAt": int(data.get("at") or 0),
+                "stale": bool(data.get("at") and time.time() - data["at"] > TTL_RANK)}
 
     def api_actors(self) -> Dict[str, Any]:
         """演员榜。"""
@@ -3244,7 +3262,14 @@ class AVHelper(_PluginBase):
 
     def api_cache_clean(self) -> Dict[str, Any]:
         """手动清理缓存：清空图片缓存与 JSON 缓存（保留 SQLite 库与备份）。"""
+        active = self._ranks
+        if active:
+            active.close()
+            self._ranks = None
         freed = cache.purge_cache(self)
+        if active and self._enabled:
+            self._ranks = ranking.RankWarmer(self)
+            self._ranks.start()
         size = self.cache_size(force=True)
         return {
             "success": True,

@@ -52,7 +52,7 @@ const NOTIFY_CHANNEL_FALLBACK = [
   { name: "微信ClawBot", label: "微信ClawBot" }
 ];
 const NOTIFY_KIND_FALLBACK = [
-  { name: "sub", label: "订阅命中（新片 / 番号命中开始搜索）" },
+  { name: "sub", label: "订阅结果（待确认或自动下载成功）" },
   { name: "download", label: "开始下载" },
   { name: "scrape", label: "入库通知（Emby 扫描入库）" },
   { name: "candidate", label: "发现候选、等待确认" }

@@ -16,7 +16,7 @@ PT 命中时 `scoring.rank_candidates()` 会给排序后第一条合格候选打
 
 1. 自动下载真的会下单（PT 命中 / 只有 BT 兜底两条路）；
 2. `picked` 不是第一条 pass 候选时，挑的是 `picked` 那条（与 `download()` 一致）；
-3. 一条合格候选都没有时**不**调 `download()`，只发「发现候选，等你确认」；
+3. 一条合格候选都没有时不下单，也不提醒；
 4. `trigger=notify` 时一个字都不下（老行为不许被"顺手统一"改掉）；
 5. `build_task()` 的 `auto` 参数默认按规则自己判（任务卡上那句话要准）。
 """
@@ -234,7 +234,7 @@ class TestNoCandidate:
         notices = engine._after_task(task, {}, _rule())
         assert chain.calls == []
         assert store.task_get(task["id"])["state"] == "await"
-        assert [n["title"] for n in notices] == ["发现候选，等你确认"]
+        assert notices == []
 
     def test_empty_cands_does_not_call_download(self, tasks_mod, store_mod, tmp_path):
         engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
@@ -286,12 +286,37 @@ class TestCheckEndToEnd:
     从 `store.sub_add()` 建订阅、再 `check()`，全链路只经过真实代码。
     """
 
+    def test_retry_until_match_then_stop(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, notifier = _engine(tasks_mod, store_mod, tmp_path)
+        store.sub_add("number", "IPZZ-961", _rule(trigger="notify"))
+        _stub(engine, [])
+        assert engine.check()["notices"] == []
+        _stub(engine, [_cand(pas=False, picked=False)])
+        assert engine.check()["notices"] == []
+        assert len(store.task_list()) == 1
+        _stub(engine, [_cand(pas=False, picked=False), _cand()])
+        assert engine.check()["notices"][0]["body"] == "IPZZ-961 · 1 个结果"
+        for i in range(51):
+            store.task_add({"id": f"other{i}", "number": f"ZZ-{i}", "state": "await"})
+        engine.check()
+        assert len([n for n in notifier.notices if "确认" in n["title"]]) == 1
+        assert len([t for t in store.open_tasks() if t["number"] == "IPZZ-961"]) == 1
+        assert not chain.calls
+
+    def test_actor_no_result_stays_quiet(self, tasks_mod, store_mod, tmp_path):
+        engine, store, chain, notifier = _engine(tasks_mod, store_mod, tmp_path)
+        store.sub_add("actor", "某演员", _rule())
+        _stub(engine, [])
+        engine.check()
+        assert not notifier.notices and not chain.calls
+
     def test_number_sub_with_auto_rule_downloads(self, tasks_mod, store_mod, tmp_path):
         engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)
         _stub(engine, [_cand()])
         store.sub_add("number", "IPZZ-961", _rule(trigger="auto"))
         result = engine.check()
         assert result["limited"] is False
+        assert [n["title"] for n in result["notices"]] == ["开始下载"]
         assert len(chain.calls) == 1
         pushed = [t for t in store.task_list() if t.get("state") == "pushed"]
         assert len(pushed) == 1

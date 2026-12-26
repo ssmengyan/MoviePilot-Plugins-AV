@@ -680,7 +680,11 @@ def film_extra(plugin: Any, view: Any, number: Any = "", emby_id: str = "",
 def movie(plugin: Any, raw: Dict[str, Any], kind: str = "", actor: str = "") -> Dict[str, Any]:
     """把 javdb 记录归一化成契约里的 movie 结构（图片转代理地址）。"""
     number = str(raw.get("number") or "")
-    who = actor or cache.actor_of(plugin, number)
+    who = actor or next((str(a["name"]) for a in raw.get("actors") or []
+                         if isinstance(a, dict) and a.get("name")), "")
+    if not who:
+        known = _batch_index(plugin)["actors"]
+        who = str(known.get(number) or known.get(number.upper()) or "")
     title = str(raw.get("title") or raw.get("origin_title") or "")
     uncensored = (
         kind == "uncensored"

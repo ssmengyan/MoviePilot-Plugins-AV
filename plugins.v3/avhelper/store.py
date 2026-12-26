@@ -1192,6 +1192,13 @@ class Store:
             })
         return out
 
+    def open_tasks(self) -> List[Dict[str, Any]]:
+        """订阅查重只读活动任务标识，不受任务页 50 行上限影响。"""
+        rows = self._exec("SELECT id,number,source,state FROM task WHERE state IN ('await','submitting')",
+                          fetch=True) or []
+        return [{"id": tid, "number": number, "source": source, "state": state}
+                for tid, number, source, state in rows]
+
     def task_get(self, tid: str) -> Optional[Dict[str, Any]]:
         """按 id 取单个任务。"""
         rows = self._exec(

@@ -52,7 +52,7 @@ CHANNELS: List[str] = [
 #: 推送分类：设置台「通知」栏的勾选项与 `Notifier` 各模板的 `kind=` 逐字对应。
 #: 只列**真的会推送到渠道**的模板；`limited` / `info` / `system_ready` 是界面内提示，不入这张表。
 PUSH_KINDS: Dict[str, str] = {
-    "sub": "订阅命中（新片 / 番号命中开始搜索）",
+    "sub": "订阅结果（待确认或自动下载成功）",
     "download": "开始下载",
     # 键名保持 `scrape`：用户已保存的 `notifyKinds` 配置里存的是这个键，改键会让旧配置失效。
     "scrape": "入库通知（Emby 扫描入库）",
@@ -68,19 +68,15 @@ EXEMPT_KIND = "notice"
 
 def meta_line(cand: Dict[str, Any]) -> str:
     """拼“开始下载”的元信息块（分辨率/编码/大小/字幕/副标题/发布源）。"""
-    res = RES_LABEL.get(str(cand.get("res") or ""), "1080P")
+    res = RES_LABEL.get(str(cand.get("res") or "").lower(), "")
     spec = str(cand.get("spec") or "")
     codec = "—"
     if "/" in spec:
         codec = spec.split("/")[1].strip() or "—"
-    return "  ·  ".join([
-        f"分辨率：{res}",
-        f"编码：{codec}",
-        f"大小：{cand.get('size') or '—'}",
-        f"字幕：{'中文简体' if cand.get('cnsub') else '无中字'}",
-        f"副标题：{'无码破解' if cand.get('uncensored') else '有码原版'}",
-        f"发布源：{publisher_label(cand)}",
-    ])
+    tags = [res, codec, cand.get("size"), "中字" if cand.get("cnsub") else "",
+            "AI 破解" if cand.get("aiUncensored") else "无码" if cand.get("uncensored") else ""]
+    specs = " · ".join(str(tag) for tag in tags if tag and tag not in ("—", "未知"))
+    return (specs + "\n" if specs else "") + f"发布源：{publisher_label(cand)}"
 
 
 class Notifier:
@@ -173,14 +169,15 @@ class Notifier:
     # ---------- 五行模板 ----------
 
     def _emit(self, kind: str, title: str, body: str, *, meta: str = "",
-              image: str = "", push: bool = True, pkind: str = "", target: str = "") -> Dict[str, Any]:
+              image: str = "", push: bool = True, pkind: str = "", target: str = "",
+              subscription: bool = False) -> Dict[str, Any]:
         """写一条通知；`push` 且 `pkind` 被设置台勾选时才交给宿主推送到渠道。"""
         notice = {
             "kind": kind, "title": title, "type": self._type_label(kind),
             "body": body, "meta": meta, "image": image, **({"target": target} if target else {}),
         }
         self.store.notice_add(notice)
-        if push and self._wanted(pkind):
+        if push and (self._wanted(pkind) or (subscription and self._wanted("sub"))):
             text = body + ("\n" + meta if meta else "")
             for channel in self._channels():
                 self._post(title, text, image, channel)
@@ -193,22 +190,13 @@ class Notifier:
 
     # ---------- 五行业务模板 ----------
 
-    def sub_new_actor(self, actor: str, number: str, push: bool = True) -> Dict[str, Any]:
-        """演员订阅命中新片。"""
-        return self._emit(KIND_OK, "订阅命中新片",
-                          f"{actor} 新作 {number} 已发布，开始搜索站点",
-                          push=push, pkind="sub")
-
-    def sub_hit_number(self, number: str, push: bool = True) -> Dict[str, Any]:
-        """番号订阅命中（文案固定，不是“新作已发布”）。"""
-        return self._emit(KIND_INFO, "订阅命中，开始搜索",
-                          f"番号 {number} · 按规则搜索站点", push=push, pkind="sub")
-
     def download_start(self, number: str, cand: Dict[str, Any],
                        image: str = "", push: bool = True) -> Dict[str, Any]:
         """开始下载：唯一带封面缩略图的一条。"""
-        return self._emit(KIND_OK, "开始下载", f"{number} 正在下载",
-                          meta=meta_line(cand), image=image, push=push, pkind="download",
+        auto = bool(cand.get("subscription"))
+        action = "订阅自动下载" if auto else "开始下载"
+        return self._emit(KIND_OK, "开始下载", f"{number} · {action}，下载器已接单",
+                          meta=meta_line(cand), image=image, push=push, pkind="download", subscription=auto,
                           target="downloads:" + cand["queueId"] if cand.get("queueId") else "")
 
     def scraping(self, number: str, push: bool = True) -> Dict[str, Any]:
@@ -228,8 +216,9 @@ class Notifier:
 
     def candidate_ready(self, number: str, count: int, push: bool = True, task_id: str = "") -> Dict[str, Any]:
         """发现候选、等待用户确认（半自动订阅的提示，界面内提示用；勾了 `candidate` 才会推送）。"""
-        return self._emit(KIND_WARN, "发现候选，等你确认", f"{number} · {count} 个结果",
-                          push=push, pkind="candidate", target=f"tasks:{task_id}" if task_id else "")
+        return self._emit(KIND_WARN, "订阅待确认", f"{number} · {count} 个资源符合规则\n请到「任务」选择下载",
+                          push=push and count > 0, pkind="candidate", subscription=True,
+                          target=f"tasks:{task_id}" if task_id else "")
 
     def limited(self, reason: str) -> Dict[str, Any]:
         """限流拦截提示（不推送，仅界面可见）。"""

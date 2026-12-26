@@ -172,19 +172,21 @@ class TestPushGate:
     def test_kind_filter(self, notify_mod):
         notifier, plugin, _ = _notifier(
             notify_mod, {"notifyPush": True, "notifyChannels": [], "notifyKinds": ["sub"]})
-        notifier.sub_hit_number("IPZZ-961")
+        notifier.candidate_ready("IPZZ-961", 2)
         notifier.download_start("IPZZ-961", {})
         notifier.stored("IPZZ-961")
         assert len(plugin.posts) == 1
-        assert plugin.posts[0]["title"] == "订阅命中，开始搜索"
+        assert plugin.posts[0]["title"] == "订阅待确认"
+        notifier.download_start("IPZZ-962", {"subscription": True})
+        assert len(plugin.posts) == 2
 
     def test_star_kind_pushes_all(self, notify_mod):
         notifier, plugin, _ = _notifier(
             notify_mod, {"notifyPush": True, "notifyChannels": [], "notifyKinds": ["*"]})
-        notifier.sub_hit_number("IPZZ-961")
+        notifier.candidate_ready("IPZZ-961", 0)
         notifier.download_start("IPZZ-961", {})
         notifier.candidate_ready("IPZZ-961", 3)
-        assert len(plugin.posts) == 3
+        assert len(plugin.posts) == 2
 
     def test_limited_and_info_never_push(self, notify_mod):
         notifier, plugin, _ = _notifier(

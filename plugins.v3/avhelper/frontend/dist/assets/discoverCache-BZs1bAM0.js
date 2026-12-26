@@ -1,8 +1,21 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { P as PREFETCH_N, a as createDetailPrefetcher } from './prefetchDetail-DW8O6dPH.js';
+import { P as PREFETCH_N, c as cachedDetail, d as dropDetail, a as createDetailPrefetcher } from './prefetchDetail-DLHtjGF1.js';
 import { r as registerCache, u as unscopedKey, s as scopedKey, a as setBounded, C as CACHE_LIMITS } from './cacheScope-Clc5Ia5R.js';
 
 const {reactive,ref} = await importShared('vue');
+function acceptRank(key, data, stale) {
+  const previous = new Map(rankCache.get(key)?.data?.map((m) => [m.number, m]));
+  for (const movie of data) {
+    const old = previous.get(movie.number);
+    const detail = cachedDetail(movie.number);
+    if (!detail || !movie.detailAt) continue;
+    if (detail.error || old?.detailAt && movie.detailAt > old.detailAt || movie.actor && !detail.data?.movie?.actor || old?.id && old.id !== movie.id) {
+      dropDetail(movie.number);
+    }
+  }
+  const pending = data.some((m) => m.detailAt === 0);
+  rankCache.set(key, { error: "", data, stale, recheckAt: Date.now() + (pending ? 15e3 : 3e5) });
+}
 const rankStore = reactive(/* @__PURE__ */ new Map());
 const rankCache = {
   get(key) {
@@ -57,4 +70,4 @@ function prefetchCards(api, movies, n = PREFETCH_N) {
   rankPrefetcher.enqueueMany(movies, n);
 }
 
-export { resetRanksAfterLogin as a, rankRevision as b, prefetchCards as c, prefetchDetail as d, kindState as k, periodState as p, rankCache as r };
+export { resetRanksAfterLogin as a, rankRevision as b, prefetchCards as c, acceptRank as d, prefetchDetail as e, kindState as k, periodState as p, rankCache as r };

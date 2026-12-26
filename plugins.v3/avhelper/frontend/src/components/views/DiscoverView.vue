@@ -84,7 +84,7 @@ export type { RankMovie, RankEntry } from '../../composables/discoverCache'
  * 4. toast 拆成两行是宿主 toast 的单行正文所致（写法照 S6-4 订阅页 / S6-5 演员页）；
  * 5. `NumCard` 自带 `:title`（悬停显示片名）是 S6 地基里就有的通用件行为，老 `card()` 没有这个属性 —— 多一个 tooltip，不改文案与布局。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import BackToTop from '../common/BackToTop.vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
@@ -101,6 +101,7 @@ import {
   putDetail,
   rankCache,
   rankRevision,
+  acceptRank,
   unwrap,
 } from '../../composables/discoverCache'
 import type { RankEntry, RankMovie } from '../../composables/discoverCache'
@@ -222,11 +223,16 @@ const reloading = ref(false)
  */
 async function loadRank(p: string, k: string, force: boolean): Promise<void> {
   const key = `rank:${p}:${k}`
-  if (!force && rankCache.has(key)) return
+  const previous = rankCache.get(key)
+  if (!force && previous && (!previous.recheckAt || previous.recheckAt > Date.now())) return
   const revision = rankRevision.value
   if (inflight.value.get(key) === revision) return
   inflight.value.set(key, revision)
   const failed = (message: string) => {
+    if (!force && previous?.data) {
+      previous.recheckAt = Date.now() + 60000
+      return
+    }
     if (!rankCache.get(key)?.data) rankCache.set(key, { error: message })
     t.warning(force ? '重新抓取失败' : '榜单抓取失败')
     t.info(message)
@@ -238,7 +244,7 @@ async function loadRank(p: string, k: string, force: boolean): Promise<void> {
       failed(res.message || '抓取失败，请稍后重试')
       return
     }
-    rankCache.set(key, { error: '', data: res.movies })
+    acceptRank(key, res.movies, res.stale)
     if (force) t.success(`榜单已更新，共 ${res.movies.length} 条`)
   } catch (err) {
     if (revision === rankRevision.value) failed(`抓取失败，请稍后重试（${errorText(err)}）`)
@@ -262,7 +268,7 @@ async function fetchRank(
   p: string,
   k: string,
   fresh: boolean,
-): Promise<{ ok: true; movies: RankMovie[] } | { ok: false; message: string }> {
+): Promise<{ ok: true; movies: RankMovie[]; stale: boolean } | { ok: false; message: string }> {
   const api = props.api
   if (!api || typeof api.get !== 'function') return { ok: false, message: '宿主请求器不可用' }
   let raw: any
@@ -281,7 +287,7 @@ async function fetchRank(
       ? payload.data.movies
       : null
   if (!list) return { ok: false, message: '服务端没有返回有效榜单' }
-  return { ok: true, movies: list as RankMovie[] }
+  return { ok: true, movies: list as RankMovie[], stale: !!(payload?.stale ?? payload?.data?.stale) }
 }
 
 /** 需要时才抓当前榜单（老 `if (entry) paint(entry); else loadDiscover(false)`）。 */
@@ -350,6 +356,13 @@ function hoverCard(movie: RankMovie): void {
 
 /** 状态到位或切档之后：有缓存立刻画，没有就抓（老 `renderDiscover` 的分支）。 */
 watch([booted, bootError, rankKey], () => void ensureRank(), { immediate: true })
+let refreshTimer: ReturnType<typeof setInterval>
+onMounted(() => {
+  refreshTimer = setInterval(() => {
+    if (!document.hidden && !props.settingsOpen && entry.value?.data) void ensureRank()
+  }, 15000)
+})
+onUnmounted(() => clearInterval(refreshTimer))
 watch(rankRevision, () => {
   if (booted.value && !bootError.value) void loadRank(period.value, kind.value, true)
 })
@@ -432,6 +445,7 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
           {{ visibleMovies.length }} 部<template v-if="hideSeen">（共 {{ entry.data.length }}，隐藏 {{ movies.length - visibleMovies.length }}）</template>
         </span>
 
+        <span v-if="entry?.stale" class="avh-discover__hint">显示上次成功的榜单</span>
         <div class="avh-discover__spacer" />
 
         <!-- 「隐藏已看/在库」（影片记忆 §5.2）：轻量切换胶囊，本地过滤，不改后端缓存 -->
