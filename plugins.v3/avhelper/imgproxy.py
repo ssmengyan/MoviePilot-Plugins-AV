@@ -464,9 +464,27 @@ def upgrade_scheme(url: str) -> str:
     return urllib.parse.urlunparse(parsed._replace(scheme="https"))
 
 
+_COVER_FILE = r"([a-zA-Z0-9]{2}/[a-zA-Z0-9]+\.jpg)"
+_WEB_COVER = re.compile(r"https?://c[0-9]+\.jdbstatic\.com/covers/" + _COVER_FILE)
+_APP_COVERS = "https://tp.mllsh.com/rhe951l4q/covers/"
+_APP_COVER = re.compile(re.escape(_APP_COVERS) + _COVER_FILE)
+
+
+def preferred_cover(url: str) -> str:
+    """网页封套带居中水印，改取同一图片 ID 的 App 大图。保留剧照、头像和其他图源。"""
+    match = _WEB_COVER.fullmatch(url)
+    return _APP_COVERS + match[1] if match else url
+
+
+def cover_thumbnail(url: str) -> str:
+    """App 大图不可用时，网页竖图仍可按同一 ID 取到。"""
+    match = _APP_COVER.fullmatch(_normalize(url))
+    return "https://c0.jdbstatic.com/thumbs/" + match[1] if match else ""
+
+
 def _normalize(url: str) -> str:
-    """进缓存/发请求前统一口径（http→https），保证 `cached()` 与 `fetch()` 命中同一份。"""
-    return upgrade_scheme(url) if isinstance(url, str) else url
+    """旧代理链接、榜单预热、ETag 和回源共用新图地址，避开已有的带水印缓存。"""
+    return preferred_cover(upgrade_scheme(url)) if isinstance(url, str) else url
 
 
 # ---------------------------------------------------------------------------

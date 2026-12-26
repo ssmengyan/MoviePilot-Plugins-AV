@@ -1259,7 +1259,8 @@ class AVHelper(_PluginBase):
         """把图床地址转成本插件图片代理地址。"""
         if not url:
             return ""
-        return f"/api/v1/plugin/{PLUGIN_ID}/img?url={quote(str(url), safe='')}"
+        # 生成代理链接时就换源，浏览器不再复用旧网页封面的 24 小时缓存。
+        return f"/api/v1/plugin/{PLUGIN_ID}/img?url={quote(imgproxy.preferred_cover(str(url)), safe='')}"
 
     def emby_image_url(self, item_id: Any, img_type: str = "Primary") -> str:
         """Emby 原图的插件代理地址（带短期签名，M-4 方案 c）。
@@ -2703,6 +2704,7 @@ class AVHelper(_PluginBase):
                 return None
             return imgproxy.emby_image(host, apikey, target, kind, server_type=server_type)
 
+        retry_primary = False
         if disk_etag is None:
             # 回源段才占并发槽（命中磁盘缓存的一律不占）；拿不到槽就 429，不排队等。
             with self.img_gate().slot() as slot:
@@ -2710,12 +2712,21 @@ class AVHelper(_PluginBase):
                     return _img_refusal(429, "too many concurrent image fetches",
                                         **{"Retry-After": "1", "Cache-Control": "no-store"})
                 blob = _fetch()
+                if blob is None and not target:
+                    thumb = imgproxy.cover_thumbnail(url or "")
+                    if thumb:
+                        retry_primary = imgproxy.last_fetch_error() == imgproxy.FETCH_UPSTREAM_ERROR
+                        preview = imgproxy.fetch(thumb, proxy=self._proxy)
+                        if preview is not None:
+                            # 竖图只缓存到自己的地址，主源恢复后仍可取回高清封面。
+                            return Response(content=preview, media_type=imgproxy.media_type(preview),
+                                            headers={"Cache-Control": "no-store", **IMG_RESPONSE_HEADERS})
         else:
             blob = _fetch()
         if blob is None:
             # 错误分档（1.1.7）：上游瞬断重试耗尽回 502，前端据此自动退避重试；
             # 真失败（白名单外 / 上游 404 / 非法入参）仍是 404，前端不白重试。
-            if not target and imgproxy.last_fetch_error() == imgproxy.FETCH_UPSTREAM_ERROR:
+            if not target and (retry_primary or imgproxy.last_fetch_error() == imgproxy.FETCH_UPSTREAM_ERROR):
                 return _img_refusal(502, "upstream image fetch failed",
                                     **{"Cache-Control": "no-store"})
             return _img_refusal(404, "image not found", **{"Cache-Control": "no-store"})

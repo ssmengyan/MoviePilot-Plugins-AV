@@ -91,6 +91,36 @@ class _FakeHTTP:
         return [c["url"] for c in self.calls]
 
 
+def test_web_cover_skips_old_disk_cache_and_shares_app_cache(imgproxy, cache_root, monkeypatch):
+    import hashlib
+
+    web = "https://c0.jdbstatic.com/covers/eb/EbQm8A.jpg"
+    app = "https://tp.mllsh.com/rhe951l4q/covers/eb/EbQm8A.jpg"
+    old = Path(imgproxy.cache_dir()) / (hashlib.sha1(web.encode()).hexdigest() + ".jpg")
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes(b"\xff\xd8\xffold")
+    http = _FakeHTTP(b"\xff\xd8\xffnew")
+    monkeypatch.setattr(imgproxy, "_open", http)
+    assert imgproxy.cached_etag(url=web) is None
+    assert imgproxy.fetch(web) == imgproxy.fetch(app) == b"\xff\xd8\xffnew"
+    assert http.urls == [app]
+    assert imgproxy.cached_etag(url=web) == imgproxy.cached_etag(url=app)
+
+
+@pytest.mark.parametrize("url", [
+    "https://c0.jdbstatic.com/thumbs/eb/EbQm8A.jpg",
+    "https://c0.jdbstatic.com/samples/eb/EbQm8A_l_0.jpg",
+    "https://c0.jdbstatic.com/avatars/eb/EbQm8A.jpg",
+    "https://c0.jdbstatic.com.evil.example/covers/eb/EbQm8A.jpg",
+    "https://c0.jdbstatic.com@evil.example/covers/eb/EbQm8A.jpg",
+    "https://c0.jdbstatic.com/covers/../EbQm8A.jpg",
+    "https://c0.jdbstatic.com/covers/eb/EbQm8A.jpg?sig=abc",
+])
+def test_only_standard_javdb_covers_are_rerouted(imgproxy, url):
+    assert imgproxy.preferred_cover(url) == url
+    assert not imgproxy.cover_thumbnail(url)
+
+
 def _bands(width=1400, height=1000):
     """左红 / 中绿 / 右蓝的三段色带图：用来验证到底裁了哪一侧。"""
     Image = pytest.importorskip("PIL.Image")

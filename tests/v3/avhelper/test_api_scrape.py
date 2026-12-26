@@ -400,6 +400,56 @@ def signed(api_mod, item_id, img_type: str = "Primary") -> dict:
 
 
 class TestImageProxy:
+    def test_web_cover_uses_app_image_even_for_cached_rank(self, plugin, api_mod, monkeypatch):
+        url = "https://c0.jdbstatic.com/covers/eb/EbQm8A.jpg"
+        raw = {"number": "SNOS-535", "cover_url": url}
+        monkeypatch.setattr(api_mod.cache, "cached", lambda *a, **kw: {"movies": [raw]})
+        movie = plugin.api_rankings()["movies"][0]
+        expected = "/api/v1/plugin/AVHelper/img?url=https://tp.mllsh.com/rhe951l4q/covers/eb/EbQm8A.jpg"
+        assert unquote(movie["cover"]) == unquote(movie["thumb"]) == expected
+        assert raw["cover_url"] == url
+
+    def test_missing_cover_falls_back_without_pinning_thumbnail(
+        self, plugin, api_mod, monkeypatch, sandbox_paths,
+    ):
+        proxy = api_mod.imgproxy
+        url = "https://tp.mllsh.com/rhe951l4q/covers/eb/EbQm8A.jpg"
+        urls = []
+        thumb, full = b"\xff\xd8\xffthumb", b"\xff\xd8\xfffull"
+        replies = iter([None, thumb, full])
+
+        def download(url, **kwargs):
+            urls.append(url)
+            return next(replies)
+
+        monkeypatch.setattr(proxy, "_download", download)
+        first = plugin.api_img(img_req(), url=url)
+        assert first.status_code == 200 and first.body == thumb
+        assert first.headers["Cache-Control"] == "no-store"
+        assert not proxy.cached(url)
+        second = plugin.api_img(img_req(), url=url)
+        assert second.body == full
+        assert plugin.api_img(img_req(second.headers["ETag"]), url=url).status_code == 304
+        assert urls == [url, "https://c0.jdbstatic.com/thumbs/eb/EbQm8A.jpg", url]
+
+    @pytest.mark.parametrize("primary, fallback, status", [
+        ("upstream_error", "not_found", 502),
+        ("not_found", "upstream_error", 502),
+        ("not_found", "not_found", 404),
+    ])
+    def test_both_cover_sources_fail(self, plugin, api_mod, monkeypatch, sandbox_paths,
+                                     primary, fallback, status):
+        proxy = api_mod.imgproxy
+        errors = iter([primary, fallback])
+
+        def fail(url, **kwargs):
+            proxy._set_fetch_error(next(errors))
+
+        monkeypatch.setattr(proxy, "_download", fail)
+        response = plugin.api_img(img_req(), url="https://c0.jdbstatic.com/covers/eb/EbQm8A.jpg")
+        assert response.status_code == status
+        assert response.headers["Cache-Control"] == "no-store"
+
     def test_url_branch_unchanged(self, plugin, api_mod, monkeypatch):
         seen = {}
 
