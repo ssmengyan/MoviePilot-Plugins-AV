@@ -67,6 +67,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (event: 'saveStatus', status: string): void
   (event: 'update:sites', value: string[]): void
   (event: 'update:prefSites', value: string[]): void
 }>()
@@ -351,10 +352,12 @@ async function saveBtSources(): Promise<void> {
   const issues = btSourceIssues()
   btIssues.value = issues
   if (issues.length) {
+    emit('saveStatus', '请检查配置')
     btSaveError.value = btIssuesText(issues)
     t.warning(btSaveError.value)
     return
   }
+  emit('saveStatus', '保存中')
   btSaving.value = true
   btSaveError.value = ''
   try {
@@ -375,6 +378,7 @@ async function saveBtSources(): Promise<void> {
     btSaveError.value = errorText(err)
     t.warning(`保存失败：${btSaveError.value}`)
   } finally {
+    emit('saveStatus', btSaveError.value ? '保存失败' : '已保存')
     btSaving.value = false
   }
 }

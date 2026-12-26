@@ -171,13 +171,14 @@ const siteSearchRequest = ref<MovieSiteSearch | null>(null)
 
 watch(section, (next, prev) => {
   if (!prev || prev === next) return
-  saveSectionScroll(prev, contentEl.value)
-  void nextTick(() => restoreSectionScroll(next, contentEl.value))
+  saveSectionScroll(pluginId.value + "/" + prev, contentEl.value)
+  void nextTick(() => restoreSectionScroll(pluginId.value + "/" + next, contentEl.value))
 })
 
 /** 第一次切到「站点搜索」时把视图挂上，之后一直保活（`v-show` 只切显隐）。 */
 watch(section, value => {
   if (value === 'sitesearch') siteSearchVisited.value = true
+  if (value === 'downloads') downloadsVisited.value = true
 }, { flush: 'sync' })
 /**
  * 设置窗口开合。
@@ -208,6 +209,14 @@ const noticeClearing = ref(false)
  */
 const drawerState = createDetailDrawerState()
 const searchOpen = ref(false)
+const resumeResults = ref(false)
+const downloadsVisited = ref(false)
+watch(drawerState.isOpen, open => {
+  if (!open && resumeResults.value) {
+    if (!drawerState.isDocked.value) searchOpen.value = true
+    resumeResults.value = false
+  }
+})
 const searchEverOpened = ref(false)
 const searchKeyword = ref('')
 const searchNonce = ref(0)
@@ -375,6 +384,8 @@ function currentApi(): PluginApi {
 setCacheScope(pluginId.value)
 configureNoticesScope(pluginId.value)
 watch(pluginId, value => {
+  resumeResults.value = searchOpen.value = false
+  query.value = searchKeyword.value = ''
   setCacheScope(value)
   configureNoticesScope(value)
 })
@@ -467,6 +478,11 @@ const cachePercent = computed<number | null>(() => {
 const cacheLimitText = computed(() => String((bootstrap.value as any)?.cacheLimitText || '—'))
 
 /** 设置草稿：脏标记与保存顺序都在这里（设计文档 §5）。 */
+const sourceReceipt = ref('')
+function savedState(label: string, changed: boolean) {
+  if (label === '保存中') return label
+  return changed ? (label === '保存失败' || label === '请检查配置' ? label : '待保存') : label === '已保存' ? label : '未更改'
+}
 const draft = useSettingsDraft({
   api: currentApi,
   initialConfig: props.initialConfig,
@@ -526,6 +542,15 @@ const {
 /** `/bootstrap` 轮询结果灌进草稿：站点清单、缓存占用、限流信息只有它有。 */
 watch(bootstrap, value => applyBootstrap(value), { immediate: true })
 
+const navGroups = computed(() => [
+  { title: '发现', keys: ['discover','ptsquare','sitesearch'] },
+  { title: '关注', keys: ['actors','subs'] },
+  { title: '管理', keys: ['tasks','downloads','library'] },
+].map(group => ({ ...group, items: group.keys.map(key => dataSections.value.find(i => i.key === key)!) })))
+function choosePage(event: Event) {
+  const item = dataSections.value.find(i => i.key === (event.target as HTMLSelectElement).value)
+  if (item) pick(item)
+}
 const activeNavKey = computed(() => `data:${section.value}`)
 
 /** 草稿还没就绪时（`/rule` 在飞）为 null，面板按需隐藏/回显空值。 */
@@ -538,6 +563,7 @@ function patchRule(patch: Partial<RuleState>): void {
 }
 
 function pick(item: SectionItem): void {
+  missingTarget.value = ''
   store.destination.value = { page: '', id: '' }
   section.value = item.key
 }
@@ -672,6 +698,7 @@ function runSearch(): void {
 
 /** 搜索结果里点影片：老 `closeAll(); openMovie(el.dataset.num, el.dataset.id || '')`。 */
 function onSearchPickMovie(payload: OpenMoviePayload): void {
+  resumeResults.value = true
   searchOpen.value = false
   onOpenMovie(payload)
 }
@@ -787,6 +814,34 @@ function closePanel(): void {
  * 顺带办两件事：① 读一次「落到哪一栏」的一次性便签（`settingsJump.ts`）；
  * ② 首次打开时把设置草稿拉起来（`/rule` + `/notices`，都在本机、很快）。
  */
+const settingsContent = ref<HTMLElement | null>(null)
+let focusLogin = false
+function showLogin() {
+  if (!focusLogin) return
+  focusLogin = false
+  const panel = settingsContent.value
+  const login = panel?.querySelector<HTMLElement>('.avh-auth')
+  if (panel && login) panel.scrollTop += login.getBoundingClientRect().top - panel.getBoundingClientRect().top - 54
+}
+const missingTarget = ref('')
+function locateNotice(target: string) {
+  if (target === 'settings:general') {
+    notifyOpen.value = false
+    openSettings()
+    settingsSection.value = 'general'
+    focusLogin = true
+    return
+  }
+  const match = /^(tasks|downloads):([\w.-]+)$/.exec(target)
+  if (!match) return
+  const [, page, id] = match
+  const exists = page === 'tasks'
+    ? store.tasks.value.some(task => task.id === id && task.state === 'await')
+    : store.queue.value.some(item => item.id === id && !['failed','done','canceled'].includes(item.state || ''))
+  notifyOpen.value = false
+  missingTarget.value = exists ? '' : '该目标已处理或暂不可用'
+  store.destination.value = { page: page!, id: exists ? id! : '' }
+}
 function openSettings(): void {
   applyPendingSection()
   ensureDraft()
@@ -958,6 +1013,7 @@ watch(
  */
 function applyPendingSection(): void {
   const pending = takePendingSettingsSection()
+  focusLogin = pending === 'general'
   // 「落地到哪一栏」**认不出就忽略**：栏目 key 从开发期就在变（0.3.x 的 `SETTINGS_SECTIONS`
   // 只有七栏，0.9.0 才加「演员」），一个过期的 key 不该让设置窗口停在空白上 ——
   // 认不出就留在当前栏（0.9.1 的「透明设置窗口」就是它留下的：落点是一个没有面板的 key）。
@@ -1077,15 +1133,24 @@ onBeforeUnmount(() => {
         现在搬进这里：窄栏里它照样完整可读，内容区则拿到整宽。
       -->
       <nav class="avh-nav">
+        <label class="avh-chooser">
+          <svg class="avh-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="navIcons[section]" /></svg>
+          <select :value="section" aria-label="切换栏目" @change="choosePage">
+            <optgroup v-for="group in navGroups" :key="group.title" :label="group.title">
+              <option v-for="item in group.items" :key="item.key" :value="item.key">{{ item.title }}{{ item.badge?.count ? ' · ' + item.badge.count : '' }}</option>
+            </optgroup>
+          </select>
+        </label>
         <div class="avh-nav__scroll">
           <v-list density="compact" nav :selected="[activeNavKey]" mandatory>
-            <v-list-subheader>数据台</v-list-subheader>
+            <template v-for="group in navGroups" :key="group.title">
+            <v-list-subheader>{{ group.title }}</v-list-subheader>
             <!--
               数量角标（老 `nav .pill`）：`#append` 插槽画在标题右侧，与老 `<button>文字<span class="pill">`
               的位置一致。「发现榜单」「站点搜索」的 `badge` 为 `null` → 不画，照老实现。
             -->
             <v-list-item
-              v-for="item in dataSections"
+              v-for="item in group.items"
               :key="item.key"
               :value="`data:${item.key}`"
               :title="item.title"
@@ -1104,6 +1169,7 @@ onBeforeUnmount(() => {
                 >{{ item.badge.count }}</span>
               </template>
             </v-list-item>
+            </template>
           </v-list>
 
           <!-- 运行概况（挂载后取 /bootstrap，自适应轮询，页面不可见时暂停）。
@@ -1130,35 +1196,6 @@ onBeforeUnmount(() => {
             <v-card-subtitle v-if="updatedAt" class="text-caption">更新于 {{ updatedAt }}</v-card-subtitle>
 
             <v-card-text>
-              <div class="avh-metrics">
-                <button type="button" class="avh-metric" @click="goSection('subs')">
-                  <span class="avh-metric__num">{{ overview.subs === null ? '—' : overview.subs }}</span>
-                  <span class="avh-metric__label">订阅</span>
-                </button>
-                <button
-                  type="button"
-                  class="avh-metric"
-                  :class="{ 'avh-metric--warn': (overview.awaitTasks ?? 0) > 0 }"
-                  @click="goSection('tasks')"
-                >
-                  <span class="avh-metric__num">{{ overview.awaitTasks === null ? '—' : overview.awaitTasks }}</span>
-                  <span class="avh-metric__label">待确认</span>
-                </button>
-                <button
-                  type="button"
-                  class="avh-metric"
-                  :class="{ 'avh-metric--primary': (overview.downloading ?? 0) > 0 }"
-                  @click="goSection('downloads')"
-                >
-                  <span class="avh-metric__num">{{ overview.downloading === null ? '—' : overview.downloading }}</span>
-                  <span class="avh-metric__label">下载中</span>
-                </button>
-                <button type="button" class="avh-metric" @click="goSection('actors')">
-                  <span class="avh-metric__num">{{ overview.favorites === null ? '—' : overview.favorites }}</span>
-                  <span class="avh-metric__label">收藏演员</span>
-                </button>
-              </div>
-
               <div class="avh-overview__row">
                 <span>缓存占用</span>
                 <span class="avh-overview__value">
@@ -1170,8 +1207,11 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="avh-overview__row">
-                <span>下次检查</span>
+                <span>最早可检查</span>
                 <span class="avh-overview__value">{{ overview.nextCheck }}</span>
+              </div>
+              <div class="avh-overview__row">
+                <span>计划触发</span><span class="avh-overview__value">{{ (bootstrap as any)?.check?.scheduled || '未知' }}</span>
               </div>
 
               <v-alert
@@ -1202,6 +1242,9 @@ onBeforeUnmount(() => {
 
       <!-- 内容区 -->
       <section ref="contentEl" class="avh-content">
+        <v-alert v-if="missingTarget" variant="tonal" density="compact" closable @click:close="missingTarget = ''">
+          {{ missingTarget }} <v-btn size="small" variant="text" @click="missingTarget = ''; goSection('tasks')">返回任务列表</v-btn>
+        </v-alert>
         <!--
           窄屏运行概况折叠后仍保留**故障提示与刷新入口**（FND-011）：`≤768px` 时
           `.avh-overview` 整块 `display:none`，把 runtimeError 报警条与那颗刷新按钮一起藏了 ——
@@ -1244,9 +1287,16 @@ onBeforeUnmount(() => {
           @open-actor="openActorFromOverlay"
         />
 
+        <DownloadsView v-if="downloadsVisited && framePluginId" v-show="section === 'downloads'"
+          :key="'queue-'+framePluginId" :visible="section === 'downloads'"
+          :store="store" :plugin-id="framePluginId" :api="currentApi()" :toast="injectedToast"
+          @refresh-side="refreshRuntime(true)" @open-movie="onOpenMovie" @open-actor="openActorFromOverlay" />
+        <DiscoverView v-if="framePluginId" v-show="section === 'discover'"
+          :key="'discover-'+framePluginId" :settings-open="settingsOpen" :bootstrap="bootstrap" :store="store" :plugin-id="framePluginId" :api="currentApi()"
+          :toast="injectedToast" @switch="openSettings" @open-movie="onOpenMovie" @open-actor="openActorFromOverlay" />
         <component
           :is="nativeView"
-          v-if="nativeView && framePluginId && section !== 'sitesearch'"
+          v-if="nativeView && framePluginId && !['sitesearch','downloads','discover'].includes(section)"
           :key="section === 'actors' ? `actors:${actorNonce}` : section"
           :store="store"
           :plugin-id="framePluginId"
@@ -1283,6 +1333,7 @@ onBeforeUnmount(() => {
     -->
     <v-dialog
       :model-value="settingsOpen"
+      @after-enter="showLogin"
       class="avh-dialog"
       transition="avh-dialog"
       max-width="1120"
@@ -1320,6 +1371,13 @@ onBeforeUnmount(() => {
 
         <v-divider />
 
+        <div class="avh-receipts" role="status">
+          <span>规则与通知 · {{ savedState(draft.receipts.rule, draft.ruleDirty.value || draft.notifyDirty.value) }}</span>
+          <span>宿主配置 · {{ savedState(draft.receipts.host, draft.hostDirty.value) }}</span>
+          <button type="button" @click="settingsSection = 'sites'">外部源 · {{ savedState(sourceReceipt, btSourcesDirty) }}（单独保存）</button>
+          <v-btn v-if="dirty && [draft.receipts.host,draft.receipts.rule].includes('保存失败')"
+            variant="tonal" color="warning" size="small" :loading="draftSaving" @click="saveAll">重试未保存项</v-btn>
+        </div>
         <div class="avh-settings__body">
           <!-- 左栏：设置七栏 -->
           <nav class="avh-settings__nav">
@@ -1348,7 +1406,7 @@ onBeforeUnmount(() => {
           <v-divider vertical />
 
           <!-- 右栏：当前设置栏 -->
-          <section class="avh-settings__content">
+          <section ref="settingsContent" class="avh-settings__content">
             <v-alert
               v-if="draftError"
               type="warning"
@@ -1388,6 +1446,7 @@ onBeforeUnmount(() => {
             />
 
             <SitesPanel
+              @save-status="sourceReceipt = $event"
               v-else-if="settingsSection === 'sites'"
               :sites="ruleView?.sites || []"
               :pref-sites="ruleView?.prefSites || []"
@@ -1429,6 +1488,7 @@ onBeforeUnmount(() => {
             />
 
             <LibraryPanel
+              :connection-changed="draft.connectionChanged.value"
               v-else-if="settingsSection === 'library'"
               :config="hostConfig"
               :validation="validation"
@@ -1521,6 +1581,8 @@ onBeforeUnmount(() => {
 
     <SearchDialog
       v-if="framePluginId && searchEverOpened"
+      :key="framePluginId"
+      :suspended="resumeResults"
       :open="searchOpen"
       :keyword="searchKeyword"
       :search-nonce="searchNonce"
@@ -1543,6 +1605,7 @@ onBeforeUnmount(() => {
       :plugin-id="framePluginId"
       :clearing="noticeClearing"
       @close="notifyOpen = false"
+      @locate="locateNotice"
       @clear="clearNoticesFromDrawer"
     />
 
@@ -2313,6 +2376,16 @@ onBeforeUnmount(() => {
   .avh-settings__head {
     gap: 5px;
   }
+}
+.avh-receipts { display:flex; align-items:center; flex-wrap:wrap; padding:8px 16px; gap:5px 18px; font-size:12px; background:var(--avh-surface-subtle); }
+.avh-receipts button { color:rgb(var(--v-theme-primary)); }
+.avh-chooser { display:none; }
+@media (max-width:768px) {
+  .avh-nav .avh-nav__scroll { display:none; }
+  .avh-chooser { flex:1; min-width:0; display:flex; gap:7px; align-items:center; padding:0 10px;
+    color:rgb(var(--v-theme-primary)); background:rgba(var(--v-theme-primary),.09); border-radius:10px; }
+  .avh-chooser select { appearance:auto; color:inherit; font-weight:650; font-size:14px; width:100%; min-width:0; height:42px; }
+  .avh-chooser option, .avh-chooser optgroup { background:rgb(var(--v-theme-surface)); color:rgb(var(--v-theme-on-surface)); }
 }
 </style>
 

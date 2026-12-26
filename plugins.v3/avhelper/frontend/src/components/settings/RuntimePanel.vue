@@ -7,7 +7,7 @@
  *   默认 1G。输入框旁边实时给出「已用 / 上限」的占比，改完不必保存也能先看到效果。
  * - 缓存占用（`/bootstrap.cacheSizeText`，拿不到就用 `cacheSize` 自己换算，都没有显示 `—`）
  *   与「清理缓存」按钮（破坏性操作，先过注入的宿主确认弹窗）。
- * - 订阅检查限流**只读展示**：今天已检查 n/上限、上次检查时间、下次可检查时间、间隔下限。
+ * - 订阅检查限流**只读展示**：今天已检查 n/上限、上次检查时间、最早可手动检查时间、间隔下限。
  *   限流参数是按用户明确要求定的（每天 ≤6 次、间隔 ≥240 分钟），界面不给编辑入口。
  * - **图片代理的两道闸（M-4 方案 c，`img_rate_limit` / `img_concurrency`）**：每 IP 限速（次/秒，
  *   突发 = 速率 × 6 秒）与全局同时回源上限。它们也是宿主配置字段（同 `cache_max_gb`），
@@ -206,10 +206,14 @@ const blockedLabel = computed(() => {
           </template>
         </v-list-item>
         <v-list-item class="px-0">
-          <v-list-item-title class="text-body-2">下次可检查</v-list-item-title>
+          <v-list-item-title class="text-body-2">最早可手动检查</v-list-item-title>
           <template #append>
             <span class="text-body-2">{{ nextCheckLabel }}</span>
           </template>
+        </v-list-item>
+        <v-list-item class="px-0">
+          <v-list-item-title class="text-body-2">计划触发</v-list-item-title>
+          <template #append>{{ props.check?.scheduled || '未知' }}</template>
         </v-list-item>
         <v-list-item class="px-0">
           <v-list-item-title class="text-body-2">间隔下限</v-list-item-title>

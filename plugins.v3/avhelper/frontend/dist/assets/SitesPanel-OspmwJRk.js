@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { q as blankBtSourceMapping, b as blankBtSource, B as BT_SOURCE_MAPPING_KEYS, s as str, a as btSourceTemplateIssue, c as btSourceUrlOk } from './settingsModel-BgZYe_kh.js';
-import { b as btLoadError, l as loadBtSources, a as btLoading, r as rows, c as btDirty, d as addBtSource, e as removeBtSource, m as moveBtSource, p as patchBtSource, f as btAdvancedIssueText, g as btAdvancedPatch, h as btSourceIssues, i as btIssuesText, j as btSourcesPayload, k as applyBtSources } from './btSourcesDraft-c3sT_I8H.js';
+import { q as blankBtSourceMapping, b as blankBtSource, B as BT_SOURCE_MAPPING_KEYS, s as str, a as btSourceTemplateIssue, c as btSourceUrlOk } from './settingsModel-DeYO2U53.js';
+import { b as btLoadError, l as loadBtSources, a as btLoading, r as rows, c as btDirty, d as addBtSource, e as removeBtSource, m as moveBtSource, p as patchBtSource, f as btAdvancedIssueText, g as btAdvancedPatch, h as btSourceIssues, i as btIssuesText, j as btSourcesPayload, k as applyBtSources } from './btSourcesDraft-YT9c2i5E.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
@@ -170,7 +170,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     api: {},
     toast: {}
   },
-  emits: ["update:sites", "update:prefSites"],
+  emits: ["saveStatus", "update:sites", "update:prefSites"],
   setup(__props, { emit: __emit }) {
     const props = __props;
     const emit = __emit;
@@ -378,10 +378,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const issues = btSourceIssues();
       btIssues.value = issues;
       if (issues.length) {
+        emit("saveStatus", "请检查配置");
         btSaveError.value = btIssuesText(issues);
         t.warning(btSaveError.value);
         return;
       }
+      emit("saveStatus", "保存中");
       btSaving.value = true;
       btSaveError.value = "";
       try {
@@ -402,6 +404,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         btSaveError.value = errorText(err);
         t.warning(`保存失败：${btSaveError.value}`);
       } finally {
+        emit("saveStatus", btSaveError.value ? "保存失败" : "已保存");
         btSaving.value = false;
       }
     }
@@ -1325,6 +1328,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-535baad0"]]);
+const SitesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-046ce088"]]);
 
 export { SitesPanel as default };

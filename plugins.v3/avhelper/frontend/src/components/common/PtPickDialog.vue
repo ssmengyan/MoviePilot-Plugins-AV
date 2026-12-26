@@ -9,6 +9,9 @@ import { seenBadge } from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
+    refreshing?: boolean
+    refreshNote?: string
+    blocked?: boolean
     /** 弹层开合（`v-model`）。 */
     modelValue?: boolean
     /** 当前番号卡片（含全部种子与库内信息）。 */
@@ -29,6 +32,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  (event: 'refresh'): void
   /** 开合变化。 */
   (event: 'update:modelValue', value: boolean): void
   /** 选中一条种子：由视图提交下载；`delivery` 只在用户填了本次覆盖时才有。 */
@@ -155,7 +159,7 @@ function rowLabel(torrent: PtTorrent): string {
 /** 行内按钮是否不可点（提交中与已提交都不再接受点击）。 */
 function rowDisabled(torrent: PtTorrent): boolean {
   const state = props.rowState[String(torrent.token || '')]
-  return !torrent.token || state === 'busy' || state === 'done'
+  return props.refreshing || props.blocked || !torrent.token || state === 'busy' || state === 'done'
 }
 
 /** 行内按钮提交当前票据与本次投递覆盖。 */
@@ -197,6 +201,11 @@ function submit(torrent: PtTorrent): void {
       <v-divider />
 
       <v-card-text class="avh-pick__body">
+        <div class="d-flex flex-wrap align-center ga-2 mb-3">
+          <v-btn v-if="refreshing !== undefined" variant="tonal" size="small" prepend-icon="mdi-refresh"
+            :loading="refreshing" @click="emit('refresh')">更新此组资源</v-btn>
+          <span role="status" class="text-caption">{{ refreshNote }}</span>
+        </div>
         <!-- 影片记忆提醒（影片记忆 §5.2）：不在库但曾下载 / 有记忆 → 柔和警告横幅，不弹二次确认 -->
         <div v-if="memoryBadge" class="avh-pick__memory">
           <span class="avh-pick__memory-tag">{{ memoryBadge.text }}</span>
@@ -262,6 +271,7 @@ function submit(torrent: PtTorrent): void {
         >
           <div class="avh-pick__main">
             <!-- 完整副标题：不省略，长文本按字符折行 -->
+            <div v-if="torrent.change" class="text-warning text-caption">{{ torrent.change }}</div>
             <div class="avh-pick__sub">{{ torrent.sub || torrent.title || '未命名资源' }}</div>
             <div class="avh-pick__meta">
               <span v-if="torrent.site" class="avh-tag avh-tag--site">{{ torrent.site }}</span>

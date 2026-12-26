@@ -173,11 +173,11 @@ class Notifier:
     # ---------- 五行模板 ----------
 
     def _emit(self, kind: str, title: str, body: str, *, meta: str = "",
-              image: str = "", push: bool = True, pkind: str = "") -> Dict[str, Any]:
+              image: str = "", push: bool = True, pkind: str = "", target: str = "") -> Dict[str, Any]:
         """写一条通知；`push` 且 `pkind` 被设置台勾选时才交给宿主推送到渠道。"""
         notice = {
             "kind": kind, "title": title, "type": self._type_label(kind),
-            "body": body, "meta": meta, "image": image,
+            "body": body, "meta": meta, "image": image, **({"target": target} if target else {}),
         }
         self.store.notice_add(notice)
         if push and self._wanted(pkind):
@@ -208,7 +208,8 @@ class Notifier:
                        image: str = "", push: bool = True) -> Dict[str, Any]:
         """开始下载：唯一带封面缩略图的一条。"""
         return self._emit(KIND_OK, "开始下载", f"{number} 正在下载",
-                          meta=meta_line(cand), image=image, push=push, pkind="download")
+                          meta=meta_line(cand), image=image, push=push, pkind="download",
+                          target="downloads:" + cand["queueId"] if cand.get("queueId") else "")
 
     def scraping(self, number: str, push: bool = True) -> Dict[str, Any]:
         """下载完成、开始刮削。"""
@@ -225,10 +226,10 @@ class Notifier:
 
     # ---------- 界面内提示（不推送） ----------
 
-    def candidate_ready(self, number: str, count: int, push: bool = True) -> Dict[str, Any]:
+    def candidate_ready(self, number: str, count: int, push: bool = True, task_id: str = "") -> Dict[str, Any]:
         """发现候选、等待用户确认（半自动订阅的提示，界面内提示用；勾了 `candidate` 才会推送）。"""
         return self._emit(KIND_WARN, "发现候选，等你确认", f"{number} · {count} 个结果",
-                          push=push, pkind="candidate")
+                          push=push, pkind="candidate", target=f"tasks:{task_id}" if task_id else "")
 
     def limited(self, reason: str) -> Dict[str, Any]:
         """限流拦截提示（不推送，仅界面可见）。"""
@@ -252,6 +253,7 @@ class Notifier:
         notice = {
             "kind": KIND_WARN,
             "title": "JavDB 登录已失效",
+            "target": "settings:general",
             "type": self._type_label(KIND_WARN),
             "body": body,
             "meta": meta,

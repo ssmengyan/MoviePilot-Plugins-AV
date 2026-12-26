@@ -119,6 +119,20 @@ function withLead(card) {
 function cardKeyOf(card) {
   return String(card?.key || card?.number || "").trim();
 }
+function compareRefresh(previous, next) {
+  const promo = (row) => row.discountLabel || (row.free ? "免费" : "普通");
+  return next.map((row) => {
+    const old = previous.find((item) => item.token === row.token && item.site === row.site);
+    const changes = [];
+    if (!old) changes.push("新增资源");
+    else {
+      if (old.size !== row.size) changes.push("大小 " + (old.size || "未知") + " → " + (row.size || "未知"));
+      if (promo(old) !== promo(row) || old.free !== row.free) changes.push("促销 " + promo(old) + " → " + promo(row));
+      if (old.spec !== row.spec) changes.push("规格变化");
+    }
+    return { ...row, change: changes.join(" · ") };
+  });
+}
 function mergeTorrents(current, incoming) {
   const out = [];
   const seen = /* @__PURE__ */ new Set();
@@ -229,10 +243,10 @@ async function submitPtDownload(api, token, washMode = "", delivery = null) {
   } catch (err) {
     const failure = err?.payload ?? err?.response?.data;
     const rejected = failure?.success === false || failure?.ok === false;
-    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: {} };
+    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: failure || {} };
   } finally {
     submitting.delete(key);
   }
 }
 
-export { squareSites as a, squareFilter as b, rememberSquare as c, submitPtDownload as d, comparisonLabel as e, filterKey as f, squareOf as g, mergeSquareItems as m, ptDownloadState as p, resetPtSubmitted as r, squareCache as s, torrent4k as t };
+export { squareSites as a, squareFilter as b, compareRefresh as c, rememberSquare as d, submitPtDownload as e, filterKey as f, comparisonLabel as g, squareOf as h, mergeSquareItems as m, ptDownloadState as p, resetPtSubmitted as r, squareCache as s, torrent4k as t };

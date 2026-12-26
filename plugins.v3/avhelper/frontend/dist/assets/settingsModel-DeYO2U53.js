@@ -331,6 +331,7 @@ function toCheckInfo(raw) {
     allowed: typeof src.allowed === "boolean" ? src.allowed : void 0,
     reason: str(src.reason) || void 0,
     nextAt: epochSecondsToMs(src.nextAt),
+    ...src.scheduled ? { scheduled: str(src.scheduled) } : {},
     checkedToday: Number.isFinite(Number(src.checkedToday)) ? Number(src.checkedToday) : void 0,
     lastCheck: epochSecondsToMs(src.lastCheck),
     maxPerDay: Number.isFinite(Number(src.maxPerDay)) ? Number(src.maxPerDay) : void 0,

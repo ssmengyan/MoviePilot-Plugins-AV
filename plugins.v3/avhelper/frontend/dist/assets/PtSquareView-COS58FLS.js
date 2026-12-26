@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-CQYmrzPQ.js","./__federation_fn_import-JrT3xvdd.js","./ptSquareCache-C6AdOLFA.js","./usePluginApi-BloxvG9w.js","./cacheScope-Clc5Ia5R.js","./filmMemory-bAgBG8op.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-hSC_uQNo.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./PtPickDialog-CIITh2bt.js","./__federation_fn_import-JrT3xvdd.js","./ptSquareCache-b2EjlH0j.js","./usePluginApi-BloxvG9w.js","./cacheScope-Clc5Ia5R.js","./filmMemory-bAgBG8op.js","./_plugin-vue_export-helper-pcqpp-6-.js","./PtPickDialog-BXqyOBUL.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BhG1azQZ.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { B as BackToTop } from './BackToTop-eioH5Qmq.js';
@@ -13,12 +13,12 @@ import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { a as seenBadge, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
-import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, p as ptDownloadState, r as resetPtSubmitted, c as rememberSquare, m as mergeSquareItems, d as submitPtDownload } from './ptSquareCache-C6AdOLFA.js';
+import { f as filterKey, s as squareCache, a as squareSites, b as squareFilter, p as ptDownloadState, r as resetPtSubmitted, c as compareRefresh, d as rememberSquare, m as mergeSquareItems, e as submitPtDownload } from './ptSquareCache-b2EjlH0j.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,toDisplayString:_toDisplayString,normalizeClass:_normalizeClass,createCommentVNode:_createCommentVNode,unref:_unref,createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,withKeys:_withKeys,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,withModifiers:_withModifiers} = await importShared('vue');
+const {renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,toDisplayString:_toDisplayString,normalizeClass:_normalizeClass,createCommentVNode:_createCommentVNode,unref:_unref,createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,withKeys:_withKeys,createBlock:_createBlock,withModifiers:_withModifiers} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-pt" };
 const _hoisted_2 = { class: "avh-pt__toolbar" };
@@ -34,44 +34,49 @@ const _hoisted_8 = ["aria-pressed", "onClick"];
 const _hoisted_9 = { class: "avh-tabs" };
 const _hoisted_10 = ["aria-pressed", "onClick"];
 const _hoisted_11 = {
-  key: 1,
+  key: 3,
   class: "avh-pt__hint"
 };
-const _hoisted_12 = { class: "avh-pt__grid" };
-const _hoisted_13 = ["title", "aria-label", "onClick", "onKeydown"];
-const _hoisted_14 = { class: "avh-pt__cover" };
-const _hoisted_15 = { class: "avh-pt__badges" };
-const _hoisted_16 = { class: "avh-pt__badge-group" };
-const _hoisted_17 = {
+const _hoisted_12 = { key: 0 };
+const _hoisted_13 = {
+  key: 2,
+  class: "text-center"
+};
+const _hoisted_14 = { class: "avh-pt__grid" };
+const _hoisted_15 = ["title", "aria-label", "onClick", "onKeydown"];
+const _hoisted_16 = { class: "avh-pt__cover" };
+const _hoisted_17 = { class: "avh-pt__badges" };
+const _hoisted_18 = { class: "avh-pt__badge-group" };
+const _hoisted_19 = {
   key: 0,
   class: "avh-pt__badge avh-pt__badge--cn"
 };
-const _hoisted_18 = {
+const _hoisted_20 = {
   key: 1,
   class: "avh-pt__badge avh-pt__badge--ai"
 };
-const _hoisted_19 = {
+const _hoisted_21 = {
   key: 2,
   class: "avh-pt__badge avh-pt__badge--4k"
 };
-const _hoisted_20 = {
+const _hoisted_22 = {
   key: 3,
   class: "avh-pt__badge avh-pt__badge--star"
 };
-const _hoisted_21 = { class: "avh-pt__badge-group avh-pt__badge-group--state" };
-const _hoisted_22 = ["title"];
-const _hoisted_23 = {
+const _hoisted_23 = { class: "avh-pt__badge-group avh-pt__badge-group--state" };
+const _hoisted_24 = ["title"];
+const _hoisted_25 = {
   key: 2,
   class: "avh-pt__badge avh-pt__badge--count"
 };
-const _hoisted_24 = { class: "avh-pt__meta" };
-const _hoisted_25 = { class: "avh-pt__row avh-pt__row--num" };
-const _hoisted_26 = { class: "avh-pt__num" };
-const _hoisted_27 = ["title"];
-const _hoisted_28 = { class: "avh-pt__row" };
-const _hoisted_29 = { class: "avh-pt__spec" };
-const _hoisted_30 = { class: "avh-pt__more" };
-const _hoisted_31 = {
+const _hoisted_26 = { class: "avh-pt__meta" };
+const _hoisted_27 = { class: "avh-pt__row avh-pt__row--num" };
+const _hoisted_28 = { class: "avh-pt__num" };
+const _hoisted_29 = ["title"];
+const _hoisted_30 = { class: "avh-pt__row" };
+const _hoisted_31 = { class: "avh-pt__spec" };
+const _hoisted_32 = { class: "avh-pt__more" };
+const _hoisted_33 = {
   key: 1,
   class: "avh-pt__hint"
 };
@@ -86,7 +91,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: ["openMovie", "refreshSide"],
   setup(__props, { emit: __emit }) {
-    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-CQYmrzPQ.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
+    const PtPickDialog = definePluginAsync(() => __vitePreload(() => import('./PtPickDialog-CIITh2bt.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
@@ -137,6 +142,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const keywordDraft = ref(String(squareFilter.keyword || ""));
     const busy = ref(false);
     const loadingMore = ref(false);
+    const more = ref(false);
+    const extraCount = computed(() => TAG_PILLS.filter((item) => tagOn(item.key)).length + Number(squareFilter.libFilter !== "all"));
+    function resetFilters() {
+      keywordDraft.value = "";
+      Object.assign(squareFilter, { kind: "all", keyword: "", ai: false, cnsub: false, free: false, res4k: false, libFilter: "all" });
+    }
     function pickSite(name) {
       squareFilter.site = String(name || "");
     }
@@ -214,6 +225,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         const merged = mergeSquareItems(append ? previous?.items : [], items);
         squareCache.set(targetKey, {
           items: merged,
+          hiddenCount: Number(payload.hiddenCount || 0) + (append ? previous?.hiddenCount || 0 : 0),
           page: Number(payload.page || page) || page,
           hasMore: !!payload.hasMore,
           cachedAt: String(payload.cachedAt || ""),
@@ -311,7 +323,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const state = ptDownloadState(rows[0].token);
       if (state === "done") return "✓ 已提交";
       if (state === "busy") return "提交中";
-      return card.lib ? "查看版本" : "下载";
+      return card.lib ? "查看版本" : rows[0].change ? "重新选择" : "下载";
     }
     function buttonDisabled(card) {
       const rows = card.torrents || [];
@@ -322,6 +334,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const res = await submitPtDownload(props.api, token, mode, delivery);
       pushBottomToast(res.ok ? "success" : "warning", `${number} · ${res.message}`);
       if (res.ok) emit("refreshSide");
+      else if (res.data.expired || /票据.*过期/.test(res.message)) {
+        const original = cards.value.find((item) => item.torrents?.some((row) => row.token === token));
+        if (original && (!pickOpen.value || pickCard.value === original)) {
+          openPick(original);
+          blocked.value = true;
+          changeNote.value = "票据已过期，请更新此组资源后重新选择。";
+        }
+      }
     }
     async function downloadDirect(card) {
       const number = numberOf(card);
@@ -341,7 +361,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     function onDownload(card) {
       if (buttonDisabled(card)) return;
-      if (card.lib || (card.torrents || []).length >= 2) {
+      if (card.lib || card.torrents?.some((row) => row.change) || (card.torrents || []).length >= 2) {
         openPick(card);
         return;
       }
@@ -357,13 +377,56 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
       return states;
     });
+    const groupBusy = ref(false);
+    const changeNote = ref("");
+    const blocked = ref(false);
+    let groupRevision = 0;
+    async function refreshGroup() {
+      const original = pickCard.value;
+      const page = entry.value;
+      const site = activeSite.value;
+      const filter = key.value;
+      if (!props.api || groupBusy.value || !original || !page || !site) return;
+      const ticket = ++groupRevision;
+      const number = numberOf(original);
+      const prev = original.torrents || [];
+      groupBusy.value = true;
+      try {
+        const raw = await props.api.get("plugin/pt-square", { params: { site, page: 1, keyword: number, fresh: 1 } });
+        if (ticket !== groupRevision || !pickOpen.value || key.value !== filter || page !== entry.value) return;
+        const response = unwrap(raw);
+        if (response?.success === false || response?.site !== site) throw Error("无法核实原站点，请稍后重试");
+        const group = (response.items || []).find((row) => numberOf(row) === number);
+        const fresh = (group?.torrents || []).filter((row) => row.site === site && row.token);
+        if (!fresh.length) {
+          blocked.value = true;
+          changeNote.value = "原站点未返回这一组，请关闭面板后选择其他资源。";
+          return;
+        }
+        const torrents = compareRefresh(prev, fresh);
+        const gone = prev.filter((row) => !torrents.some((next) => next.token === row.token)).length;
+        const updated = { ...original, ...group, torrents };
+        squareCache.set(filter, { ...page, items: page.items.map((item) => numberOf(item) === number ? updated : item) });
+        pickCard.value = updated;
+        blocked.value = false;
+        changeNote.value = (gone ? gone + " 条原资源未找到。" : "") + "已更新 " + torrents.length + " 条，请重新选择。";
+        rememberSquare(number, { torrents, lib: updated.lib || null, versionSummary: updated.lib?.versionSummary || "" });
+      } catch (err) {
+        if (ticket === groupRevision) changeNote.value = "更新失败，已保留原列表。" + errorText(err);
+      } finally {
+        if (ticket === groupRevision) groupBusy.value = false;
+      }
+    }
     function openPick(card) {
+      groupRevision++;
+      groupBusy.value = blocked.value = false;
+      changeNote.value = "";
       pickCard.value = card;
       pickOpen.value = true;
     }
     function onPickSubmit(payload) {
       const card = pickCard.value;
-      if (!card || !card.torrents?.some((row) => row.token === payload.token)) return;
+      if (blocked.value || groupBusy.value || !card || !card.torrents?.some((row) => row.token === payload.token)) return;
       void submitResource(numberOf(card), payload.token, card.lib ? "merge" : "", payload.delivery);
     }
     function openCard(card) {
@@ -389,8 +452,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       );
     }, { immediate: true });
     return (_ctx, _cache) => {
-      const _component_v_text_field = _resolveComponent("v-text-field");
       const _component_v_btn = _resolveComponent("v-btn");
+      const _component_v_text_field = _resolveComponent("v-text-field");
       return _openBlock(), _createElementBlock("div", _hoisted_1, [
         _createElementVNode("div", _hoisted_2, [
           sites.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_3, [
@@ -416,32 +479,51 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }, _toDisplayString(item.name), 11, _hoisted_6);
             }), 64))
           ]),
-          _createElementVNode("div", _hoisted_7, [
-            (_openBlock(), _createElementBlock(_Fragment, null, _renderList(TAG_PILLS, (item) => {
-              return _createElementVNode("button", {
-                key: item.key,
-                type: "button",
-                class: _normalizeClass({ "avh-pt__pill--on": tagOn(item.key) }),
-                "aria-pressed": tagOn(item.key),
-                onClick: ($event) => toggleTag(item.key)
-              }, _toDisplayString(item.label), 11, _hoisted_8);
-            }), 64))
-          ]),
-          _createElementVNode("div", _hoisted_9, [
-            (_openBlock(), _createElementBlock(_Fragment, null, _renderList(LIB_TABS, (item) => {
-              return _createElementVNode("button", {
-                key: item.key,
-                type: "button",
-                class: _normalizeClass({ "avh-tabs__on": item.key === _unref(squareFilter).libFilter }),
-                "aria-pressed": item.key === _unref(squareFilter).libFilter,
-                onClick: ($event) => pickLibFilter(item.key)
-              }, _toDisplayString(item.name), 11, _hoisted_10);
-            }), 64))
-          ]),
-          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "avh-pt__spacer" }, null, -1)),
+          _createVNode(_component_v_btn, {
+            variant: "tonal",
+            size: "small",
+            "aria-expanded": more.value,
+            onClick: _cache[0] || (_cache[0] = ($event) => more.value = !more.value)
+          }, {
+            default: _withCtx(() => [
+              _createTextVNode(_toDisplayString(more.value ? "收起筛选" : "更多筛选") + _toDisplayString(extraCount.value ? " · " + extraCount.value : ""), 1)
+            ]),
+            _: 1
+          }, 8, ["aria-expanded"]),
+          more.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+            _createElementVNode("div", _hoisted_7, [
+              (_openBlock(), _createElementBlock(_Fragment, null, _renderList(TAG_PILLS, (item) => {
+                return _createElementVNode("button", {
+                  key: item.key,
+                  type: "button",
+                  class: _normalizeClass({ "avh-pt__pill--on": tagOn(item.key) }),
+                  "aria-pressed": tagOn(item.key),
+                  onClick: ($event) => toggleTag(item.key)
+                }, _toDisplayString(item.label), 11, _hoisted_8);
+              }), 64))
+            ]),
+            _createElementVNode("div", _hoisted_9, [
+              (_openBlock(), _createElementBlock(_Fragment, null, _renderList(LIB_TABS, (item) => {
+                return _createElementVNode("button", {
+                  key: item.key,
+                  type: "button",
+                  class: _normalizeClass({ "avh-tabs__on": item.key === _unref(squareFilter).libFilter }),
+                  "aria-pressed": item.key === _unref(squareFilter).libFilter,
+                  onClick: ($event) => pickLibFilter(item.key)
+                }, _toDisplayString(item.name), 11, _hoisted_10);
+              }), 64))
+            ])
+          ], 64)) : _createCommentVNode("", true),
+          extraCount.value || _unref(squareFilter).keyword || _unref(squareFilter).kind !== "all" ? (_openBlock(), _createElementBlock("button", {
+            key: 2,
+            class: "text-primary text-caption",
+            type: "button",
+            onClick: resetFilters
+          }, "清除筛选")) : _createCommentVNode("", true),
+          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "avh-pt__spacer" }, null, -1)),
           _createVNode(_component_v_text_field, {
             modelValue: keywordDraft.value,
-            "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => keywordDraft.value = $event),
+            "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => keywordDraft.value = $event),
             class: "avh-pt__q",
             density: "compact",
             variant: "outlined",
@@ -455,14 +537,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             onKeydown: _withKeys(onKeywordEnter, ["enter"]),
             "onClick:clear": clearKeyword
           }, null, 8, ["modelValue"]),
-          cards.value.length ? (_openBlock(), _createElementBlock("span", _hoisted_11, _toDisplayString(cards.value.length) + " 部", 1)) : _createCommentVNode("", true),
+          cards.value.length ? (_openBlock(), _createElementBlock("span", _hoisted_11, [
+            _createTextVNode(_toDisplayString(cards.value.length) + " 部", 1),
+            entry.value?.hiddenCount ? (_openBlock(), _createElementBlock("span", _hoisted_12, " · 已隐藏 " + _toDisplayString(entry.value.hiddenCount), 1)) : _createCommentVNode("", true)
+          ])) : _createCommentVNode("", true),
           _createVNode(_component_v_btn, {
             variant: "outlined",
             size: "small",
             loading: busy.value,
             onClick: reload
           }, {
-            default: _withCtx(() => _cache[2] || (_cache[2] = [
+            default: _withCtx(() => _cache[3] || (_cache[3] = [
               _createTextVNode("↻ 刷新")
             ])),
             _: 1
@@ -476,12 +561,23 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         }, null, 8, ["message", "retrying"])) : !entry.value ? (_openBlock(), _createBlock(PosterGridSkeleton, {
           key: 1,
           count: 12
-        })) : !cards.value.length ? (_openBlock(), _createBlock(EmptyState, {
-          key: 2,
-          text: "该站点暂无资源",
-          hint: "可切换分类、标签或站点后重试"
-        })) : (_openBlock(), _createElementBlock(_Fragment, { key: 3 }, [
-          _createElementVNode("div", _hoisted_12, [
+        })) : !cards.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_13, [
+          _createVNode(EmptyState, {
+            text: "当前筛选下暂无资源",
+            hint: entry.value.hiddenCount ? "已隐藏 " + entry.value.hiddenCount + " 部" : "试试其他站点或分类"
+          }, null, 8, ["hint"]),
+          _createVNode(_component_v_btn, {
+            color: "primary",
+            variant: "tonal",
+            onClick: resetFilters
+          }, {
+            default: _withCtx(() => _cache[5] || (_cache[5] = [
+              _createTextVNode("清除筛选")
+            ])),
+            _: 1
+          })
+        ])) : (_openBlock(), _createElementBlock(_Fragment, { key: 3 }, [
+          _createElementVNode("div", _hoisted_14, [
             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(cards.value, (card) => {
               return _openBlock(), _createElementBlock("div", {
                 key: numberOf(card),
@@ -496,23 +592,23 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _withKeys(_withModifiers(($event) => openCard(card), ["self", "prevent"]), ["space"])
                 ]
               }, [
-                _createElementVNode("div", _hoisted_14, [
+                _createElementVNode("div", _hoisted_16, [
                   _createVNode(Thumb, {
                     variant: "thumb",
                     src: coverOf(card),
                     alt: numberOf(card),
                     "plugin-id": _ctx.pluginId
                   }, null, 8, ["src", "alt", "plugin-id"]),
-                  _createElementVNode("div", _hoisted_15, [
-                    _createElementVNode("div", _hoisted_16, [
-                      card.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_17, "中字")) : _createCommentVNode("", true),
-                      card.aiUncensored ? (_openBlock(), _createElementBlock("span", _hoisted_18, "AI破解")) : _createCommentVNode("", true),
-                      card.res4k ? (_openBlock(), _createElementBlock("span", _hoisted_19, "4K")) : _createCommentVNode("", true),
-                      actorFavorited(card) ? (_openBlock(), _createElementBlock("span", _hoisted_20, "⭐")) : _createCommentVNode("", true)
+                  _createElementVNode("div", _hoisted_17, [
+                    _createElementVNode("div", _hoisted_18, [
+                      card.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_19, "中字")) : _createCommentVNode("", true),
+                      card.aiUncensored ? (_openBlock(), _createElementBlock("span", _hoisted_20, "AI破解")) : _createCommentVNode("", true),
+                      card.res4k ? (_openBlock(), _createElementBlock("span", _hoisted_21, "4K")) : _createCommentVNode("", true),
+                      actorFavorited(card) ? (_openBlock(), _createElementBlock("span", _hoisted_22, "⭐")) : _createCommentVNode("", true)
                     ]),
-                    _createElementVNode("div", _hoisted_21, [
+                    _createElementVNode("div", _hoisted_23, [
                       card.lib ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                        _cache[4] || (_cache[4] = _createElementVNode("span", { class: "avh-pt__badge avh-pt__badge--lib" }, "✔已入库", -1)),
+                        _cache[6] || (_cache[6] = _createElementVNode("span", { class: "avh-pt__badge avh-pt__badge--lib" }, "✔已入库", -1)),
                         upgradeOf(card) ? (_openBlock(), _createElementBlock("span", {
                           key: 0,
                           class: _normalizeClass(["avh-pt__badge", { "avh-pt__badge--up": leadTorrent(card)?.comparison?.kind === "better" }])
@@ -522,15 +618,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           key: 0,
                           class: _normalizeClass(["avh-pt__badge", stateBadgeClass(stateBadgeOf(card)?.tone || "")]),
                           title: stateBadgeOf(card)?.tooltip || ""
-                        }, _toDisplayString(stateBadgeOf(card)?.text || ""), 11, _hoisted_22)) : _createCommentVNode("", true)
+                        }, _toDisplayString(stateBadgeOf(card)?.text || ""), 11, _hoisted_24)) : _createCommentVNode("", true)
                       ], 64)),
-                      (card.torrents || []).length > 1 ? (_openBlock(), _createElementBlock("span", _hoisted_23, _toDisplayString((card.torrents || []).length) + " 个资源 ", 1)) : _createCommentVNode("", true)
+                      (card.torrents || []).length > 1 ? (_openBlock(), _createElementBlock("span", _hoisted_25, _toDisplayString((card.torrents || []).length) + " 个资源 ", 1)) : _createCommentVNode("", true)
                     ])
                   ])
                 ]),
-                _createElementVNode("div", _hoisted_24, [
-                  _createElementVNode("div", _hoisted_25, [
-                    _createElementVNode("b", _hoisted_26, _toDisplayString(numberOf(card)), 1),
+                _createElementVNode("div", _hoisted_26, [
+                  _createElementVNode("div", _hoisted_27, [
+                    _createElementVNode("b", _hoisted_28, _toDisplayString(numberOf(card)), 1),
                     discountOf(card) ? (_openBlock(), _createElementBlock("span", {
                       key: 0,
                       class: _normalizeClass(["avh-pt__discount", discountClassOf(card)])
@@ -539,9 +635,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _createElementVNode("div", {
                     class: "avh-pt__sub",
                     title: subOf(card)
-                  }, _toDisplayString(subOf(card)), 9, _hoisted_27),
-                  _createElementVNode("div", _hoisted_28, [
-                    _createElementVNode("span", _hoisted_29, [
+                  }, _toDisplayString(subOf(card)), 9, _hoisted_29),
+                  _createElementVNode("div", _hoisted_30, [
+                    _createElementVNode("span", _hoisted_31, [
                       _createTextVNode(_toDisplayString(sizeOf(card)) + " ", 1),
                       _createElementVNode("span", {
                         class: _normalizeClass({ "text-warning": leadTorrent(card)?.seeders === 0 })
@@ -563,10 +659,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     }, 1032, ["loading", "disabled", "onClick"])
                   ])
                 ])
-              ], 40, _hoisted_13);
+              ], 40, _hoisted_15);
             }), 128))
           ]),
-          _createElementVNode("div", _hoisted_30, [
+          _createElementVNode("div", _hoisted_32, [
             hasMore.value ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 0,
               variant: "outlined",
@@ -575,29 +671,33 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               disabled: loadingMore.value,
               onClick: loadMore
             }, {
-              default: _withCtx(() => _cache[5] || (_cache[5] = [
+              default: _withCtx(() => _cache[7] || (_cache[7] = [
                 _createTextVNode("加载下一页")
               ])),
               _: 1
-            }, 8, ["loading", "disabled"])) : (_openBlock(), _createElementBlock("span", _hoisted_31, "已全部加载（" + _toDisplayString(cards.value.length) + " 部）", 1))
+            }, 8, ["loading", "disabled"])) : (_openBlock(), _createElementBlock("span", _hoisted_33, "已全部加载（" + _toDisplayString(cards.value.length) + " 部）", 1))
           ])
         ], 64)),
         pickOpen.value ? (_openBlock(), _createBlock(_unref(PtPickDialog), {
           key: 4,
           modelValue: pickOpen.value,
-          "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => pickOpen.value = $event),
+          "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => pickOpen.value = $event),
           item: pickCard.value,
           "row-state": pickRowState.value,
           "downloader-options": downloaderOptions.value,
           "default-delivery": defaultDelivery.value,
+          refreshing: groupBusy.value,
+          blocked: blocked.value,
+          "refresh-note": changeNote.value,
+          onRefresh: refreshGroup,
           onSubmit: onPickSubmit
-        }, null, 8, ["modelValue", "item", "row-state", "downloader-options", "default-delivery"])) : _createCommentVNode("", true),
+        }, null, 8, ["modelValue", "item", "row-state", "downloader-options", "default-delivery", "refreshing", "blocked", "refresh-note"])) : _createCommentVNode("", true),
         _createVNode(BackToTop)
       ]);
     };
   }
 });
 
-const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-92f8500d"]]);
+const PtSquareView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-b5173c79"]]);
 
 export { PtSquareView as default };

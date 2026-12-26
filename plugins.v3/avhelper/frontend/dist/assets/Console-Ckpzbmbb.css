@@ -348,19 +348,19 @@
 }
 
 /* 对齐 `.toolbar`：一行放两组 tabs + 计数 + 右侧按钮 */
-.avh-discover__toolbar[data-v-ddf5c54f] {
+.avh-discover__toolbar[data-v-1d26439a] {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.avh-discover__spacer[data-v-ddf5c54f] {
+.avh-discover__spacer[data-v-1d26439a] {
   flex: 1;
 }
 
 /* 「隐藏已看/在库」：与 `.avh-tabs` 同一套胶囊语汇，小一号、弱化色 */
-.avh-discover__hide[data-v-ddf5c54f] {
+.avh-discover__hide[data-v-1d26439a] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -372,14 +372,14 @@
   border-radius: var(--avh-radius-sm);
   transition: color var(--avh-feedback), background-color var(--avh-feedback);
 }
-.avh-discover__hide[data-v-ddf5c54f]:has(:checked) {
+.avh-discover__hide[data-v-1d26439a]:has(:checked) {
   background: var(--avh-tint);
   color: var(--avh-accent);
 }
-.avh-discover__hide[data-v-ddf5c54f]:hover {
+.avh-discover__hide[data-v-1d26439a]:hover {
   color: rgb(var(--v-theme-on-surface));
 }
-.avh-discover__hidebox[data-v-ddf5c54f] {
+.avh-discover__hidebox[data-v-1d26439a] {
   width: 14px;
   height: 14px;
   margin: 0;
@@ -388,29 +388,49 @@
 }
 
 /* 对齐 `.hint` */
-.avh-discover__hint[data-v-ddf5c54f] {
+.avh-discover__hint[data-v-1d26439a] {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--avh-muted);
 }
 @media (max-width: 480px) {
-.avh-discover__toolbar[data-v-ddf5c54f] {
+.avh-discover__toolbar[data-v-1d26439a] {
     gap: 6px;
     margin-bottom: 10px;
 }
-.avh-discover__toolbar .avh-tabs button[data-v-ddf5c54f] {
+.avh-discover__toolbar .avh-tabs button[data-v-1d26439a] {
     padding-inline: 7px;
 }
-.avh-discover__hide[data-v-ddf5c54f] {
+.avh-discover__hide[data-v-1d26439a] {
     padding-inline: 2px;
 }
 }
 
 /* 与库页和骨架屏共用列宽。 */
-.avh-discover__grid[data-v-ddf5c54f] {
+.avh-discover__grid[data-v-1d26439a] {
   display: grid;
   gap: var(--avh-grid-gap);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));
+}
+.avh-connection[data-v-1d26439a] { float:right; font-size:12px; color:var(--avh-muted); line-height:34px; margin-left:12px;
+}
+.avh-setup[data-v-1d26439a] { border:1px solid var(--avh-border); border-radius:14px; padding:12px 16px; margin-bottom:14px; font-size:13px;
+}
+.avh-setup > div[data-v-1d26439a] { display:flex; gap:6px 12px; align-items:center; justify-content:space-between; padding:5px 0;
+}
+.avh-setup span[data-v-1d26439a] { flex:1; color:var(--avh-muted);
+}
+.avh-setup strong[data-v-1d26439a] { font-size:16px;
+}
+@media(max-width:600px) {
+.avh-setup > div[data-v-1d26439a]:not(:first-child) { display:grid; grid-template-columns:1fr auto; border-top:1px solid var(--avh-border);
+}
+.avh-setup span[data-v-1d26439a] { grid-column:1; font-size:12px;
+}
+.avh-setup .v-btn[data-v-1d26439a] { grid-area:1 / 2 / 3 / 3;
+}
+.avh-discover .avh-discover__grid[data-v-1d26439a] { grid-template-columns:repeat(2,minmax(0,1fr));
+}
 }
 
 .avh-bottomtoast[data-v-0c7f397f] {
@@ -443,7 +463,7 @@
   word-break: break-word;
 }
 
-.avh-console[data-v-f3cf7b7d] {
+.avh-console[data-v-9b962e11] {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -470,7 +490,7 @@
  * 共享这套外观、各自只做 hover 反馈；`overflow: hidden` 把子元素的方角裁进容器圆角，
  * 底部小 `×` 与上面的展开按钮之间用一条半透明白线轻差分。
  */
-.avh-detail-tab-docked[data-v-f3cf7b7d] {
+.avh-detail-tab-docked[data-v-9b962e11] {
   position: absolute;
   top: 50%;
   right: 0;
@@ -490,8 +510,8 @@
 }
 
 /* 两颗按钮的公共部分：无内建样式、纯自绘（不能嵌 button，所以外层是 div） */
-.avh-detail-tab-docked__open[data-v-f3cf7b7d],
-.avh-detail-tab-docked__close[data-v-f3cf7b7d] {
+.avh-detail-tab-docked__open[data-v-9b962e11],
+.avh-detail-tab-docked__close[data-v-9b962e11] {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -504,7 +524,7 @@
 }
 
 /* 展开按钮：竖排文字（图标在上、文字在下） */
-.avh-detail-tab-docked__open[data-v-f3cf7b7d] {
+.avh-detail-tab-docked__open[data-v-9b962e11] {
   flex-direction: column;
   gap: 6px;
   padding: 12px 6px 10px;
@@ -514,44 +534,44 @@
 }
 
 /* 底部小 `×`：与展开按钮之间一条轻分线，占位紧凑，悬停时提亮 */
-.avh-detail-tab-docked__close[data-v-f3cf7b7d] {
+.avh-detail-tab-docked__close[data-v-9b962e11] {
   padding: 6px 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.22);
 }
-.avh-detail-tab-docked__open[data-v-f3cf7b7d]:hover,
-.avh-detail-tab-docked__close[data-v-f3cf7b7d]:hover {
+.avh-detail-tab-docked__open[data-v-9b962e11]:hover,
+.avh-detail-tab-docked__close[data-v-9b962e11]:hover {
   color: rgb(var(--v-theme-on-surface-variant));
   background: rgb(var(--v-theme-surface-variant));
 }
-.avh-detail-tab-docked__text[data-v-f3cf7b7d] {
+.avh-detail-tab-docked__text[data-v-9b962e11] {
   writing-mode: vertical-rl;
   text-orientation: mixed;
   line-height: 1;
 }
-.avh-topbar[data-v-f3cf7b7d] {
+.avh-topbar[data-v-9b962e11] {
   flex: 0 0 auto;
   padding-inline: 6px;
 }
-.avh-topbar__right[data-v-f3cf7b7d] .v-btn.v-btn--variant-text {
+.avh-topbar__right[data-v-9b962e11] .v-btn.v-btn--variant-text {
   color: var(--avh-muted) !important;
 }
-.avh-topbar__right[data-v-f3cf7b7d] .v-btn:hover {
+.avh-topbar__right[data-v-9b962e11] .v-btn:hover {
   color: var(--avh-accent) !important;
 }
 
 /* 三段式顶栏的左块：与右块等宽（flex-basis 0）、内容左对齐。
    `min-width: 0` + `overflow: hidden` 让它在窄弹窗里先被压缩，把宽度让给中间的搜索框。 */
-.avh-brand[data-v-f3cf7b7d] { flex: none; border-radius: 28%;
+.avh-brand[data-v-9b962e11] { flex: none; border-radius: 28%;
 }
-.avh-nav-icon[data-v-f3cf7b7d] { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-inline-end: 10px;
+.avh-nav-icon[data-v-9b962e11] { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-inline-end: 10px;
 }
 @media(max-width: 600px) {
-.avh-brand[data-v-f3cf7b7d] { width: 26px; height: 26px;
+.avh-brand[data-v-9b962e11] { width: 26px; height: 26px;
 }
-.avh-nav-icon[data-v-f3cf7b7d] { width: 16px; height: 16px; margin-inline-end: 5px;
+.avh-nav-icon[data-v-9b962e11] { width: 16px; height: 16px; margin-inline-end: 5px;
 }
 }
-.avh-topbar__left[data-v-f3cf7b7d] {
+.avh-topbar__left[data-v-9b962e11] {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
@@ -561,7 +581,7 @@
 }
 
 /* 右块：与左块严格等宽 + 内容右对齐 —— 两块等宽，夹在中间的搜索框才落在工具条几何中心。 */
-.avh-topbar__right[data-v-f3cf7b7d] {
+.avh-topbar__right[data-v-9b962e11] {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
@@ -569,7 +589,7 @@
   justify-content: flex-end;
   gap: 4px;
 }
-.avh-title[data-v-f3cf7b7d] {
+.avh-title[data-v-9b962e11] {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -579,39 +599,39 @@
    三段式里的中段：grow 0 / basis 420px → 固定基准宽，被两侧等宽块顶到几何中心；
    窄弹窗里可一路缩到 200px（工具条本身是 nowrap 的 flex，始终单行不换行）。
    「搜索」按钮在 `#append-inner` 里，与输入框同一层描边、同高。 */
-.avh-searchbox[data-v-f3cf7b7d] {
+.avh-searchbox[data-v-9b962e11] {
   display: flex;
   align-items: center;
   flex: 0 1 420px;
   min-width: 200px;
   margin-right: 0;
 }
-.avh-searchbox__input[data-v-f3cf7b7d] .v-field {
+.avh-searchbox__input[data-v-9b962e11] .v-field {
   background: var(--avh-surface-subtle);
   border-radius: var(--avh-radius-md);
   transition: box-shadow var(--avh-feedback), background-color var(--avh-feedback);
 }
-.avh-searchbox__input[data-v-f3cf7b7d] .v-field:not(.v-field--focused) .v-field__outline {
+.avh-searchbox__input[data-v-9b962e11] .v-field:not(.v-field--focused) .v-field__outline {
   --v-field-border-opacity: 0.2;
 }
-.avh-searchbox__input[data-v-f3cf7b7d] .v-field--focused {
+.avh-searchbox__input[data-v-9b962e11] .v-field--focused {
   background: rgb(var(--v-theme-surface));
   box-shadow: 0 0 0 3px var(--avh-tint);
 }
-.avh-searchbox__input[data-v-f3cf7b7d] input {
+.avh-searchbox__input[data-v-9b962e11] input {
   font-size: 14px;
 }
-.avh-searchbox__input[data-v-f3cf7b7d] {
+.avh-searchbox__input[data-v-9b962e11] {
   flex: 1 1 auto;
   min-width: 120px;
 }
 
 /* `#append-inner` 默认上下留白会把按钮顶偏，这里让它与输入行垂直居中 */
-.avh-searchbox__input[data-v-f3cf7b7d] .v-field__append-inner {
+.avh-searchbox__input[data-v-9b962e11] .v-field__append-inner {
   align-items: center;
   padding-top: 0;
 }
-.avh-searchbox__btn[data-v-f3cf7b7d] {
+.avh-searchbox__btn[data-v-9b962e11] {
   margin-inline: 4px -6px;
   min-height: 28px;
   padding-inline: 14px;
@@ -621,14 +641,14 @@
 }
 
 /* 顶栏通知按钮：图标化后与右侧「关闭」同一风格；角标绝对定位到右上角。 */
-.avh-bell[data-v-f3cf7b7d] {
+.avh-bell[data-v-9b962e11] {
   position: relative;
   white-space: nowrap;
 }
 
 /* 未读角标：胶囊红点，数字用等宽数字避免位数变化时抖动。
    老实现用 `.zero{display:none}` 在 0 时隐藏，这里等价地 `v-if="notifyUnread() > 0"` 不渲染。 */
-.avh-bellbadge[data-v-f3cf7b7d] {
+.avh-bellbadge[data-v-9b962e11] {
   position: absolute;
   top: 4px;
   right: 2px;
@@ -645,7 +665,7 @@
 }
 
 /* 常规计数保持中性，只有当前栏目与待确认任务着色。 */
-.avh-pill[data-v-f3cf7b7d] {
+.avh-pill[data-v-9b962e11] {
   display: inline-block;
   min-width: 16px;
   padding: 0 6px;
@@ -658,22 +678,22 @@
   background: rgba(var(--v-theme-on-surface), 0.07);
   color: var(--avh-muted);
 }
-.v-list-item--active .avh-pill[data-v-f3cf7b7d]:not(.avh-pill--warn) {
+.v-list-item--active .avh-pill[data-v-9b962e11]:not(.avh-pill--warn) {
   color: var(--avh-accent);
   background: var(--avh-tint);
 }
 
 /* 只有「任务」栏使用警示色。 */
-.avh-pill--warn[data-v-f3cf7b7d] {
+.avh-pill--warn[data-v-9b962e11] {
   background: rgb(var(--v-theme-warning));
   color: rgb(var(--v-theme-on-warning));
 }
 
 /* 计数为 0 也照画（老实现 `textContent = n`，不留空），只是弱化到不抢眼。 */
-.avh-pill--zero[data-v-f3cf7b7d] {
+.avh-pill--zero[data-v-9b962e11] {
   opacity: 0.55;
 }
-.avh-body[data-v-f3cf7b7d] {
+.avh-body[data-v-9b962e11] {
   display: flex;
   align-items: stretch;
   /* 根盒子定高后，这一层必须自己吃掉剩余高度：原来是 `flex: 0 1 auto`，
@@ -686,7 +706,7 @@
 
 /* 左栏：上 = 滚动区（栏目列表 + 运行概况），下 = 钉底的设置入口。
    216px = 原右栏 264px 的收窄版：概况整块搬进来后，内容区反而拿到了整宽。 */
-.avh-nav[data-v-f3cf7b7d] {
+.avh-nav[data-v-9b962e11] {
   flex: 0 0 216px;
   max-width: 216px;
   display: flex;
@@ -697,7 +717,7 @@
 
 /* 左栏滚动区：`min-height: 0` 不能省 —— flex 子项默认 `min-height: auto` 会拒绝收缩，
    内容一多就把左栏顶出根盒子。滚动条只出现在这里，底部那颗按钮永远留在栏底。 */
-.avh-nav__scroll[data-v-f3cf7b7d] {
+.avh-nav__scroll[data-v-9b962e11] {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -706,42 +726,42 @@
 /* 栏目行高收到 34px（Vuetify 默认 40）：左栏多装了「运行概况」整张卡片，
    6 行栏目 + 卡片 + 底部按钮要在 78vh 减去工具栏的高度里全部装下 ——
    实测 34px 正好让左栏在 1440×900 下不需要滚动（更矮的窗口仍由 `__scroll` 兜底）。 */
-.avh-nav__scroll > .v-list .v-list-item[data-v-f3cf7b7d] {
+.avh-nav__scroll > .v-list .v-list-item[data-v-9b962e11] {
   min-height: 34px;
 }
-.avh-nav__scroll[data-v-f3cf7b7d],
-.avh-settings__nav[data-v-f3cf7b7d] {
+.avh-nav__scroll[data-v-9b962e11],
+.avh-settings__nav[data-v-9b962e11] {
   --avh-nav-color: rgba(var(--v-theme-on-surface), 0.8);
 }
-:is(.avh-nav__scroll[data-v-f3cf7b7d], .avh-settings__nav[data-v-f3cf7b7d]) .v-list-item {
+:is(.avh-nav__scroll[data-v-9b962e11], .avh-settings__nav[data-v-9b962e11]) .v-list-item {
   color: var(--avh-nav-color);
   border-radius: var(--avh-radius-md);
   transition: color var(--avh-feedback), background-color var(--avh-feedback);
 }
-:is(.avh-nav__scroll[data-v-f3cf7b7d], .avh-settings__nav[data-v-f3cf7b7d]) .v-list-item__prepend .v-icon {
+:is(.avh-nav__scroll[data-v-9b962e11], .avh-settings__nav[data-v-9b962e11]) .v-list-item__prepend .v-icon {
   font-size: 20px;
 }
-:is(.avh-nav__scroll[data-v-f3cf7b7d], .avh-settings__nav[data-v-f3cf7b7d]) .v-list-item__prepend .v-list-item__spacer {
+:is(.avh-nav__scroll[data-v-9b962e11], .avh-settings__nav[data-v-9b962e11]) .v-list-item__prepend .v-list-item__spacer {
   width: 12px;
 }
-:is(.avh-nav__scroll[data-v-f3cf7b7d], .avh-settings__nav[data-v-f3cf7b7d]) .v-list-item--active {
+:is(.avh-nav__scroll[data-v-9b962e11], .avh-settings__nav[data-v-9b962e11]) .v-list-item--active {
   color: var(--avh-accent) !important;
   background-color: var(--avh-tint);
 }
-:is(.avh-nav__scroll[data-v-f3cf7b7d], .avh-settings__nav[data-v-f3cf7b7d]) .v-list-item--active .v-list-item__overlay {
+:is(.avh-nav__scroll[data-v-9b962e11], .avh-settings__nav[data-v-9b962e11]) .v-list-item--active .v-list-item__overlay {
   opacity: 0;
 }
-:is(.avh-nav__scroll[data-v-f3cf7b7d], .avh-settings__nav[data-v-f3cf7b7d]) .v-list-item--active .v-list-item-title {
+:is(.avh-nav__scroll[data-v-9b962e11], .avh-settings__nav[data-v-9b962e11]) .v-list-item--active .v-list-item-title {
   font-weight: 600;
 }
 
 /* 「打开设置」：`margin-top: auto` 把它钉在左栏最底部，`flex: 0 0 auto` 保证它不被滚动区挤压。
    位置/样式是本轮唯一改动 —— 它的 `@click="openSettings"` 与文案一字未改。 */
-.avh-nav__switch[data-v-f3cf7b7d] {
+.avh-nav__switch[data-v-9b962e11] {
   margin-top: auto;
   flex: 0 0 auto;
 }
-.avh-content[data-v-f3cf7b7d] {
+.avh-content[data-v-9b962e11] {
   flex: 1 1 auto;
   min-width: 0;
   overflow: auto;
@@ -755,25 +775,25 @@
  * 这里**没有** `position: sticky`（右栏那版有）：卡片现在是滚动区里的最后一项，
  * sticky 只会让它在滚动时浮到顶部盖住栏目列表（outlined 卡片还是透明底，会糊在一起）。
  */
-.avh-overview.v-card[data-v-f3cf7b7d] {
+.avh-overview.v-card[data-v-9b962e11] {
   border-color: var(--avh-border);
   border-radius: var(--avh-radius-lg);
   background: var(--avh-surface-subtle);
 }
-.avh-overview[data-v-f3cf7b7d] .v-card-subtitle {
+.avh-overview[data-v-9b962e11] .v-card-subtitle {
   padding-inline: 12px;
   color: var(--avh-muted);
   opacity: 1;
 }
-.avh-overview[data-v-f3cf7b7d] .v-card-item {
+.avh-overview[data-v-9b962e11] .v-card-item {
   padding: 8px 10px 4px;
 }
 
 /* 标题图标与文字之间默认 8px，窄栏里收到 6px */
-.avh-overview[data-v-f3cf7b7d] .v-card-item__prepend {
+.avh-overview[data-v-9b962e11] .v-card-item__prepend {
   padding-inline-end: 6px;
 }
-.avh-overview[data-v-f3cf7b7d] .v-card-text {
+.avh-overview[data-v-9b962e11] .v-card-text {
   padding: 4px 10px 8px;
 }
 
@@ -781,12 +801,12 @@
  * 2×2 指标格（Bento Mini-Grid）：上=等宽数字，下=弱化标签；整格可点，点一下切到对应栏目。
  * 用 `<button>` 而不是 `div`：键盘可聚焦、回车/空格可用，且不需要额外的 role。
  */
-.avh-metrics[data-v-f3cf7b7d] {
+.avh-metrics[data-v-9b962e11] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
-.avh-metric[data-v-f3cf7b7d] {
+.avh-metric[data-v-9b962e11] {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -799,36 +819,36 @@
   transition: background-color var(--avh-feedback), transform 100ms ease-out;
 }
 @media (hover: hover) {
-.avh-metric[data-v-f3cf7b7d]:hover {
+.avh-metric[data-v-9b962e11]:hover {
     background: var(--avh-tint);
 }
 }
-.avh-metric[data-v-f3cf7b7d]:focus-visible {
+.avh-metric[data-v-9b962e11]:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 1px;
 }
-.avh-metric__num[data-v-f3cf7b7d] {
+.avh-metric__num[data-v-9b962e11] {
   font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.avh-metric__label[data-v-f3cf7b7d] {
+.avh-metric__label[data-v-9b962e11] {
   font-size: 12px;
   line-height: 1.3;
   color: var(--avh-muted);
 }
 
 /* 有待确认任务时高亮 warning，有下载时高亮 primary —— 与左栏角标同一套语义色 */
-.avh-metric--warn .avh-metric__num[data-v-f3cf7b7d] {
+.avh-metric--warn .avh-metric__num[data-v-9b962e11] {
   color: rgb(var(--v-theme-warning));
 }
-.avh-metric--primary .avh-metric__num[data-v-f3cf7b7d] {
+.avh-metric--primary .avh-metric__num[data-v-9b962e11] {
   color: var(--avh-accent);
 }
 
 /* 辅助状态两行：标签在左、值在右，值不换行 */
-.avh-overview__row[data-v-f3cf7b7d] {
+.avh-overview__row[data-v-9b962e11] {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -837,20 +857,20 @@
   font-size: 11px;
   color: var(--avh-muted);
 }
-.avh-overview__value[data-v-f3cf7b7d] {
+.avh-overview__value[data-v-9b962e11] {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 /* 缓存占用比例条：细、圆角、随主题色 */
-.avh-cachebar[data-v-f3cf7b7d] {
+.avh-cachebar[data-v-9b962e11] {
   height: 4px;
   margin-top: 4px;
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.08);
   overflow: hidden;
 }
-.avh-cachebar__fill[data-v-f3cf7b7d] {
+.avh-cachebar__fill[data-v-9b962e11] {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -862,7 +882,7 @@
  * 设置窗口：窗口自身占满 `v-dialog` 的 `max-width`（1120px），
  * 左栏固定 190px、右栏自适应并各自滚动 —— 与数据台同一套排布，只是换成了独立窗口。
  */
-.avh-settings[data-v-f3cf7b7d] {
+.avh-settings[data-v-9b962e11] {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -877,23 +897,23 @@
      `min-height` 的优先级高于 `max-height`，内容被撑到 78vh，那条 `100%` 也跟着变成 78vh。 */
   min-height: 78vh;
 }
-.avh-settings__bar[data-v-f3cf7b7d] {
+.avh-settings__bar[data-v-9b962e11] {
   flex: 0 0 auto;
   padding-inline: 0;
 }
-.avh-settings__body[data-v-f3cf7b7d] {
+.avh-settings__body[data-v-9b962e11] {
   display: flex;
   align-items: stretch;
   min-height: 0;
   padding: 12px;
   gap: 4px;
 }
-.avh-settings__nav[data-v-f3cf7b7d] {
+.avh-settings__nav[data-v-9b962e11] {
   flex: 0 0 190px;
   max-width: 190px;
   overflow-y: auto;
 }
-.avh-settings__content[data-v-f3cf7b7d] {
+.avh-settings__content[data-v-9b962e11] {
   flex: 1 1 auto;
   min-width: 0;
   overflow: auto;
@@ -905,7 +925,7 @@
  * 栏目标题头（0.9.1）：一行「图标 + 栏名 + 一句用途」，钉在内容区顶部。
  * `position: sticky` 是为了在长面板里滚到底部时仍知道自己看的是哪一栏。
  */
-.avh-settings__head[data-v-f3cf7b7d] {
+.avh-settings__head[data-v-9b962e11] {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -919,19 +939,19 @@
   background: rgb(var(--v-theme-surface));
   border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
 }
-.avh-settings__title[data-v-f3cf7b7d] {
+.avh-settings__title[data-v-9b962e11] {
   font-size: 15px;
   font-weight: 600;
 }
-.avh-settings__hint[data-v-f3cf7b7d] {
+.avh-settings__hint[data-v-9b962e11] {
   font-size: 12px;
   color: var(--avh-muted);
 }
-.avh-settings__content[data-v-f3cf7b7d] .avh-panel {
+.avh-settings__content[data-v-9b962e11] .avh-panel {
   border-radius: var(--avh-radius-md);
   border: 1px solid var(--avh-border);
 }
-.avh-settings__content[data-v-f3cf7b7d] .avh-panel > .v-card__underlay {
+.avh-settings__content[data-v-9b962e11] .avh-panel > .v-card__underlay {
   opacity: 0.025;
 }
 
@@ -944,20 +964,20 @@
  * 收起标题里的次要装饰，把宽度留给内容区。
  */
 @media (max-width: 1100px) {
-.avh-body[data-v-f3cf7b7d] {
+.avh-body[data-v-9b962e11] {
     flex-wrap: nowrap;
 }
-.avh-nav[data-v-f3cf7b7d] {
+.avh-nav[data-v-9b962e11] {
     flex: 0 0 180px;
     max-width: 180px;
 }
-.avh-settings__nav[data-v-f3cf7b7d] {
+.avh-settings__nav[data-v-9b962e11] {
     flex: 0 0 160px;
     max-width: 160px;
 }
 
   /* 版本号是装饰性信息，窄视口优先保证搜索框与右侧按钮不挤压 */
-.avh-title .text-caption[data-v-f3cf7b7d] {
+.avh-title .text-caption[data-v-9b962e11] {
     display: none;
 }
 }
@@ -967,16 +987,16 @@
  * 定高模型不变（仍由根盒子定高 + 内容区内部滚动消化），只把 78vh 放宽到 86vh。
  */
 /* 窄屏运行状态条：默认不画（桌面由 `.avh-overview` 负责，避免重复） */
-.avh-mobilenote[data-v-f3cf7b7d] {
+.avh-mobilenote[data-v-9b962e11] {
   display: none;
 }
 @media (max-width: 768px) {
-.avh-console[data-v-f3cf7b7d] {
+.avh-console[data-v-9b962e11] {
     height: 86vh;
 }
 
   /* 折叠运行概况之后，故障提示与刷新入口仍要可达（FND-011） */
-.avh-mobilenote[data-v-f3cf7b7d] {
+.avh-mobilenote[data-v-9b962e11] {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -988,12 +1008,12 @@
     border-radius: 8px;
     background: rgba(var(--v-theme-surface), 0.8);
 }
-.avh-mobilenote--error[data-v-f3cf7b7d] {
+.avh-mobilenote--error[data-v-9b962e11] {
     color: rgb(var(--v-theme-error));
     border-color: rgba(var(--v-theme-error), 0.45);
     background: rgba(var(--v-theme-error), 0.08);
 }
-.avh-mobilenote__text[data-v-f3cf7b7d] {
+.avh-mobilenote__text[data-v-9b962e11] {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -1003,47 +1023,47 @@
 
   /* 顶栏两行：第一行标题 + 通知 + 关闭，第二行全宽搜索框 */
   /* Vuetify 为工具条写入内联高度，双行布局要让内容决定高度。 */
-.avh-topbar[data-v-f3cf7b7d],
-  .avh-topbar[data-v-f3cf7b7d] .v-toolbar__content {
+.avh-topbar[data-v-9b962e11],
+  .avh-topbar[data-v-9b962e11] .v-toolbar__content {
     height: auto !important;
 }
-.avh-topbar[data-v-f3cf7b7d] .v-toolbar__content {
+.avh-topbar[data-v-9b962e11] .v-toolbar__content {
     flex-wrap: wrap;
     row-gap: 4px;
     padding: 3px 2px 8px;
 }
-.avh-topbar__left[data-v-f3cf7b7d] .v-toolbar-title {
+.avh-topbar__left[data-v-9b962e11] .v-toolbar-title {
     margin-inline-start: 0;
 }
-.avh-title .text-h6[data-v-f3cf7b7d] {
+.avh-title .text-h6[data-v-9b962e11] {
     font-size: 16px !important;
 }
-.avh-topbar__right[data-v-f3cf7b7d] .v-btn {
+.avh-topbar__right[data-v-9b962e11] .v-btn {
     min-width: 0;
     padding-inline: 6px;
     margin-inline-end: 0 !important;
 }
-.avh-topbar__left[data-v-f3cf7b7d],
-  .avh-topbar__right[data-v-f3cf7b7d] {
+.avh-topbar__left[data-v-9b962e11],
+  .avh-topbar__right[data-v-9b962e11] {
     flex: 1 1 auto;
 }
-.avh-searchbox[data-v-f3cf7b7d] {
+.avh-searchbox[data-v-9b962e11] {
     order: 3;
     flex: 1 1 100%;
     min-width: 0;
 }
 
   /* 左栏变为顶部紧凑横条：栏目横向滚动，概况卡片折叠，「打开设置」钉在尾端 */
-.avh-body[data-v-f3cf7b7d] {
+.avh-body[data-v-9b962e11] {
     flex-direction: column;
     flex-wrap: nowrap;
     padding: 8px;
     gap: 8px;
 }
-.avh-body > .v-divider--vertical[data-v-f3cf7b7d] {
+.avh-body > .v-divider--vertical[data-v-9b962e11] {
     display: none;
 }
-.avh-nav[data-v-f3cf7b7d] {
+.avh-nav[data-v-9b962e11] {
     flex: 0 0 auto;
     width: 100%;
     max-width: none;
@@ -1052,48 +1072,48 @@
     gap: 6px;
     overflow: hidden;
 }
-.avh-nav__scroll[data-v-f3cf7b7d] {
+.avh-nav__scroll[data-v-9b962e11] {
     flex: 1 1 auto;
     min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
 }
-.avh-nav__scroll > .v-list[data-v-f3cf7b7d] {
+.avh-nav__scroll > .v-list[data-v-9b962e11] {
     display: flex;
     align-items: center;
     gap: 4px;
     padding: 0;
 }
-.avh-nav__scroll[data-v-f3cf7b7d] .v-list-subheader {
+.avh-nav__scroll[data-v-9b962e11] .v-list-subheader {
     display: none;
 }
-.avh-nav__scroll[data-v-f3cf7b7d] .v-list-item {
+.avh-nav__scroll[data-v-9b962e11] .v-list-item {
     flex: 0 0 auto;
     width: auto;
     border-radius: 999px;
 }
 
   /* 运行概况在窄屏收起：7 行信息会把横条撑成两屏 */
-.avh-overview[data-v-f3cf7b7d] {
+.avh-overview[data-v-9b962e11] {
     display: none;
 }
 
   /* 覆盖桌面 block 按钮的 100% 最小宽度，为左侧横向导航留出空间。 */
-.avh-nav__switch.v-btn[data-v-f3cf7b7d] {
+.avh-nav__switch.v-btn[data-v-9b962e11] {
     margin-top: 0;
     flex: 0 0 auto;
     width: auto;
     min-width: 0;
     padding-inline: 8px;
 }
-.avh-content[data-v-f3cf7b7d] {
+.avh-content[data-v-9b962e11] {
     flex: 1 1 0;
     min-height: 0;
     padding-inline: 0;
 }
 
   /* 设置窗口：左栏同样改为纵向排列，右栏吃满剩余高度 */
-.avh-settings__body[data-v-f3cf7b7d] {
+.avh-settings__body[data-v-9b962e11] {
     /* 导航以下的正文以 0 为 flex-basis，父容器必须先占满剩余高度。 */
     flex: 1 1 auto;
     flex-direction: column;
@@ -1101,7 +1121,7 @@
     padding: 8px;
     gap: 8px;
 }
-.avh-settings__body > .v-divider--vertical[data-v-f3cf7b7d] {
+.avh-settings__body > .v-divider--vertical[data-v-9b962e11] {
     display: none;
 }
 
@@ -1109,33 +1129,50 @@
    * 设置七栏在窄屏改成**横向滚动胶囊**（FND-011）：以前纵向堆 7 行，把右栏内容区挤成一小条。
    * 与数据台左栏（`.avh-nav__scroll`）同一套观感；「有未保存改动」的小圆点仍在每项右侧。
    */
-.avh-settings__nav[data-v-f3cf7b7d] {
+.avh-settings__nav[data-v-9b962e11] {
     flex: 0 0 auto;
     max-width: none;
     overflow-x: auto;
     overflow-y: hidden;
 }
-.avh-settings__nav[data-v-f3cf7b7d] .v-list {
+.avh-settings__nav[data-v-9b962e11] .v-list {
     display: flex;
     align-items: center;
     gap: 4px;
     padding: 0;
 }
-.avh-settings__nav[data-v-f3cf7b7d] .v-list-item {
+.avh-settings__nav[data-v-9b962e11] .v-list-item {
     flex: 0 0 auto;
     width: auto;
     border-radius: 999px;
 }
-.avh-settings__content[data-v-f3cf7b7d] {
+.avh-settings__content[data-v-9b962e11] {
     flex: 1 1 0;
     min-height: 0;
     max-height: none;
     padding-inline: 0;
 }
-.avh-settings__content[data-v-f3cf7b7d] .avh-panel > .v-card-text {
+.avh-settings__content[data-v-9b962e11] .avh-panel > .v-card-text {
     padding-inline: 12px;
 }
-.avh-settings__head[data-v-f3cf7b7d] {
+.avh-settings__head[data-v-9b962e11] {
     gap: 5px;
+}
+}
+.avh-receipts[data-v-9b962e11] { display:flex; align-items:center; flex-wrap:wrap; padding:8px 16px; gap:5px 18px; font-size:12px; background:var(--avh-surface-subtle);
+}
+.avh-receipts button[data-v-9b962e11] { color:rgb(var(--v-theme-primary));
+}
+.avh-chooser[data-v-9b962e11] { display:none;
+}
+@media (max-width:768px) {
+.avh-nav .avh-nav__scroll[data-v-9b962e11] { display:none;
+}
+.avh-chooser[data-v-9b962e11] { flex:1; min-width:0; display:flex; gap:7px; align-items:center; padding:0 10px;
+    color:rgb(var(--v-theme-primary)); background:rgba(var(--v-theme-primary),.09); border-radius:10px;
+}
+.avh-chooser select[data-v-9b962e11] { appearance:auto; color:inherit; font-weight:650; font-size:14px; width:100%; min-width:0; height:42px;
+}
+.avh-chooser option[data-v-9b962e11], .avh-chooser optgroup[data-v-9b962e11] { background:rgb(var(--v-theme-surface)); color:rgb(var(--v-theme-on-surface));
 }
 }

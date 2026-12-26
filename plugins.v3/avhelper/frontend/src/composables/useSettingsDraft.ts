@@ -126,6 +126,8 @@ export interface UseSettingsDraft {
   hostDirty: ComputedRef<boolean>
   notifyDirty: ComputedRef<boolean>
   dirty: ComputedRef<boolean>
+  receipts: { rule: string; host: string }
+  connectionChanged: ComputedRef<boolean>
   /** 是否真的拿到了插件开关状态（`initialConfig.enabled` / `/bootstrap.enabled` 至少一个）。 */
   enabledKnown: ComputedRef<boolean>
   /**
@@ -451,6 +453,10 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   const notifyDirty = computed(() => !sameNotify(notifyView.value, notifySettings.value))
   const dirty = computed(() => ruleDirty.value || hostDirty.value || notifyDirty.value)
 
+  const receipts = reactive({ rule: '', host: '' })
+  const connectionChanged = computed(() =>
+    (hostConfig.emby_host || '') !== (hostBase.value?.emby_host || '') ||
+    (hostConfig.emby_apikey || '') !== (hostBase.value?.emby_apikey || ''))
   const saveButtonLabel = computed(() => (dirty.value ? '保存修改 ● 未保存' : '保存修改'))
 
   /** 开关状态是否来自真实数据（两边都没给就提示一句，别让人以为「关着」是真状态）。 */
@@ -523,6 +529,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     try {
       // 第 1 步：插件自管数据（默认规则 + 站点范围 + 通知设置合并提交到 POST /rule）。
       if (ruleSnapshot || Object.keys(notifySnapshot).length) {
+        receipts.rule = '保存中'
         const rulePayload: Record<string, unknown> = {
           ...(ruleSnapshot ?? {}),
           ...notifySnapshot,
@@ -530,6 +537,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
         const res: any = await apiOf().post('plugin/rule', { rule: rulePayload })
         const payload = unwrap<any>(res) ?? {}
         if ((payload as any)?.success === false) {
+          receipts.rule = '保存失败'
           t.error(str((payload as any)?.message) || '默认规则保存失败')
           return false
         }
@@ -555,12 +563,15 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
           }
           notifyPatches.value = pending
         }
+        receipts.rule = '已保存'
       }
 
       // 第 2 步：宿主配置（宿主接了 save 就交给宿主 PUT，没接就由调用方自己 PUT）。
       // 先提交、**成功之后**才挪基准：提交失败时「● 未保存」必须留着，否则用户以为存上了。
       if (hostSnapshot) {
+        receipts.host = '保存中'
         await options.onSaveHost({ ...hostSnapshot })
+        receipts.host = '已保存'
         hostBase.value = { ...hostSnapshot }
         // 保存期间没有新编辑 → 把草稿对齐到提交时的归一化值（去空白 / 夹取上限）；
         // 有新编辑 → 留着，继续脏。
@@ -574,6 +585,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       return true
     } catch (err) {
       // 第 1 步失败：只报错、不继续、弹窗不关（脏标记保留，改完再存）。
+      if (receipts.rule === '保存中') receipts.rule = '保存失败'
+      if (receipts.host === '保存中') receipts.host = '保存失败'
       t.error(`保存失败：${errorText(err)}`)
       return false
     } finally {
@@ -653,6 +666,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     cacheBytes,
     checkInfo,
     ruleDirty,
+    receipts, connectionChanged,
     hostDirty,
     notifyDirty,
     dirty,

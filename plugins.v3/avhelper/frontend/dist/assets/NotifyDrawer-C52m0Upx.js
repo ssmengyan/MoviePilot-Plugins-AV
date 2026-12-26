@@ -20,7 +20,7 @@ const _hoisted_4 = {
 };
 const _hoisted_5 = { class: "avh-notify__b" };
 const _hoisted_6 = {
-  key: 1,
+  key: 2,
   class: "avh-notify__meta"
 };
 const _hoisted_7 = { class: "avh-notify__f" };
@@ -33,7 +33,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     pluginId: { default: "" },
     clearing: { type: Boolean, default: false }
   },
-  emits: ["close", "clear"],
+  emits: ["locate", "close", "clear"],
   setup(__props, { emit: __emit }) {
     const props = __props;
     const emit = __emit;
@@ -87,6 +87,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         if (props.open) markNoticesSeen(list);
       }
     );
+    function action(target = "") {
+      if (target === "settings:general") return "修复登录";
+      if (/^tasks:[\w.-]+$/.test(target)) return "查看任务";
+      if (/^downloads:[\w.-]+$/.test(target)) return "查看下载";
+      return "";
+    }
     const rows = computed(
       () => (props.notices || []).map((item, index) => ({
         key: `${item.time || ""}#${index}`,
@@ -153,9 +159,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _createElementVNode("div", _hoisted_3, _toDisplayString(row.head), 1),
                   row.item.title ? (_openBlock(), _createElementBlock("div", _hoisted_4, _toDisplayString(row.item.title), 1)) : _createCommentVNode("", true),
                   _createElementVNode("div", _hoisted_5, _toDisplayString(row.item.body || ""), 1),
+                  action(row.item.target) ? (_openBlock(), _createBlock(_component_v_btn, {
+                    key: 1,
+                    variant: "tonal",
+                    size: "small",
+                    color: "primary",
+                    class: "my-2",
+                    onClick: ($event) => emit("locate", row.item.target || "")
+                  }, {
+                    default: _withCtx(() => [
+                      _createTextVNode(_toDisplayString(action(row.item.target)), 1)
+                    ]),
+                    _: 2
+                  }, 1032, ["onClick"])) : _createCommentVNode("", true),
                   row.item.meta ? (_openBlock(), _createElementBlock("div", _hoisted_6, _toDisplayString(row.item.meta), 1)) : _createCommentVNode("", true),
                   row.item.image ? (_openBlock(), _createBlock(Thumb, {
-                    key: 2,
+                    key: 3,
                     class: "avh-notify__img",
                     variant: "plain",
                     src: row.item.image,
@@ -178,6 +197,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-c1d53844"]]);
+const NotifyDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6884826a"]]);
 
 export { NotifyDrawer as default };

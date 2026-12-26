@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { j as toCacheGb, k as formatBytes, C as CACHE_MAX_GB_FALLBACK, m as CACHE_MAX_GB_MIN, n as formatCheckTime, I as IMG_RATE_FALLBACK, o as IMG_CONCURRENCY_FALLBACK } from './settingsModel-BgZYe_kh.js';
+import { j as toCacheGb, k as formatBytes, C as CACHE_MAX_GB_FALLBACK, m as CACHE_MAX_GB_MIN, n as formatCheckTime, I as IMG_RATE_FALLBACK, o as IMG_CONCURRENCY_FALLBACK } from './settingsModel-DeYO2U53.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -209,7 +209,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 _: 1
               }),
               _createVNode(_component_v_divider, { class: "my-4" }),
-              _cache[13] || (_cache[13] = _createElementVNode("div", { class: "text-subtitle-2 mb-2" }, "订阅检查配额", -1)),
+              _cache[14] || (_cache[14] = _createElementVNode("div", { class: "text-subtitle-2 mb-2" }, "订阅检查配额", -1)),
               _createVNode(_component_v_list, {
                 density: "compact",
                 class: "pa-0"
@@ -250,7 +250,21 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     default: _withCtx(() => [
                       _createVNode(_component_v_list_item_title, { class: "text-body-2" }, {
                         default: _withCtx(() => _cache[11] || (_cache[11] = [
-                          _createTextVNode("下次可检查")
+                          _createTextVNode("最早可手动检查")
+                        ])),
+                        _: 1
+                      })
+                    ]),
+                    _: 1
+                  }),
+                  _createVNode(_component_v_list_item, { class: "px-0" }, {
+                    append: _withCtx(() => [
+                      _createTextVNode(_toDisplayString(props.check?.scheduled || "未知"), 1)
+                    ]),
+                    default: _withCtx(() => [
+                      _createVNode(_component_v_list_item_title, { class: "text-body-2" }, {
+                        default: _withCtx(() => _cache[12] || (_cache[12] = [
+                          _createTextVNode("计划触发")
                         ])),
                         _: 1
                       })
@@ -263,7 +277,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ]),
                     default: _withCtx(() => [
                       _createVNode(_component_v_list_item_title, { class: "text-body-2" }, {
-                        default: _withCtx(() => _cache[12] || (_cache[12] = [
+                        default: _withCtx(() => _cache[13] || (_cache[13] = [
                           _createTextVNode("间隔下限")
                         ])),
                         _: 1
@@ -296,6 +310,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const RuntimePanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-de2c8505"]]);
+const RuntimePanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6b26a96b"]]);
 
 export { RuntimePanel as default };

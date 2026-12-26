@@ -14,11 +14,11 @@ import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { c as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, d as dropLong, e as putLongState, f as fetchLongUrl, s as setLongUrl, g as dropDetail } from './prefetchDetail-DW8O6dPH.js';
 import { r as rankCache } from './discoverCache-DdcRjuBo.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
-import { s as syncMemoryAcrossCaches } from './memorySync-BCBYyTOu.js';
+import { s as syncMemoryAcrossCaches } from './memorySync-B_DGGsSL.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
 import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
-import { g as squareOf, t as torrent4k, e as comparisonLabel, p as ptDownloadState, d as submitPtDownload } from './ptSquareCache-C6AdOLFA.js';
+import { h as squareOf, t as torrent4k, g as comparisonLabel, p as ptDownloadState, e as submitPtDownload } from './ptSquareCache-b2EjlH0j.js';
 
 const LIGHTBOX_SCALE_MIN = 1;
 const LIGHTBOX_SCALE_MAX = 8;
@@ -99,12 +99,29 @@ const _hoisted_2$1 = { class: "avh-lb__bar" };
 const _hoisted_3$1 = ["disabled"];
 const _hoisted_4$1 = { class: "avh-lb__count" };
 const _hoisted_5$1 = ["onKeydown"];
-const {computed: computed$1,onBeforeUnmount: onBeforeUnmount$1,onMounted,ref: ref$2} = await importShared('vue');
+const {computed: computed$1,nextTick: nextTick$1,watch: watch$1,onBeforeUnmount: onBeforeUnmount$1,onMounted,ref: ref$2} = await importShared('vue');
 const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   __name: "Lightbox",
   emits: ["closed", "loaded"],
   setup(__props, { expose: __expose, emit: __emit }) {
     const open = ref$2(false);
+    const dialog = ref$2(null);
+    let origin = null;
+    function focusDialog() {
+      if (open.value && !dialog.value?.contains(document.activeElement)) {
+        dialog.value?.querySelector(".avh-lb__close")?.focus({ preventScroll: true });
+      }
+    }
+    watch$1(open, (value) => {
+      if (value) {
+        origin = document.activeElement;
+        void nextTick$1(() => requestAnimationFrame(focusDialog));
+      } else {
+        void nextTick$1(() => {
+          if (!open.value && origin?.isConnected) origin.focus({ preventScroll: true });
+        });
+      }
+    }, { flush: "sync" });
     const list = ref$2([]);
     const idx = ref$2(0);
     const failed = ref$2(false);
@@ -249,6 +266,15 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     }
     function onKeydown(event) {
       if (!open.value) return;
+      if (event.key === "Tab" && dialog.value) {
+        const nodes = Array.from(dialog.value.querySelectorAll('button:not(:disabled),[tabindex="0"]')).filter((node) => node.getClientRects().length);
+        if (!nodes.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const current = nodes.indexOf(document.activeElement);
+        nodes[(current + (event.shiftKey ? -1 : 1) + nodes.length) % nodes.length]?.focus();
+        return;
+      }
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         step(-1);
@@ -280,11 +306,14 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         modelValue: open.value,
         "onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => open.value = $event),
         "z-index": 3e3,
-        class: "avh-lb-overlay"
+        class: "avh-lb-overlay",
+        onAfterEnter: focusDialog
       }, {
         default: _withCtx$1(() => [
           open.value ? (_openBlock$1(), _createElementBlock$1("div", {
             key: 0,
+            ref_key: "dialog",
+            ref: dialog,
             class: "avh-lb",
             role: "dialog",
             "aria-modal": "true",
@@ -375,7 +404,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 _withKeys$1(_withModifiers$1(close, ["prevent"]), ["space"])
               ]
             }, "✕", 40, _hoisted_5$1)
-          ], 32)) : _createCommentVNode$1("", true)
+          ], 544)) : _createCommentVNode$1("", true)
         ]),
         _: 1
       }, 8, ["modelValue"]);
@@ -383,7 +412,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-eb5ad8f8"]]);
+const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-f00fd741"]]);
 
 const defaultSchedule = (fire) => {
   if (typeof queueMicrotask === "function") queueMicrotask(fire);

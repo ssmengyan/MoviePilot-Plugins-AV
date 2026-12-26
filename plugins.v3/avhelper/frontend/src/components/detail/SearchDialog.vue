@@ -33,6 +33,7 @@ import { createSearchSession, normalizeSearchPayload } from '../../composables/s
 
 const props = withDefaults(
   defineProps<{
+    suspended?: boolean
     /** 弹窗是否打开（壳控制；老实现是 `$('#modal').classList.add('on')`）。 */
     open?: boolean
     /** 搜索关键词（props 声明式传入，适配 defineAsyncComponent 延迟挂载）。 */
@@ -187,15 +188,29 @@ function reset(): void {
   session.reset()
 }
 
+let savedNonce: number | undefined
+let picked = -1
+let offset = 0
+const resultBody = ref<{ $el: HTMLElement } | null>(null)
+function restoreResult() {
+  const panel = resultBody.value?.$el
+  if (!panel || picked < 0) return
+  panel.scrollTop = offset
+  panel.querySelectorAll<HTMLElement>('.avh-searchrow')[picked]?.focus({ preventScroll: true })
+}
 watch(
   () => [props.open, props.keyword, props.searchNonce] as const,
   ([isOpen, kw]) => {
     if (!isOpen) {
-      reset()
+      if (!props.suspended) reset()
       return
     }
     const target = String(kw || '').trim()
-    if (target) void search(target)
+    if (target && (savedNonce !== props.searchNonce || !activeKeyword.value)) {
+      savedNonce = props.searchNonce
+      picked = -1
+      void search(target)
+    }
   },
   { immediate: true },
 )
@@ -206,6 +221,8 @@ function retry(): void {
 }
 
 function pickMovie(movie: SearchMovie): void {
+  picked = movies.value.indexOf(movie)
+  offset = resultBody.value?.$el.scrollTop || 0
   // 结果行现成的缩略图 / 片名 / 演员 / 发行日当种子摘要：抽屉首帧就有内容（阶段五 05）
   emit('openMovie', {
     number: String(movie.number || ''),
@@ -224,6 +241,7 @@ defineExpose({ search })
 <template>
   <v-dialog
     :model-value="open"
+    @after-enter="restoreResult"
     class="avh-dialog"
     transition="avh-dialog"
     max-width="920"
@@ -237,7 +255,7 @@ defineExpose({ search })
         <v-spacer />
       </v-card-title>
 
-      <v-card-text>
+      <v-card-text ref="resultBody">
         <div v-if="loading" class="avh-search__loading">正在搜索…</div>
 
         <ErrorState v-else-if="error" :message="error" :retrying="loading" @retry="retry" />

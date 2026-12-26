@@ -51,6 +51,7 @@ export interface PtSquareSite {
 
 /** 一条 PT 种子（后端 `PtTorrentOption`，绝不含 `_enclosure`）。 */
 export interface PtTorrent {
+  change?: string
   /** 服务端票据，提交下载时回传。 */
   token: string
   site?: string
@@ -132,6 +133,7 @@ export interface PtSquareCard {
 
 /** 一页缓存（方案 §4.1：`items` / `page` / `hasMore` / `cachedAt`）。 */
 export interface PtSquarePage {
+  hiddenCount?: number
   items: PtSquareCard[]
   page: number
   hasMore: boolean
@@ -307,6 +309,21 @@ function cardKeyOf(card: PtSquareCard): string {
 }
 
 /** 合并同一番号的两批种子：按 `token` 去重，保留首次出现的顺序。 */
+export function compareRefresh(previous: PtTorrent[], next: PtTorrent[]) {
+  const promo = (row: PtTorrent) => row.discountLabel || (row.free ? '免费' : '普通')
+  return next.map(row => {
+    const old = previous.find(item => item.token === row.token && item.site === row.site)
+    const changes: string[] = []
+    if (!old) changes.push('新增资源')
+    else {
+      if (old.size !== row.size) changes.push('大小 ' + (old.size || '未知') + ' → ' + (row.size || '未知'))
+      if (promo(old) !== promo(row) || old.free !== row.free) changes.push('促销 ' + promo(old) + ' → ' + promo(row))
+      if (old.spec !== row.spec) changes.push('规格变化')
+    }
+    return { ...row, change: changes.join(' · ') }
+  })
+}
+
 export function mergeTorrents(
   current: PtTorrent[] | null | undefined,
   incoming: PtTorrent[] | null | undefined,
@@ -479,7 +496,7 @@ export async function submitPtDownload(
   } catch (err: any) {
     const failure = err?.payload ?? err?.response?.data
     const rejected = failure?.success === false || failure?.ok === false
-    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: {} }
+    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: failure || {} }
   } finally {
     submitting.delete(key)
   }

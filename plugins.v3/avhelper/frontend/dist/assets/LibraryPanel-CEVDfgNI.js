@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { l as libraryFilterTerms, s as str, i as toggleLibraryFilter } from './settingsModel-BgZYe_kh.js';
+import { l as libraryFilterTerms, s as str, i as toggleLibraryFilter } from './settingsModel-DeYO2U53.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
@@ -11,25 +11,31 @@ const _hoisted_1 = { class: "avh-grid" };
 const _hoisted_2 = { class: "avh-filter" };
 const _hoisted_3 = {
   key: 1,
-  class: "text-caption text-warning mt-2"
+  role: "status",
+  class: "text-warning"
 };
 const _hoisted_4 = {
   key: 2,
+  class: "text-caption text-warning mt-2"
+};
+const _hoisted_5 = {
+  key: 3,
   class: "avh-libs mt-3"
 };
-const _hoisted_5 = { class: "avh-libs__head text-caption text-medium-emphasis" };
-const _hoisted_6 = { class: "avh-libs__list" };
-const _hoisted_7 = ["onClick"];
-const _hoisted_8 = { class: "avh-lib__name" };
-const _hoisted_9 = { class: "avh-lib__meta" };
-const _hoisted_10 = {
-  key: 3,
+const _hoisted_6 = { class: "avh-libs__head text-caption text-medium-emphasis" };
+const _hoisted_7 = { class: "avh-libs__list" };
+const _hoisted_8 = ["onClick"];
+const _hoisted_9 = { class: "avh-lib__name" };
+const _hoisted_10 = { class: "avh-lib__meta" };
+const _hoisted_11 = {
+  key: 4,
   class: "text-caption text-medium-emphasis mt-3"
 };
 const {computed,ref} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "LibraryPanel",
   props: {
+    connectionChanged: { type: Boolean },
     config: {},
     validation: {},
     api: {},
@@ -92,6 +98,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       return list.length > 1 ? `${list[0]} +${list.length - 1}` : list[0];
     }
     async function probe() {
+      if (props.connectionChanged) return;
       if (probing.value) return;
       const client = props.api;
       if (!client || typeof client.post !== "function") {
@@ -251,29 +258,31 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   color: "primary",
                   "prepend-icon": "mdi-magnify-scan",
                   loading: probing.value,
+                  disabled: _ctx.connectionChanged,
                   onClick: probe
                 }, {
                   default: _withCtx(() => _cache[7] || (_cache[7] = [
                     _createTextVNode("读取媒体库")
                   ])),
                   _: 1
-                }, 8, ["loading"])
+                }, 8, ["loading", "disabled"])
               ]),
               _cache[11] || (_cache[11] = _createElementVNode("div", { class: "text-caption text-medium-emphasis mt-1" }, [
                 _createTextVNode(" 读取用的是 "),
                 _createElementVNode("strong", null, "已保存"),
                 _createTextVNode(" 的地址与密钥；改了地址或密钥请先点「保存修改」。 ")
               ], -1)),
-              probeError.value ? (_openBlock(), _createElementBlock("div", _hoisted_3, _toDisplayString(probeError.value), 1)) : _createCommentVNode("", true),
-              libraries.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
-                _createElementVNode("div", _hoisted_5, [
+              _ctx.connectionChanged ? (_openBlock(), _createElementBlock("div", _hoisted_3, "连接信息已修改，请先保存，再读取媒体库。")) : _createCommentVNode("", true),
+              probeError.value ? (_openBlock(), _createElementBlock("div", _hoisted_4, _toDisplayString(probeError.value), 1)) : _createCommentVNode("", true),
+              libraries.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_5, [
+                _createElementVNode("div", _hoisted_6, [
                   _createTextVNode(" 检测到 " + _toDisplayString(libraries.value.length) + " 个库", 1),
                   probedType.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                     _createTextVNode("（" + _toDisplayString(probedType.value) + "）", 1)
                   ], 64)) : _createCommentVNode("", true),
                   _cache[8] || (_cache[8] = _createTextVNode("，点一下切换是否索引 "))
                 ]),
-                _createElementVNode("div", _hoisted_6, [
+                _createElementVNode("div", _hoisted_7, [
                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(libraries.value, (row, index) => {
                     return _openBlock(), _createElementBlock("button", {
                       key: _unref(str)(row.id) || String(index),
@@ -281,12 +290,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       class: _normalizeClass(["avh-lib", { "avh-lib--on": isPicked(row) }]),
                       onClick: ($event) => toggle(row)
                     }, [
-                      _createElementVNode("span", _hoisted_8, _toDisplayString(_unref(str)(row.name) || "(未命名库)"), 1),
-                      _createElementVNode("span", _hoisted_9, _toDisplayString(locationText(row)), 1)
-                    ], 10, _hoisted_7);
+                      _createElementVNode("span", _hoisted_9, _toDisplayString(_unref(str)(row.name) || "(未命名库)"), 1),
+                      _createElementVNode("span", _hoisted_10, _toDisplayString(locationText(row)), 1)
+                    ], 10, _hoisted_8);
                   }), 128))
                 ])
-              ])) : probedAt.value ? (_openBlock(), _createElementBlock("div", _hoisted_10, " 没有读到媒体库：请检查地址、密钥与类型。 ")) : _createCommentVNode("", true)
+              ])) : probedAt.value ? (_openBlock(), _createElementBlock("div", _hoisted_11, " 没有读到媒体库：请检查地址、密钥与类型。 ")) : _createCommentVNode("", true)
             ]),
             _: 1
           })
@@ -297,6 +306,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const LibraryPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5eb4d3b6"]]);
+const LibraryPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5a7c3605"]]);
 
 export { LibraryPanel as default };

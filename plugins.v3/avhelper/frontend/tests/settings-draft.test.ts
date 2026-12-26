@@ -31,6 +31,22 @@ function makeApi(overrides: Partial<PluginApi> = {}): PluginApi {
 }
 
 describe('settings panels & unified dirty state', () => {
+  it('宿主失败保留连接草稿，重试不重写规则', async () => {
+    const api = makeApi()
+    const host = vi.fn().mockRejectedValueOnce(new Error('断开')).mockResolvedValueOnce(undefined)
+    const draft = useSettingsDraft({ api, initialConfig: { enabled:true }, onSaveHost: host })
+    await draft.load()
+    draft.rule.value!.minSeeders = 9
+    draft.hostConfig.emby_host = 'https://example.org'
+    draft.hostConfig.emby_apikey = 'fixture'
+    expect(await draft.save()).toBe(false)
+    expect(draft.receipts).toEqual({ rule:'已保存', host:'保存失败' })
+    expect(draft.connectionChanged.value).toBe(true)
+    expect(await draft.save()).toBe(true)
+    expect(host).toHaveBeenCalledTimes(2)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(draft.connectionChanged.value).toBe(false)
+  })
   it('SETTINGS_SECTIONS 与 DIRTY_GROUPS 收口为 7 栏，无 scrape/actor 残留', () => {
     expect(SETTINGS_SECTIONS.map(item => item.key)).toEqual([
       'general',

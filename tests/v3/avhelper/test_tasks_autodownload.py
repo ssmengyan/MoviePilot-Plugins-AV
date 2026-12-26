@@ -84,7 +84,7 @@ class _Notifier:
     def download_start(self, number, cand, image=""):
         return self._push("开始下载", number)
 
-    def candidate_ready(self, number, count):
+    def candidate_ready(self, number, count, task_id=""):
         return self._push("发现候选，等你确认", f"{number} · {count} 个结果")
 
     def sub_hit_number(self, number):

@@ -45,6 +45,7 @@ import {
   squareCache,
   squareFilter,
   squareSites,
+  compareRefresh,
   submitPtDownload,
   type PtLibFilter,
   type PtKind,
@@ -169,6 +170,12 @@ const keywordDraft = ref(String(squareFilter.keyword || ''))
 const busy = ref(false)
 /** 下一页在飞。 */
 const loadingMore = ref(false)
+const more = ref(false)
+const extraCount = computed(() => TAG_PILLS.filter(item => tagOn(item.key)).length + Number(squareFilter.libFilter !== 'all'))
+function resetFilters() {
+  keywordDraft.value = ''
+  Object.assign(squareFilter, { kind:'all', keyword:'', ai:false, cnsub:false, free:false, res4k:false, libFilter:'all' })
+}
 
 function pickSite(name: string): void {
   squareFilter.site = String(name || '')
@@ -273,6 +280,7 @@ async function fetchPage(page: number, fresh: boolean, append: boolean): Promise
     const merged = mergeSquareItems(append ? previous?.items : [], items)
     squareCache.set(targetKey, {
       items: merged,
+      hiddenCount: Number(payload.hiddenCount || 0) + (append ? previous?.hiddenCount || 0 : 0),
       page: Number(payload.page || page) || page,
       hasMore: !!payload.hasMore,
       cachedAt: String(payload.cachedAt || ''),
@@ -403,7 +411,7 @@ function buttonLabel(card: PtSquareCard): string {
   const state = ptDownloadState(rows[0].token)
   if (state === 'done') return '✓ 已提交'
   if (state === 'busy') return '提交中'
-  return card.lib ? '查看版本' : '下载'
+  return card.lib ? '查看版本' : rows[0].change ? '重新选择' : '下载'
 }
 
 function buttonDisabled(card: PtSquareCard): boolean {
@@ -416,6 +424,14 @@ async function submitResource(number: string, token: string, mode: 'merge' | '',
   const res = await submitPtDownload(props.api, token, mode, delivery)
   pushBottomToast(res.ok ? 'success' : 'warning', `${number} · ${res.message}`)
   if (res.ok) emit('refreshSide')
+  else if (res.data.expired || /票据.*过期/.test(res.message)) {
+    const original = cards.value.find(item => item.torrents?.some(row => row.token === token))
+    if (original && (!pickOpen.value || pickCard.value === original)) {
+      openPick(original)
+      blocked.value = true
+      changeNote.value = '票据已过期，请更新此组资源后重新选择。'
+    }
+  }
 }
 
 async function downloadDirect(card: PtSquareCard): Promise<void> {
@@ -438,7 +454,7 @@ async function downloadDirect(card: PtSquareCard): Promise<void> {
 /** 点卡片上的下载按钮：不冒泡到卡片主体（不打开详情抽屉）。 */
 function onDownload(card: PtSquareCard): void {
   if (buttonDisabled(card)) return
-  if (card.lib || (card.torrents || []).length >= 2) {
+  if (card.lib || card.torrents?.some(row => row.change) || (card.torrents || []).length >= 2) {
     openPick(card)
     return
   }
@@ -458,14 +474,56 @@ const pickRowState = computed(() => {
   return states
 })
 
+const groupBusy = ref(false)
+const changeNote = ref('')
+const blocked = ref(false)
+let groupRevision = 0
+
+async function refreshGroup() {
+  const original = pickCard.value
+  const page = entry.value
+  const site = activeSite.value
+  const filter = key.value
+  if (!props.api || groupBusy.value || !original || !page || !site) return
+  const ticket = ++groupRevision
+  const number = numberOf(original)
+  const prev = original.torrents || []
+  groupBusy.value = true
+  try {
+    const raw = await props.api.get('plugin/pt-square', { params: { site, page: 1, keyword:number, fresh:1 } })
+    if (ticket !== groupRevision || !pickOpen.value || key.value !== filter || page !== entry.value) return
+    const response = unwrap<any>(raw)
+    if (response?.success === false || response?.site !== site) throw Error('无法核实原站点，请稍后重试')
+    const group = (response.items || []).find((row: PtSquareCard) => numberOf(row) === number)
+    const fresh: PtTorrent[] = (group?.torrents || []).filter((row: PtTorrent) => row.site === site && row.token)
+    if (!fresh.length) {
+      blocked.value = true
+      changeNote.value = '原站点未返回这一组，请关闭面板后选择其他资源。'
+      return
+    }
+    const torrents = compareRefresh(prev, fresh)
+    const gone = prev.filter(row => !torrents.some(next => next.token === row.token)).length
+    const updated = { ...original, ...group, torrents }
+    squareCache.set(filter, { ...page, items: page.items.map(item => numberOf(item) === number ? updated : item) })
+    pickCard.value = updated
+    blocked.value = false
+    changeNote.value = (gone ? gone + ' 条原资源未找到。' : '') + '已更新 ' + torrents.length + ' 条，请重新选择。'
+    rememberSquare(number, { torrents, lib:updated.lib || null, versionSummary:updated.lib?.versionSummary || '' })
+  } catch (err) {
+    if (ticket === groupRevision) changeNote.value = '更新失败，已保留原列表。' + errorText(err)
+  } finally { if (ticket === groupRevision) groupBusy.value = false }
+}
 function openPick(card: PtSquareCard): void {
+  groupRevision++
+  groupBusy.value = blocked.value = false
+  changeNote.value = ''
   pickCard.value = card
   pickOpen.value = true
 }
 
 function onPickSubmit(payload: { token: string; delivery?: DeliveryOverride }): void {
   const card = pickCard.value
-  if (!card || !card.torrents?.some(row => row.token === payload.token)) return
+  if (blocked.value || groupBusy.value || !card || !card.torrents?.some(row => row.token === payload.token)) return
   void submitResource(numberOf(card), payload.token, card.lib ? 'merge' : '', payload.delivery)
 }
 
@@ -536,6 +594,10 @@ watch(cards, list => {
         >{{ item.name }}</button>
       </div>
 
+      <v-btn variant="tonal" size="small" :aria-expanded="more" @click="more = !more">
+        {{ more ? '收起筛选' : '更多筛选' }}{{ extraCount ? ' · ' + extraCount : '' }}
+      </v-btn>
+      <template v-if="more">
       <div class="avh-pt__pills">
         <button
           v-for="item in TAG_PILLS"
@@ -558,6 +620,9 @@ watch(cards, list => {
         >{{ item.name }}</button>
       </div>
 
+      </template>
+      <button v-if="extraCount || squareFilter.keyword || squareFilter.kind !== 'all'" class="text-primary text-caption"
+        type="button" @click="resetFilters">清除筛选</button>
       <div class="avh-pt__spacer" />
 
       <v-text-field
@@ -576,7 +641,7 @@ watch(cards, list => {
         @click:clear="clearKeyword"
       />
 
-      <span v-if="cards.length" class="avh-pt__hint">{{ cards.length }} 部</span>
+      <span v-if="cards.length" class="avh-pt__hint">{{ cards.length }} 部<span v-if="entry?.hiddenCount"> · 已隐藏 {{ entry.hiddenCount }}</span></span>
 
       <v-btn variant="outlined" size="small" :loading="busy" @click="reload">↻ 刷新</v-btn>
     </div>
@@ -590,11 +655,10 @@ watch(cards, list => {
 
     <PosterGridSkeleton v-else-if="!entry" :count="12" />
 
-    <EmptyState
-      v-else-if="!cards.length"
-      text="该站点暂无资源"
-      hint="可切换分类、标签或站点后重试"
-    />
+    <div v-else-if="!cards.length" class="text-center">
+      <EmptyState text="当前筛选下暂无资源" :hint="entry.hiddenCount ? '已隐藏 ' + entry.hiddenCount + ' 部' : '试试其他站点或分类'" />
+      <v-btn color="primary" variant="tonal" @click="resetFilters">清除筛选</v-btn>
+    </div>
 
     <template v-else>
       <div class="avh-pt__grid">
@@ -693,6 +757,8 @@ watch(cards, list => {
       :row-state="pickRowState"
       :downloader-options="downloaderOptions"
       :default-delivery="defaultDelivery"
+      :refreshing="groupBusy" :blocked="blocked" :refresh-note="changeNote"
+      @refresh="refreshGroup"
       @submit="onPickSubmit"
     />
 
@@ -984,5 +1050,10 @@ watch(cards, list => {
   display: flex;
   justify-content: center;
   padding: 18px 0 4px;
+}
+@media(max-width:600px) {
+  .avh-pt .avh-pt__grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .avh-pt__row { flex-wrap:wrap; }
+  .avh-pt__dl { min-height:36px; }
 }
 </style>

@@ -83,6 +83,7 @@ export interface Subscription {
 
 /** 通知（`store.notice_list()`）。 */
 export interface NoticeItem {
+  target?: string
   kind?: string
   title?: string
   type?: string

@@ -438,6 +438,7 @@ def _project_page(plugin: Any, payload: dict, groups: dict, lib_filter: str) -> 
         })
 
     payload["items"] = items
+    payload["hiddenCount"] = max(0, len(groups) - len(items))
     payload["message"] = "" if items else "该筛选下暂无结果"
     return payload
 

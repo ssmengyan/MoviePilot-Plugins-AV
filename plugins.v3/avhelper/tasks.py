@@ -1395,7 +1395,7 @@ class TaskEngine:
         if notify:
             try:
                 public = {k: v for k, v in cand.items() if not k.startswith("_")}
-                notice = self.notifier.download_start(number, public, image=self._absolute(thumb, image_base))
+                notice = self.notifier.download_start(number, {**public, "queueId": entry["id"]}, image=self._absolute(thumb, image_base))
             except Exception as error:
                 logger.warning(f"AVHelper 发送下载通知失败（{number}）：{error}")
         # 带上 number：接口层要靠它给「该番号已下载过」的提示（任务页那条路以前拿不到番号）
@@ -3090,7 +3090,7 @@ class TaskEngine:
             if not best or not str(task.get("id") or ""):
                 # 自动下载开着、但一条合格候选都没有：只有进「任务」页这一种可能，照实说。
                 return [self.notifier.candidate_ready(str(task.get("number") or ""),
-                                                      len(cands))]
+                                                      len(cands), task_id=str(task.get("id") or ""))]
             result = self.download(str(task["id"]))
             if result.get("ok"):
                 return [result["notice"]] if result.get("notice") else []
@@ -3098,4 +3098,4 @@ class TaskEngine:
                            f"{result.get('message') or '未知原因'}")
             return [self.notifier.info("自动下载失败", str(result.get("message") or ""))]
         return [self.notifier.candidate_ready(str(task.get("number") or ""),
-                                              len(task.get("cands") or []))]
+                                              len(task.get("cands") or []), task_id=str(task.get("id") or ""))]

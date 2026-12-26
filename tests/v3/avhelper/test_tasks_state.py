@@ -116,7 +116,7 @@ class _Notifier:
         self.notices.append(("演员订阅命中", number))
         return {"title": "演员订阅命中", "body": number}
 
-    def candidate_ready(self, number, count, push=True):
+    def candidate_ready(self, number, count, push=True, task_id=""):
         self.notices.append(("候选待确认", number))
         return {"title": "候选待确认", "body": number}
 

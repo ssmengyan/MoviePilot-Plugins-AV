@@ -8,7 +8,7 @@ import { a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
-const {ref} = await importShared('vue');
+const {ref: ref$1} = await importShared('vue');
 
 function normalizeSearchPayload(raw) {
   const payload = raw && typeof raw === "object" && "data" in raw ? raw.data : raw;
@@ -28,12 +28,12 @@ function defaultErrorText(err) {
   return typeof message === "string" && message.trim() ? message.trim() : String(err ?? "请稍后重试");
 }
 function createSearchSession(options) {
-  const keyword = ref("");
-  const loading = ref(false);
-  const error = ref("");
-  const movies = ref([]);
-  const actors = ref([]);
-  const searched = ref(false);
+  const keyword = ref$1("");
+  const loading = ref$1(false);
+  const error = ref$1("");
+  const movies = ref$1([]);
+  const actors = ref$1([]);
+  const searched = ref$1(false);
   let seq = 0;
   async function run(raw) {
     const target = String(raw ?? "").trim();
@@ -104,10 +104,11 @@ const _hoisted_15 = {
   key: 2,
   class: "avh-hint"
 };
-const {computed,watch} = await importShared('vue');
+const {computed,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "SearchDialog",
   props: {
+    suspended: { type: Boolean },
     open: { type: Boolean, default: false },
     keyword: { default: "" },
     searchNonce: { default: 0 },
@@ -185,15 +186,29 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function reset() {
       session.reset();
     }
+    let savedNonce;
+    let picked = -1;
+    let offset = 0;
+    const resultBody = ref(null);
+    function restoreResult() {
+      const panel = resultBody.value?.$el;
+      if (!panel || picked < 0) return;
+      panel.scrollTop = offset;
+      panel.querySelectorAll(".avh-searchrow")[picked]?.focus({ preventScroll: true });
+    }
     watch(
       () => [props.open, props.keyword, props.searchNonce],
       ([isOpen, kw]) => {
         if (!isOpen) {
-          reset();
+          if (!props.suspended) reset();
           return;
         }
         const target = String(kw || "").trim();
-        if (target) void search(target);
+        if (target && (savedNonce !== props.searchNonce || !activeKeyword.value)) {
+          savedNonce = props.searchNonce;
+          picked = -1;
+          void search(target);
+        }
       },
       { immediate: true }
     );
@@ -201,6 +216,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       void search(activeKeyword.value);
     }
     function pickMovie(movie) {
+      picked = movies.value.indexOf(movie);
+      offset = resultBody.value?.$el.scrollTop || 0;
       emit("openMovie", {
         number: String(movie.number || ""),
         id: String(movie.id || ""),
@@ -221,6 +238,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const _component_v_dialog = _resolveComponent("v-dialog");
       return _openBlock(), _createBlock(_component_v_dialog, {
         "model-value": _ctx.open,
+        onAfterEnter: restoreResult,
         class: "avh-dialog",
         transition: "avh-dialog",
         "max-width": "920",
@@ -240,7 +258,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 ]),
                 _: 1
               }),
-              _createVNode(_component_v_card_text, null, {
+              _createVNode(_component_v_card_text, {
+                ref_key: "resultBody",
+                ref: resultBody
+              }, {
                 default: _withCtx(() => [
                   _unref(loading) ? (_openBlock(), _createElementBlock("div", _hoisted_2, "正在搜索…")) : _unref(error) ? (_openBlock(), _createBlock(ErrorState, {
                     key: 1,
@@ -314,7 +335,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ], 64))
                 ]),
                 _: 1
-              }),
+              }, 512),
               _createVNode(_component_v_card_actions, null, {
                 default: _withCtx(() => [
                   _createVNode(_component_v_spacer),
@@ -341,6 +362,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6dd57d85"]]);
+const SearchDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-033f7a23"]]);
 
 export { SearchDialog as default };

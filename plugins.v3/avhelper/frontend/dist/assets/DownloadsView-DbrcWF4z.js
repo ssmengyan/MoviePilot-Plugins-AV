@@ -7,7 +7,7 @@ import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
-import { H as HISTORY_DOWNLOADS_CACHE_KEY, a as HISTORY_MEMORY_CACHE_KEY } from './memorySync-BCBYyTOu.js';
+import { H as HISTORY_DOWNLOADS_CACHE_KEY, a as HISTORY_MEMORY_CACHE_KEY } from './memorySync-B_DGGsSL.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, w as withinGrace, p as parseDownloadList, r as recordKey, n as normKey } from './downloadHistory-CjN2bPbL.js';
@@ -60,31 +60,31 @@ const {defineComponent:_defineComponent$1} = await importShared('vue');
 
 const {renderList:_renderList$1,Fragment:_Fragment$1,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,toDisplayString:_toDisplayString$1,normalizeClass:_normalizeClass$1,createElementVNode:_createElementVNode$1,resolveComponent:_resolveComponent$1,createVNode:_createVNode$1,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,createCommentVNode:_createCommentVNode$1,createBlock:_createBlock$1,unref:_unref,withModifiers:_withModifiers$1,withKeys:_withKeys$1} = await importShared('vue');
 
-const _hoisted_1$1 = { class: "avh-history" };
-const _hoisted_2$1 = { class: "avh-history__toolbar" };
-const _hoisted_3$1 = { class: "avh-history__scopes" };
-const _hoisted_4$1 = ["title", "onClick"];
-const _hoisted_5$1 = {
+const _hoisted_1$1 = { class: "avh-history__toolbar" };
+const _hoisted_2$1 = { class: "avh-history__scopes" };
+const _hoisted_3$1 = ["title", "onClick"];
+const _hoisted_4$1 = {
   key: 0,
   class: "avh-history__filters"
 };
-const _hoisted_6$1 = ["aria-pressed", "onClick"];
-const _hoisted_7$1 = {
+const _hoisted_5$1 = ["aria-pressed", "onClick"];
+const _hoisted_6$1 = {
   key: 1,
   class: "avh-history__stats"
 };
-const _hoisted_8$1 = { class: "avh-history__hint" };
-const _hoisted_9$1 = {
+const _hoisted_7$1 = { class: "avh-history__hint" };
+const _hoisted_8$1 = {
   key: 2,
   class: "avh-history__tablewrap",
   "aria-busy": "true"
 };
-const _hoisted_10$1 = { class: "avh-history__table" };
-const _hoisted_11$1 = {
+const _hoisted_9$1 = { class: "avh-history__table" };
+const _hoisted_10$1 = {
   key: 4,
   class: "avh-history__tablewrap"
 };
-const _hoisted_12$1 = { class: "avh-history__table" };
+const _hoisted_11$1 = { class: "avh-history__table" };
+const _hoisted_12$1 = ["data-ledger-id"];
 const _hoisted_13$1 = { class: "avh-history__pic" };
 const _hoisted_14$1 = ["aria-label", "onClick", "onKeydown"];
 const _hoisted_15$1 = ["title"];
@@ -110,18 +110,19 @@ const _hoisted_26$1 = {
   class: "avh-history__tablewrap"
 };
 const _hoisted_27$1 = { class: "avh-history__table avh-history__table--memory" };
-const _hoisted_28$1 = { class: "avh-history__pic" };
-const _hoisted_29$1 = ["aria-label", "onClick", "onKeydown"];
-const _hoisted_30$1 = ["href"];
-const _hoisted_31$1 = ["title"];
+const _hoisted_28$1 = ["data-ledger-id"];
+const _hoisted_29$1 = { class: "avh-history__pic" };
+const _hoisted_30$1 = ["aria-label", "onClick", "onKeydown"];
+const _hoisted_31$1 = ["href"];
 const _hoisted_32$1 = ["title"];
 const _hoisted_33$1 = ["title"];
 const _hoisted_34$1 = ["title"];
 const _hoisted_35$1 = ["title"];
 const _hoisted_36 = ["title"];
-const _hoisted_37 = { class: "avh-history__act avh-history__act--mem" };
-const _hoisted_38 = { class: "avh-history__hint" };
-const {computed: computed$1,onMounted: onMounted$1,ref: ref$1} = await importShared('vue');
+const _hoisted_37 = ["title"];
+const _hoisted_38 = { class: "avh-history__act avh-history__act--mem" };
+const _hoisted_39 = { class: "avh-history__hint" };
+const {computed: computed$1,nextTick,onMounted: onMounted$1,ref: ref$1,watch: watch$1} = await importShared('vue');
 const ENDPOINT = "plugin/downloads";
 const SKELETON_ROWS = 6;
 const HISTORY_PAGE_SIZE = 60;
@@ -259,7 +260,11 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         loading.value = false;
       }
     }
-    __expose({ reload: () => scope.value === "memory" ? loadMemory(false) : load(false) });
+    __expose({ rememberRow, resumeRow, reload: async () => {
+      if (scope.value === "memory") await loadMemory(false);
+      else await load(false);
+      resumeRow();
+    } });
     async function removeRecord(item) {
       const key = recordKey(item, 0);
       if (!key || deletingKey.value) return;
@@ -398,9 +403,37 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         memoryLoading.value = false;
       }
     }
+    const panel = ref$1(null);
+    const positions = /* @__PURE__ */ new Map();
+    function rememberRow() {
+      const el = panel.value?.closest(".avh-content");
+      if (!el || !panel.value?.offsetHeight) return;
+      const top = el.getBoundingClientRect().top;
+      const row = Array.from(panel.value.querySelectorAll("[data-ledger-id]")).find((item) => item.getBoundingClientRect().bottom > top && item.offsetHeight);
+      positions.set(scope.value, { id: row?.dataset.ledgerId, offset: row ? row.getBoundingClientRect().top - top : 0, top: el.scrollTop });
+    }
+    function resumeRow() {
+      const pos = positions.get(scope.value);
+      const el = panel.value?.closest(".avh-content");
+      if (!pos || !el) return;
+      const inMemory = scope.value === "memory";
+      const all = inMemory ? memoryRows.value : rows.value;
+      const shown = inMemory ? memoryShown : shownRows;
+      const index = all.findIndex((item) => (item.key || item.number) === pos.id);
+      if (index >= shown.value) shown.value = Math.min(all.length, index + HISTORY_PAGE_SIZE);
+      void nextTick(() => requestAnimationFrame(() => {
+        if (!panel.value?.offsetHeight) return;
+        const anchor = Array.from(panel.value.querySelectorAll("[data-ledger-id]")).find((item) => item.dataset.ledgerId === pos.id && item.offsetHeight);
+        el.scrollTop = anchor ? el.scrollTop + anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - pos.offset : pos.top;
+      }));
+    }
+    watch$1([query, onlyMissing], () => positions.delete("downloads"));
+    watch$1([memoryQuery, memoryFilter], () => positions.delete("memory"));
     function pickScope(next) {
       if (scope.value === next) return;
+      rememberRow();
       scope.value = next;
+      void nextTick(resumeRow);
       if (next !== "memory") return;
       if (!restoreMemoryCache() || !memoryCache.isFresh()) void loadMemory(false);
     }
@@ -551,9 +584,13 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       const _component_v_card_actions = _resolveComponent$1("v-card-actions");
       const _component_v_card = _resolveComponent$1("v-card");
       const _component_v_dialog = _resolveComponent$1("v-dialog");
-      return _openBlock$1(), _createElementBlock$1("div", _hoisted_1$1, [
-        _createElementVNode$1("div", _hoisted_2$1, [
-          _createElementVNode$1("div", _hoisted_3$1, [
+      return _openBlock$1(), _createElementBlock$1("div", {
+        ref_key: "panel",
+        ref: panel,
+        class: "avh-history"
+      }, [
+        _createElementVNode$1("div", _hoisted_1$1, [
+          _createElementVNode$1("div", _hoisted_2$1, [
             (_openBlock$1(), _createElementBlock$1(_Fragment$1, null, _renderList$1(SCOPES, (item) => {
               return _createElementVNode$1("button", {
                 key: item.key,
@@ -561,7 +598,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 class: _normalizeClass$1({ "avh-history__scope--on": scope.value === item.key }),
                 title: item.hint,
                 onClick: ($event) => pickScope(item.key)
-              }, _toDisplayString$1(item.name), 11, _hoisted_4$1);
+              }, _toDisplayString$1(item.name), 11, _hoisted_3$1);
             }), 64))
           ]),
           scope.value === "downloads" ? (_openBlock$1(), _createElementBlock$1(_Fragment$1, { key: 0 }, [
@@ -628,7 +665,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             }, 8, ["loading"])
           ], 64))
         ]),
-        scope.value === "memory" ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_5$1, [
+        scope.value === "memory" ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_4$1, [
           (_openBlock$1(), _createElementBlock$1(_Fragment$1, null, _renderList$1(MEMORY_FILTERS, (item) => {
             return _createElementVNode$1("button", {
               key: item.key,
@@ -636,7 +673,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               class: _normalizeClass$1(["avh-history__filter", { "avh-history__filter--on": memoryFilter.value === item.key }]),
               "aria-pressed": memoryFilter.value === item.key,
               onClick: ($event) => memoryFilter.value = item.key
-            }, _toDisplayString$1(item.name), 11, _hoisted_6$1);
+            }, _toDisplayString$1(item.name), 11, _hoisted_5$1);
           }), 64))
         ])) : _createCommentVNode$1("", true),
         scope.value === "downloads" ? (_openBlock$1(), _createElementBlock$1(_Fragment$1, { key: 1 }, [
@@ -663,7 +700,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             ]),
             _: 1
           })) : _createCommentVNode$1("", true),
-          !error.value && (loaded.value || items.value.length) ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_7$1, [
+          !error.value && !tiers.value.unknown && (loaded.value || items.value.length) ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_6$1, [
             _createVNode$1(_component_v_chip, {
               size: "x-small",
               variant: "flat",
@@ -698,11 +735,11 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               ]),
               _: 1
             }),
-            _createElementVNode$1("span", _hoisted_8$1, _toDisplayString$1(summary.value), 1)
+            _createElementVNode$1("span", _hoisted_7$1, _toDisplayString$1(summary.value), 1)
           ])) : _createCommentVNode$1("", true),
-          loading.value && !items.value.length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_9$1, [
+          loading.value && !items.value.length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_8$1, [
             _cache[19] || (_cache[19] = _createElementVNode$1("div", { class: "avh-history__loading" }, "正在读取下载历史…", -1)),
-            _createElementVNode$1("table", _hoisted_10$1, [
+            _createElementVNode$1("table", _hoisted_9$1, [
               _cache[17] || (_cache[17] = _createElementVNode$1("colgroup", null, [
                 _createElementVNode$1("col", { class: "avh-history__col-pic" }),
                 _createElementVNode$1("col", { class: "avh-history__col-no" }),
@@ -763,8 +800,8 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             message: `下载历史读取失败：${error.value}`,
             retrying: loading.value,
             onRetry: _cache[3] || (_cache[3] = ($event) => load(false))
-          }, null, 8, ["message", "retrying"])) : _unref(pagedRows).length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_11$1, [
-            _createElementVNode$1("table", _hoisted_12$1, [
+          }, null, 8, ["message", "retrying"])) : _unref(pagedRows).length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_10$1, [
+            _createElementVNode$1("table", _hoisted_11$1, [
               _cache[21] || (_cache[21] = _createElementVNode$1("colgroup", null, [
                 _createElementVNode$1("col", { class: "avh-history__col-pic" }),
                 _createElementVNode$1("col", { class: "avh-history__col-no" }),
@@ -790,7 +827,8 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               _createElementVNode$1("tbody", null, [
                 (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref(pagedRows), (item, index) => {
                   return _openBlock$1(), _createElementBlock$1("tr", {
-                    key: rowKey(item, index)
+                    key: rowKey(item, index),
+                    "data-ledger-id": item.key || item.number
                   }, [
                     _createElementVNode$1("td", _hoisted_13$1, [
                       _createVNode$1(Thumb, {
@@ -862,7 +900,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         _: 2
                       }, 1032, ["loading", "onClick"])
                     ])
-                  ]);
+                  ], 8, _hoisted_12$1);
                 }), 128))
               ])
             ]),
@@ -1012,9 +1050,10 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               _createElementVNode$1("tbody", null, [
                 (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref(memoryPagedRows), (row) => {
                   return _openBlock$1(), _createElementBlock$1("tr", {
-                    key: String(row.key || row.number)
+                    key: String(row.key || row.number),
+                    "data-ledger-id": row.key || row.number
                   }, [
-                    _createElementVNode$1("td", _hoisted_28$1, [
+                    _createElementVNode$1("td", _hoisted_29$1, [
                       _createVNode$1(Thumb, {
                         class: "avh-history__thumb avh-history__open",
                         variant: "tposter",
@@ -1046,8 +1085,8 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         rel: "noopener",
                         onClick: _cache[5] || (_cache[5] = _withModifiers$1(() => {
                         }, ["stop"]))
-                      }, "Emby ↗", 8, _hoisted_30$1)) : _createCommentVNode$1("", true)
-                    ], 40, _hoisted_29$1),
+                      }, "Emby ↗", 8, _hoisted_31$1)) : _createCommentVNode$1("", true)
+                    ], 40, _hoisted_30$1),
                     _createElementVNode$1("td", {
                       class: "avh-history__title",
                       title: String(row.title || "")
@@ -1057,17 +1096,17 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         key: 0,
                         class: "avh-history__note",
                         title: `备注：${row.note}`
-                      }, "备注：" + _toDisplayString$1(row.note), 9, _hoisted_32$1)) : _createCommentVNode$1("", true)
-                    ], 8, _hoisted_31$1),
+                      }, "备注：" + _toDisplayString$1(row.note), 9, _hoisted_33$1)) : _createCommentVNode$1("", true)
+                    ], 8, _hoisted_32$1),
                     _createElementVNode$1("td", {
                       title: memoryActorText(row)
-                    }, _toDisplayString$1(memoryActorText(row) || "—"), 9, _hoisted_33$1),
+                    }, _toDisplayString$1(memoryActorText(row) || "—"), 9, _hoisted_34$1),
                     _createElementVNode$1("td", {
                       title: String(row.lastVersion || "")
-                    }, _toDisplayString$1(row.lastVersion || "—"), 9, _hoisted_34$1),
+                    }, _toDisplayString$1(row.lastVersion || "—"), 9, _hoisted_35$1),
                     _createElementVNode$1("td", {
                       title: String(row.lastSeenAt || row.firstSeenAt || "")
-                    }, _toDisplayString$1(memoryTimeText(row)), 9, _hoisted_35$1),
+                    }, _toDisplayString$1(memoryTimeText(row)), 9, _hoisted_36),
                     _createElementVNode$1("td", {
                       title: memoryChipHint(row)
                     }, [
@@ -1083,8 +1122,8 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         ]),
                         _: 2
                       }, 1032, ["variant", "color"])
-                    ], 8, _hoisted_36),
-                    _createElementVNode$1("td", _hoisted_37, [
+                    ], 8, _hoisted_37),
+                    _createElementVNode$1("td", _hoisted_38, [
                       _createVNode$1(_component_v_btn, {
                         variant: "outlined",
                         size: "small",
@@ -1123,7 +1162,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         _: 2
                       }, 1032, ["loading", "disabled", "onClick"])
                     ])
-                  ]);
+                  ], 8, _hoisted_28$1);
                 }), 128))
               ])
             ]),
@@ -1132,7 +1171,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               ref: memorySentinel,
               class: "avh-history__more"
             }, [
-              _createElementVNode$1("span", _hoisted_38, _toDisplayString$1(memoryPagedHint.value), 1)
+              _createElementVNode$1("span", _hoisted_39, _toDisplayString$1(memoryPagedHint.value), 1)
             ], 512)
           ])) : memoryFiltered.value && memoryLoaded.value ? (_openBlock$1(), _createBlock$1(EmptyState, {
             key: 4,
@@ -1224,12 +1263,12 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
           ]),
           _: 1
         }, 8, ["modelValue"])
-      ]);
+      ], 512);
     };
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-b6086f2b"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-12dcde2a"]]);
 
 const defaultScheduler = {
   set: (fire, ms) => globalThis.setTimeout(fire, ms),
@@ -1338,6 +1377,7 @@ const POLL_MS = 5e3;
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "DownloadsView",
   props: {
+    visible: { type: Boolean },
     store: {},
     pluginId: { default: "" },
     api: { default: null },
@@ -1386,6 +1426,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const historyRef = ref(null);
     function pickTab(key) {
       const switching = key === "history" && tab.value === "active";
+      if (tab.value === "history" && key !== tab.value) historyRef.value?.rememberRow();
       const mounted = historyMounted.value;
       tab.value = key;
       if (key !== "history") return;
@@ -1573,7 +1614,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     );
     let timer = null;
     function shouldPoll() {
-      return tab.value === "active" && document.visibilityState === "visible";
+      return props.visible !== false && tab.value === "active" && document.visibilityState === "visible";
     }
     function startPolling() {
       if (timer !== null) return;
@@ -1593,6 +1634,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function onVisibilityChange() {
       syncPolling();
     }
+    watch(() => props.visible, (visible) => {
+      syncPolling();
+      if (visible && tab.value === "active") void props.store.refreshTasks(true);
+      if (tab.value === "history") {
+        if (visible) historyRef.value?.resumeRow();
+        else historyRef.value?.rememberRow();
+      }
+    });
     watch(tab, (key) => {
       if (key === "active") void props.store.refreshTasks(true);
       syncPolling();
@@ -1893,6 +1942,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9ad777d8"]]);
+const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-c4f0fc57"]]);
 
 export { DownloadsView as default };

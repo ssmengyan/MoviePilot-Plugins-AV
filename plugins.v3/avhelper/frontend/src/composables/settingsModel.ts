@@ -327,6 +327,7 @@ export function toDownloaderOptions(raw: unknown): DownloaderOption[] {
 
 /** 通知条目（`GET /notices`）。 */
 export interface NoticeItem {
+  target?: string
   kind?: string
   title?: string
   type?: string
@@ -438,6 +439,7 @@ export interface BootstrapLike {
  * `0` 是有语义的哨兵值：`nextAt: 0` = 现在就允许检查、`lastCheck: 0` = 从未检查。
  */
 export interface CheckInfo {
+  scheduled?: string
   allowed?: boolean
   reason?: string
   /** 下次可检查的时间点（**epoch 毫秒**，由后端秒值 ×1000）；`0` = 现在可检查。 */
@@ -620,6 +622,7 @@ export function toCheckInfo(raw: unknown): CheckInfo | null {
     allowed: typeof src.allowed === 'boolean' ? src.allowed : undefined,
     reason: str(src.reason) || undefined,
     nextAt: epochSecondsToMs(src.nextAt),
+    ...(src.scheduled ? { scheduled: str(src.scheduled) } : {}),
     checkedToday: Number.isFinite(Number(src.checkedToday)) ? Number(src.checkedToday) : undefined,
     lastCheck: epochSecondsToMs(src.lastCheck),
     maxPerDay: Number.isFinite(Number(src.maxPerDay)) ? Number(src.maxPerDay) : undefined,

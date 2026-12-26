@@ -832,6 +832,8 @@ class Store:
         # **不改版本**。补列是幂等的（4 次 PRAGMA + 命中即跳过），代价可以忽略；
         # 不这么做的话，一次中断的 init() 之后就得手工修库。
         _repair_columns(conn)
+        if "target" not in {r[1] for r in conn.execute("PRAGMA table_info(notice)")}:
+            conn.execute("ALTER TABLE notice ADD COLUMN target TEXT DEFAULT ''")
         # ★ 索引**必须**在补列之后建（2026-10-15 部署实测的真缺陷）：
         #   建表脚本里写着 `CREATE INDEX ... ON scrape_log(run_id)`，而老库的 scrape_log
         #   是**已存在的表**（`IF NOT EXISTS` 不会重建它），补列又排在后面 →
@@ -1116,6 +1118,27 @@ class Store:
         rows = self._exec("SELECT id FROM sub WHERE type=? AND name=?", (sub_type, name), fetch=True)
         return int(rows[0][0]) if rows else 0
 
+    def sub_update_rule(self, sid: int, rule: Dict[str, Any]) -> bool:
+        return bool(self._exec_count("UPDATE sub SET rule=? WHERE id=?",
+                                     (json.dumps(rule, ensure_ascii=False), sid)))
+
+    def sub_samples(self, kind: str, name: str) -> list:
+        """每个番号取最近一次订阅搜索的样本，避免重复计算。"""
+        field = "actor" if kind == "actor" else "number"
+        rows = self._exec(f"SELECT number,cands FROM task WHERE source='sub' AND {field}=? "
+                          "ORDER BY rowid DESC LIMIT 50", (name,), fetch=True)
+        samples = {}
+        for number, raw in rows or []:
+            if number in samples:
+                continue
+            try:
+                data = json.loads(raw or "[]")
+            except ValueError:
+                continue
+            if isinstance(data, list) and data:
+                samples[number] = [x for x in data if isinstance(x, dict)]
+        return list(samples.values())
+
     def sub_del(self, sid: int) -> None:
         """删除订阅。"""
         self._exec("DELETE FROM sub WHERE id=?", (sid,))
@@ -1295,9 +1318,10 @@ class Store:
     def notice_add(self, notice: Dict[str, Any]) -> None:
         """写入一条通知记录并只保留最近 200 条。"""
         self._exec(
-            "INSERT INTO notice(kind, title, type, body, meta, image, created_at) VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO notice(kind, title, type, body, meta, image, created_at, target) VALUES(?,?,?,?,?,?,?,?)",
             (notice.get("kind", ""), notice.get("title", ""), notice.get("type", ""),
-             notice.get("body", ""), notice.get("meta", ""), notice.get("image", ""), _now()),
+             notice.get("body", ""), notice.get("meta", ""), notice.get("image", ""), _now(),
+             str(notice.get("target") or "")[:160]),
         )
         self._exec(
             "DELETE FROM notice WHERE id NOT IN (SELECT id FROM notice ORDER BY id DESC LIMIT 200)"
@@ -1306,11 +1330,11 @@ class Store:
     def notice_list(self) -> List[Dict[str, Any]]:
         """返回通知（新到旧）；老记录的「发布源」重复文案在这里顺手纠正。"""
         rows = self._exec(
-            "SELECT kind, title, type, body, meta, image, created_at FROM notice ORDER BY id DESC",
+            "SELECT kind, title, type, body, meta, image, created_at, target FROM notice ORDER BY id DESC",
             fetch=True,
         ) or []
         return [{"kind": r[0], "title": r[1], "type": r[2], "body": r[3],
-                 "meta": _fix_publisher_meta(r[4]), "image": r[5], "time": r[6]} for r in rows]
+                 "meta": _fix_publisher_meta(r[4]), "image": r[5], "time": r[6], **({"target": r[7]} if r[7] else {})} for r in rows]
 
     def notice_clear(self) -> None:
         """清空通知。"""

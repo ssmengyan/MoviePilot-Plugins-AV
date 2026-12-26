@@ -105,11 +105,15 @@ import {
 } from '../../composables/discoverCache'
 import type { RankEntry, RankMovie } from '../../composables/discoverCache'
 import type { PluginStore } from '../../composables/usePluginStore'
+import { createJavdbAuthChecker } from '../../composables/javdbAuth'
+import { requestSettingsSection } from '../../composables/settingsJump'
 import { isSeenOrOwned } from '../../composables/filmMemory'
 
 const props = withDefaults(
   defineProps<{
     /** 数据台单一数据源（`Console.vue` 建好后传进来）：`favs` 决定「⭐已收藏演员」角标。 */
+    settingsOpen?: boolean
+    bootstrap?: any
     store: PluginStore
     /** 本插件实例 id：给 `NumCard` → `Thumb` 拼图片代理地址用。 */
     pluginId?: string
@@ -130,6 +134,7 @@ const emit = defineEmits<{
    * 点卡片：老 `openMovie(number, id)` 打开「影片详情」抽屉。
    * 抽屉是 §6.1 的最后一批（下一轮），本轮由壳先接一句临时提示。
    */
+  (event: 'switch'): void
   (event: 'openMovie', payload: { number: string; id: string }): void
 }>()
 
@@ -349,12 +354,54 @@ watch(rankRevision, () => {
   if (booted.value && !bootError.value) void loadRank(period.value, kind.value, true)
 })
 
+const setup = createJavdbAuthChecker(() => props.api, t)
+const needsLogin = computed(() => ['invalid', 'unavailable'].includes(setup.state.value.status))
+const connectionOpen = ref(false)
+const rankingOk = computed(() => !!entry.value?.data && !rankError.value)
+const status = computed(() => {
+  const auth = setup.state.value.status
+  if (needsLogin.value) return auth === 'invalid' ? '登录失效' : '客户端未就绪'
+  if (rankingOk.value) return '可浏览'
+  return auth === 'valid' ? '账号正常，请重试榜单' : auth === 'error' ? '连接异常' : '未检查'
+})
+const sourceStatus = computed(() => {
+  if (!props.bootstrap) return '未检查'
+  const sites = props.store.sites.value.length
+  const downloaders = props.store.downloaders.value.length
+  return [sites ? sites + ' 个站点' : '未配置站点', downloaders ? downloaders + ' 个下载器' : '未发现下载器'].join(' · ')
+})
+function repair(section: 'general' | 'sites' | 'library') {
+  requestSettingsSection(section)
+  emit('switch')
+}
+watch(rankError, message => {
+  if (message) {
+    connectionOpen.value = true
+    void setup.check(false)
+  }
+}, { immediate: true })
+watch(() => props.settingsOpen, async (open, previous) => {
+  if (open || !previous || !rankError.value) return
+  const result = await setup.check(false)
+  if (result.status === 'valid') await retryRank()
+})
+watch(rankingOk, ok => { if (ok) connectionOpen.value = false })
 /** paint 之后预热前 `PREFETCH_N` 张（老 `paint()` 末尾的 `prefetchCards(body, PREFETCH_N)`）。 */
 watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 </script>
 
 <template>
   <div class="avh-discover">
+    <div v-if="connectionOpen" class="avh-setup">
+      <div><strong>连接检查</strong><v-btn size="small" variant="text" @click="connectionOpen = false">收起</v-btn></div>
+      <div><b>看榜单</b><span>{{ status }}</span>
+        <v-btn v-if="needsLogin" size="small" color="primary" variant="tonal" @click="repair('general')">前往常规</v-btn>
+        <v-btn v-else size="small" variant="tonal" :loading="retrying" @click="retryRank">重试榜单</v-btn></div>
+      <div><b>选种下载</b><span>{{ sourceStatus }}</span><v-btn size="small" variant="text" @click="repair('sites')">站点设置</v-btn></div>
+      <div><b>入库核对</b><span>{{ bootstrap?.libraryConfigured == null ? '未检查' : bootstrap.libraryConfigured ? '已配置媒体库' : '可稍后配置，不影响浏览' }}</span>
+        <v-btn size="small" variant="text" @click="repair('library')">媒体库设置</v-btn></div>
+    </div>
+    <button v-else-if="bootError || rankError || booted" type="button" class="avh-connection" @click="connectionOpen = true">连接检查</button>
     <!-- 首屏：老 `render()` 的 `!S.booted && S.view==='discover'` 分支（连工具条都不画） -->
     <PosterGridSkeleton v-if="!booted && !bootError" :count="12" />
 
@@ -382,7 +429,7 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
         <!-- 老实现：`entry && entry.data` 才画「n 部」（错误态与首屏都没有它）。
              开了「隐藏已看/在库」时补一句筛选后计数，否则工具条显示的永远是未过滤总数（FND-016）。 -->
         <span v-if="!bootError && entry && entry.data" class="avh-discover__hint">
-          {{ visibleMovies.length }} 部<template v-if="hideSeen">（共 {{ entry.data.length }}）</template>
+          {{ visibleMovies.length }} 部<template v-if="hideSeen">（共 {{ entry.data.length }}，隐藏 {{ movies.length - visibleMovies.length }}）</template>
         </span>
 
         <div class="avh-discover__spacer" />
@@ -423,11 +470,10 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
 
         <EmptyState v-else-if="!movies.length" text="该榜单暂无数据，换个周期 / 分类试试" />
 
-        <EmptyState
-          v-else-if="!visibleMovies.length"
-          text="这一档里的卡片都已看过或在库"
-          hint="关掉「隐藏已看/在库」就能看到它们"
-        />
+        <div v-else-if="!visibleMovies.length" class="text-center">
+          <EmptyState text="这一档里的卡片都已看过或在库" />
+          <v-btn color="primary" variant="tonal" @click="hideSeen = false">清除隐藏筛选</v-btn>
+        </div>
 
         <div v-else class="avh-discover__grid">
           <NumCard
@@ -520,5 +566,16 @@ watch(movies, list => prefetchCards(props.api, list), { immediate: true })
   display: grid;
   gap: var(--avh-grid-gap);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--avh-poster-min)), 1fr));
+}
+.avh-connection { float:right; font-size:12px; color:var(--avh-muted); line-height:34px; margin-left:12px; }
+.avh-setup { border:1px solid var(--avh-border); border-radius:14px; padding:12px 16px; margin-bottom:14px; font-size:13px; }
+.avh-setup > div { display:flex; gap:6px 12px; align-items:center; justify-content:space-between; padding:5px 0; }
+.avh-setup span { flex:1; color:var(--avh-muted); }
+.avh-setup strong { font-size:16px; }
+@media(max-width:600px) {
+  .avh-setup > div:not(:first-child) { display:grid; grid-template-columns:1fr auto; border-top:1px solid var(--avh-border); }
+  .avh-setup span { grid-column:1; font-size:12px; }
+  .avh-setup .v-btn { grid-area:1 / 2 / 3 / 3; }
+  .avh-discover .avh-discover__grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>

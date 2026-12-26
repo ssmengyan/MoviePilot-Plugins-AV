@@ -71,6 +71,7 @@ import type { QueueItem } from '../../composables/storeTypes'
 
 const props = withDefaults(
   defineProps<{
+    visible?: boolean
     /** 数据台单一数据源（`Console.vue` 建好后传进来）。 */
     store: PluginStore
     /** 本插件实例 id：给 `Thumb` 拼图片代理地址用。 */
@@ -193,6 +194,7 @@ const historyRef = ref<InstanceType<typeof HistoryView> | null>(null)
 
 function pickTab(key: TabKey): void {
   const switching = key === 'history' && tab.value === 'active'
+  if (tab.value === 'history' && key !== tab.value) historyRef.value?.rememberRow()
   const mounted = historyMounted.value
   tab.value = key
   if (key !== 'history') return
@@ -520,7 +522,7 @@ let timer: number | null = null
 
 /** 该不该轮询：进度条只在「下载中」页签里，看历史时不必白打 `/tasks`。 */
 function shouldPoll(): boolean {
-  return tab.value === 'active' && document.visibilityState === 'visible'
+  return props.visible !== false && tab.value === 'active' && document.visibilityState === 'visible'
 }
 
 function startPolling(): void {
@@ -548,6 +550,14 @@ function onVisibilityChange(): void {
 }
 
 /** 切页签：进「下载中」补一次最新进度（可能已经在历史页停了几分钟），再同步起停。 */
+watch(() => props.visible, visible => {
+  syncPolling()
+  if (visible && tab.value === 'active') void props.store.refreshTasks(true)
+  if (tab.value === 'history') {
+    if (visible) historyRef.value?.resumeRow()
+    else historyRef.value?.rememberRow()
+  }
+})
 watch(tab, (key) => {
   if (key === 'active') void props.store.refreshTasks(true)
   syncPolling()
