@@ -96,6 +96,7 @@ const props = withDefaults(
     pluginId?: string
     /** 是否画「取消任务」（只有任务页那颗；站点搜索页不画）。 */
     cancelable?: boolean
+    uncertain?: boolean
     /**
      * 「📌 订阅该影片」按钮的状态（0.6.0 加）：
      * `hidden` = 不画（这张卡片有得挑，不需要订阅等资源）、`ready` = 可点、`done` = 已订阅（禁用）。
@@ -110,6 +111,7 @@ const emit = defineEmits<{
    * 点「下载」/「仍要下载」：`cid` 是**被点的那一行**的唯一键（后端优先按它挑种），
    * `force=true` 表示下载被规则淘汰的候选。
    */
+  (event: 'verify'): void
   (event: 'download', payload: CandDownloadPayload): void
   /** 某一行等太久还没有结论（`WATCHDOG_MS`）：父组件提示一句，别的行不受影响。 */
   (event: 'timeout', payload: CandTimeoutPayload): void
@@ -323,7 +325,14 @@ function armWatchdog(key: string, payload: CandTimeoutPayload): void {
   )
 }
 
+const verifying = computed(() => props.uncertain || props.task.receipt === 'unknown')
+function rejection(cand: Candidate): string {
+  const reasons = (cand.breakdown || '').split(' · ').filter(part => part.includes('✗'))
+  return reasons.map(part => part.replace('✗', '').trim()).join('、') || '未通过当前规则'
+}
+
 function onDownload(cand: Candidate, index: number): void {
+  if (verifying.value || props.task.state === 'pushed') return
   const key = lockKey(cand, index)
   // 同一行重复点击（连点/`loading` 期间按钮仍可点）合并掉：一次点击只发一个请求。
   if (pending.value[key]) return
@@ -339,6 +348,7 @@ const canceling = ref(false)
 
 /** 点「取消任务」：老 `data-cancel` 那颗按钮（文案与 title 逐字一致）。 */
 function onCancel(): void {
+  if (verifying.value && !window.confirm('已手动核对下载器？关闭这条待确认任务不会取消下载器中的下载。')) return
   if (canceling.value || !taskId.value) return
   canceling.value = true
   emit('cancel', { taskId: taskId.value })
@@ -532,7 +542,7 @@ const poster = computed(() => {
         :loading="canceling"
         title="不再等这部片：从待确认里移除（想找回就重新搜一次）"
         @click.stop="onCancel"
-      >取消任务</v-btn>
+      >{{ verifying ? '结束核对' : '取消任务' }}</v-btn>
     </div>
 
     <!--
@@ -540,7 +550,44 @@ const poster = computed(() => {
       窄屏以前被 `.avh-cand{overflow:hidden}` 直接裁掉右半张 —— 操作列的「下载 / 仍要下载」点不到。
       包一层 `overflow-x: auto` 之后，窄屏可以横向滑到操作列。
     -->
-    <div class="avh-cand__scroll">
+    <div v-if="verifying" class="avh-receipt" role="status">
+      回执待核实，请先检查下载器。核对时只刷新进度。
+      <v-btn color="primary" variant="tonal" @click="emit('verify')">核对下载状态</v-btn>
+    </div>
+    <div v-else-if="task.state === 'pushed'" class="avh-receipt" role="status">已提交下载，可在「下载」查看进度</div>
+    <div v-else class="avh-cand__scroll" :class="{ 'has-choices': cands.length }">
+      <div class="avh-mobile-list">
+        <template v-for="row in rows" :key="row.key">
+          <div v-if="row.kind === 'btnote'" class="avh-receipt">PT 没有合格候选，以下为 BT 磁力兜底</div>
+          <article v-else class="avh-choice" :class="rowClass(row.cand)">
+            <header>
+              <strong>{{ row.cand.site || row.cand.src || '未知站点' }}</strong>
+              <span v-if="row.cand.src === 'BT'" class="avh-tag">{{ isExternal(row.cand) ? '外部 BT' : 'BT' }}</span>
+              <span v-if="row.cand.picked && isPass(row.cand)" class="avh-choice__pick">规则推荐</span>
+              <span class="avh-choice__size">{{ row.cand.size || '大小未知' }}</span>
+            </header>
+            <div class="avh-choice__facts">
+              <span>做种 {{ seedersText(row.cand) }}</span>
+              <span v-if="row.cand.spec">{{ row.cand.spec }}</span>
+              <span v-for="mark in marks(row.cand)" :key="mark.text" class="avh-tag" :class="mark.cls">{{ mark.text }}</span>
+            </div>
+            <div v-if="!isPass(row.cand)" class="avh-choice__reason">{{ rejection(row.cand) }}</div>
+            <div class="avh-choice__actions">
+              <details>
+                <summary>规则依据</summary>
+                <div>匹配分 {{ scoreText(row.cand) }} · {{ row.cand.breakdown || '暂无明细' }}</div>
+                <div>{{ subText(row.cand) }}</div>
+                <div v-if="row.cand.title && row.cand.title !== subText(row.cand)">{{ row.cand.title }}</div>
+                <div>{{ dateText(row.cand) }}</div>
+              </details>
+              <a v-if="postUrl(row.cand)" :href="postUrl(row.cand)" target="_blank" rel="noopener noreferrer">原帖</a>
+              <v-btn :variant="isPass(row.cand) ? 'flat' : 'outlined'" :color="isPass(row.cand) ? 'primary' : 'warning'"
+                :loading="!!pending[lockKey(row.cand, row.index)]" @click.stop="onDownload(row.cand, row.index)"
+              >{{ isPass(row.cand) ? '下载此版' : '仍要下载' }}</v-btn>
+            </div>
+          </article>
+        </template>
+      </div>
     <table class="avh-cand__table">
       <!--
         固定表格布局的显式列宽（`table-layout: fixed` 下只认这里的第一行/col 宽度）。
@@ -1013,5 +1060,30 @@ const poster = computed(() => {
 
 .avh-cand__dl {
   white-space: nowrap;
+}
+.avh-cand { container: cand / inline-size; }
+.avh-receipt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px; }
+.avh-mobile-list { display: none; }
+@container cand (max-width: 791px) {
+  .avh-cand__head { flex-wrap: wrap; gap: 8px; padding: 12px; }
+  .avh-cand__head > div:nth-child(2) { flex: 1 1 52%; min-width: 0; overflow-wrap: anywhere; }
+  .avh-cand__spacer, .has-choices .avh-cand__table { display: none; }
+  .avh-cand__table { min-width: 0; }
+  .avh-mobile-list { display: block; }
+  .avh-choice { padding: 14px; overflow-wrap: anywhere; font-size: 13px; }
+  .avh-choice + .avh-choice { border-top: 1px solid var(--avh-border); }
+  .avh-choice.best { background: rgba(var(--v-theme-primary), .055); box-shadow: inset 3px 0 rgb(var(--v-theme-primary)); }
+  .avh-choice header, .avh-choice__facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+  .avh-choice header { font-size: 15px; }
+  .avh-choice__pick { font-size: 12px; color: rgb(var(--v-theme-primary)); font-weight: 600; }
+  .avh-choice__size { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .avh-choice__facts { margin: 7px 0; }
+  .avh-choice__reason { color: rgb(var(--v-theme-warning)); margin-bottom: 8px; }
+  .avh-choice__actions { display: grid; grid-template-columns: 1fr auto auto; align-items: start; gap: 8px; }
+  .avh-choice__actions details { display: contents; }
+  .avh-choice__actions details > div { grid-column: 1 / -1; color: var(--avh-muted); }
+  .avh-choice__actions summary, .avh-choice__actions a { grid-row: 1; line-height: 44px; cursor: pointer; }
+  .avh-choice__actions a { grid-column: 2; min-width: 44px; text-align: center; color: rgb(var(--v-theme-primary)); }
+  .avh-choice__actions .v-btn { grid-area: 1 / 3; min-height: 44px; }
 }
 </style>

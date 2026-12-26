@@ -258,8 +258,13 @@ function isFailed(item: QueueItem): boolean {
  * `canceled` 单独成节（见 `canceledRows`）：它的种子已经被删掉了，画进度条与百分比是假的；
  * 但**行不消失**（用户要求"保留在原位置"），所以它必须有自己的一节来承载那三个出口。
  */
+watch(props.store.destination, target => {
+  if (target.page === 'downloads') tab.value = 'active'
+  if (target.page === 'history') pickTab('history')
+}, { immediate: true })
 const activeRows = computed<QueueItem[]>(() =>
-  rows.value.filter(item => !isDone(item) && !isFailed(item) && !isCanceled(item)),
+  rows.value.filter(item => !isDone(item) && !isFailed(item) && !isCanceled(item))
+    .sort((a, b) => Number(b.id === props.store.destination.value.id) - Number(a.id === props.store.destination.value.id)),
 )
 
 /** 「已取消」：行留在原位，等用户选「换资源」或「不要了」。 */
@@ -413,7 +418,7 @@ async function cancelDownload(item: QueueItem): Promise<void> {
 }
 
 /**
- * 「换资源」：把这条下载摘掉，并让它对应的任务回到「任务」页待确认。
+ * 「换资源」保留原记录并定位原任务，没有原任务时填写搜索词。
  *
  * 后端的口径是"任务置回 await、候选原样保留"，所以点完去任务页就能挑别的种子，
  * 不必重搜站点（重搜要走限流、还慢）。
@@ -423,6 +428,8 @@ async function returnDownload(item: QueueItem): Promise<void> {
   withRowPending('return', item, async () => {
     const res = await props.store.returnDownload(String(item.id || ''))
     if (res.ok) {
+      if (res.data?.taskId) props.store.destination.value = { page: 'tasks', id: res.data.taskId }
+      else if (res.data?.searchNumber) props.store.destination.value = { page: 'sitesearch', id: res.data.searchNumber }
       pushBottomToast('success', res.message || `已把 ${label} 放回任务列表`)
       return true
     }
@@ -461,6 +468,10 @@ async function discardDownload(item: QueueItem): Promise<void> {
 
 /** 「移除」：只把这条已经取消的灰行从列表去掉（不动下载器、不动台账）。 */
 async function dropCanceledRow(item: QueueItem): Promise<void> {
+  if (isFailed(item) && !(await confirm({
+    type: 'warn', title: '仅移出列表', content: '移除这行失败记录，保留下载器任务、文件、历史与订阅。',
+    confirmText: '移出列表', cancelText: '保留',
+  }))) return
   withRowPending('drop', item, async () => {
     const res = await props.store.dropDownloadRow(String(item.id || ''))
     if (res.ok) return true
@@ -604,7 +615,7 @@ onBeforeUnmount(() => {
             v-for="(item, index) in activeRows"
             :key="rowKey(item, index)"
             class="avh-q"
-            :class="{ 'avh-q--vtag': hasBadge(item) }"
+            :class="{ 'avh-q--vtag': hasBadge(item), 'avh-located': item.id && item.id === store.destination.value.id }"
           >
             <!-- 版本角标（v4.1 §9.2-6）：卡片右上角；没有 version_tags / badge 就整颗不渲染 -->
             <span v-if="hasBadge(item)" class="avh-vbadge">{{ versionBadgeOf(item) }}</span>
@@ -716,6 +727,8 @@ onBeforeUnmount(() => {
                   :loading="isPending('return', item)"
                   @click.stop="returnDownload(item)"
                 >重选资源</v-btn>
+                <v-btn variant="text" size="x-small" :loading="isPending('drop', item)"
+                  @click.stop="dropCanceledRow(item)">仅移出列表</v-btn>
               </div>
             </div>
           </div>

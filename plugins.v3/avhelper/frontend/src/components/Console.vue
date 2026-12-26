@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import brandUrl from '../brand.svg'
 import { definePluginAsync } from '../composables/asyncComponent'
 // 设计令牌与统一细滚动条（P2-1）：全局样式，随本组件的 CSS 一起加载。
 import '../styles/tokens.css'
@@ -86,6 +87,17 @@ const props = withDefaults(defineProps<ConfigProps & { mode?: ConsoleMode }>(), 
  * 关一次关不掉、再关整个界面消失"的来源。
  */
 const emit = defineEmits(CONSOLE_EMIT_NAMES)
+
+const navIcons: Record<string, string> = {
+  discover: 'M3 19V5m0 14h18M6 14l5-6 4 4 6-8',
+  ptsquare: 'M12 2a10 10 0 1 0 .01 20A10 10 0 0 0 12 2ZM16 8l-2 6-6 2 2-6z',
+  actors: 'M9 3a4 4 0 1 0 .01 8A4 4 0 0 0 9 3ZM2 21v-2q0-5 7-5h2m7-3 1.5 3.2L23 15l-2.5 2.5.5 3.5-3-1.6-3 1.6.5-3.5L13 15l3.5-.8z',
+  subs: 'M5 17a2 2 0 1 1 0 4 2 2 0 1 1 0-4M3 10a11 11 0 0 1 11 11M3 3a18 18 0 0 1 18 18',
+  tasks: 'M9 6h12M9 12h12M9 18h12M2 6l1.5 1.5L6 4.8M2 12l1.5 1.5L6 10.8M2 18l1.5 1.5L6 16.8',
+  downloads: 'M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4',
+  library: 'M4 3h4v18H4zM11 3h3v18h-3zM17 4l4 16',
+  sitesearch: 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6-6 6',
+}
 
 const DATA_SECTIONS: SectionItem[] = [
   { key: 'discover', title: '发现榜单', icon: 'mdi-chart-line' },
@@ -371,6 +383,15 @@ watch(pluginId, value => {
 // 可能换对象（切弹窗、分身场景切实例）；三个 composable 每次请求时现取，才不会打旧实例。
 const store = usePluginStore(currentApi)
 
+// 仅导航至现有数据，站点搜索只填写番号，避免重复发起请求。
+watch(store.destination, ({ page, id }) => {
+  if (!['tasks', 'downloads', 'sitesearch', 'history'].includes(page)) return
+  if (drawerState.isOpen.value) drawerState.dockDrawer('manual')
+  if (page === 'sitesearch') siteSearchRequest.value = { number: id, prefillOnly: true }
+  section.value = page === 'history' ? 'downloads' : page
+  void nextTick(() => { if (contentEl.value) contentEl.value.scrollTop = 0 })
+})
+
 /**
  * `/bootstrap` 轮询：只认最新一次发起的响应（共享 store 的序号闸）。
  * 写操作（退订 / 收藏 / 备注 / 下单）发起时会作废在飞票据，旧快照不落 `data`。
@@ -517,6 +538,7 @@ function patchRule(patch: Partial<RuleState>): void {
 }
 
 function pick(item: SectionItem): void {
+  store.destination.value = { page: '', id: '' }
   section.value = item.key
 }
 
@@ -974,7 +996,7 @@ onBeforeUnmount(() => {
         于是它必然落在工具条几何中心，与右块有几颗按钮无关。
       -->
       <div class="avh-topbar__left">
-        <v-icon icon="mdi-movie-open-star" color="primary" class="ms-2" />
+        <img class="avh-brand ms-2" :src="brandUrl" width="31" height="31" alt="" />
         <v-toolbar-title class="avh-title">
           <span class="text-h6">AV 资源助手</span>
           <span v-if="version" class="text-caption text-medium-emphasis">v{{ version }}</span>
@@ -1066,10 +1088,14 @@ onBeforeUnmount(() => {
               v-for="item in dataSections"
               :key="item.key"
               :value="`data:${item.key}`"
-              :prepend-icon="item.icon"
               :title="item.title"
               @click="pick(item)"
             >
+              <template #prepend>
+                <svg class="avh-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path :d="navIcons[item.key]" />
+                </svg>
+              </template>
               <template #append>
                 <span
                   v-if="item.badge"
@@ -1265,7 +1291,7 @@ onBeforeUnmount(() => {
     >
       <v-card class="avh-settings">
         <v-toolbar density="comfortable" color="surface" class="avh-settings__bar">
-          <v-icon icon="mdi-cog-outline" color="primary" class="ms-2" />
+          <img class="avh-brand ms-2" :src="brandUrl" width="29" height="29" alt="" />
           <v-toolbar-title class="text-h6">设置</v-toolbar-title>
 
           <v-spacer />
@@ -1634,6 +1660,12 @@ onBeforeUnmount(() => {
 
 /* 三段式顶栏的左块：与右块等宽（flex-basis 0）、内容左对齐。
    `min-width: 0` + `overflow: hidden` 让它在窄弹窗里先被压缩，把宽度让给中间的搜索框。 */
+.avh-brand { flex: none; border-radius: 28%; }
+.avh-nav-icon { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-inline-end: 10px; }
+@media(max-width: 600px) {
+  .avh-brand { width: 26px; height: 26px; }
+  .avh-nav-icon { width: 16px; height: 16px; margin-inline-end: 5px; }
+}
 .avh-topbar__left {
   flex: 1 1 0;
   min-width: 0;

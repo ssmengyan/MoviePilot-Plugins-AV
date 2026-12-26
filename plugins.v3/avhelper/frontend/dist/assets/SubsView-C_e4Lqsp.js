@@ -9,7 +9,7 @@ import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,withModifiers:_withModifiers,withKeys:_withKeys,createBlock:_createBlock} = await importShared('vue');
+const {createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,withModifiers:_withModifiers,withKeys:_withKeys} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-subs" };
 const _hoisted_2 = { class: "avh-subs__toolbar" };
@@ -18,7 +18,7 @@ const _hoisted_4 = { class: "avh-subs__rulehd" };
 const _hoisted_5 = { class: "avh-subs__hint mb-2" };
 const _hoisted_6 = { class: "avh-subs__rulegrid" };
 const _hoisted_7 = { class: "avh-subs__rulelabel" };
-const _hoisted_8 = { key: 0 };
+const _hoisted_8 = { key: 1 };
 const _hoisted_9 = { class: "avh-sub__hd" };
 const _hoisted_10 = { class: "avh-sub__main" };
 const _hoisted_11 = ["title", "role", "tabindex", "aria-label", "onClick", "onKeydown"];
@@ -54,11 +54,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       return toRule(sub.rule);
     }
     function lastText(sub) {
-      const raw = String(sub.last || sub.created || "");
+      const raw = String(sub.last || "");
       return raw ? shortTime(raw) : "—";
     }
     function hitsText(sub) {
-      return Number(sub.hits) || 0;
+      return Number(sub.result?.matches) || 0;
     }
     function typeIcon(sub) {
       return sub.type === "actor" ? "mdi-account" : "mdi-movie-open";
@@ -163,6 +163,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     return (_ctx, _cache) => {
       const _component_v_btn = _resolveComponent("v-btn");
+      const _component_v_alert = _resolveComponent("v-alert");
       const _component_v_icon = _resolveComponent("v-icon");
       return _openBlock(), _createElementBlock("div", _hoisted_1, [
         _createElementVNode("div", _hoisted_2, [
@@ -181,6 +182,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             _: 1
           }, 8, ["loading", "disabled"])
         ]),
+        _ctx.store.checkSummary.value?.text ? (_openBlock(), _createBlock(_component_v_alert, {
+          key: 0,
+          variant: "tonal",
+          density: "compact",
+          class: "mb-3",
+          role: "status"
+        }, {
+          default: _withCtx(() => [
+            _createElementVNode("b", null, "最近一轮 · " + _toDisplayString(_ctx.store.checkSummary.value.at), 1),
+            _createElementVNode("div", null, _toDisplayString(_ctx.store.checkSummary.value.text), 1)
+          ]),
+          _: 1
+        })) : _createCommentVNode("", true),
         _createElementVNode("div", _hoisted_3, [
           _createElementVNode("div", _hoisted_4, [
             _cache[4] || (_cache[4] = _createElementVNode("div", { class: "avh-subs__ruletitle" }, "默认规则（手动搜索与新建订阅的基准）", -1)),
@@ -238,7 +252,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ]
                   }, _toDisplayString(sub.name), 43, _hoisted_11),
                   _createElementVNode("div", _hoisted_12, _toDisplayString(ruleSummary(subRule(sub))), 1),
-                  _createElementVNode("div", _hoisted_13, " 命中 " + _toDisplayString(hitsText(sub)) + " 次 · 上次检查 " + _toDisplayString(lastText(sub)), 1)
+                  _createElementVNode("div", _hoisted_13, [
+                    sub.result?.status ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                      _createElementVNode("b", {
+                        class: _normalizeClass({ "text-warning": sub.result.status !== "completed" })
+                      }, _toDisplayString(sub.result.detail), 3),
+                      _createTextVNode(" · 检查 " + _toDisplayString(sub.result.checks) + " 次 · 命中 " + _toDisplayString(hitsText(sub)) + " 次 ", 1)
+                    ], 64)) : sub.hits ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+                      _createTextVNode("旧版累计 " + _toDisplayString(sub.hits) + " 次（含未命中）", 1)
+                    ], 64)) : _createCommentVNode("", true),
+                    _createTextVNode(" " + _toDisplayString(sub.last ? " 上次检查 " + lastText(sub) : " 尚未检查"), 1)
+                  ])
                 ]),
                 _createElementVNode("div", _hoisted_14, [
                   _createVNode(_component_v_btn, {
@@ -270,7 +294,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             ]);
           }), 128))
         ])) : (_openBlock(), _createBlock(EmptyState, {
-          key: 1,
+          key: 2,
           text: "还没有订阅"
         }))
       ]);
@@ -278,6 +302,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SubsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f7ba69dd"]]);
+const SubsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-c95353c0"]]);
 
 export { SubsView as default };

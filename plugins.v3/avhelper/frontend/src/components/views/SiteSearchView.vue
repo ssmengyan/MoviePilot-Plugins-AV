@@ -278,6 +278,11 @@ function consumeRequest(): void {
     actor: String(request.actor || ''),
     thumb: String(request.thumb || ''),
   }
+  if (request.prefillOnly) {
+    task.value = null
+    errorText.value = searchedAt.value = resultKey.value = ''
+    return
+  }
   void doSearch(false)
 }
 
@@ -307,6 +312,16 @@ async function retry(): Promise<void> {
  * 那一行的转圈解下来（否则那一行会一直转到卡片被换掉）。转圈仍然只由**这一行**的结论结束：
  * 别的行完成、重搜之外的任何动作都不碰它。
  */
+async function verifyTask(id: string): Promise<void> {
+  if (!(await props.store.refreshTasks(false))) {
+    pushBottomToast('warning', '下载队列读取失败，请稍后核对')
+    return
+  }
+  const row = props.store.queue.value.find(q => q.taskId === id)
+  if (row?.id) props.store.destination.value = { page: 'downloads', id: row.id }
+  else pushBottomToast('warning', '尚无对应队列记录，请检查下载器。未重新提交。')
+}
+
 async function onDownload(payload: CandDownloadPayload): Promise<void> {
   // 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆的番号先弹确认框；取消就把这一行的转圈解下来
   const target = task.value
@@ -331,10 +346,13 @@ async function onDownload(payload: CandDownloadPayload): Promise<void> {
   const site = String(payload.site || '').trim()
   clearRow(payload.taskId, payload.cid)
   if (!res.ok) {
-    pushBottomToast('warning', `${site ? site + ' · ' : ''}下载失败：${res.message || '请稍后重试'}`)
+    pushBottomToast('warning', res.kind === 'unknown' ? '结果待核实，请先检查下载器' : `${site ? site + ' · ' : ''}下载失败：${res.message || '请稍后重试'}`)
     return
   }
-  pushBottomToast('success', `已提交下载：${site ? site + ' · ' : ''}进度见「下载」页`)
+  if (task.value?.id === payload.taskId) task.value = { ...task.value, state: 'pushed' }
+  delete props.store.unverified.value[payload.taskId]
+  pushBottomToast(res.data?.receipt === 'syncing' ? 'warning' : 'success',
+    res.data?.receipt === 'syncing' ? res.message : `已提交下载：${site ? site + ' · ' : ''}进度见「下载」页`)
   void props.store.refreshTasks(false)
 }
 
@@ -349,9 +367,10 @@ function clearRow(taskId: string, cid: string): void {
  * 站点搜索页以前**没接** `@timeout`（FND-017）：超时被解了转圈却一声不吭，用户以为
  * "点了没反应"又点一次。文案与任务页同一套。
  */
-function onDownloadTimeout(payload: { site?: string }): void {
+function onDownloadTimeout(payload: { site?: string; taskId: string }): void {
   const site = String(payload?.site || '').trim()
-  pushBottomToast('warning', `${site ? site + ' · ' : ''}下载提交超时：请刷新任务后重试`)
+  props.store.unverified.value[payload.taskId] = true
+  pushBottomToast('warning', `${site ? site + ' · ' : ''}提交超时，请先核对下载状态`)
 }
 
 /**
@@ -431,6 +450,8 @@ function onScopeClick(): void {
       v-else-if="hasResult && task"
       ref="candTableRef"
       :task="task"
+      :uncertain="!!store.unverified.value[String(task.id)] || store.tasks.value.some(t => t.id === task?.id && t.receipt === 'unknown')"
+      @verify="verifyTask(String(task.id))"
       :plugin-id="pluginId"
       @download="onDownload"
       @timeout="onDownloadTimeout"

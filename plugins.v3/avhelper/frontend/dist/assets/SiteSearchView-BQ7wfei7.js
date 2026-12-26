@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { C as CandTable } from './CandTable-A3hPK3zd.js';
+import { C as CandTable } from './CandTable-oThDTOkb.js';
 import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
 import { a as queueThumb } from './common-C2AaNZCh.js';
@@ -164,6 +164,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         actor: String(request.actor || ""),
         thumb: String(request.thumb || "")
       };
+      if (request.prefillOnly) {
+        task.value = null;
+        errorText.value = searchedAt.value = resultKey.value = "";
+        return;
+      }
       void doSearch(false);
     }
     watch(
@@ -181,6 +186,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       } finally {
         retrying.value = false;
       }
+    }
+    async function verifyTask(id) {
+      if (!await props.store.refreshTasks(false)) {
+        pushBottomToast("warning", "下载队列读取失败，请稍后核对");
+        return;
+      }
+      const row = props.store.queue.value.find((q) => q.taskId === id);
+      if (row?.id) props.store.destination.value = { page: "downloads", id: row.id };
+      else pushBottomToast("warning", "尚无对应队列记录，请检查下载器。未重新提交。");
     }
     async function onDownload(payload) {
       const target = task.value;
@@ -202,10 +216,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const site = String(payload.site || "").trim();
       clearRow(payload.taskId, payload.cid);
       if (!res.ok) {
-        pushBottomToast("warning", `${site ? site + " · " : ""}下载失败：${res.message || "请稍后重试"}`);
+        pushBottomToast("warning", res.kind === "unknown" ? "结果待核实，请先检查下载器" : `${site ? site + " · " : ""}下载失败：${res.message || "请稍后重试"}`);
         return;
       }
-      pushBottomToast("success", `已提交下载：${site ? site + " · " : ""}进度见「下载」页`);
+      if (task.value?.id === payload.taskId) task.value = { ...task.value, state: "pushed" };
+      delete props.store.unverified.value[payload.taskId];
+      pushBottomToast(
+        res.data?.receipt === "syncing" ? "warning" : "success",
+        res.data?.receipt === "syncing" ? res.message : `已提交下载：${site ? site + " · " : ""}进度见「下载」页`
+      );
       void props.store.refreshTasks(false);
     }
     function clearRow(taskId, cid) {
@@ -213,7 +232,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     function onDownloadTimeout(payload) {
       const site = String(payload?.site || "").trim();
-      pushBottomToast("warning", `${site ? site + " · " : ""}下载提交超时：请刷新任务后重试`);
+      props.store.unverified.value[payload.taskId] = true;
+      pushBottomToast("warning", `${site ? site + " · " : ""}提交超时，请先核对下载状态`);
     }
     function onOpenMovie(payload) {
       emit("openMovie", payload);
@@ -256,11 +276,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             ]),
             _: 1
           }, 8, ["loading", "disabled"]),
-          _cache[2] || (_cache[2] = _createElementVNode("div", { class: "avh-sitesearch__spacer" }, null, -1)),
+          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "avh-sitesearch__spacer" }, null, -1)),
           searchedAt.value ? (_openBlock(), _createElementBlock("span", _hoisted_3, "上次搜索 " + _toDisplayString(searchedAt.value), 1)) : _createCommentVNode("", true)
         ]),
         _createElementVNode("div", _hoisted_4, [
-          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "avh-sitesearch__label" }, "搜索范围", -1)),
+          _cache[5] || (_cache[5] = _createElementVNode("div", { class: "avh-sitesearch__label" }, "搜索范围", -1)),
           _createElementVNode("div", {
             class: "avh-sitesearch__scope",
             title: scopeText.value,
@@ -279,7 +299,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             "prepend-icon": "mdi-cog-outline",
             onClick: changeScope
           }, {
-            default: _withCtx(() => _cache[3] || (_cache[3] = [
+            default: _withCtx(() => _cache[4] || (_cache[4] = [
               _createTextVNode("改范围")
             ])),
             _: 1
@@ -301,11 +321,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           ref_key: "candTableRef",
           ref: candTableRef,
           task: task.value,
+          uncertain: !!_ctx.store.unverified.value[String(task.value.id)] || _ctx.store.tasks.value.some((t2) => t2.id === task.value?.id && t2.receipt === "unknown"),
+          onVerify: _cache[2] || (_cache[2] = ($event) => verifyTask(String(task.value.id))),
           "plugin-id": _ctx.pluginId,
           onDownload,
           onTimeout: onDownloadTimeout,
           onOpenMovie
-        }, null, 8, ["task", "plugin-id"])) : !searching.value && task.value ? (_openBlock(), _createBlock(EmptyState, {
+        }, null, 8, ["task", "uncertain", "plugin-id"])) : !searching.value && task.value ? (_openBlock(), _createBlock(EmptyState, {
           key: 3,
           text: emptyReason.value
         }, null, 8, ["text"])) : (_openBlock(), _createBlock(EmptyState, {
@@ -317,6 +339,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-790db10d"]]);
+const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-73fef252"]]);
 
 export { SiteSearchView as default };

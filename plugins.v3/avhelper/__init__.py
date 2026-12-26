@@ -213,7 +213,7 @@ class AVHelper(_PluginBase):
         "https://raw.githubusercontent.com/ssmengyan/"
         "MoviePilot-Plugins-AV/main/icons/avhelper.png"
     )
-    plugin_version = "1.1.11"
+    plugin_version = "1.1.12"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -1638,6 +1638,7 @@ class AVHelper(_PluginBase):
             "favs": self._enriched_favs(),
             "aliases": self.store.alias_map(),
             "subs": self.store.sub_list(),
+            "checkSummary": (self.store.kv_get("sub_results_v2", {}) or {}).get("summary"),
             "known": self.store.known_all(),
             "notices": self.store.notice_list(),
             "tasks": public_tasks(self.engine.task_list()),
@@ -1657,6 +1658,7 @@ class AVHelper(_PluginBase):
             "favs": payload["favs"],
             "aliases": payload["aliases"],
             "subs": payload["subs"],
+            "checkSummary": payload["checkSummary"],
             "known": payload["known"],
             "notices": payload["notices"],
             "tasks": payload["tasks"],
@@ -1944,6 +1946,8 @@ class AVHelper(_PluginBase):
             payload["steps"] = steps
             payload["message"] = message
             return payload
+        if request.query_params.get("fresh") == "1":
+            self.emby().retry_index()
         self.seed_downloads()
         return self._downloads_payload()
 
@@ -2883,6 +2887,8 @@ class AVHelper(_PluginBase):
         return {
             "success": bool(result.get("ok")),
             "message": message,
+            "receipt": result.get("receipt", "queued" if result.get("ok") else "rejected"),
+            "queueId": result.get("queueId", ""),
             "notice": result.get("notice"),
             "hash": result.get("hash"),
             "downloader": result.get("downloader"),
@@ -2992,7 +2998,7 @@ class AVHelper(_PluginBase):
         }
 
     async def api_queue_return(self, request: Request) -> Dict[str, Any]:
-        """换资源（摘掉下载并将任务置回 await）。"""
+        """重选资源，保留原下载记录。"""
         payload = await self._json_body(request)
         tid = str(payload.get("id") or "").strip()
         if not tid:
@@ -3001,6 +3007,8 @@ class AVHelper(_PluginBase):
         result = await asyncio.to_thread(self.engine.return_entry, tid)
         snap = await self._snapshot()
         return {
+            "taskId": result.get("taskId", ""),
+            "searchNumber": result.get("searchNumber", ""),
             "success": bool(result.get("ok")),
             "message": str(result.get("message") or ""),
             "tasks": snap["tasks"],
@@ -3083,6 +3091,7 @@ class AVHelper(_PluginBase):
         return {
             "success": True,
             "limited": bool(result.get("limited")),
+            "checkSummary": (await asyncio.to_thread(self.store.kv_get, "sub_results_v2", {}) or {}).get("summary"),
             "notices": result.get("notices") or [],
             "message": result.get("message") or "",
             "subs": subs,

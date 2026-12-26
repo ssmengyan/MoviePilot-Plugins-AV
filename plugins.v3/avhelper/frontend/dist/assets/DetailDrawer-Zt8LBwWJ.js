@@ -7,14 +7,14 @@ import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { h as hostToast } from './usePluginApi-BloxvG9w.js';
 import { s as splitActorName } from './actorName-Dwo9_xIK.js';
 import { c as createLibraryRefresher } from './libraryRefresh-3K6Ka3Tp.js';
+import { n as normKey } from './downloadHistory-CjN2bPbL.js';
 import { p as pushBottomToast, a as playBottomToasts } from './bottomToast-C087uttk.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
 import { c as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, d as dropLong, e as putLongState, f as fetchLongUrl, s as setLongUrl, g as dropDetail } from './prefetchDetail-DW8O6dPH.js';
 import { r as rankCache } from './discoverCache-DdcRjuBo.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
-import { n as normKey } from './downloadHistory-Bm1WahWP.js';
-import { s as syncMemoryAcrossCaches } from './memorySync-DrJwEX48.js';
+import { s as syncMemoryAcrossCaches } from './memorySync-BCBYyTOu.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
 import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
@@ -831,8 +831,48 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function magnetUri(hash) {
       return hash ? `magnet:?xt=urn:btih:${hash}` : "";
     }
-    const submitted = ref(/* @__PURE__ */ new Set());
-    const acquired = computed(() => !!activeNumber.value && submitted.value.has(activeNumber.value));
+    const receipts = ref({});
+    const downloadStep = computed(() => {
+      const key = normKey(num.value);
+      const record = receipts.value[key];
+      const matches = props.store.tasks.value.filter((t2) => key && normKey(t2.number) === key);
+      const wait = matches.find((t2) => t2.state === "await" && t2.id === record?.id) || matches.find((t2) => t2.state === "await");
+      const queue = props.store.queue.value.filter((q) => key && normKey(q.number) === key && !["failed", "canceled", "done"].includes(q.state || ""));
+      const row = queue.find((q) => q.id && q.id === record?.queueId) || queue.find((q) => q.taskId && q.taskId === record?.id) || (!record?.queueId ? queue[0] : void 0);
+      const check = { label: "核对下载状态", page: "verify", id: "" };
+      if (wait?.receipt === "unknown" || wait?.id && props.store.unverified.value[wait.id]) {
+        return { ...check, id: String(wait.id) };
+      }
+      if (row?.id) return { label: "查看下载进度", page: "downloads", id: row.id };
+      if (wait?.id) return { label: wait.cands?.length ? "继续选种" : "查看待确认任务", page: "tasks", id: String(wait.id) };
+      if (record?.status === "unknown" || record?.status === "syncing") return check;
+      if (record?.status === "queued") return { label: "查看下载历史", page: "history", id: key };
+      return { label: props.store.rule.value.trigger === "auto" ? "按规则下载" : "搜索并选种", page: "", id: "" };
+    });
+    async function followDownload() {
+      const { page, id } = downloadStep.value;
+      if (!page) return ptSearch();
+      if (page !== "verify") {
+        props.store.destination.value = { page, id };
+        return;
+      }
+      const key = normKey(num.value);
+      ptSearching.value = true;
+      try {
+        const ok = await props.store.refreshTasks(false);
+        if (!ok || key !== normKey(num.value)) {
+          if (!ok) pushBottomToast("warning", "队列读取失败，请稍后再核对");
+          return;
+        }
+        const result = downloadStep.value;
+        if (result.page === "verify") {
+          pushBottomToast("warning", "尚未确认结果，请核对下载器。此次没有重新提交。");
+          if (id) props.store.destination.value = { page: "tasks", id };
+        } else if (result.page) props.store.destination.value = { page: result.page, id: result.id };
+      } finally {
+        ptSearching.value = false;
+      }
+    }
     function dlKey(hash) {
       return `${activeNumber.value}#${hash}`;
     }
@@ -1167,12 +1207,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           thumb: String(movie.value.thumb || "")
         });
         if (!res.ok) {
-          pushBottomToast("warning", res.message || "抓取失败，请稍后重试");
+          if (res.kind === "unknown") receipts.value[normKey(number)] = { status: "unknown" };
+          pushBottomToast("warning", res.kind === "unknown" ? "未收到回执，请先核对下载状态" : res.message || "抓取失败，请稍后重试");
           return;
         }
         const payload = res.data || {};
         playBottomToasts(payload.toasts);
-        if (payload.outcome === "downloaded") submitted.value = /* @__PURE__ */ new Set([...submitted.value, number]);
+        receipts.value[normKey(number)] = {
+          status: payload.receipt || (payload.outcome === "downloaded" ? "queued" : "pending"),
+          id: payload.task?.id,
+          queueId: payload.queueId
+        };
         emit("refreshSide");
       } finally {
         ptSearching.value = false;
@@ -1761,10 +1806,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       variant: "flat",
                       size: "small",
                       loading: ptSearching.value,
-                      onClick: ptSearch
+                      onClick: followDownload
                     }, {
                       default: _withCtx(() => [
-                        _createTextVNode(_toDisplayString(acquired.value ? "✅ 已提交" : "⬇ 下载该影片"), 1)
+                        _createTextVNode(_toDisplayString(downloadStep.value.label), 1)
                       ]),
                       _: 1
                     }, 8, ["loading"]),
@@ -2145,6 +2190,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-c4c0ccef"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7427009a"]]);
 
 export { DetailDrawer as default };

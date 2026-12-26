@@ -70,7 +70,7 @@ function filterRecords(items, query, onlyMissing) {
   const key = normKey(text);
   return (items || []).filter((item) => {
     if (!item) return false;
-    if (onlyMissing && inLibrary(item)) return false;
+    if (onlyMissing && (item.libraryUnknown || inLibrary(item))) return false;
     if (!text) return true;
     const number = normKey(item.number || item.key);
     const title = String(item.title || "").toLowerCase();

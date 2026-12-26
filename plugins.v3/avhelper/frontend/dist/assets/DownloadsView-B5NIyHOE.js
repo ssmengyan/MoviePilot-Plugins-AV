@@ -7,10 +7,10 @@ import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
-import { H as HISTORY_DOWNLOADS_CACHE_KEY, a as HISTORY_MEMORY_CACHE_KEY } from './memorySync-DrJwEX48.js';
+import { H as HISTORY_DOWNLOADS_CACHE_KEY, a as HISTORY_MEMORY_CACHE_KEY } from './memorySync-BCBYyTOu.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
-import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, w as withinGrace, p as parseDownloadList, r as recordKey, n as normKey } from './downloadHistory-Bm1WahWP.js';
+import { f as filterRecords, i as inLibrary, d as displayNumber, s as sizeLabel, c as completedText, w as withinGrace, p as parseDownloadList, r as recordKey, n as normKey } from './downloadHistory-CjN2bPbL.js';
 import { m as memoryMatches, b as memoryQueryHit, c as memoryStatusText, e as memoryStatusTone, f as memoryResponse, p as parseMemoryList } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 import { q as queueMissingThumbs, f as filledThumbs } from './common-C2AaNZCh.js';
@@ -70,18 +70,18 @@ const _hoisted_5$1 = {
 };
 const _hoisted_6$1 = ["aria-pressed", "onClick"];
 const _hoisted_7$1 = {
-  key: 0,
+  key: 1,
   class: "avh-history__stats"
 };
 const _hoisted_8$1 = { class: "avh-history__hint" };
 const _hoisted_9$1 = {
-  key: 1,
+  key: 2,
   class: "avh-history__tablewrap",
   "aria-busy": "true"
 };
 const _hoisted_10$1 = { class: "avh-history__table" };
 const _hoisted_11$1 = {
-  key: 3,
+  key: 4,
   class: "avh-history__tablewrap"
 };
 const _hoisted_12$1 = { class: "avh-history__table" };
@@ -184,11 +184,13 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       };
     });
     function libTier(item) {
+      if (item.libraryUnknown) return "unknown";
       if (inLibrary(item)) return "in";
       return withinGrace(item.completedAt || item.createdAt) ? "pending" : "gone";
     }
     function libraryText(item) {
       const tier = libTier(item);
+      if (tier === "unknown") return item.lib ? "上次在库 · 待核实" : "库状态待核实";
       if (tier === "in") return "在库";
       return tier === "pending" ? "待入库" : "不在库（可能已删除）";
     }
@@ -198,6 +200,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     }
     function libHint(item) {
       const tier = libTier(item);
+      if (tier === "unknown") return item.libraryCheckedAt ? "上次成功核对 " + item.libraryCheckedAt : "媒体库未连接或暂不可用";
       if (tier === "in") return String(item.lib?.path || "");
       if (tier === "pending") {
         return "刚下载完成，等待 Emby / MetaTube 扫描入库（超过 48 小时未入库将归为不在库）";
@@ -205,7 +208,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       return "Emby 库里没有这个番号，文件可能已经删了";
     }
     const tiers = computed$1(() => {
-      const out = { in: 0, pending: 0, gone: 0 };
+      const out = { in: 0, pending: 0, gone: 0, unknown: 0 };
       for (const item of items.value) out[libTier(item)] += 1;
       return out;
     });
@@ -221,6 +224,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       return String(item.actor || "");
     }
     function applyDownloads(parsed) {
+      if (parsed.items.some((i) => i.libraryUnknown)) onlyMissing.value = false;
       items.value = parsed.items;
       serverCounts.value = parsed.counts;
       loaded.value = true;
@@ -238,7 +242,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       try {
         const client = props.api;
         if (!client || typeof client.get !== "function") throw new Error("宿主 api 不可用");
-        await runListRequest(() => client.get(ENDPOINT), {
+        await runListRequest(() => client.get(ENDPOINT, notify ? { params: { fresh: 1 } } : void 0), {
           parse: parseDownloadList,
           apply: applyDownloads,
           cache: downloadsCache
@@ -538,6 +542,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       const _component_v_text_field = _resolveComponent$1("v-text-field");
       const _component_v_switch = _resolveComponent$1("v-switch");
       const _component_v_btn = _resolveComponent$1("v-btn");
+      const _component_v_alert = _resolveComponent$1("v-alert");
       const _component_v_chip = _resolveComponent$1("v-chip");
       const _component_v_icon = _resolveComponent$1("v-icon");
       const _component_v_card_title = _resolveComponent$1("v-card-title");
@@ -577,12 +582,13 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             _createVNode$1(_component_v_switch, {
               modelValue: onlyMissing.value,
               "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => onlyMissing.value = $event),
+              disabled: !!tiers.value.unknown,
               class: "avh-history__switch",
               color: "primary",
               density: "compact",
               "hide-details": "",
               label: "只看未入库"
-            }, null, 8, ["modelValue"]),
+            }, null, 8, ["modelValue", "disabled"]),
             _createVNode$1(_component_v_btn, {
               variant: "outlined",
               size: "small",
@@ -634,6 +640,29 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
           }), 64))
         ])) : _createCommentVNode$1("", true),
         scope.value === "downloads" ? (_openBlock$1(), _createElementBlock$1(_Fragment$1, { key: 1 }, [
+          tiers.value.unknown ? (_openBlock$1(), _createBlock$1(_component_v_alert, {
+            key: 0,
+            density: "compact",
+            type: "warning",
+            variant: "tonal",
+            class: "mb-2"
+          }, {
+            default: _withCtx$1(() => [
+              _createTextVNode$1(" 库状态待核实 " + _toDisplayString$1(tiers.value.unknown) + " 条，未计入缺失。 " + _toDisplayString$1(items.value[0]?.libraryCheckedAt ? "上次成功核对 " + items.value[0].libraryCheckedAt : "请检查媒体库连接。") + " ", 1),
+              _createVNode$1(_component_v_btn, {
+                variant: "text",
+                size: "small",
+                loading: loading.value,
+                onClick: refreshDownloads
+              }, {
+                default: _withCtx$1(() => _cache[15] || (_cache[15] = [
+                  _createTextVNode$1("重新核对")
+                ])),
+                _: 1
+              }, 8, ["loading"])
+            ]),
+            _: 1
+          })) : _createCommentVNode$1("", true),
           !error.value && (loaded.value || items.value.length) ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_7$1, [
             _createVNode$1(_component_v_chip, {
               size: "x-small",
@@ -672,9 +701,9 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             _createElementVNode$1("span", _hoisted_8$1, _toDisplayString$1(summary.value), 1)
           ])) : _createCommentVNode$1("", true),
           loading.value && !items.value.length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_9$1, [
-            _cache[18] || (_cache[18] = _createElementVNode$1("div", { class: "avh-history__loading" }, "正在读取下载历史…", -1)),
+            _cache[19] || (_cache[19] = _createElementVNode$1("div", { class: "avh-history__loading" }, "正在读取下载历史…", -1)),
             _createElementVNode$1("table", _hoisted_10$1, [
-              _cache[16] || (_cache[16] = _createElementVNode$1("colgroup", null, [
+              _cache[17] || (_cache[17] = _createElementVNode$1("colgroup", null, [
                 _createElementVNode$1("col", { class: "avh-history__col-pic" }),
                 _createElementVNode$1("col", { class: "avh-history__col-no" }),
                 _createElementVNode$1("col"),
@@ -684,7 +713,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 _createElementVNode$1("col", { class: "avh-history__col-lib" }),
                 _createElementVNode$1("col", { class: "avh-history__col-act" })
               ], -1)),
-              _cache[17] || (_cache[17] = _createElementVNode$1("thead", null, [
+              _cache[18] || (_cache[18] = _createElementVNode$1("thead", null, [
                 _createElementVNode$1("tr", null, [
                   _createElementVNode$1("th", null, "封面"),
                   _createElementVNode$1("th", null, "番号"),
@@ -700,7 +729,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref(skeletonRows), (row) => {
                   return _openBlock$1(), _createElementBlock$1("tr", {
                     key: `sk-${row}`
-                  }, _cache[15] || (_cache[15] = [
+                  }, _cache[16] || (_cache[16] = [
                     _createElementVNode$1("td", null, [
                       _createElementVNode$1("div", { class: "avh-history__sk avh-history__sk--pic" })
                     ], -1),
@@ -730,13 +759,13 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               ])
             ])
           ])) : error.value ? (_openBlock$1(), _createBlock$1(ErrorState, {
-            key: 2,
+            key: 3,
             message: `下载历史读取失败：${error.value}`,
             retrying: loading.value,
             onRetry: _cache[3] || (_cache[3] = ($event) => load(false))
           }, null, 8, ["message", "retrying"])) : _unref(pagedRows).length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_11$1, [
             _createElementVNode$1("table", _hoisted_12$1, [
-              _cache[20] || (_cache[20] = _createElementVNode$1("colgroup", null, [
+              _cache[21] || (_cache[21] = _createElementVNode$1("colgroup", null, [
                 _createElementVNode$1("col", { class: "avh-history__col-pic" }),
                 _createElementVNode$1("col", { class: "avh-history__col-no" }),
                 _createElementVNode$1("col"),
@@ -746,7 +775,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 _createElementVNode$1("col", { class: "avh-history__col-lib" }),
                 _createElementVNode$1("col", { class: "avh-history__col-act" })
               ], -1)),
-              _cache[21] || (_cache[21] = _createElementVNode$1("thead", null, [
+              _cache[22] || (_cache[22] = _createElementVNode$1("thead", null, [
                 _createElementVNode$1("tr", null, [
                   _createElementVNode$1("th", null, "封面"),
                   _createElementVNode$1("th", null, "番号"),
@@ -827,7 +856,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         loading: isDeleting(item, index),
                         onClick: _withModifiers$1(($event) => removeRecord(item), ["stop"])
                       }, {
-                        default: _withCtx$1(() => _cache[19] || (_cache[19] = [
+                        default: _withCtx$1(() => _cache[20] || (_cache[20] = [
                           _createTextVNode$1("移除记录")
                         ])),
                         _: 2
@@ -846,11 +875,11 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
               _createElementVNode$1("span", _hoisted_21$1, _toDisplayString$1(pagedHint.value), 1)
             ], 512)) : _createCommentVNode$1("", true)
           ])) : filtered.value && loaded.value ? (_openBlock$1(), _createBlock$1(EmptyState, {
-            key: 4,
+            key: 5,
             text: "没有匹配的下载记录",
             hint: "试试清空搜索词，或关掉「只看未入库」"
           })) : (_openBlock$1(), _createBlock$1(EmptyState, {
-            key: 5,
+            key: 6,
             text: "还没有下载记录<br>插件下载过的番号会自动登记在这里，删掉文件也不会消失"
           }))
         ], 64)) : (_openBlock$1(), _createElementBlock$1(_Fragment$1, { key: 2 }, [
@@ -894,9 +923,9 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             _createElementVNode$1("span", _hoisted_23$1, _toDisplayString$1(memorySummary.value), 1)
           ])) : _createCommentVNode$1("", true),
           memoryLoading.value && !memoryItems.value.length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_24$1, [
-            _cache[25] || (_cache[25] = _createElementVNode$1("div", { class: "avh-history__loading" }, "正在读取记忆足迹…", -1)),
+            _cache[26] || (_cache[26] = _createElementVNode$1("div", { class: "avh-history__loading" }, "正在读取记忆足迹…", -1)),
             _createElementVNode$1("table", _hoisted_25$1, [
-              _cache[23] || (_cache[23] = _createElementVNode$1("colgroup", null, [
+              _cache[24] || (_cache[24] = _createElementVNode$1("colgroup", null, [
                 _createElementVNode$1("col", { class: "avh-history__col-pic" }),
                 _createElementVNode$1("col", { class: "avh-history__col-no" }),
                 _createElementVNode$1("col"),
@@ -906,7 +935,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 _createElementVNode$1("col", { class: "avh-history__col-lib" }),
                 _createElementVNode$1("col", { class: "avh-history__col-memact" })
               ], -1)),
-              _cache[24] || (_cache[24] = _createElementVNode$1("thead", null, [
+              _cache[25] || (_cache[25] = _createElementVNode$1("thead", null, [
                 _createElementVNode$1("tr", null, [
                   _createElementVNode$1("th", null, "封面"),
                   _createElementVNode$1("th", null, "番号"),
@@ -922,7 +951,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(_unref(skeletonRows), (row) => {
                   return _openBlock$1(), _createElementBlock$1("tr", {
                     key: `msk-${row}`
-                  }, _cache[22] || (_cache[22] = [
+                  }, _cache[23] || (_cache[23] = [
                     _createElementVNode$1("td", null, [
                       _createElementVNode$1("div", { class: "avh-history__sk avh-history__sk--pic" })
                     ], -1),
@@ -958,7 +987,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             onRetry: _cache[4] || (_cache[4] = ($event) => loadMemory(false))
           }, null, 8, ["message", "retrying"])) : _unref(memoryPagedRows).length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_26$1, [
             _createElementVNode$1("table", _hoisted_27$1, [
-              _cache[28] || (_cache[28] = _createElementVNode$1("colgroup", null, [
+              _cache[29] || (_cache[29] = _createElementVNode$1("colgroup", null, [
                 _createElementVNode$1("col", { class: "avh-history__col-pic" }),
                 _createElementVNode$1("col", { class: "avh-history__col-no" }),
                 _createElementVNode$1("col"),
@@ -968,7 +997,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 _createElementVNode$1("col", { class: "avh-history__col-lib" }),
                 _createElementVNode$1("col", { class: "avh-history__col-memact" })
               ], -1)),
-              _cache[29] || (_cache[29] = _createElementVNode$1("thead", null, [
+              _cache[30] || (_cache[30] = _createElementVNode$1("thead", null, [
                 _createElementVNode$1("tr", null, [
                   _createElementVNode$1("th", null, "封面"),
                   _createElementVNode$1("th", null, "番号"),
@@ -1075,7 +1104,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         title: "改备注",
                         onClick: _withModifiers$1(($event) => openNote(row), ["stop"])
                       }, {
-                        default: _withCtx$1(() => _cache[26] || (_cache[26] = [
+                        default: _withCtx$1(() => _cache[27] || (_cache[27] = [
                           _createTextVNode$1("✎ 备注")
                         ])),
                         _: 2
@@ -1088,7 +1117,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                         disabled: memoryBusy(row),
                         onClick: _withModifiers$1(($event) => forgetMemory(row), ["stop"])
                       }, {
-                        default: _withCtx$1(() => _cache[27] || (_cache[27] = [
+                        default: _withCtx$1(() => _cache[28] || (_cache[28] = [
                           _createTextVNode$1("忘掉记录")
                         ])),
                         _: 2
@@ -1136,7 +1165,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 }),
                 _createVNode$1(_component_v_card_text, { class: "avh-memnote__body" }, {
                   default: _withCtx$1(() => [
-                    _cache[30] || (_cache[30] = _createElementVNode$1("div", { class: "avh-memnote__hint" }, "备注可留空；下面两颗按钮都会把备注一起存下。", -1)),
+                    _cache[31] || (_cache[31] = _createElementVNode$1("div", { class: "avh-memnote__hint" }, "备注可留空；下面两颗按钮都会把备注一起存下。", -1)),
                     _createVNode$1(_component_v_text_field, {
                       modelValue: noteDraft.value,
                       "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => noteDraft.value = $event),
@@ -1160,7 +1189,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                       size: "small",
                       onClick: _cache[7] || (_cache[7] = ($event) => noteDialog.value = false)
                     }, {
-                      default: _withCtx$1(() => _cache[31] || (_cache[31] = [
+                      default: _withCtx$1(() => _cache[32] || (_cache[32] = [
                         _createTextVNode$1("取消")
                       ])),
                       _: 1
@@ -1170,7 +1199,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                       size: "small",
                       onClick: _cache[8] || (_cache[8] = ($event) => noteTarget.value && saveMemory(noteTarget.value, "seen", true))
                     }, {
-                      default: _withCtx$1(() => _cache[32] || (_cache[32] = [
+                      default: _withCtx$1(() => _cache[33] || (_cache[33] = [
                         _createTextVNode$1("✔ 已看过 + 存备注")
                       ])),
                       _: 1
@@ -1181,7 +1210,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                       size: "small",
                       onClick: _cache[9] || (_cache[9] = ($event) => noteTarget.value && saveMemory(noteTarget.value, "discarded", true))
                     }, {
-                      default: _withCtx$1(() => _cache[33] || (_cache[33] = [
+                      default: _withCtx$1(() => _cache[34] || (_cache[34] = [
                         _createTextVNode$1("⊘ 不收藏 + 存备注")
                       ])),
                       _: 1
@@ -1200,7 +1229,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-ca1eb18e"]]);
+const HistoryView = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-b6086f2b"]]);
 
 const defaultScheduler = {
   set: (fire, ms) => globalThis.setTimeout(fire, ms),
@@ -1372,8 +1401,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function isFailed(item) {
       return item.state === "failed";
     }
+    watch(props.store.destination, (target) => {
+      if (target.page === "downloads") tab.value = "active";
+      if (target.page === "history") pickTab("history");
+    }, { immediate: true });
     const activeRows = computed(
-      () => rows.value.filter((item) => !isDone(item) && !isFailed(item) && !isCanceled(item))
+      () => rows.value.filter((item) => !isDone(item) && !isFailed(item) && !isCanceled(item)).sort((a, b) => Number(b.id === props.store.destination.value.id) - Number(a.id === props.store.destination.value.id))
     );
     const canceledRows = computed(
       () => rows.value.filter((item) => isCanceled(item))
@@ -1473,6 +1506,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       withRowPending("return", item, async () => {
         const res = await props.store.returnDownload(String(item.id || ""));
         if (res.ok) {
+          if (res.data?.taskId) props.store.destination.value = { page: "tasks", id: res.data.taskId };
+          else if (res.data?.searchNumber) props.store.destination.value = { page: "sitesearch", id: res.data.searchNumber };
           pushBottomToast("success", res.message || `已把 ${label} 放回任务列表`);
           return true;
         }
@@ -1501,6 +1536,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       });
     }
     async function dropCanceledRow(item) {
+      if (isFailed(item) && !await confirm({
+        type: "warn",
+        title: "仅移出列表",
+        content: "移除这行失败记录，保留下载器任务、文件、历史与订阅。",
+        confirmText: "移出列表",
+        cancelText: "保留"
+      })) return;
       withRowPending("drop", item, async () => {
         const res = await props.store.dropDownloadRow(String(item.id || ""));
         if (res.ok) return true;
@@ -1604,7 +1646,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             activeRows.value.length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 0 }, _renderList(activeRows.value, (item, index) => {
               return _openBlock(), _createElementBlock("div", {
                 key: rowKey(item, index),
-                class: _normalizeClass(["avh-q", { "avh-q--vtag": hasBadge(item) }])
+                class: _normalizeClass(["avh-q", { "avh-q--vtag": hasBadge(item), "avh-located": item.id && item.id === _ctx.store.destination.value.id }])
               }, [
                 hasBadge(item) ? (_openBlock(), _createElementBlock("span", _hoisted_5, _toDisplayString(versionBadgeOf(item)), 1)) : _createCommentVNode("", true),
                 _createElementVNode("div", _hoisted_6, [
@@ -1722,6 +1764,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         _createTextVNode("重选资源")
                       ])),
                       _: 2
+                    }, 1032, ["loading", "onClick"]),
+                    _createVNode(_component_v_btn, {
+                      variant: "text",
+                      size: "x-small",
+                      loading: isPending("drop", item),
+                      onClick: _withModifiers(($event) => dropCanceledRow(item), ["stop"])
+                    }, {
+                      default: _withCtx(() => _cache[5] || (_cache[5] = [
+                        _createTextVNode("仅移出列表")
+                      ])),
+                      _: 2
                     }, 1032, ["loading", "onClick"])
                   ])
                 ])
@@ -1766,7 +1819,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           variant: "tonal",
                           class: "ms-1"
                         }, {
-                          default: _withCtx(() => _cache[5] || (_cache[5] = [
+                          default: _withCtx(() => _cache[6] || (_cache[6] = [
                             _createTextVNode("已取消")
                           ])),
                           _: 1
@@ -1787,7 +1840,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loading: isPending("return", item),
                       onClick: _withModifiers(($event) => returnDownload(item), ["stop"])
                     }, {
-                      default: _withCtx(() => _cache[6] || (_cache[6] = [
+                      default: _withCtx(() => _cache[7] || (_cache[7] = [
                         _createTextVNode("换资源")
                       ])),
                       _: 2
@@ -1799,7 +1852,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loading: isPending("discard", item),
                       onClick: _withModifiers(($event) => discardDownload(item), ["stop"])
                     }, {
-                      default: _withCtx(() => _cache[7] || (_cache[7] = [
+                      default: _withCtx(() => _cache[8] || (_cache[8] = [
                         _createTextVNode("不要了")
                       ])),
                       _: 2
@@ -1810,7 +1863,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loading: isPending("drop", item),
                       onClick: _withModifiers(($event) => dropCanceledRow(item), ["stop"])
                     }, {
-                      default: _withCtx(() => _cache[8] || (_cache[8] = [
+                      default: _withCtx(() => _cache[9] || (_cache[9] = [
                         _createTextVNode("移除")
                       ])),
                       _: 2
@@ -1840,6 +1893,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2718649c"]]);
+const DownloadsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9ad777d8"]]);
 
 export { DownloadsView as default };

@@ -78,7 +78,7 @@ describe('SiteSearchView：超时提示 + 不绕过 store 门控', () => {
   it('CandTable 绑定了 @timeout 并给出与任务页一致的提示', () => {
     expect(template).toContain('@timeout="onDownloadTimeout"')
     expect(script).toContain('function onDownloadTimeout(')
-    expect(script).toContain('下载提交超时：请刷新任务后重试')
+    expect(script).toContain('提交超时，请先核对下载状态')
   })
 
   it('结果并回 tasks 走 upsertTask，不再直接写 store.tasks.value', () => {

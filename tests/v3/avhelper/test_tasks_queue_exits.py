@@ -246,24 +246,28 @@ class TestCanceledIsFrozen:
 
 
 class TestReturnEntry:
-    """`return_entry()`：摘掉这一行 + 把 `pushed` 的任务置回 `await`。"""
+    """重选资源只恢复确切的原任务，保留原下载记录。"""
 
-    def test_return_removes_row_and_reopens_task(self, tasks_mod, store_mod, tmp_path):
+    def test_return_reopens_only_original_even_outside_recent_200(self, tasks_mod, store_mod, tmp_path):
         engine, store, chain, notifier = make_engine(tasks_mod, store_mod, tmp_path)
-        seed(store, make_entry())
-        store.task_add({"id": "t1", "number": "IPZZ-961", "state": "pushed", "cands": []})
+        seed(store, make_entry(state="failed", taskId="t1"))
+        for i in range(205):
+            store.task_add({"id": f"t{i}", "number": "IPZZ-961", "state": "pushed",
+                            "cands": [{"cid": "c0", "title": str(i)}]})
+        assert not any(row["id"] == "t1" for row in store.task_list(200))
         result = engine.return_entry("q0001")
-        assert result["ok"] is True
-        assert queue_rows(store) == []
+        assert result["ok"] and result["taskId"] == "t1"
+        assert queue_rows(store)[0]["state"] == "failed"
+        assert store.task_list()[0]["id"] == "t1"
         assert store.task_get("t1")["state"] == "await"
-        assert "任务" in result["message"]
+        assert store.task_get("t204")["state"] == "pushed"
         assert notifier.notices
 
     def test_return_keeps_candidates_and_does_not_touch_ledger(self, tasks_mod, store_mod, tmp_path):
         """候选与规则原样保留（不必重搜）；台账与订阅一概不动。"""
         engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
         cands = [{"site": "馒头", "title": "x", "pass": True}]
-        seed(store, make_entry())
+        seed(store, make_entry(taskId="t1"))
         store.task_add({"id": "t1", "number": "IPZZ-961", "state": "pushed", "cands": cands})
         store.download_upsert("IPZZ-961", state="downloading")
         store.sub_add("number", "IPZZ-961", {})
@@ -273,21 +277,20 @@ class TestReturnEntry:
         assert [row["key"] for row in store.download_list()] == ["IPZZ961"]
         assert len(store.sub_list()) == 1
 
-    def test_return_matches_task_by_number_when_id_differs(self, tasks_mod, store_mod, tmp_path):
-        """队列行 id 与任务 id 不同源：按番号（归一后）也能对上。"""
+    def test_return_legacy_row_does_not_guess_by_number(self, tasks_mod, store_mod, tmp_path):
         engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
-        seed(store, make_entry(number="ipzz-00961"))
-        store.task_add({"id": "t9", "number": "IPZZ961", "state": "pushed", "cands": []})
-        engine.return_entry("q0001")
-        assert store.task_get("t9")["state"] == "await"
+        seed(store, make_entry(number="IPZZ-961"))
+        store.task_add({"id": "t9", "number": "IPZZ-961", "state": "pushed", "cands": [{"cid": "c0"}]})
+        assert engine.return_entry("q0001")["searchNumber"] == "IPZZ-961"
+        assert store.task_get("t9")["state"] == "pushed"
+        assert len(queue_rows(store)) == 1
 
-    def test_return_without_task_still_removes_row(self, tasks_mod, store_mod, tmp_path):
+    def test_return_without_task_keeps_row(self, tasks_mod, store_mod, tmp_path):
         engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)
-        seed(store, make_entry())
+        seed(store, make_entry(taskId="missing"))
         result = engine.return_entry("q0001")
-        assert result["ok"] is True
-        assert queue_rows(store) == []
-        assert "重新搜" in result["message"]      # 如实告诉用户要自己搜
+        assert result["ok"] and result["searchNumber"] == "IPZZ-961"
+        assert len(queue_rows(store)) == 1
 
     def test_return_unknown_id_fails(self, tasks_mod, store_mod, tmp_path):
         engine, store, chain, _ = make_engine(tasks_mod, store_mod, tmp_path)

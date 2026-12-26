@@ -38,36 +38,68 @@ const _hoisted_6 = {
   class: "avh-cand__hint"
 };
 const _hoisted_7 = { class: "avh-cand__hint" };
-const _hoisted_8 = { class: "avh-cand__scroll" };
-const _hoisted_9 = { class: "avh-cand__table" };
-const _hoisted_10 = { key: 0 };
+const _hoisted_8 = {
+  key: 0,
+  class: "avh-receipt",
+  role: "status"
+};
+const _hoisted_9 = {
+  key: 1,
+  class: "avh-receipt",
+  role: "status"
+};
+const _hoisted_10 = { class: "avh-mobile-list" };
 const _hoisted_11 = {
+  key: 0,
+  class: "avh-receipt"
+};
+const _hoisted_12 = {
   key: 0,
   class: "avh-tag"
 };
-const _hoisted_12 = {
+const _hoisted_13 = {
+  key: 1,
+  class: "avh-choice__pick"
+};
+const _hoisted_14 = { class: "avh-choice__size" };
+const _hoisted_15 = { class: "avh-choice__facts" };
+const _hoisted_16 = { key: 0 };
+const _hoisted_17 = {
+  key: 0,
+  class: "avh-choice__reason"
+};
+const _hoisted_18 = { class: "avh-choice__actions" };
+const _hoisted_19 = { key: 0 };
+const _hoisted_20 = ["href"];
+const _hoisted_21 = { class: "avh-cand__table" };
+const _hoisted_22 = { key: 0 };
+const _hoisted_23 = {
+  key: 0,
+  class: "avh-tag"
+};
+const _hoisted_24 = {
   key: 1,
   class: "avh-tag avh-tag--ext",
   title: "来自外部 BT / 资源库接口"
 };
-const _hoisted_13 = { class: "avh-cand__marks" };
-const _hoisted_14 = {
+const _hoisted_25 = { class: "avh-cand__marks" };
+const _hoisted_26 = {
   key: 1,
   class: "avh-cand__hint"
 };
-const _hoisted_15 = ["title"];
-const _hoisted_16 = ["title"];
-const _hoisted_17 = { class: "avh-cand__act" };
-const _hoisted_18 = ["href"];
-const _hoisted_19 = { colspan: "7" };
-const _hoisted_20 = { class: "avh-cand__meta" };
-const _hoisted_21 = ["title"];
-const _hoisted_22 = {
+const _hoisted_27 = ["title"];
+const _hoisted_28 = ["title"];
+const _hoisted_29 = { class: "avh-cand__act" };
+const _hoisted_30 = ["href"];
+const _hoisted_31 = { colspan: "7" };
+const _hoisted_32 = { class: "avh-cand__meta" };
+const _hoisted_33 = ["title"];
+const _hoisted_34 = {
   key: 0,
   class: "avh-cand__date"
 };
-const _hoisted_23 = { key: 0 };
-const _hoisted_24 = {
+const _hoisted_35 = { key: 0 };
+const _hoisted_36 = {
   colspan: "7",
   class: "avh-cand__hint avh-cand__empty"
 };
@@ -79,9 +111,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     task: {},
     pluginId: { default: "" },
     cancelable: { type: Boolean, default: false },
+    uncertain: { type: Boolean },
     subscribeState: { default: "hidden" }
   },
-  emits: ["download", "timeout", "cancel", "subscribe", "openMovie"],
+  emits: ["verify", "download", "timeout", "cancel", "subscribe", "openMovie"],
   setup(__props, { expose: __expose, emit: __emit }) {
     const props = __props;
     const emit = __emit;
@@ -192,7 +225,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         }, WATCHDOG_MS)
       );
     }
+    const verifying = computed(() => props.uncertain || props.task.receipt === "unknown");
+    function rejection(cand) {
+      const reasons = (cand.breakdown || "").split(" · ").filter((part) => part.includes("✗"));
+      return reasons.map((part) => part.replace("✗", "").trim()).join("、") || "未通过当前规则";
+    }
     function onDownload(cand, index) {
+      if (verifying.value || props.task.state === "pushed") return;
       const key = lockKey(cand, index);
       if (pending.value[key]) return;
       pending.value = { ...pending.value, [key]: true };
@@ -202,6 +241,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     const canceling = ref(false);
     function onCancel() {
+      if (verifying.value && !window.confirm("已手动核对下载器？关闭这条待确认任务不会取消下载器中的下载。")) return;
       if (canceling.value || !taskId.value) return;
       canceling.value = true;
       emit("cancel", { taskId: taskId.value });
@@ -357,15 +397,86 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             title: "不再等这部片：从待确认里移除（想找回就重新搜一次）",
             onClick: _withModifiers(onCancel, ["stop"])
           }, {
-            default: _withCtx(() => _cache[0] || (_cache[0] = [
-              _createTextVNode("取消任务")
-            ])),
+            default: _withCtx(() => [
+              _createTextVNode(_toDisplayString(verifying.value ? "结束核对" : "取消任务"), 1)
+            ]),
             _: 1
           }, 8, ["loading"])) : _createCommentVNode("", true)
         ]),
-        _createElementVNode("div", _hoisted_8, [
-          _createElementVNode("table", _hoisted_9, [
-            _cache[6] || (_cache[6] = _createElementVNode("colgroup", null, [
+        verifying.value ? (_openBlock(), _createElementBlock("div", _hoisted_8, [
+          _cache[3] || (_cache[3] = _createTextVNode(" 回执待核实，请先检查下载器。核对时只刷新进度。 ")),
+          _createVNode(_component_v_btn, {
+            color: "primary",
+            variant: "tonal",
+            onClick: _cache[0] || (_cache[0] = ($event) => emit("verify"))
+          }, {
+            default: _withCtx(() => _cache[2] || (_cache[2] = [
+              _createTextVNode("核对下载状态")
+            ])),
+            _: 1
+          })
+        ])) : _ctx.task.state === "pushed" ? (_openBlock(), _createElementBlock("div", _hoisted_9, "已提交下载，可在「下载」查看进度")) : (_openBlock(), _createElementBlock("div", {
+          key: 2,
+          class: _normalizeClass(["avh-cand__scroll", { "has-choices": cands.value.length }])
+        }, [
+          _createElementVNode("div", _hoisted_10, [
+            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(rows.value, (row) => {
+              return _openBlock(), _createElementBlock(_Fragment, {
+                key: row.key
+              }, [
+                row.kind === "btnote" ? (_openBlock(), _createElementBlock("div", _hoisted_11, "PT 没有合格候选，以下为 BT 磁力兜底")) : (_openBlock(), _createElementBlock("article", {
+                  key: 1,
+                  class: _normalizeClass(["avh-choice", rowClass(row.cand)])
+                }, [
+                  _createElementVNode("header", null, [
+                    _createElementVNode("strong", null, _toDisplayString(row.cand.site || row.cand.src || "未知站点"), 1),
+                    row.cand.src === "BT" ? (_openBlock(), _createElementBlock("span", _hoisted_12, _toDisplayString(isExternal(row.cand) ? "外部 BT" : "BT"), 1)) : _createCommentVNode("", true),
+                    row.cand.picked && isPass(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_13, "规则推荐")) : _createCommentVNode("", true),
+                    _createElementVNode("span", _hoisted_14, _toDisplayString(row.cand.size || "大小未知"), 1)
+                  ]),
+                  _createElementVNode("div", _hoisted_15, [
+                    _createElementVNode("span", null, "做种 " + _toDisplayString(seedersText(row.cand)), 1),
+                    row.cand.spec ? (_openBlock(), _createElementBlock("span", _hoisted_16, _toDisplayString(row.cand.spec), 1)) : _createCommentVNode("", true),
+                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(marks(row.cand), (mark) => {
+                      return _openBlock(), _createElementBlock("span", {
+                        key: mark.text,
+                        class: _normalizeClass(["avh-tag", mark.cls])
+                      }, _toDisplayString(mark.text), 3);
+                    }), 128))
+                  ]),
+                  !isPass(row.cand) ? (_openBlock(), _createElementBlock("div", _hoisted_17, _toDisplayString(rejection(row.cand)), 1)) : _createCommentVNode("", true),
+                  _createElementVNode("div", _hoisted_18, [
+                    _createElementVNode("details", null, [
+                      _cache[4] || (_cache[4] = _createElementVNode("summary", null, "规则依据", -1)),
+                      _createElementVNode("div", null, "匹配分 " + _toDisplayString(scoreText(row.cand)) + " · " + _toDisplayString(row.cand.breakdown || "暂无明细"), 1),
+                      _createElementVNode("div", null, _toDisplayString(subText(row.cand)), 1),
+                      row.cand.title && row.cand.title !== subText(row.cand) ? (_openBlock(), _createElementBlock("div", _hoisted_19, _toDisplayString(row.cand.title), 1)) : _createCommentVNode("", true),
+                      _createElementVNode("div", null, _toDisplayString(dateText(row.cand)), 1)
+                    ]),
+                    postUrl(row.cand) ? (_openBlock(), _createElementBlock("a", {
+                      key: 0,
+                      href: postUrl(row.cand),
+                      target: "_blank",
+                      rel: "noopener noreferrer"
+                    }, "原帖", 8, _hoisted_20)) : _createCommentVNode("", true),
+                    _createVNode(_component_v_btn, {
+                      variant: isPass(row.cand) ? "flat" : "outlined",
+                      color: isPass(row.cand) ? "primary" : "warning",
+                      loading: !!pending.value[lockKey(row.cand, row.index)],
+                      onClick: _withModifiers(($event) => onDownload(row.cand, row.index), ["stop"])
+                    }, {
+                      default: _withCtx(() => [
+                        _createTextVNode(_toDisplayString(isPass(row.cand) ? "下载此版" : "仍要下载"), 1)
+                      ]),
+                      _: 2
+                    }, 1032, ["variant", "color", "loading", "onClick"])
+                  ])
+                ], 2))
+              ], 64);
+            }), 128))
+          ]),
+          _createElementVNode("table", _hoisted_21, [
+            _cache[9] || (_cache[9] = _createElementVNode("colgroup", null, [
               _createElementVNode("col", { class: "avh-cand__col-site" }),
               _createElementVNode("col", { class: "avh-cand__col-mark" }),
               _createElementVNode("col", { class: "avh-cand__col-spec" }),
@@ -374,7 +485,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               _createElementVNode("col", { class: "avh-cand__col-score" }),
               _createElementVNode("col", { class: "avh-cand__col-act" })
             ], -1)),
-            _cache[7] || (_cache[7] = _createElementVNode("thead", null, [
+            _cache[10] || (_cache[10] = _createElementVNode("thead", null, [
               _createElementVNode("tr", null, [
                 _createElementVNode("th", null, "站点"),
                 _createElementVNode("th", null, "标记"),
@@ -390,7 +501,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 return _openBlock(), _createElementBlock(_Fragment, {
                   key: row.key
                 }, [
-                  row.kind === "btnote" ? (_openBlock(), _createElementBlock("tr", _hoisted_10, _cache[2] || (_cache[2] = [
+                  row.kind === "btnote" ? (_openBlock(), _createElementBlock("tr", _hoisted_22, _cache[5] || (_cache[5] = [
                     _createElementVNode("td", {
                       colspan: "7",
                       class: "avh-cand__hint avh-cand__btnote"
@@ -400,22 +511,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       class: _normalizeClass(rowClass(row.cand))
                     }, [
                       _createElementVNode("td", null, [
-                        row.cand.src === "BT" ? (_openBlock(), _createElementBlock("span", _hoisted_11, "BT")) : _createCommentVNode("", true),
-                        isExternal(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_12, "外部源")) : _createCommentVNode("", true),
+                        row.cand.src === "BT" ? (_openBlock(), _createElementBlock("span", _hoisted_23, "BT")) : _createCommentVNode("", true),
+                        isExternal(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_24, "外部源")) : _createCommentVNode("", true),
                         _createTextVNode(" " + _toDisplayString(row.cand.site || ""), 1)
                       ]),
-                      _createElementVNode("td", _hoisted_13, [
+                      _createElementVNode("td", _hoisted_25, [
                         marks(row.cand).length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 0 }, _renderList(marks(row.cand), (mark) => {
                           return _openBlock(), _createElementBlock("span", {
                             key: mark.text,
                             class: _normalizeClass(["avh-tag", mark.cls])
                           }, _toDisplayString(mark.text), 3);
-                        }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_14, "—"))
+                        }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_26, "—"))
                       ]),
                       _createElementVNode("td", {
                         class: "avh-cand__spec",
                         title: row.cand.spec || ""
-                      }, _toDisplayString(row.cand.spec || ""), 9, _hoisted_15),
+                      }, _toDisplayString(row.cand.spec || ""), 9, _hoisted_27),
                       _createElementVNode("td", null, _toDisplayString(row.cand.size || ""), 1),
                       _createElementVNode("td", null, _toDisplayString(seedersText(row.cand)), 1),
                       _createElementVNode("td", {
@@ -424,8 +535,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         _createElementVNode("span", {
                           class: _normalizeClass(["avh-score", `avh-score--${_unref(scoreLevel)(row.cand.score, isPass(row.cand))}`])
                         }, _toDisplayString(scoreText(row.cand)), 3)
-                      ], 8, _hoisted_16),
-                      _createElementVNode("td", _hoisted_17, [
+                      ], 8, _hoisted_28),
+                      _createElementVNode("td", _hoisted_29, [
                         postUrl(row.cand) ? (_openBlock(), _createElementBlock("a", {
                           key: 0,
                           class: "avh-cand__post",
@@ -433,7 +544,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           target: "_blank",
                           rel: "noopener noreferrer",
                           title: "打开发布页：发布者、简介、截图等"
-                        }, "原帖", 8, _hoisted_18)) : _createCommentVNode("", true),
+                        }, "原帖", 8, _hoisted_30)) : _createCommentVNode("", true),
                         isPass(row.cand) ? (_openBlock(), _createBlock(_component_v_btn, {
                           key: 1,
                           class: "avh-cand__dl",
@@ -442,7 +553,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           loading: !!pending.value[lockKey(row.cand, row.index)],
                           onClick: _withModifiers(($event) => onDownload(row.cand, row.index), ["stop"])
                         }, {
-                          default: _withCtx(() => _cache[3] || (_cache[3] = [
+                          default: _withCtx(() => _cache[6] || (_cache[6] = [
                             _createTextVNode("下载")
                           ])),
                           _: 2
@@ -455,7 +566,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           loading: !!pending.value[lockKey(row.cand, row.index)],
                           onClick: _withModifiers(($event) => onDownload(row.cand, row.index), ["stop"])
                         }, {
-                          default: _withCtx(() => _cache[4] || (_cache[4] = [
+                          default: _withCtx(() => _cache[7] || (_cache[7] = [
                             _createTextVNode("仍要下载")
                           ])),
                           _: 2
@@ -466,22 +577,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       key: 0,
                       class: _normalizeClass(["avh-cand__sub", ...rowClass(row.cand)])
                     }, [
-                      _createElementVNode("td", _hoisted_19, [
-                        _createElementVNode("div", _hoisted_20, [
+                      _createElementVNode("td", _hoisted_31, [
+                        _createElementVNode("div", _hoisted_32, [
                           _createElementVNode("span", {
                             class: "avh-cand__ttl",
                             title: metaTip(row.cand)
-                          }, _toDisplayString(subText(row.cand)), 9, _hoisted_21),
-                          dateText(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_22, _toDisplayString(dateText(row.cand)), 1)) : _createCommentVNode("", true)
+                          }, _toDisplayString(subText(row.cand)), 9, _hoisted_33),
+                          dateText(row.cand) ? (_openBlock(), _createElementBlock("span", _hoisted_34, _toDisplayString(dateText(row.cand)), 1)) : _createCommentVNode("", true)
                         ])
                       ])
                     ], 2)) : _createCommentVNode("", true)
                   ], 64))
                 ], 64);
               }), 128)),
-              !cands.value.length ? (_openBlock(), _createElementBlock("tr", _hoisted_23, [
-                _createElementVNode("td", _hoisted_24, [
-                  _cache[5] || (_cache[5] = _createElementVNode("span", null, "没有搜到任何候选", -1)),
+              !cands.value.length ? (_openBlock(), _createElementBlock("tr", _hoisted_35, [
+                _createElementVNode("td", _hoisted_36, [
+                  _cache[8] || (_cache[8] = _createElementVNode("span", null, "没有搜到任何候选", -1)),
                   _ctx.subscribeState !== "hidden" ? (_openBlock(), _createBlock(_component_v_btn, {
                     key: 0,
                     class: "avh-cand__subscribe avh-cand__subscribe--empty",
@@ -502,12 +613,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ])) : _createCommentVNode("", true)
             ])
           ])
-        ])
+        ], 2))
       ]);
     };
   }
 });
 
-const CandTable = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-b56f2cee"]]);
+const CandTable = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-70e90a37"]]);
 
 export { CandTable as C };

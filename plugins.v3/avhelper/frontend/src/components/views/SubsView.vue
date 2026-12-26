@@ -119,13 +119,13 @@ function subRule(sub: Subscription): RuleValue {
 
 /** 老实现 `s.last || s.created || ''` → `shortTime`；全空时 `shortTime('')` 自己给 `—`。 */
 function lastText(sub: Subscription): string {
-  const raw = String(sub.last || sub.created || '')
+  const raw = String(sub.last || '')
   return raw ? shortTime(raw) : '—'
 }
 
 /** 命中次数：老实现 `(s.hits || 0)`（0 也照画，不省略）。 */
 function hitsText(sub: Subscription): number {
-  return Number(sub.hits) || 0
+  return Number(sub.result?.matches) || 0
 }
 
 /** 类型图标：老实现 `s.type === 'actor' ? '👤' : '🎞'`（**只有 `actor` 算演员**）。 */
@@ -296,6 +296,10 @@ function goRuleSettings(): void {
     </div>
 
     <!-- 规则只读回显：老实现这里是「默认规则」编辑弹窗，现在唯一归属是设置台「下载规则」栏。 -->
+    <v-alert v-if="store.checkSummary.value?.text" variant="tonal" density="compact" class="mb-3" role="status">
+      <b>最近一轮 · {{ store.checkSummary.value.at }}</b>
+      <div>{{ store.checkSummary.value.text }}</div>
+    </v-alert>
     <div class="avh-subs__rulecard">
       <div class="avh-subs__rulehd">
         <div class="avh-subs__ruletitle">默认规则（手动搜索与新建订阅的基准）</div>
@@ -345,7 +349,12 @@ function goRuleSettings(): void {
             >{{ sub.name }}</div>
             <div class="avh-subs__hint avh-sub__rule">{{ ruleSummary(subRule(sub)) }}</div>
             <div class="avh-subs__hint avh-sub__stat">
-              命中 {{ hitsText(sub) }} 次 · 上次检查 {{ lastText(sub) }}
+              <template v-if="sub.result?.status">
+                <b :class="{ 'text-warning': sub.result.status !== 'completed' }">{{ sub.result.detail }}</b>
+                · 检查 {{ sub.result.checks }} 次 · 命中 {{ hitsText(sub) }} 次
+              </template>
+              <template v-else-if="sub.hits">旧版累计 {{ sub.hits }} 次（含未命中）</template>
+              {{ sub.last ? ' 上次检查 ' + lastText(sub) : ' 尚未检查' }}
             </div>
           </div>
           <div class="avh-sub__right">

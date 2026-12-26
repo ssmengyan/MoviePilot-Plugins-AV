@@ -1092,6 +1092,7 @@ class Store:
             "SELECT id, type, name, rule, hits, last_check, created_at FROM sub ORDER BY id",
             fetch=True,
         ) or []
+        stats = self.kv_get("sub_results_v2", {}) or {}
         out = []
         for r in rows:
             try:
@@ -1101,6 +1102,7 @@ class Store:
             out.append({
                 "id": r[0], "type": r[1], "name": r[2], "rule": rule,
                 "hits": int(r[4] or 0), "last": r[5] or "", "created": r[6] or "",
+                "result": stats.get(str(r[0]), {}),
             })
         return out
 
@@ -1142,8 +1144,13 @@ class Store:
         """返回最近的任务（含候选与打分）。"""
         rows = self._exec(
             "SELECT id, number, actor, cands, reason, state, thumb, auto, created_at, rule, source, pending "
-            "FROM task ORDER BY created_at DESC LIMIT ?", (limit,), fetch=True,
+            "FROM task ORDER BY (state='await') DESC, COALESCE(NULLIF(updated_at, ''), created_at) DESC, rowid DESC LIMIT ?",
+            (limit,), fetch=True,
         ) or []
+        return self._decode_tasks(rows)
+
+    @staticmethod
+    def _decode_tasks(rows):
         out = []
         for r in rows:
             try:
@@ -1164,10 +1171,11 @@ class Store:
 
     def task_get(self, tid: str) -> Optional[Dict[str, Any]]:
         """按 id 取单个任务。"""
-        for t in self.task_list(limit=200):
-            if t["id"] == tid:
-                return t
-        return None
+        rows = self._exec(
+            "SELECT id, number, actor, cands, reason, state, thumb, auto, created_at, rule, source, pending "
+            "FROM task WHERE id=?", (tid,), fetch=True,
+        )
+        return self._decode_tasks(rows)[0] if rows else None
 
     def task_add(self, task: Dict[str, Any]) -> None:
         """写入一条搜索任务（含生成它的订阅规则与任务来源，供后续下载沿用）。

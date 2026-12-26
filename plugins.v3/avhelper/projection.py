@@ -801,10 +801,13 @@ def downloads_payload(plugin: Any) -> Dict[str, Any]:
             "counts": {"total": 0, "inLibrary": 0, "missing": 0},
         }
     try:
-        library = plugin.emby().index() or {}
+        media = plugin.emby()
+        library = media.index() or {}
+        valid = not getattr(media, "index_stale", False) and getattr(media, "ready", lambda: True)()
+        checked = getattr(media, "index_updated_at", "")
     except Exception as error:
-        logger.error(f"AVHelper 读取 Emby 索引失败（台账库状态一律算不在库）：{error}")
-        library = {}
+        logger.error(f"AVHelper 读取媒体库索引失败：{error}")
+        library, valid, checked = {}, False, ""
     try:
         views = plugin.film_views(
             [str(r.get("number") or r.get("key") or "") for r in rows if isinstance(r, dict)]
@@ -837,6 +840,8 @@ def downloads_payload(plugin: Any) -> Dict[str, Any]:
                 "completedAt": str(row.get("completed_at") or ""),
                 "path": str(row.get("path") or ""),
                 "lib": library.get(key),
+                "libraryUnknown": not valid,
+                "libraryCheckedAt": checked,
                 "failed_reason": str(row.get("failed_reason") or ""),
             }
             extra = film_extra(
@@ -857,7 +862,9 @@ def downloads_payload(plugin: Any) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "success": True,
         "items": items,
-        "counts": {"total": len(items), "inLibrary": in_library, "missing": len(items) - in_library},
+        "libraryValid": valid, "libraryCheckedAt": checked,
+        "counts": {"total": len(items), "inLibrary": in_library if valid else 0,
+                   "missing": len(items) - in_library if valid else 0},
     }
     try:
         state = plugin.engine.downloader_state() or {}

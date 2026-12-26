@@ -228,10 +228,11 @@ const counts = computed<Required<DownloadCounts>>(() => {
  * `withinGrace()`，带边界单测）：后端给的是 ISO-8601（`2026-12-07T14:00:00`），
  * 老实现把 `-` 换成 `/` 再 `Date.parse` → `NaN`，48 小时内刚下完的片会被误判成「可能已删除」（FND-017）。
  */
-type LibTier = 'in' | 'pending' | 'gone'
+type LibTier = 'unknown' | 'in' | 'pending' | 'gone'
 
 /** 一条记录的入库档位。 */
 function libTier(item: DownloadRecord): LibTier {
+  if (item.libraryUnknown) return 'unknown'
   if (inLibrary(item)) return 'in'
   return withinGrace(item.completedAt || item.createdAt) ? 'pending' : 'gone'
 }
@@ -239,6 +240,7 @@ function libTier(item: DownloadRecord): LibTier {
 /** 库状态文案（三档）。 */
 function libraryText(item: DownloadRecord): string {
   const tier = libTier(item)
+  if (tier === 'unknown') return item.lib ? '上次在库 · 待核实' : '库状态待核实'
   if (tier === 'in') return '在库'
   return tier === 'pending' ? '待入库' : '不在库（可能已删除）'
 }
@@ -251,6 +253,7 @@ function libColor(item: DownloadRecord): string | undefined {
 
 function libHint(item: DownloadRecord): string {
   const tier = libTier(item)
+  if (tier === 'unknown') return item.libraryCheckedAt ? '上次成功核对 ' + item.libraryCheckedAt : '媒体库未连接或暂不可用'
   if (tier === 'in') return String(item.lib?.path || '')
   if (tier === 'pending') {
     return '刚下载完成，等待 Emby / MetaTube 扫描入库（超过 48 小时未入库将归为不在库）'
@@ -260,7 +263,7 @@ function libHint(item: DownloadRecord): string {
 
 /** 三档各自的条数（全量口径：过滤只改下面的行数）。 */
 const tiers = computed(() => {
-  const out = { in: 0, pending: 0, gone: 0 }
+  const out = { in: 0, pending: 0, gone: 0, unknown: 0 }
   for (const item of items.value) out[libTier(item)] += 1
   return out
 })
@@ -289,6 +292,7 @@ function actorText(item: DownloadRecord): string {
  * 落定顺序是硬约束：解包失败时连这一行都不执行，旧表原样留在界面上。
  */
 function applyDownloads(parsed: ReturnType<typeof parseDownloadList>): void {
+  if (parsed.items.some(i => i.libraryUnknown)) onlyMissing.value = false
   items.value = parsed.items
   serverCounts.value = parsed.counts
   loaded.value = true
@@ -322,7 +326,7 @@ async function load(notify = false): Promise<void> {
     if (!client || typeof client.get !== 'function') throw new Error('宿主 api 不可用')
     // 统一信封解包（FND-004）：`success:false` 在这里抛，`applyDownloads` 与快照都**不会**被执行
     // —— 业务失败不清表、不写空缓存，只弹一条 warning。
-    await runListRequest(() => client.get(ENDPOINT), {
+    await runListRequest(() => client.get(ENDPOINT, notify ? { params: { fresh: 1 } } : undefined), {
       parse: parseDownloadList,
       apply: applyDownloads,
       cache: downloadsCache,
@@ -805,6 +809,7 @@ onMounted(() => {
         -->
         <v-switch
           v-model="onlyMissing"
+          :disabled="!!tiers.unknown"
           class="avh-history__switch"
           color="primary"
           density="compact"
@@ -849,6 +854,11 @@ onMounted(() => {
     </div>
 
     <template v-if="scope === 'downloads'">
+    <v-alert v-if="tiers.unknown" density="compact" type="warning" variant="tonal" class="mb-2">
+      库状态待核实 {{ tiers.unknown }} 条，未计入缺失。
+      {{ items[0]?.libraryCheckedAt ? '上次成功核对 ' + items[0].libraryCheckedAt : '请检查媒体库连接。' }}
+      <v-btn variant="text" size="small" :loading="loading" @click="refreshDownloads">重新核对</v-btn>
+    </v-alert>
     <!-- 库状态与规模：在库绿、待入库黄、不在库灰；过滤只改下面表格里的**行数**，计数仍按全量 -->
     <div v-if="!error && (loaded || items.length)" class="avh-history__stats">
       <v-chip

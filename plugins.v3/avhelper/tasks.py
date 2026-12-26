@@ -1050,6 +1050,9 @@ class TaskEngine:
         task = self.store.task_get(tid)
         if not task:
             return {"ok": False, "message": "任务不存在或已被清理", "notice": None}
+        if (self.store.kv_get("unverified_tasks", {}) or {}).get(tid):
+            return {"ok": False, "receipt": "unknown", "notice": None,
+                    "message": "原请求尚未核实，请先核对下载器，勿重复提交"}
         # ★ 原子认领：判断落在同一条 SQL 里（`UPDATE … WHERE state IN (…)`），并发只有一次能赢。
         if not self.store.task_set_state(tid, DOWNLOAD_CLAIMING,
                                          only_from=DOWNLOAD_CLAIM_STATES):
@@ -1125,6 +1128,9 @@ class TaskEngine:
                 return {"ok": False, "notice": None, "message": "该资源已受理，等待写入队列"}
             self._submitting.add(key)
         try:
+            if key in (self.store.kv_get("unverified_tasks", {}) or {}).values():
+                return {"ok": False, "receipt": "unknown", "notice": None,
+                        "message": "此资源上次提交结果未知，请先核对下载器及原任务"}
             for row in self.store.kv_get(QUEUE_KEY, []) or []:
                 if not isinstance(row, dict) or _is_gray(row):
                     continue
@@ -1133,6 +1139,8 @@ class TaskEngine:
             wash = {} if magnet else self._prepare_wash(number, wash_mode)
             pushed = self._resolve_and_download(cand, rule, delivery=delivery)
             if not pushed.get("ok"):
+                if pushed.get("receipt") == "unknown" and tid:
+                    self.store.kv_update("unverified_tasks", lambda prev: {**(prev or {}), tid: key})
                 return pushed
 
             # 下载器已返回 Hash。后续故障只影响本地记录，不能恢复为待下单。
@@ -1150,11 +1158,12 @@ class TaskEngine:
                     thumb=str(context.get("thumb") or ""), rule=rule,
                     torrent_hash=pushed["hash"], downloader_name=pushed["downloader"],
                     message=pushed["message"], wash=wash, image_base=image_base,
-                    delivery=delivery, resource_key=key, notify=not magnet,
+                    delivery=delivery, resource_key=key, notify=not magnet, task_id=tid,
                 )
             except Exception as error:
                 logger.error(f"AVHelper 下载已受理，记录异常（{number}）：{error}")
-                return {**pushed, "number": number, "message": "下载器已受理，记录异常，请核对下载器"}
+                return {**pushed, "number": number, "receipt": "syncing",
+                        "message": "下载器已受理，记录异常，请核对下载器"}
         finally:
             with self._submit_lock:
                 self._submitting.discard(key)
@@ -1241,11 +1250,13 @@ class TaskEngine:
                 downloader=downloader_arg,
             )
         except (TimeoutError, ConnectionError):
-            return {"ok": False, "message": "未收到下载器回执，请先核对下载器，避免重复提交",
+            return {"ok": False, "receipt": "unknown",
+                    "message": "未收到下载器回执，请先核对下载器，避免重复提交",
                     "notice": None}
         except Exception as error:
             logger.error(f"AVHelper 提交下载失败：{error}")
-            return {"ok": False, "message": f"提交下载失败：{str(error)[:160]}", "notice": None}
+            return {"ok": False, "receipt": "unknown", "message": "回执异常，请先核对下载器，避免重复提交",
+                    "notice": None}
         if not result:
             return {"ok": False, "message": "下载器没有接受该任务，请检查下载器配置", "notice": None}
 
@@ -1257,7 +1268,9 @@ class TaskEngine:
         torrent_hash = parts[1].strip() if len(parts) > 1 and isinstance(parts[1], str) else ""
         message = parts[3] if len(parts) > 3 else None
         if not torrent_hash:
-            return {"ok": False, "message": f"下载器未返回种子 Hash：{message or '未知原因'}",
+            if message and any(word in str(message).lower() for word in ("拒绝", "没接", "未接受", "已存在", "rejected")):
+                return {"ok": False, "receipt": "rejected", "message": str(message), "notice": None}
+            return {"ok": False, "receipt": "unknown", "message": f"下载器未返回种子 Hash：{message or '请核对下载器'}",
                     "notice": None}
         return {"ok": True, "hash": str(torrent_hash or ""),
                 "downloader": str(downloader_name or ""),
@@ -1312,7 +1325,7 @@ class TaskEngine:
     def _record_download(self, cand: Dict[str, Any], *, number: str, actor: str, thumb: str,
                          rule: Dict[str, Any], torrent_hash: str, downloader_name: str,
                          message: str, wash: Dict[str, Any],
-                         resource_key: str, notify: bool,
+                         resource_key: str, notify: bool, task_id: str = "",
                          image_base: str = "",
                          delivery: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """下载器已接受之后的收尾：写下载队列、写台账、发开始下载通知。
@@ -1330,6 +1343,8 @@ class TaskEngine:
         entry = {
             "id": "q" + uuid.uuid4().hex[:8],
             "resourceKey": resource_key,
+            "taskId": task_id,
+            "cid": str(cand.get("cid") or ""),
             "title": str(cand.get("title") or ""),
             "number": number,
             "thumb": thumb,
@@ -1345,6 +1360,7 @@ class TaskEngine:
             "added": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
         entry.update(wash)
+        receipt = "queued"
         # 队列与「进度刷新」共写：插入必须走原子读改写，别拿旧快照整份覆盖；
         # 上限只裁灰行（`_trim_queue`），活动项一条都不丢（0.9.2 A2）。
         try:
@@ -1353,6 +1369,7 @@ class TaskEngine:
             logger.error(f"AVHelper 暂存下载回执（{number}）：{error}")
             with self._submit_lock:
                 self._pending_entries[resource_key] = entry
+            receipt = "syncing"
             message = "下载器已受理，队列待同步，请勿重复提交"
         # 台账登记（设计文档 §3）：提交成功先记「下载中」，完成时间等队列那一路补。
         # 写台账只是旁路记录，失败绝不影响这次提交的结果（`_ledger_upsert` 自己兜异常）。
@@ -1384,6 +1401,7 @@ class TaskEngine:
         # 带上 number：接口层要靠它给「该番号已下载过」的提示（任务页那条路以前拿不到番号）
         # 带上 site/spec/src：`acquire()` 的成功提示要写清"下的是哪一条"
         return {"ok": True, "message": str(message or "已提交下载"), "notice": notice,
+                "receipt": receipt, "queueId": entry["id"],
                 "hash": torrent_hash, "downloader": downloader_name, "number": number,
                 "site": str(cand.get("site") or ""), "spec": str(cand.get("spec") or ""),
                 "src": str(cand.get("src") or "")}
@@ -1527,7 +1545,11 @@ class TaskEngine:
             task = self.store.task_get(str(task.get("id") or "")) or task
 
         toasts = acquire_feedback(task, verdict, result if downloaded else None)
-        if result is not None and not result.get("ok"):
+        receipt = (result or {}).get("receipt") or ("queued" if downloaded else "rejected" if result else "pending")
+        if receipt in ("unknown", "syncing"):
+            task["receipt"] = receipt
+            toasts = [{"level": "warning", "text": result["message"]}]
+        elif result is not None and not result.get("ok"):
             toasts.append({"level": "warning",
                            "text": f"自动下载失败：{result.get('message') or '请稍后重试'}"})
         logger.info(f"AVHelper 下载该影片 {number}：pt={verdict['pt']} bt={verdict['bt']} "
@@ -1536,6 +1558,8 @@ class TaskEngine:
         return {
             "task": task,
             "outcome": "downloaded" if downloaded else "pending",
+            "receipt": receipt,
+            "queueId": (result or {}).get("queueId", ""),
             "pt": verdict["pt"],
             "bt": verdict["bt"],
             "pending": verdict["pending"],
@@ -1590,6 +1614,10 @@ class TaskEngine:
         """任务列表：缺封面的任务用本地索引 / 详情缓存补上（不发网络请求）。"""
         tasks = self.store.task_list()
         self.plugin.fill_thumbs(tasks)
+        unverified = self.store.kv_get("unverified_tasks", {}) or {}
+        for task in tasks:
+            if task.get("state") == "await" and task["id"] in unverified:
+                task["receipt"] = "unknown"
         return tasks
 
     def cancel_task(self, tid: str) -> Dict[str, Any]:
@@ -1609,6 +1637,8 @@ class TaskEngine:
         #   `only_from=("await",)` 让判断落在同一条 SQL 里，返回 False 就说明有人抢先了。
         if not self.store.task_set_state(tid, "canceled", only_from=("await",)):
             return {"ok": False, "message": "该任务状态刚刚变了（可能已提交下载），请刷新后重试"}
+        if tid in (self.store.kv_get("unverified_tasks", {}) or {}):
+            self.store.kv_update("unverified_tasks", lambda rows: {k: v for k, v in (rows or {}).items() if k != tid})
         logger.info(f"AVHelper 取消待确认任务：{task.get('number')}（{tid}）")
         return {"ok": True, "message": f"已取消 {task.get('number') or ''} 的待确认任务"}
 
@@ -1834,45 +1864,21 @@ class TaskEngine:
         return {"ok": True, "message": f"已取消 {number or tid} 的下载", "detail": detail}
 
     def return_entry(self, tid: str) -> Dict[str, Any]:
-        """「换资源」：把这条下载摘掉，并让它对应的任务回到「任务」页待确认。
-
-        任务从 `pushed` 置回 `await` 时**候选与规则原样保留**（`build_task` 当初就整份落库了），
-        所以用户点一下就能立刻挑别的种子，不必重搜一遍站点（重搜要走限流、还慢）。
-
-        找不到任务（任务表被清理过 / 番号改了写法）时**不重搜**：这条路只回答"换资源"，
-        重搜会让按钮变成几秒钟的等待，而用户完全可以在任务页或详情页自己搜。
-        """
+        """仅按队列记录的任务 ID 恢复候选。无法关联时保留原行，交给用户手动搜索。"""
         entry = self._find_queue_entry(tid)
         if not entry:
             return {"ok": False, "message": "这条下载记录已经不在了"}
         number = str(entry.get("number") or "")
-        key = emby.norm_key(number) if number else ""
-        reopened = ""
-        try:
-            for task in (self.store.task_list(limit=200) or []):
-                if not isinstance(task, dict) or str(task.get("state") or "") != "pushed":
-                    continue
-                same = (str(task.get("id") or "") == str(tid)) or (
-                    key and emby.norm_key(str(task.get("number") or "")) == key)
-                if not same:
-                    continue
-                self.store.task_set_state(str(task.get("id") or ""), "await")
-                reopened = str(task.get("id") or "")
-                break
-        except Exception as error:
-            logger.error(f"AVHelper 换资源时把任务置回待确认失败：{error}")
-        if not self._remove_queue_row(str(tid)):
-            # 行没摘掉也别谎称成功：重新读一次队列再看它在不在
-            if self._find_queue_entry(tid):
-                return {"ok": False, "message": "没能把这条从下载列表移除，请重试"}
-        logger.info(f"AVHelper 换资源：{number or tid}（任务 {reopened or '未找到'}）")
-        if reopened:
-            self.notifier.info("已回到任务列表", f"{number or tid} 可以重新挑一个资源下载")
-            return {"ok": True, "message": f"已把 {number or tid} 放回「任务」页，去那里挑别的资源"}
-        self.notifier.info("已从下载列表移除", f"{number or tid} 已移出下载列表")
-        return {"ok": True,
-                "message": f"{number or tid} 已移出下载列表（没找到对应的待确认任务，"
-                           "可在任务页或详情页重新搜种子）"}
+        task_id = str(entry.get("taskId") or "")
+        task = self.store.task_get(task_id) if task_id else None
+        if (not task or not number or emby.norm_key(task.get("number")) != emby.norm_key(number)
+                or not task.get("cands") or task.get("state") not in ("pushed", "await")):
+            return {"ok": True, "searchNumber": number,
+                    "message": "未找到原任务，保留下载记录。请在站点搜索中确认番号后重新搜索"}
+        if task["state"] == "pushed" and not self.store.task_set_state(task_id, "await", only_from=("pushed",)):
+            return {"ok": False, "message": "任务状态已变化，请刷新后核对"}
+        self.notifier.info("已回到任务列表", f"{number} 可以重新选择资源")
+        return {"ok": True, "taskId": task_id, "message": "已恢复原任务，下载记录保留在列表中"}
 
     def discard_entry(self, tid: str, unsubscribe: bool = True) -> Dict[str, Any]:
         """「不要了」：彻底取消 —— 摘行 + 台账墓碑 + 任务置 `canceled`（+ 可选删订阅 + 写 known）。
@@ -1911,13 +1917,13 @@ class TaskEngine:
     def drop_entry(self, tid: str) -> Dict[str, Any]:
         """只把这一行从下载列表去掉（不动下载器、不动台账、不动订阅）。
 
-        只允许对**已经停在原位的 `canceled` 行**做：`down` 的行要走 `cancel_entry`（先删种子），
+        只允许移除已取消或失败的记录：`down` 的行要走 `cancel_entry`（先删种子），
         否则用户会以为"取消了"，而下载器里那颗种子还在跑。
         """
         entry = self._find_queue_entry(tid)
         if not entry:
             return {"ok": False, "message": "这条下载记录已经不在了"}
-        if _queue_state(entry) != QUEUE_CANCELED_STATE:
+        if not _is_gray(entry):
             return {"ok": False, "message": "这条还在下载中，请先「取消下载」"}
         if not self._remove_queue_row(str(tid)):
             return {"ok": False, "message": "没能把这条从下载列表移除，请重试"}
@@ -2969,26 +2975,60 @@ class TaskEngine:
 
         notices: List[Dict[str, Any]] = []
         auth_aborted = False
+        counts = {"completed": 0, "failed": 0, "skipped": 0, "hits": 0, "total": len(subs)}
+        outcomes = {}
         for sub in subs:
             rule = merge_rule(sub.get("rule"))
-            if sub.get("type") == "number":
-                notices.append(self.notifier.sub_hit_number(sub["name"]))
-                # auto 交给 `build_task()` 按规则自己判（不再在这里算一遍，见它的 `:param auto:`）
-                task = self.build_task(sub["name"], "", rule, source="sub")
-                notices.extend(self._after_task(task, sub, rule))
-            else:
-                if auth_aborted:
-                    continue
-                notices.extend(self._check_actor(sub, rule))
-                expired, _ = self._cli_auth_expired(self.plugin.cli())
-                if expired:
-                    auth_aborted = True
-                    continue
-            self.store.sub_touch(int(sub.get("id") or 0), int(sub.get("hits") or 0) + 1)
+            sid = int(sub["id"])
+            row = {"status": "completed", "detail": "没有新片", "hit": False}
+            try:
+                if sub.get("type") == "number":
+                    task = self.build_task(sub["name"], "", rule, source="sub")
+                    self._check_result(task, row)
+                    if row["hit"]:
+                        notices.append(self.notifier.sub_hit_number(sub["name"]))
+                    notices.extend(self._after_task(task, sub, rule))
+                elif auth_aborted:
+                    row.update(status="skipped", detail="登录失效，已跳过")
+                else:
+                    notices.extend(self._check_actor(sub, rule, row))
+                    auth_aborted = bool(row.pop("authExpired", False))
+            except Exception:
+                logger.exception(f"AVHelper 订阅检查异常（订阅 {sid}）")
+                row.update(status="failed", detail="检查失败，请查看插件日志")
+            counts[row["status"]] += 1
+            counts["hits"] += int(row["hit"])
+            if row["status"] != "skipped":
+                self.store.sub_touch(sid, int(sub.get("hits") or 0) + int(row["hit"]))
+            outcomes[str(sid)] = row
         self.limiter.note_check()
-        return {"limited": False, "notices": notices, "message": f"已检查 {len(subs)} 条订阅"}
+        message = (f"共 {len(subs)} 条 · 完成 {counts['completed']} · 失败 {counts['failed']} · "
+                   f"跳过 {counts['skipped']} · 命中 {counts['hits']}")
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
 
-    def _check_actor(self, sub: Dict[str, Any], rule: Dict[str, Any]) -> List[Dict[str, Any]]:
+        def record(previous):
+            stats = dict(previous or {})
+            for key, row in outcomes.items():
+                before = stats.get(key, {})
+                stats[key] = {**row, "at": stamp, "checks": before.get("checks", 0) + int(row["status"] != "skipped"),
+                              "matches": before.get("matches", 0) + int(row["hit"])}
+            stats["summary"] = {"at": stamp, "text": message, **counts}
+            return stats
+
+        self.store.kv_update("sub_results_v2", record)
+        return {"limited": False, "notices": notices, "message": message, "summary": counts}
+
+    @staticmethod
+    def _check_result(task, row):
+        if task.get("state") == "skipped":
+            if not row["hit"]:
+                row.update(status="skipped", detail=task.get("duplicate") or "重复资源，已跳过")
+        elif any(c.get("pass") for c in task.get("cands") or []):
+            row.update(status="completed", hit=True, detail="有符合规则的候选")
+        elif not row["hit"]:
+            row.update(status="completed", detail="没有合格候选")
+
+    def _check_actor(self, sub: Dict[str, Any], rule: Dict[str, Any], row: Dict[str, Any]) -> List[Dict[str, Any]]:
         """演员订阅：作品史与 known 差集 → 新片搜种。
 
         作品史按发行时间倒序，新片一定在头部：只看最新的一页（50 部）就够，不再拉全量
@@ -3002,6 +3042,7 @@ class TaskEngine:
             data = cli.actor(name, page=page, limit=50) or {}
             expired, detail = self._cli_auth_expired(cli, f"actor:{name}:p{page}:l50")
             if expired:
+                row.update(status="failed", authExpired=True, detail="登录失效，请重新登录")
                 notice = self._notify_auth_expired_once(detail)
                 return [notice] if notice else []
             batch = [m for m in (data.get("movies") or []) if isinstance(m, dict)]
@@ -3009,7 +3050,8 @@ class TaskEngine:
             if any(m.get("number") and m.get("number") not in known for m in batch) or len(batch) < 50:
                 break
         if not movies:
-            return [self.notifier.info("检查完成", f"{name}：没有取到作品史")]
+            row.update(status="failed", detail="未取得作品史")
+            return [self.notifier.info("检查失败", f"{name}：没有取到作品史")]
         known = set(self.store.known_all())
         fresh = [m for m in movies if m.get("number") and m.get("number") not in known]
         if not fresh:
@@ -3021,6 +3063,7 @@ class TaskEngine:
             self.store.known_add(number, name)
             notices.append(self.notifier.sub_new_actor(name, number))
             task = self.build_task(number, name, rule, thumb=thumb, source="sub")
+            self._check_result(task, row)
             notices.extend(self._after_task(task, sub, rule))
         return notices
 

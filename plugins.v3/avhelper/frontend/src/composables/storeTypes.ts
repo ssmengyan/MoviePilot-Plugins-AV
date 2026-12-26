@@ -27,7 +27,7 @@ export interface PluginApi {
  * `partial` = **一半成了**（0.9.1 加）：订阅已建好、但紧跟的那次检查没跑成
  * （限流或请求失败）—— 界面要说「订阅已创建，但这次检查没跑成」，不能报成全成功或全失败。
  */
-export type ActionResultKind = 'ok' | 'limited' | 'busy' | 'partial' | 'error'
+export type ActionResultKind = 'ok' | 'limited' | 'busy' | 'partial' | 'error' | 'unknown'
 
 /** 动作统一返回（界面据此决定 toast 文案与是否重绘）。 */
 export interface ActionResult<T = unknown> {
@@ -70,6 +70,7 @@ export interface FavActor {
 
 /** 订阅（`store.sub_list()`）：`rule` 是这条订阅自己的规则副本。 */
 export interface Subscription {
+  result?: { status?: string; detail?: string; checks?: number; matches?: number; at?: string }
   id?: number | string
   type?: string
   name?: string
@@ -151,6 +152,7 @@ export interface Candidate {
 
 /** 搜种任务（`TaskEngine.build_task` / `store.task_list`）。 */
 export interface SearchTask {
+  receipt?: string
   id?: string
   number?: string
   actor?: string
@@ -182,6 +184,8 @@ export interface SearchTask {
 
 /** 下载队列项（`store.kv_get(QUEUE_KEY)` + 下载器进度回填 + 读侧投影追加的字段）。 */
 export interface QueueItem {
+  taskId?: string
+  cid?: string
   id?: string
   number?: string
   thumb?: string
@@ -235,6 +239,7 @@ export interface QueueItem {
 
 /** `GET plugin/bootstrap` 的返回（已实测可用，S6 的单一数据源）。 */
 export interface BootstrapPayload {
+  checkSummary?: { at?: string; text?: string }
   rev?: string
   unchanged?: boolean
   enabled?: boolean

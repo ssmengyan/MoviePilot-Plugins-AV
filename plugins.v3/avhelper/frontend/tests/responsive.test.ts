@@ -21,8 +21,11 @@ const drawer = source('components/detail/DetailDrawer.vue')
 const actors = source('components/views/ActorsView.vue')
 
 describe('宽表可横向滚动，操作列不再被裁切', () => {
-  it('CandTable 的 table 包在 overflow-x:auto 的容器里，并保底 792px', () => {
-    expect(candTable).toContain('<div class="avh-cand__scroll">')
+  it('CandTable 宽屏使用表格，窄屏切换为可操作的选种卡', () => {
+    expect(candTable).toContain('@container cand (max-width: 791px)')
+    expect(candTable).toContain('.has-choices .avh-cand__table { display: none; }')
+    expect(candTable).toContain('.avh-mobile-list { display: block; }')
+    expect(candTable).toContain('下载此版')
     expect(candTable).toContain('.avh-cand__scroll {')
     expect(candTable).toMatch(/\.avh-cand__scroll \{[^}]*overflow-x: auto/)
     expect(candTable).toMatch(/\.avh-cand__table \{[^}]*min-width: 792px/)

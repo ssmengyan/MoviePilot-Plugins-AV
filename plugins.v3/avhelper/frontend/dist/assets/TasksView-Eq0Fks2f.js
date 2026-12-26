@@ -1,10 +1,10 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { C as CandTable } from './CandTable-A3hPK3zd.js';
+import { C as CandTable } from './CandTable-oThDTOkb.js';
 import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { q as queueMissingThumbs } from './common-C2AaNZCh.js';
 import { p as pushBottomToast } from './bottomToast-C087uttk.js';
 import { h as hostToast } from './usePluginApi-BloxvG9w.js';
-import { n as normKey } from './downloadHistory-Bm1WahWP.js';
+import { n as normKey } from './downloadHistory-CjN2bPbL.js';
 import { s as shouldConfirmDuplicate, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { P as PENDING_TASK_STATE } from './storeTypes-DxHLbw8X.js';
@@ -12,7 +12,7 @@ import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createBlock:_createBlock} = await importShared('vue');
+const {createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,createBlock:_createBlock} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-tasks" };
 const _hoisted_2 = { class: "avh-tasks__toolbar" };
@@ -36,7 +36,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const tables = ref([]);
     const pending = computed(() => {
       const all = Array.isArray(props.store.tasks.value) ? props.store.tasks.value : [];
-      return all.filter((item) => item.state === PENDING_TASK_STATE);
+      const id = props.store.destination.value.id;
+      return all.filter((item) => item.state === PENDING_TASK_STATE).sort((a, b) => Number(b.id === id) - Number(a.id === id));
     });
     function rowKey(task, index) {
       return String(task.id ?? `${task.number || ""}#${index}`);
@@ -79,6 +80,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
     }
     const refreshing = ref(false);
+    async function verifyTask(id) {
+      if (!await props.store.refreshTasks(false)) {
+        pushBottomToast("warning", "下载队列读取失败，请稍后核对");
+        return;
+      }
+      const row = props.store.queue.value.find((q) => q.taskId === id);
+      if (row?.id) props.store.destination.value = { page: "downloads", id: row.id };
+      else pushBottomToast("warning", "尚无对应队列记录，请检查下载器。未重新提交。");
+    }
     async function onDownload(payload) {
       const target = pending.value.find((item) => String(item.id ?? "") === payload.taskId);
       if (target && shouldConfirmDuplicate(target)) {
@@ -98,14 +108,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (res.kind === "busy") return;
       if (!res.ok) {
         clearRow(payload.taskId, payload.cid);
-        pushBottomToast("warning", `${sitePrefix(payload.site)}下载失败：${res.message || "请稍后重试"}`);
+        pushBottomToast("warning", res.kind === "unknown" ? "结果待核实，请先检查下载器" : `${sitePrefix(payload.site)}下载失败：${res.message || "请稍后重试"}`);
         return;
       }
-      pushBottomToast("success", `已提交下载：${sitePrefix(payload.site)}进度见「下载」页`);
+      delete props.store.unverified.value[payload.taskId];
+      pushBottomToast(
+        res.data?.receipt === "syncing" ? "warning" : "success",
+        res.data?.receipt === "syncing" ? res.message : `已提交下载：${sitePrefix(payload.site)}进度见「下载」页`
+      );
       void props.store.refreshTasks(false);
     }
     function onDownloadTimeout(payload) {
-      pushBottomToast("warning", `${sitePrefix(payload.site)}下载提交超时：请刷新任务后重试`);
+      props.store.unverified.value[payload.taskId] = true;
+      pushBottomToast("warning", `${sitePrefix(payload.site)}提交超时，请先核对下载状态`);
     }
     async function onCancel(payload) {
       const num = pending.value.filter((item) => String(item.id ?? "") === payload.taskId)[0]?.number || "";
@@ -115,6 +130,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         t.warning("取消任务失败");
         t.info(res.message || "请稍后重试");
       } else {
+        delete props.store.unverified.value[payload.taskId];
         t.warning("已取消任务");
         t.info(`${num ? num + " · " : ""}已从待确认里移除`);
         void props.store.refreshTasks(false);
@@ -213,10 +229,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(pending.value, (task, index) => {
             return _openBlock(), _createBlock(CandTable, {
               key: rowKey(task, index),
+              class: _normalizeClass({ "avh-located": task.id && task.id === _ctx.store.destination.value.id }),
               ref_for: true,
               ref_key: "tables",
               ref: tables,
               task,
+              uncertain: !!_ctx.store.unverified.value[String(task.id)] || _ctx.store.tasks.value.some((t2) => t2.id === task.id && t2.receipt === "unknown"),
+              onVerify: ($event) => verifyTask(String(task.id)),
               "plugin-id": _ctx.pluginId,
               "subscribe-state": subscribeStateOf(task),
               cancelable: "",
@@ -225,7 +244,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               onCancel,
               onSubscribe,
               onOpenMovie
-            }, null, 8, ["task", "plugin-id", "subscribe-state"]);
+            }, null, 8, ["class", "task", "uncertain", "onVerify", "plugin-id", "subscribe-state"]);
           }), 128))
         ], 64)) : (_openBlock(), _createBlock(EmptyState, {
           key: 1,
@@ -236,6 +255,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const TasksView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f5d9887d"]]);
+const TasksView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2e27043e"]]);
 
 export { TasksView as default };

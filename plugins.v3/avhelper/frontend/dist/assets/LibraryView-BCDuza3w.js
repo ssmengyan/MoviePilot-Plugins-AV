@@ -9,7 +9,7 @@ import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BloxvG9w.js';
-import { n as normKey } from './downloadHistory-Bm1WahWP.js';
+import { n as normKey } from './downloadHistory-CjN2bPbL.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 function matchLibraryItem(item, rawQuery) {

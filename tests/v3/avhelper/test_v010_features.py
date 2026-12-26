@@ -447,6 +447,7 @@ class TestSubcheckAuthAlertMaxOncePerDay:
         assert len(pushed) == 1
         assert "登录已失效" in pushed[0]["title"]
         assert len(res1["notices"]) == 1
+        assert res1["summary"] == {"total": 3, "failed": 1, "skipped": 2, "completed": 0, "hits": 0}
         # 当天第 2 次 check 仍中止剩余演员，但不再重复推送通知
         res2 = engine.check()
         assert len(actor_calls) == 2

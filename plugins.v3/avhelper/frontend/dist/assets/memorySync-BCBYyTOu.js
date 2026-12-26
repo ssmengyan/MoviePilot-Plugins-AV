@@ -2,7 +2,7 @@ import { c as cachedDetail } from './prefetchDetail-DW8O6dPH.js';
 import { r as rankCache } from './discoverCache-DdcRjuBo.js';
 import { s as squareCache } from './ptSquareCache-C6AdOLFA.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
-import { n as normKey } from './downloadHistory-Bm1WahWP.js';
+import { n as normKey } from './downloadHistory-CjN2bPbL.js';
 
 const HISTORY_DOWNLOADS_CACHE_KEY = "history.downloads";
 const HISTORY_MEMORY_CACHE_KEY = "history.memory";

@@ -1283,6 +1283,15 @@ class EmbyLibrary:
         """最近一次刷新失败时，保留旧索引供展示，暂停肯定的升级提示。"""
         return bool(self._failed_at)
 
+    @property
+    def index_updated_at(self) -> str:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self._built_at)) if self._built_at else ""
+
+    def retry_index(self) -> None:
+        """手动核对只重试失败的读取，保留上次完整快照。"""
+        with self._lock:
+            self._failed_at = 0.0
+
     def invalidate(self) -> None:
         """丢掉索引缓存，下一次 `index()` / `lookup()` 重新抓一遍（界面上的「↻ 刷新」用）。
 
