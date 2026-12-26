@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 视图：PT 广场（方案 §4.1）。
+ * PT 广场与站点搜索共用的海报墙。
  *
  * 一句话：把 PT 站点成人区的当页种子按番号聚合成卡片墙，卡片上直接下单，
  * 或点进统一详情抽屉看完长缩略图后再挑具体资源。
@@ -8,7 +8,7 @@
  * | 项 | 口径 |
  * | --- | --- |
  * | 数据 | `GET plugin/pt-square`（站点、分类、标签位、库状态、关键词、页码） |
- * | 筛选栏 | 站点页签、分类页签、四个标签胶囊、库状态页签、关键词输入与「↻ 刷新」；不写说明句 |
+ * | 筛选栏 | 站点、分类、四个资源标签、库状态和关键词 |
  * | 卡片 | 封面 377/538；左上介质徽标、右上状态徽标；底部三行：番号 + 促销标 / 副标题 / 大小与做种 + 下载按钮 |
  * | 下载分流 | 未入库且仅 1 条种子 → 直接提交；2 条及以上、或已在库 → 打开选种弹层 |
  * | 翻页 | 「加载下一页」按同番号并入 `torrents`（`mergeSquareItems`），不产生重复卡片 |
@@ -19,10 +19,9 @@
  * 3. 缺封面的卡片走 `common.queueThumb` 的串行补图队列（每次最多 3 个、补过的不再排队），
  *    不新造并发池，也不阻塞首屏。
  *
- * 筛选状态与页面缓存都在 `composables/ptSquareCache.ts`（模块级）：切到别的栏目再回来，
- * 筛选条件与已加载卡片都还在，不重复请求站点。
+ * 两个入口各自保留关键词与筛选条件，同站同条件的卡片和下载状态共用。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import BackToTop from '../common/BackToTop.vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
@@ -37,13 +36,15 @@ import { duplicateConfirmMessage, seenBadge } from '../../composables/filmMemory
 import { seedFromCard, type OpenMoviePayload } from '../../composables/detailSeed'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import {
+  clearSquareFilters,
   filterKey,
   mergeSquareItems,
+  newSquareFilter,
   ptDownloadState,
   resetPtSubmitted,
   rememberSquare,
   squareCache,
-  squareFilter,
+  squareFilter as browseFilter,
   squareSites,
   compareRefresh,
   submitPtDownload,
@@ -70,6 +71,8 @@ const props = withDefaults(
     api?: PluginApi | null
     /** 宿主 toast（`moviepilot:toast` 注入），拿不到时静默降级。 */
     toast?: unknown
+    /** 站点搜索提供规则范围内的站点。PT 广场省略此项，默认浏览最新发布。 */
+    searchSites?: string[]
   }>(),
   { pluginId: '', api: null },
 )
@@ -79,6 +82,7 @@ const emit = defineEmits<{
   (event: 'openMovie', payload: OpenMoviePayload): void
   /** 提交下载成功：请壳刷新左栏「运行概况」。 */
   (event: 'refreshSide'): void
+  (event: 'searchStarted', keyword: string): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -140,13 +144,22 @@ const TAG_PILLS: Array<{ key: TagKey; label: string }> = [
   { key: 'free', label: '免费/促销' },
 ]
 
-// ---------- 筛选状态（模块级，切换栏目后保持） ----------
+// ---------- 筛选状态 ----------
+
+const searchMode = props.searchSites !== undefined
+const squareFilter = searchMode ? reactive(newSquareFilter()) : browseFilter
+watch(() => props.searchSites, names => {
+  if (!names || names.includes(squareFilter.site)) return
+  squareFilter.site = names[0] || ''
+}, { immediate: true })
+
+const waitingForSearch = computed(() => searchMode && (!squareFilter.keyword || !squareFilter.site))
 
 /** 当前筛选键：页面缓存的键，也是请求参数的唯一来源。 */
 const key = computed(() => filterKey(squareFilter))
 
 /** 当前筛选键对应的缓存条目（`null` = 还没成功读过）。 */
-const entry = computed<PtSquarePage | null>(() => squareCache.get(key.value) || null)
+const entry = computed<PtSquarePage | null>(() => waitingForSearch.value ? null : squareCache.get(key.value) || null)
 
 /** 卡片列表。 */
 const cards = computed<PtSquareCard[]>(() => entry.value?.items || [])
@@ -164,7 +177,12 @@ const sites = computed<PtSquareSite[]>(() => squareSites.value)
 const activeSite = computed(() => squareFilter.site || String(entry.value?.site || ''))
 
 /** 关键词输入框的本地草稿（回车才写入筛选状态）。 */
-const keywordDraft = ref(String(squareFilter.keyword || ''))
+const keywordDraft = ref<string | null>(squareFilter.keyword)
+const draft = computed(() => (keywordDraft.value || '').trim())
+const changed = computed(() => draft.value !== squareFilter.keyword)
+watch(draft, value => {
+  if (searchMode && !value) squareFilter.keyword = ''
+})
 
 /** 首屏 / 刷新在飞。 */
 const busy = ref(false)
@@ -172,9 +190,10 @@ const busy = ref(false)
 const loadingMore = ref(false)
 const more = ref(false)
 const extraCount = computed(() => TAG_PILLS.filter(item => tagOn(item.key)).length + Number(squareFilter.libFilter !== 'all'))
+const foldedCount = computed(() => extraCount.value - Number(searchMode && squareFilter.ai))
+const filtered = computed(() => !!extraCount.value || squareFilter.kind !== 'all')
 function resetFilters() {
-  keywordDraft.value = ''
-  Object.assign(squareFilter, { kind:'all', keyword:'', ai:false, cnsub:false, free:false, res4k:false, libFilter:'all' })
+  clearSquareFilters(squareFilter)
 }
 
 function pickSite(name: string): void {
@@ -201,24 +220,32 @@ function toggleTag(tag: TagKey): void {
 
 /** 回车检索：写入关键词；关键词未变时按一次刷新处理。 */
 function applyKeyword(): void {
-  const next = String(keywordDraft.value || '').trim()
-  if (next === squareFilter.keyword) {
+  if (!draft.value) {
+    clearKeyword()
+    return
+  }
+  if (searchMode && !squareFilter.site) return
+  if (searchMode) emit('searchStarted', draft.value)
+  if (!changed.value) {
     void reload()
     return
   }
-  squareFilter.keyword = next
+  squareFilter.keyword = draft.value
 }
 
-/** 输入法组合态的 Enter 守卫（FND-009）：站内关键词一般是英文，但粘贴/中文备注也会用到。 */
+function searchFor(keyword: string) {
+  keywordDraft.value = keyword
+  applyKeyword()
+}
+
+defineExpose({ searchFor })
+
+/** 输入法选词期间按回车不提交检索。 */
 function onKeywordEnter(event: KeyboardEvent): void {
   enterWithoutComposition(event, applyKeyword)
 }
 
-/**
- * 点搜索框的「清除」图标（`clearable`）：Vuetify 只清 v-model（本地草稿），
- * 已生效的筛选词不会跟着清 —— 以前清除后列表仍是按旧关键词过滤的（FND-016）。
- * 这里把草稿与筛选状态一起清掉，并重新取第一页。
- */
+/** 清空关键词后，站点搜索等待输入，PT 广场恢复最新发布。 */
 function clearKeyword(): void {
   keywordDraft.value = ''
   if (!squareFilter.keyword) return
@@ -254,6 +281,7 @@ function buildParams(page: number, fresh: boolean): Record<string, string | numb
  *   使站点页签的高亮与后续请求保持一致（写入后筛选键变化，缓存条目同步落在新键下）。
  */
 async function fetchPage(page: number, fresh: boolean, append: boolean): Promise<void> {
+  if (waitingForSearch.value) return
   const client = props.api
   if (!client || typeof client.get !== 'function') {
     squareCache.set(key.value, {
@@ -262,24 +290,27 @@ async function fetchPage(page: number, fresh: boolean, append: boolean): Promise
     return
   }
   const token = ++seq
+  const requestedKey = key.value
   if (append) loadingMore.value = true
   else busy.value = true
   try {
     const raw: any = await client.get('plugin/pt-square', { params: buildParams(page, fresh) })
-    if (token !== seq) return
+    if (token !== seq || key.value !== requestedKey) return
     const payload: any = unwrap<any>(raw) || {}
-    if (payload.success === false) {
-      throw new Error(String(payload.message || 'PT 广场读取失败'))
+    if (raw?.success === false || payload.success === false || !Array.isArray(payload.items)) {
+      throw new Error(String(raw?.message || payload.message || '未取得站点结果'))
     }
-    const items: PtSquareCard[] = Array.isArray(payload.items) ? payload.items : []
-    if (Array.isArray(payload.sites)) squareSites.value = payload.sites as PtSquareSite[]
+    const items: PtSquareCard[] = payload.items
+    if (!searchMode && Array.isArray(payload.sites)) squareSites.value = payload.sites as PtSquareSite[]
     const resolved = String(payload.site || '')
-    if (resolved && resolved !== squareFilter.site) squareFilter.site = resolved
+    if (squareFilter.site && resolved !== squareFilter.site) throw new Error('站点已变更，请重新选择')
+    if (resolved && !squareFilter.site) squareFilter.site = resolved
     const targetKey = key.value
     const previous = squareCache.get(targetKey)
     const merged = mergeSquareItems(append ? previous?.items : [], items)
     squareCache.set(targetKey, {
       items: merged,
+      otherKeywords: Array.isArray(payload.otherKeywords) ? payload.otherKeywords : [],
       hiddenCount: Number(payload.hiddenCount || 0) + (append ? previous?.hiddenCount || 0 : 0),
       page: Number(payload.page || page) || page,
       hasMore: !!payload.hasMore,
@@ -289,7 +320,7 @@ async function fetchPage(page: number, fresh: boolean, append: boolean): Promise
     })
     if (fresh) t.success('列表已更新')
   } catch (err) {
-    if (token !== seq) return
+    if (token !== seq || key.value !== requestedKey) return
     const message = errorText(err)
     if (append) {
       pushBottomToast('warning', '加载下一页失败')
@@ -299,16 +330,11 @@ async function fetchPage(page: number, fresh: boolean, append: boolean): Promise
     const previous = squareCache.get(key.value)
     const kept = !!previous?.items.length
     if (fresh || !kept) {
-      pushBottomToast('warning', 'PT 广场读取失败')
+      pushBottomToast('warning', searchMode ? '站点搜索失败' : 'PT 广场读取失败')
       pushBottomToast('info', message)
     }
-    squareCache.set(key.value, {
-      items: previous?.items || [],
-      page: previous?.page || 0,
-      hasMore: previous?.hasMore || false,
-      cachedAt: previous?.cachedAt || '',
-      error: kept ? '' : message,
-      site: previous?.site || '',
+    if (!kept) squareCache.set(key.value, {
+      items: [], page: 0, hasMore: false, cachedAt: '', error: message, site: squareFilter.site,
     })
   } finally {
     if (token === seq) {
@@ -320,13 +346,16 @@ async function fetchPage(page: number, fresh: boolean, append: boolean): Promise
 
 /** 切到某个筛选组合时：有缓存直接画，没有才请求。 */
 function ensure(): void {
-  if (entry.value) return
+  // 切回已有缓存或清空关键词也必须使上一次请求失效。
+  seq++
+  busy.value = loadingMore.value = false
+  if (waitingForSearch.value || (entry.value && !entry.value.error)) return
   void fetchPage(1, false, false)
 }
 
 /** 「↻ 刷新」与错误态重试：跳过后端页面缓存重读第一页。 */
 async function reload(): Promise<void> {
-  if (busy.value) return
+  if (busy.value || loadingMore.value || waitingForSearch.value) return
   resetPtSubmitted()
   await fetchPage(1, true, false)
 }
@@ -490,7 +519,9 @@ async function refreshGroup() {
   const prev = original.torrents || []
   groupBusy.value = true
   try {
-    const raw = await props.api.get('plugin/pt-square', { params: { site, page: 1, keyword:number, fresh:1 } })
+    const raw = await props.api.get('plugin/pt-square', {
+      params: { ...buildParams(1, true), site, keyword: number },
+    })
     if (ticket !== groupRevision || !pickOpen.value || key.value !== filter || page !== entry.value) return
     const response = unwrap<any>(raw)
     if (response?.success === false || response?.site !== site) throw Error('无法核实原站点，请稍后重试')
@@ -548,30 +579,87 @@ function openCard(card: PtSquareCard): void {
   const compact = number.replace(/[-\s]/g, '')
   if (compact && compact !== number) rememberSquare(compact, snapshot)
   // 卡片现成的封面 / 片名 / 演员当种子摘要：详情抽屉首帧就能画出来（阶段五 05）
-  emit('openMovie', { number, id: '', seed: seedFromCard(card) })
+  emit('openMovie', { number, id: '', seed: seedFromCard({ ...card, cover: coverOf(card) }) })
 }
 
 // ---------- 生效点 ----------
 
 /** 筛选组合变化：有缓存立即画，没有才请求。 */
 watch(key, () => ensure(), { immediate: true })
+onBeforeUnmount(() => {
+  seq++
+  groupRevision++
+})
 
-/** 卡片列表变化：给缺封面的番号排一次串行补图（每次最多 3 个，不阻塞首屏）。 */
-watch(cards, list => {
+/** 缺图站点只为可见海报请求详情。复用限量串行队列，翻页或快速换词时不预取整页。 */
+const grid = ref<HTMLElement | null>(null)
+const visibleMissing = new Set<string>()
+function fillVisible() {
+  if (!props.api || !visibleMissing.size) return
+  queueMissingThumbs(props.api, Array.from(visibleMissing, number => ({ number })))
+}
+watch(filledThumbs, fillVisible)
+watch([grid, cards], ([element, list], _, cleanup) => {
   const client = props.api
-  if (!client) return
-  queueMissingThumbs(
-    client,
-    list.map(card => ({ number: numberOf(card), thumb: String(card.cover || card.thumb || '') })),
-  )
-}, { immediate: true })
+  if (!element || !client) return
+  if (typeof IntersectionObserver === 'undefined') {
+    queueMissingThumbs(client, list.map(card => ({ number: numberOf(card), thumb: coverOf(card) })))
+    return
+  }
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const number = entry.target.getAttribute('data-missing')
+      if (!number) continue
+      if (entry.isIntersecting) visibleMissing.add(number)
+      else visibleMissing.delete(number)
+    }
+    fillVisible()
+  })
+  element.querySelectorAll('[data-missing]').forEach(node => observer.observe(node))
+  cleanup(() => {
+    observer.disconnect()
+    visibleMissing.clear()
+  })
+}, { flush: 'post' })
 </script>
 
 <template>
-  <div class="avh-pt">
-    <!-- 紧凑筛选栏：只有控件与计数，不写说明句 -->
-    <div class="avh-pt__toolbar">
-      <div v-if="sites.length" class="avh-tabs">
+  <div class="avh-pt" :class="{ 'avh-pt--search': searchMode }">
+    <div v-if="searchMode" class="avh-pt__query">
+      <v-select
+        v-model="squareFilter.site"
+        class="avh-pt__select"
+        :items="searchSites"
+        :disabled="!searchSites?.length"
+        aria-label="搜索站点"
+        placeholder="未配置站点"
+        density="compact"
+        variant="outlined"
+        hide-details
+      />
+      <v-text-field
+        v-model="keywordDraft"
+        class="avh-pt__q"
+        density="compact"
+        variant="outlined"
+        hide-details
+        single-line
+        clearable
+        autocomplete="off"
+        placeholder="演员名、番号或关键词"
+        aria-label="演员名、番号或关键词"
+        @keydown.enter="onKeywordEnter"
+        @click:clear="clearKeyword"
+      />
+      <v-btn
+        color="primary" variant="flat" :prepend-icon="changed || !draft ? 'mdi-magnify' : 'mdi-refresh'"
+        :loading="busy && !changed" :disabled="!draft || !squareFilter.site || (!changed && loadingMore)"
+        @click="applyKeyword"
+      >{{ changed || !draft ? '搜索' : '刷新' }}</v-btn>
+    </div>
+
+    <div class="avh-pt__toolbar" :class="{ 'avh-pt__toolbar--folded': !more }">
+      <div v-if="!searchMode && sites.length" class="avh-tabs">
         <button
           v-for="site in sites"
           :key="site.name"
@@ -583,7 +671,7 @@ watch(cards, list => {
         >{{ site.name }}</button>
       </div>
 
-      <div class="avh-tabs">
+      <div class="avh-tabs" role="group" aria-label="影片分类">
         <button
           v-for="item in KIND_TABS"
           :key="item.key"
@@ -594,38 +682,38 @@ watch(cards, list => {
         >{{ item.name }}</button>
       </div>
 
-      <v-btn variant="tonal" size="small" :aria-expanded="more" @click="more = !more">
-        {{ more ? '收起筛选' : '更多筛选' }}{{ extraCount ? ' · ' + extraCount : '' }}
+      <v-btn class="avh-pt__expand" variant="tonal" size="small" :aria-expanded="more" @click="more = !more">
+        {{ more ? '收起' : '更多' }}{{ searchMode ? '' : '筛选' }}{{ foldedCount ? ' · ' + foldedCount : '' }}
       </v-btn>
-      <template v-if="more">
-      <div class="avh-pt__pills">
-        <button
-          v-for="item in TAG_PILLS"
-          :key="item.key"
-          type="button"
-          :class="{ 'avh-pt__pill--on': tagOn(item.key) }"
-          :aria-pressed="tagOn(item.key)"
-          @click="toggleTag(item.key)"
-        >{{ item.label }}</button>
-      </div>
+      <template v-if="searchMode || more">
+        <div class="avh-pt__pills">
+          <button
+            v-for="item in TAG_PILLS"
+            :key="item.key"
+            type="button"
+            :class="{ 'avh-pt__pill--on': tagOn(item.key), 'avh-pt__ai': item.key === 'ai' }"
+            :aria-pressed="tagOn(item.key)"
+            @click="toggleTag(item.key)"
+          >{{ item.label }}</button>
+        </div>
 
-      <div class="avh-tabs">
-        <button
-          v-for="item in LIB_TABS"
-          :key="item.key"
-          type="button"
-          :class="{ 'avh-tabs__on': item.key === squareFilter.libFilter }"
-          :aria-pressed="item.key === squareFilter.libFilter"
-          @click="pickLibFilter(item.key)"
-        >{{ item.name }}</button>
-      </div>
-
+        <div class="avh-tabs avh-pt__library" role="group" aria-label="入库状态">
+          <button
+            v-for="item in LIB_TABS"
+            :key="item.key"
+            type="button"
+            :class="{ 'avh-tabs__on': item.key === squareFilter.libFilter }"
+            :aria-pressed="item.key === squareFilter.libFilter"
+            @click="pickLibFilter(item.key)"
+          >{{ item.name }}</button>
+        </div>
       </template>
-      <button v-if="extraCount || squareFilter.keyword || squareFilter.kind !== 'all'" class="text-primary text-caption"
+      <button v-if="filtered" class="avh-pt__reset text-primary text-caption"
         type="button" @click="resetFilters">清除筛选</button>
-      <div class="avh-pt__spacer" />
+      <div v-if="!searchMode" class="avh-pt__spacer" />
 
       <v-text-field
+        v-if="!searchMode"
         v-model="keywordDraft"
         class="avh-pt__q"
         density="compact"
@@ -635,20 +723,40 @@ watch(cards, list => {
         clearable
         autocomplete="off"
         prepend-inner-icon="mdi-magnify"
-        placeholder="关键词"
-        aria-label="按站内关键词检索"
+        placeholder="演员名、番号或关键词"
+        aria-label="按演员名、番号或关键词检索"
         @keydown.enter="onKeywordEnter"
         @click:clear="clearKeyword"
       />
 
-      <span v-if="cards.length" class="avh-pt__hint">{{ cards.length }} 部<span v-if="entry?.hiddenCount"> · 已隐藏 {{ entry.hiddenCount }}</span></span>
-
-      <v-btn variant="outlined" size="small" :loading="busy" @click="reload">↻ 刷新</v-btn>
+      <span v-if="!searchMode && !squareFilter.keyword && cards.length" class="avh-pt__hint">
+        {{ cards.length }} 部<span v-if="entry?.hiddenCount"> · 已隐藏 {{ entry.hiddenCount }} 部</span>
+      </span>
+      <v-btn v-if="!searchMode" variant="outlined" size="small" :loading="busy && !changed"
+        @click="changed ? applyKeyword() : reload()">{{ changed ? '搜索' : '↻ 刷新' }}</v-btn>
     </div>
 
+    <div v-if="!waitingForSearch && squareFilter.keyword" class="avh-pt__summary" aria-live="polite">
+      <span class="avh-pt__term" :title="squareFilter.keyword">「{{ squareFilter.keyword }}」</span>
+      <span v-if="busy && !entry">正在搜索…</span>
+      <span v-else-if="entry && !error">{{ cards.length }} 部<span v-if="entry.hiddenCount"> · 已隐藏 {{ entry.hiddenCount }} 部</span></span>
+      <button v-if="searchMode && filtered && !more && cards.length" type="button"
+        class="avh-pt__mobile-reset text-primary" @click="resetFilters">清除筛选</button>
+      <div v-if="entry?.otherKeywords?.length" class="avh-pt__names">
+        <span>换名搜索</span>
+        <button v-for="name in entry.otherKeywords" :key="name" type="button"
+          class="text-primary" @click="searchFor(name)">{{ name }}</button>
+      </div>
+    </div>
+
+    <EmptyState
+      v-if="waitingForSearch"
+      :text="squareFilter.site ? '输入演员名、番号或关键词搜索站点' : '没有可用的搜索站点'"
+      :hint="squareFilter.site ? '同一番号的多个版本会合并在一张海报中' : '请在「改范围」中检查站点设置'"
+    />
     <ErrorState
-      v-if="error"
-      :message="`PT 广场读取失败：${error}`"
+      v-else-if="error"
+      :message="error"
       :retrying="busy"
       @retry="reload"
     />
@@ -656,12 +764,15 @@ watch(cards, list => {
     <PosterGridSkeleton v-else-if="!entry" :count="12" />
 
     <div v-else-if="!cards.length" class="text-center">
-      <EmptyState text="当前筛选下暂无资源" :hint="entry.hiddenCount ? '已隐藏 ' + entry.hiddenCount + ' 部' : '试试其他站点或分类'" />
-      <v-btn color="primary" variant="tonal" @click="resetFilters">清除筛选</v-btn>
+      <EmptyState
+        :text="hasMore ? '当前页没有符合条件的影片' : filtered ? '当前筛选下暂无资源' : '未找到可识别番号的影片'"
+        :hint="hasMore ? '可继续查看下一页' : squareFilter.keyword ? '尝试其他姓名写法、关键词或站点' : '试试其他站点或分类'"
+      />
+      <v-btn v-if="filtered" color="primary" variant="tonal" @click="resetFilters">重置筛选条件</v-btn>
     </div>
 
     <template v-else>
-      <div class="avh-pt__grid">
+      <div ref="grid" class="avh-pt__grid">
         <div
           v-for="card in cards"
           :key="numberOf(card)"
@@ -674,7 +785,7 @@ watch(cards, list => {
           @keydown.enter.self.prevent="openCard(card)"
           @keydown.space.self.prevent="openCard(card)"
         >
-          <div class="avh-pt__cover">
+          <div class="avh-pt__cover" :data-missing="card.cover || card.thumb ? undefined : numberOf(card)">
             <Thumb variant="thumb" :src="coverOf(card)" :alt="numberOf(card)" :plugin-id="pluginId" />
             <div class="avh-pt__badges">
               <div class="avh-pt__badge-group">
@@ -734,20 +845,20 @@ watch(cards, list => {
           </div>
         </div>
       </div>
-
-      <!-- 翻页：新页同番号的种子并入已有卡片，不产生第二张同番号卡片 -->
-      <div class="avh-pt__more">
-        <v-btn
-          v-if="hasMore"
-          variant="outlined"
-          size="small"
-          :loading="loadingMore"
-          :disabled="loadingMore"
-          @click="loadMore"
-        >加载下一页</v-btn>
-        <span v-else class="avh-pt__hint">已全部加载（{{ cards.length }} 部）</span>
-      </div>
     </template>
+
+    <!-- 本页可能全被标签或库状态排除，仍需提供下一页。 -->
+    <div v-if="!error && (hasMore || cards.length)" class="avh-pt__more">
+      <v-btn
+        v-if="hasMore"
+        variant="outlined"
+        size="small"
+        :loading="loadingMore"
+        :disabled="busy || loadingMore"
+        @click="loadMore"
+      >加载下一页</v-btn>
+      <span v-else class="avh-pt__hint">已全部加载（{{ cards.length }} 部）</span>
+    </div>
 
     <!-- 选种与洗版弹层（情况 B） -->
     <PtPickDialog
@@ -796,6 +907,113 @@ watch(cards, list => {
   font-variant-numeric: tabular-nums;
 }
 
+.avh-pt__query {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(116px, 170px) minmax(0, 1fr) auto;
+  gap: 10px;
+  max-width: 800px;
+  margin-bottom: 14px;
+}
+
+.avh-pt__query .avh-pt__q,
+.avh-pt__select {
+  min-width: 0;
+}
+
+.avh-pt__select :deep(.v-field) {
+  border-radius: var(--avh-radius-md);
+}
+
+.avh-pt__summary {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--avh-muted);
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.avh-pt__term {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.avh-pt__summary button {
+  min-height: 28px;
+  font-weight: 600;
+}
+
+.avh-pt__names {
+  display: flex;
+  align-items: center;
+  gap: 0 10px;
+  flex-wrap: wrap;
+}
+
+.avh-pt--search .avh-pt__expand,
+.avh-pt__mobile-reset {
+  display: none;
+}
+
+@media (max-width: 650px) {
+  .avh-pt__query {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .avh-pt__select {
+    grid-column: 1 / -1;
+  }
+  .avh-pt__query .v-btn {
+    padding-inline: 12px;
+  }
+
+  .avh-pt--search .avh-pt__toolbar,
+  .avh-pt__query {
+    margin-bottom: 8px;
+  }
+
+  .avh-pt--search .avh-pt__expand,
+  .avh-pt__mobile-reset {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .avh-pt--search .avh-pt__expand {
+    min-width: 46px;
+    padding-inline: 6px;
+    color: var(--avh-accent);
+    letter-spacing: normal;
+  }
+
+  .avh-pt--search .avh-pt__toolbar--folded .avh-pt__pills {
+    display: contents;
+  }
+
+  .avh-pt--search .avh-pt__toolbar--folded .avh-pt__ai {
+    order: 1;
+  }
+
+  .avh-pt--search .avh-pt__toolbar--folded .avh-pt__expand {
+    order: 2;
+  }
+
+  .avh-pt--search .avh-pt__toolbar--folded :is(.avh-pt__library, .avh-pt__reset, .avh-pt__pills button:not(.avh-pt__ai)) {
+    display: none;
+  }
+
+  .avh-pt__summary {
+    gap: 0 8px;
+    margin-bottom: 8px;
+  }
+}
+
 /* 标签多选胶囊：未点亮是描边，点亮走主色 */
 .avh-pt__pills {
   display: flex;
@@ -828,7 +1046,7 @@ watch(cards, list => {
 }
 
 .avh-pt__q {
-  flex: 0 1 180px;
+  flex: 0 1 228px;
   min-width: 120px;
 }
 

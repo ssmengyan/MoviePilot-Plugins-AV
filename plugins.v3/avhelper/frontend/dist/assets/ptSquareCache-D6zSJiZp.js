@@ -3,16 +3,26 @@ import { u as unwrap } from './usePluginApi-BloxvG9w.js';
 import { u as unscopedKey, s as scopedKey, a as setBounded, C as CACHE_LIMITS, r as registerCache } from './cacheScope-Clc5Ia5R.js';
 
 const {reactive,ref} = await importShared('vue');
-const squareFilter = reactive({
-  site: "",
-  kind: "all",
-  ai: false,
-  cnsub: false,
-  res4k: false,
-  free: false,
-  libFilter: "all",
-  keyword: ""
-});
+function newSquareFilter() {
+  return {
+    site: "",
+    kind: "all",
+    ai: false,
+    cnsub: false,
+    res4k: false,
+    free: false,
+    libFilter: "all",
+    keyword: ""
+  };
+}
+const squareFilter = reactive(newSquareFilter());
+function posterSites(available, allowed, preferred) {
+  const scope = available.filter((name) => name && (!allowed.length || allowed.includes(name)));
+  return [.../* @__PURE__ */ new Set([...preferred.filter((name) => scope.includes(name)), ...scope])];
+}
+function clearSquareFilters(state) {
+  Object.assign(state, newSquareFilter(), { site: state.site, keyword: state.keyword });
+}
 const pageStore = reactive(/* @__PURE__ */ new Map());
 const squareCache = {
   get(key) {
@@ -249,4 +259,4 @@ async function submitPtDownload(api, token, washMode = "", delivery = null) {
   }
 }
 
-export { squareSites as a, squareFilter as b, compareRefresh as c, rememberSquare as d, submitPtDownload as e, filterKey as f, comparisonLabel as g, squareOf as h, mergeSquareItems as m, ptDownloadState as p, resetPtSubmitted as r, squareCache as s, torrent4k as t };
+export { squareFilter as a, squareSites as b, ptDownloadState as c, clearSquareFilters as d, compareRefresh as e, filterKey as f, rememberSquare as g, submitPtDownload as h, comparisonLabel as i, squareOf as j, mergeSquareItems as m, newSquareFilter as n, posterSites as p, resetPtSubmitted as r, squareCache as s, torrent4k as t };

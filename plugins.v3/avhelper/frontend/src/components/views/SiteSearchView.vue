@@ -1,25 +1,12 @@
 <script setup lang="ts">
 /**
- * 视图：站点搜索（S6 第一个原生化视图）。
- *
- * 对照老实现 `ui/views/sitesearch.js`（`renderSiteSearch` / `doSiteSearch` / `sitePickList`），
- * 逐条对齐的是**行为与文案**，DOM 换成 Vuetify 组件：
- *
- * | 老实现 | 这里 |
- * | --- | --- |
- * | `#ssInput` + Enter → `doSiteSearch()` | 同一个 `v-text-field`，`@keydown.enter` |
- * | `#ssBtn`「搜索站点」/ 搜索中禁用 + 文案「搜索中…」 | 同一个按钮，`:loading` + 文案切换由 `searching` 驱动 |
- * | `#ssPref`「只搜馒头 + 肉丝」、`#ssAll`「全选站点」、站点 chips 点击切换 | **不做**（用户明确反感把站点平铺成可点 chips）；范围改成只读回显一行 + 「改范围」跳设置台 |
- * | 范围默认 `S.sitePick`（缺省 `['馒头','Rousi']` ∩ 站点） | 默认 `store.rule.sites`，**空 = 全部站点**（与设置台「搜索站点」栏同一语义） |
- * | 空态 `输入番号或关键词后点「搜索站点」` | `EmptyState`，文案逐字一致 |
- * | 结果 `candTable(task, 0)` + `bindDownloadButtons` | `common/CandTable.vue` + `@download` → `store.startDownload` + 行内 loading |
- * | `queueThumb(task.number)` 补封面 | `common.queueThumb(api, task.number)`（同一套串行补图） |
- * | `renderPills()` + `loadTasks(false)` | `store.refreshTasks()`（角标与任务表由 store 统一持有） |
- * | 无错误态（只有 toast） | 加 `ErrorState`：正文「站点搜索失败：{原因}」，`reason` 照老实现显示 |
- *
- * 刻意**不做**：5 秒轮询（老站点搜索页也没有）。
+ * 站点搜索默认按番号聚合单站检索结果。单片选种使用任务接口，沿用多站规则和候选表。
+ * 两个视图各自保留搜索状态。从影片详情跳转时只触发单片选种。
  */
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import PtSquareView from './PtSquareView.vue'
+import { posterSites } from '../../composables/ptSquareCache'
+import type { OpenMoviePayload } from '../../composables/detailSeed'
 import CandTable from '../common/CandTable.vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
@@ -66,7 +53,7 @@ const emit = defineEmits<{
   /** 搜索完成 / 范围栏被点：请壳刷新右栏「运行概况」。 */
   (event: 'refreshSide'): void
   /** 候选表里点小封面或番号：把载荷原样上抛给壳（详情抽屉由壳统一打开）。 */
-  (event: 'openMovie', payload: { number: string; id: string }): void
+  (event: 'openMovie', payload: OpenMoviePayload): void
   /** 一次性导航载荷已消费：请壳把它置空（否则重渲染会再触发一次搜索）。 */
   (event: 'searchConsumed', request: MovieSiteSearch): void
   /**
@@ -80,6 +67,8 @@ const emit = defineEmits<{
 }>()
 
 const t = hostToast(props.toast as any)
+const posters = ref(true)
+const posterView = ref<InstanceType<typeof PtSquareView> | null>(null)
 const candTableRef = ref<InstanceType<typeof CandTable> | null>(null)
 /** 宿主确认框（影片记忆 §5.3 的下单前软确认）。 */
 const confirm = useHostConfirm()
@@ -122,6 +111,11 @@ function contextOf(target: string): { actor?: string; thumb?: string } {
 const siteNames = computed<string[]>(() =>
   (props.store.sites.value as SiteOption[]).map(item => String(item?.name || '')).filter(Boolean),
 )
+
+const searchSites = computed(() => {
+  const rule = props.store.rule.value
+  return posterSites(siteNames.value, rule.sites || [], rule.prefSites || [])
+})
 
 /**
  * 本次搜索用的站点范围 = 规则里的 `sites`；**空数组 = 全部站点**。
@@ -194,7 +188,13 @@ function onSearchEnter(event: KeyboardEvent): void {
 async function doSearch(force = false): Promise<void> {
   const kw = keyword.value.trim()
   if (!kw) {
-    t.warning('先输入番号或关键词')
+    t.warning('请先输入番号')
+    return
+  }
+  // 手动输入姓名时使用海报检索，避免把多部影片记录为同一个任务。
+  if (force && (!/\d/.test(kw) || /[\u3040-\u30ff\u3400-\u9fff]/.test(kw))) {
+    posters.value = true
+    posterView.value?.searchFor(kw)
     return
   }
   // 老实现用 `#ssBtn` 的 disabled 兜住重复点击；这里是显式守卫（语义一致）。
@@ -272,6 +272,7 @@ function consumeRequest(): void {
   if (!target) return
   consumedRequest = request
   emit('searchConsumed', request)
+  posters.value = false
   keyword.value = target
   movieContext.value = {
     number: target,
@@ -378,7 +379,7 @@ function onDownloadTimeout(payload: { site?: string; taskId: string }): void {
  *
  * 本视图不解析番号与 id（由 `CandTable` 决定），壳（`Console.vue`）统一接成详情抽屉。
  */
-function onOpenMovie(payload: { number: string; id: string }): void {
+function onOpenMovie(payload: OpenMoviePayload): void {
   emit('openMovie', payload)
 }
 
@@ -397,78 +398,112 @@ function onScopeClick(): void {
 
 <template>
   <div class="avh-sitesearch">
-    <div class="avh-sitesearch__toolbar">
-      <v-text-field
-        v-model="keyword"
-        class="avh-sitesearch__input"
-        placeholder="番号或关键词（如 MIDV-946）…"
-        autocomplete="off"
-        density="compact"
-        variant="outlined"
-        hide-details
-        :disabled="searching"
-        @keydown.enter="onSearchEnter"
-      />
-      <v-btn
-        color="primary"
-        variant="flat"
-        :loading="searching"
-        :disabled="searching"
-        prepend-icon="mdi-magnify"
-        @click="doSearch(true)"
-      >{{ searchLabel }}</v-btn>
-      <div class="avh-sitesearch__spacer" />
-      <span v-if="searchedAt" class="avh-sitesearch__hint">上次搜索 {{ searchedAt }}</span>
-    </div>
-
-    <div class="avh-sitesearch__range">
-      <div class="avh-sitesearch__label">搜索范围</div>
-      <div
-        class="avh-sitesearch__scope"
-        :title="scopeText"
-        role="button"
-        tabindex="0"
-        aria-label="修改站点搜索范围"
-        @click="onScopeClick"
-        @keydown.enter.prevent="onScopeClick"
-        @keydown.space.prevent="onScopeClick"
-      >{{ scopeText }}</div>
+    <div class="avh-sitesearch__modes">
+      <div class="avh-tabs" role="group" aria-label="搜索方式">
+        <button type="button" :class="{ 'avh-tabs__on': posters }" :aria-pressed="posters"
+          @click="posters = true">海报搜索</button>
+        <button type="button" :class="{ 'avh-tabs__on': !posters }" :aria-pressed="!posters"
+          @click="posters = false">单片选种</button>
+      </div>
       <v-btn variant="text" size="small" prepend-icon="mdi-cog-outline" @click="changeScope">改范围</v-btn>
     </div>
 
-    <!-- 搜索在途：工具条下方一条不确定态进度（老实现只改按钮文字，看不出还在等） -->
-    <v-progress-linear v-if="searching" indeterminate color="primary" class="mb-4" />
-
-    <ErrorState
-      v-if="errorText"
-      :message="`站点搜索失败：${errorText}`"
-      :retrying="retrying"
-      @retry="retry"
-    />
-
-    <CandTable
-      v-else-if="hasResult && task"
-      ref="candTableRef"
-      :task="task"
-      :uncertain="!!store.unverified.value[String(task.id)] || store.tasks.value.some(t => t.id === task?.id && t.receipt === 'unknown')"
-      @verify="verifyTask(String(task.id))"
+    <PtSquareView
+      v-show="posters"
+      ref="posterView"
+      :store="store"
+      :api="api"
+      :toast="toast"
       :plugin-id="pluginId"
-      @download="onDownload"
-      @timeout="onDownloadTimeout"
+      :search-sites="searchSites"
       @open-movie="onOpenMovie"
+      @search-started="emit('searchStarted', $event)"
+      @refresh-side="emit('refreshSide')"
     />
 
-    <!-- 搜到了但一条候选都没有：把后端给的原因说清楚，别只留一片空白 -->
-    <EmptyState
-      v-else-if="!searching && task"
-      :text="emptyReason"
-    />
+    <div v-show="!posters">
+      <div class="avh-sitesearch__toolbar">
+        <v-text-field
+          v-model="keyword"
+          class="avh-sitesearch__input"
+          placeholder="输入番号，如 MIDV-946"
+          aria-label="单片选种番号"
+          autocomplete="off"
+          density="compact"
+          variant="outlined"
+          hide-details
+          :disabled="searching"
+          @keydown.enter="onSearchEnter"
+        />
+        <v-btn
+          color="primary"
+          variant="flat"
+          :loading="searching"
+          :disabled="searching"
+          prepend-icon="mdi-magnify"
+          @click="doSearch(true)"
+        >{{ searchLabel }}</v-btn>
+        <div class="avh-sitesearch__spacer" />
+        <span v-if="searchedAt" class="avh-sitesearch__hint">上次搜索 {{ searchedAt }}</span>
+      </div>
 
-    <EmptyState v-else text="输入番号或关键词后点「搜索站点」" />
+      <div class="avh-sitesearch__range">
+        <div class="avh-sitesearch__label">搜索范围</div>
+        <div
+          class="avh-sitesearch__scope"
+          :title="scopeText"
+          role="button"
+          tabindex="0"
+          aria-label="修改站点搜索范围"
+          @click="onScopeClick"
+          @keydown.enter.prevent="onScopeClick"
+          @keydown.space.prevent="onScopeClick"
+        >{{ scopeText }}</div>
+      </div>
+
+      <!-- 搜索在途：工具条下方一条不确定态进度（老实现只改按钮文字，看不出还在等） -->
+      <v-progress-linear v-if="searching" indeterminate color="primary" class="mb-4" />
+
+      <ErrorState
+        v-if="errorText"
+        :message="`站点搜索失败：${errorText}`"
+        :retrying="retrying"
+        @retry="retry"
+      />
+
+      <CandTable
+        v-else-if="hasResult && task"
+        ref="candTableRef"
+        :task="task"
+        :uncertain="!!store.unverified.value[String(task.id)] || store.tasks.value.some(t => t.id === task?.id && t.receipt === 'unknown')"
+        @verify="verifyTask(String(task.id))"
+        :plugin-id="pluginId"
+        @download="onDownload"
+        @timeout="onDownloadTimeout"
+        @open-movie="onOpenMovie"
+      />
+
+      <!-- 搜到了但一条候选都没有：把后端给的原因说清楚，别只留一片空白 -->
+      <EmptyState
+        v-else-if="!searching && task"
+        :text="emptyReason"
+      />
+
+      <EmptyState v-else-if="!searching" text="输入番号后按规则搜索候选版本" hint="搜索演员或片名请使用「海报搜索」" />
+    </div>
   </div>
 </template>
 
 <style scoped>
+.avh-sitesearch__modes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
 .avh-sitesearch__toolbar {
   display: flex;
   align-items: center;

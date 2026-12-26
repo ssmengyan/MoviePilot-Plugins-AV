@@ -25,7 +25,7 @@ export type PtKind = 'all' | 'censored' | 'uncensored'
 /** 库状态筛选：`fresh` = 未看过（在库 / 已下载 / 有影片记忆一律滤掉，影片记忆 §4.2）。 */
 export type PtLibFilter = 'all' | 'fresh' | 'unowned' | 'owned'
 
-/** 筛选状态（模块级单例，切换栏目后保持不变）。 */
+/** 站点搜索与 PT 广场分别保存筛选状态。 */
 export interface PtSquareFilter {
   /** 站点名；空串表示由后端取第一个可用成人区站点。 */
   site: string
@@ -134,6 +134,7 @@ export interface PtSquareCard {
 /** 一页缓存（方案 §4.1：`items` / `page` / `hasMore` / `cachedAt`）。 */
 export interface PtSquarePage {
   hiddenCount?: number
+  otherKeywords?: string[]
   items: PtSquareCard[]
   page: number
   hasMore: boolean
@@ -152,17 +153,25 @@ export interface PtSquareSnapshot {
   versionSummary: string
 }
 
-/** 当前筛选状态。 */
-export const squareFilter = reactive<PtSquareFilter>({
-  site: '',
-  kind: 'all',
-  ai: false,
-  cnsub: false,
-  res4k: false,
-  free: false,
-  libFilter: 'all',
-  keyword: '',
-})
+export function newSquareFilter(): PtSquareFilter {
+  return {
+    site: '', kind: 'all', ai: false, cnsub: false, res4k: false,
+    free: false, libFilter: 'all', keyword: '',
+  }
+}
+
+export const squareFilter = reactive(newSquareFilter())
+
+/** 按规则限定可选站点，优先站点在前。没有可用的已选站点时不扩大范围。 */
+export function posterSites(available: string[], allowed: string[], preferred: string[]): string[] {
+  const scope = available.filter(name => name && (!allowed.length || allowed.includes(name)))
+  return [...new Set([...preferred.filter(name => scope.includes(name)), ...scope])]
+}
+
+/** 清除标签和库状态后继续展示同一站点、同一关键词的结果。 */
+export function clearSquareFilters(state: PtSquareFilter): void {
+  Object.assign(state, newSquareFilter(), { site: state.site, keyword: state.keyword })
+}
 
 /** 页面缓存存储（真实键带实例作用域；对外仍按 `filterKey()` 存取，FND-012）。 */
 const pageStore = reactive(new Map<string, PtSquarePage>())

@@ -1,4 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import PtSquareView from './PtSquareView-DAZYsrKD.js';
+import { p as posterSites } from './ptSquareCache-D6zSJiZp.js';
 import { C as CandTable } from './CandTable-oThDTOkb.js';
 import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
@@ -15,16 +17,24 @@ import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,withKeys:_withKeys,createVNode:_createVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,withModifiers:_withModifiers,createBlock:_createBlock} = await importShared('vue');
+const {normalizeClass:_normalizeClass,createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,vShow:_vShow,withDirectives:_withDirectives,withKeys:_withKeys,toDisplayString:_toDisplayString,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,withModifiers:_withModifiers,createBlock:_createBlock} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-sitesearch" };
-const _hoisted_2 = { class: "avh-sitesearch__toolbar" };
+const _hoisted_2 = { class: "avh-sitesearch__modes" };
 const _hoisted_3 = {
+  class: "avh-tabs",
+  role: "group",
+  "aria-label": "搜索方式"
+};
+const _hoisted_4 = ["aria-pressed"];
+const _hoisted_5 = ["aria-pressed"];
+const _hoisted_6 = { class: "avh-sitesearch__toolbar" };
+const _hoisted_7 = {
   key: 0,
   class: "avh-sitesearch__hint"
 };
-const _hoisted_4 = { class: "avh-sitesearch__range" };
-const _hoisted_5 = ["title", "onKeydown"];
+const _hoisted_8 = { class: "avh-sitesearch__range" };
+const _hoisted_9 = ["title", "onKeydown"];
 const {computed,nextTick,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "SiteSearchView",
@@ -40,6 +50,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const props = __props;
     const emit = __emit;
     const t = hostToast(props.toast);
+    const posters = ref(true);
+    const posterView = ref(null);
     const candTableRef = ref(null);
     const confirm = useHostConfirm();
     const keyword = ref("");
@@ -60,6 +72,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const siteNames = computed(
       () => props.store.sites.value.map((item) => String(item?.name || "")).filter(Boolean)
     );
+    const searchSites = computed(() => {
+      const rule = props.store.rule.value;
+      return posterSites(siteNames.value, rule.sites || [], rule.prefSites || []);
+    });
     const picked = computed(() => {
       const names = siteNames.value;
       return (props.store.rule.value.sites || []).map(String).filter((name) => names.indexOf(name) >= 0);
@@ -99,7 +115,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     async function doSearch(force = false) {
       const kw = keyword.value.trim();
       if (!kw) {
-        t.warning("先输入番号或关键词");
+        t.warning("请先输入番号");
+        return;
+      }
+      if (force && (!/\d/.test(kw) || /[\u3040-\u30ff\u3400-\u9fff]/.test(kw))) {
+        posters.value = true;
+        posterView.value?.searchFor(kw);
         return;
       }
       if (searching.value) return;
@@ -158,6 +179,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       if (!target) return;
       consumedRequest = request;
       emit("searchConsumed", request);
+      posters.value = false;
       keyword.value = target;
       movieContext.value = {
         number: target,
@@ -246,99 +268,135 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       changeScope();
     }
     return (_ctx, _cache) => {
-      const _component_v_text_field = _resolveComponent("v-text-field");
       const _component_v_btn = _resolveComponent("v-btn");
+      const _component_v_text_field = _resolveComponent("v-text-field");
       const _component_v_progress_linear = _resolveComponent("v-progress-linear");
       return _openBlock(), _createElementBlock("div", _hoisted_1, [
         _createElementVNode("div", _hoisted_2, [
-          _createVNode(_component_v_text_field, {
-            modelValue: keyword.value,
-            "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => keyword.value = $event),
-            class: "avh-sitesearch__input",
-            placeholder: "番号或关键词（如 MIDV-946）…",
-            autocomplete: "off",
-            density: "compact",
-            variant: "outlined",
-            "hide-details": "",
-            disabled: searching.value,
-            onKeydown: _withKeys(onSearchEnter, ["enter"])
-          }, null, 8, ["modelValue", "disabled"]),
-          _createVNode(_component_v_btn, {
-            color: "primary",
-            variant: "flat",
-            loading: searching.value,
-            disabled: searching.value,
-            "prepend-icon": "mdi-magnify",
-            onClick: _cache[1] || (_cache[1] = ($event) => doSearch(true))
-          }, {
-            default: _withCtx(() => [
-              _createTextVNode(_toDisplayString(searchLabel.value), 1)
-            ]),
-            _: 1
-          }, 8, ["loading", "disabled"]),
-          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "avh-sitesearch__spacer" }, null, -1)),
-          searchedAt.value ? (_openBlock(), _createElementBlock("span", _hoisted_3, "上次搜索 " + _toDisplayString(searchedAt.value), 1)) : _createCommentVNode("", true)
-        ]),
-        _createElementVNode("div", _hoisted_4, [
-          _cache[5] || (_cache[5] = _createElementVNode("div", { class: "avh-sitesearch__label" }, "搜索范围", -1)),
-          _createElementVNode("div", {
-            class: "avh-sitesearch__scope",
-            title: scopeText.value,
-            role: "button",
-            tabindex: "0",
-            "aria-label": "修改站点搜索范围",
-            onClick: onScopeClick,
-            onKeydown: [
-              _withKeys(_withModifiers(onScopeClick, ["prevent"]), ["enter"]),
-              _withKeys(_withModifiers(onScopeClick, ["prevent"]), ["space"])
-            ]
-          }, _toDisplayString(scopeText.value), 41, _hoisted_5),
+          _createElementVNode("div", _hoisted_3, [
+            _createElementVNode("button", {
+              type: "button",
+              class: _normalizeClass({ "avh-tabs__on": posters.value }),
+              "aria-pressed": posters.value,
+              onClick: _cache[0] || (_cache[0] = ($event) => posters.value = true)
+            }, "海报搜索", 10, _hoisted_4),
+            _createElementVNode("button", {
+              type: "button",
+              class: _normalizeClass({ "avh-tabs__on": !posters.value }),
+              "aria-pressed": !posters.value,
+              onClick: _cache[1] || (_cache[1] = ($event) => posters.value = false)
+            }, "单片选种", 10, _hoisted_5)
+          ]),
           _createVNode(_component_v_btn, {
             variant: "text",
             size: "small",
             "prepend-icon": "mdi-cog-outline",
             onClick: changeScope
           }, {
-            default: _withCtx(() => _cache[4] || (_cache[4] = [
+            default: _withCtx(() => _cache[7] || (_cache[7] = [
               _createTextVNode("改范围")
             ])),
             _: 1
           })
         ]),
-        searching.value ? (_openBlock(), _createBlock(_component_v_progress_linear, {
-          key: 0,
-          indeterminate: "",
-          color: "primary",
-          class: "mb-4"
-        })) : _createCommentVNode("", true),
-        errorText.value ? (_openBlock(), _createBlock(ErrorState, {
-          key: 1,
-          message: `站点搜索失败：${errorText.value}`,
-          retrying: retrying.value,
-          onRetry: retry
-        }, null, 8, ["message", "retrying"])) : hasResult.value && task.value ? (_openBlock(), _createBlock(CandTable, {
-          key: 2,
-          ref_key: "candTableRef",
-          ref: candTableRef,
-          task: task.value,
-          uncertain: !!_ctx.store.unverified.value[String(task.value.id)] || _ctx.store.tasks.value.some((t2) => t2.id === task.value?.id && t2.receipt === "unknown"),
-          onVerify: _cache[2] || (_cache[2] = ($event) => verifyTask(String(task.value.id))),
+        _withDirectives(_createVNode(PtSquareView, {
+          ref_key: "posterView",
+          ref: posterView,
+          store: _ctx.store,
+          api: _ctx.api,
+          toast: _ctx.toast,
           "plugin-id": _ctx.pluginId,
-          onDownload,
-          onTimeout: onDownloadTimeout,
-          onOpenMovie
-        }, null, 8, ["task", "uncertain", "plugin-id"])) : !searching.value && task.value ? (_openBlock(), _createBlock(EmptyState, {
-          key: 3,
-          text: emptyReason.value
-        }, null, 8, ["text"])) : (_openBlock(), _createBlock(EmptyState, {
-          key: 4,
-          text: "输入番号或关键词后点「搜索站点」"
-        }))
+          "search-sites": searchSites.value,
+          onOpenMovie,
+          onSearchStarted: _cache[2] || (_cache[2] = ($event) => emit("searchStarted", $event)),
+          onRefreshSide: _cache[3] || (_cache[3] = ($event) => emit("refreshSide"))
+        }, null, 8, ["store", "api", "toast", "plugin-id", "search-sites"]), [
+          [_vShow, posters.value]
+        ]),
+        _withDirectives(_createElementVNode("div", null, [
+          _createElementVNode("div", _hoisted_6, [
+            _createVNode(_component_v_text_field, {
+              modelValue: keyword.value,
+              "onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => keyword.value = $event),
+              class: "avh-sitesearch__input",
+              placeholder: "输入番号，如 MIDV-946",
+              "aria-label": "单片选种番号",
+              autocomplete: "off",
+              density: "compact",
+              variant: "outlined",
+              "hide-details": "",
+              disabled: searching.value,
+              onKeydown: _withKeys(onSearchEnter, ["enter"])
+            }, null, 8, ["modelValue", "disabled"]),
+            _createVNode(_component_v_btn, {
+              color: "primary",
+              variant: "flat",
+              loading: searching.value,
+              disabled: searching.value,
+              "prepend-icon": "mdi-magnify",
+              onClick: _cache[5] || (_cache[5] = ($event) => doSearch(true))
+            }, {
+              default: _withCtx(() => [
+                _createTextVNode(_toDisplayString(searchLabel.value), 1)
+              ]),
+              _: 1
+            }, 8, ["loading", "disabled"]),
+            _cache[8] || (_cache[8] = _createElementVNode("div", { class: "avh-sitesearch__spacer" }, null, -1)),
+            searchedAt.value ? (_openBlock(), _createElementBlock("span", _hoisted_7, "上次搜索 " + _toDisplayString(searchedAt.value), 1)) : _createCommentVNode("", true)
+          ]),
+          _createElementVNode("div", _hoisted_8, [
+            _cache[9] || (_cache[9] = _createElementVNode("div", { class: "avh-sitesearch__label" }, "搜索范围", -1)),
+            _createElementVNode("div", {
+              class: "avh-sitesearch__scope",
+              title: scopeText.value,
+              role: "button",
+              tabindex: "0",
+              "aria-label": "修改站点搜索范围",
+              onClick: onScopeClick,
+              onKeydown: [
+                _withKeys(_withModifiers(onScopeClick, ["prevent"]), ["enter"]),
+                _withKeys(_withModifiers(onScopeClick, ["prevent"]), ["space"])
+              ]
+            }, _toDisplayString(scopeText.value), 41, _hoisted_9)
+          ]),
+          searching.value ? (_openBlock(), _createBlock(_component_v_progress_linear, {
+            key: 0,
+            indeterminate: "",
+            color: "primary",
+            class: "mb-4"
+          })) : _createCommentVNode("", true),
+          errorText.value ? (_openBlock(), _createBlock(ErrorState, {
+            key: 1,
+            message: `站点搜索失败：${errorText.value}`,
+            retrying: retrying.value,
+            onRetry: retry
+          }, null, 8, ["message", "retrying"])) : hasResult.value && task.value ? (_openBlock(), _createBlock(CandTable, {
+            key: 2,
+            ref_key: "candTableRef",
+            ref: candTableRef,
+            task: task.value,
+            uncertain: !!_ctx.store.unverified.value[String(task.value.id)] || _ctx.store.tasks.value.some((t2) => t2.id === task.value?.id && t2.receipt === "unknown"),
+            onVerify: _cache[6] || (_cache[6] = ($event) => verifyTask(String(task.value.id))),
+            "plugin-id": _ctx.pluginId,
+            onDownload,
+            onTimeout: onDownloadTimeout,
+            onOpenMovie
+          }, null, 8, ["task", "uncertain", "plugin-id"])) : !searching.value && task.value ? (_openBlock(), _createBlock(EmptyState, {
+            key: 3,
+            text: emptyReason.value
+          }, null, 8, ["text"])) : !searching.value ? (_openBlock(), _createBlock(EmptyState, {
+            key: 4,
+            text: "输入番号后按规则搜索候选版本",
+            hint: "搜索演员或片名请使用「海报搜索」"
+          })) : _createCommentVNode("", true)
+        ], 512), [
+          [_vShow, !posters.value]
+        ])
       ]);
     };
   }
 });
 
-const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-73fef252"]]);
+const SiteSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-336f4ce0"]]);
 
 export { SiteSearchView as default };

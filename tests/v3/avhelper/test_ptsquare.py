@@ -379,6 +379,82 @@ class TestAggregation:
 # ---------------------------------------------------------------------------
 
 
+class TestPosterSearch:
+    def test_actor_search_merges_by_film_and_keeps_ticket_identity(self, ptsquare_mod, monkeypatch):
+        monkeypatch.setattr(ptsquare_mod.namemap, "actor_lookup", lambda word: (
+            {"zh": "山野", "jp": "山の", "tw": "山野"} if word == "山野" else None))
+        plugin = FakePlugin([
+            row("MIDV-946 山野", torrent_id="1"),
+            row("MIDV-946-LXT 山野", torrent_id="2"),
+            row("ABF-125 山野", torrent_id="3"),
+            row("山野 合集", torrent_id="4"),
+        ])
+        page = ptsquare_mod.square_payload(plugin, site="馒头", keyword=" 山野 ")
+        assert [call[1]["keyword"] for call in plugin.engine.searcher.calls] == ["山野"]
+        assert page["otherKeywords"] == ["山の"]
+        assert [(card["number"], len(card["torrents"])) for card in page["items"]] == [
+            ("MIDV-946", 2), ("ABF-125", 1)]
+        for card in page["items"]:
+            for torrent in card["torrents"]:
+                ticket = ptsquare_mod.take_ticket(torrent["token"])
+                assert ticket["number"] == card["number"]
+                assert ticket["cand"]["_enclosure"] == "[recipe-secret]" + torrent["title"]
+        partial = ptsquare_mod.square_payload(plugin, site="馒头", keyword="山")
+        assert partial["otherKeywords"] == []
+        assert plugin.engine.searcher.calls[-1][1]["keyword"] == "山"
+
+    def test_local_filter_reuses_versions_and_keeps_empty_page_navigable(self, ptsquare_mod):
+        plugin = FakePlugin([
+            row("MIDV-946-LTX 山野", torrent_id="1", site_name="Rousi"),
+            row("MIDV-946 山野 中字", torrent_id="2", site_name="Rousi"),
+            row("ABF-125-LXT 山野 中字", torrent_id="3", site_name="Rousi"),
+        ], sites=[ROUSI_SITE], adapter="rousi")
+        plugin.engine.searcher.has_more = True
+        run = ptsquare_mod.square_payload
+        one = run(plugin, keyword="山野", kind="uncensored", ai=True, cnsub=True)
+        assert [c["number"] for c in one["items"]] == ["ABF-125"]
+        assert one["hiddenCount"] == 1
+        other = run(plugin, keyword="山野", kind="censored")
+        assert [t["title"] for t in other["items"][0]["torrents"]] == ["MIDV-946 山野 中字"]
+        empty = run(plugin, keyword="山野", res4k=True)
+        assert not empty["items"] and empty["hasMore"] and empty["hiddenCount"] == 2
+        assert len(run(plugin, keyword="山野")["items"][0]["torrents"]) == 2
+        assert plugin.limiter.notes == ["Rousi"]
+        run(plugin, keyword="山野", page=2)
+        assert plugin.engine.searcher.calls[-1][1]["page"] == 2
+        assert plugin.limiter.notes == ["Rousi", "Rousi"]
+
+    def test_native_requires_explicit_site_and_keyword_and_keeps_links_private(self, ptsquare_mod, sitesearch_mod):
+        plugin = FakePlugin([], sites=[OTHER_SITE])
+        calls = []
+
+        def search(**kwargs):
+            calls.append(kwargs)
+            return [dict(title="MIDV-946 山野", enclosure=f"private-file-{i}",
+                         page_url=f"private-page-{i}") for i in range(2)]
+
+        plugin.engine.searcher = sitesearch_mod.SiteSearcher(SimpleNamespace(search_site_torrents=search))
+        assert not ptsquare_mod.square_payload(plugin, site="某站")["success"]
+        assert not ptsquare_mod.square_payload(plugin, keyword="山野")["success"]
+        page = ptsquare_mod.square_payload(plugin, site="某站", keyword="山野")
+        assert calls == [{"site": OTHER_SITE, "keyword": "山野", "mtype": None}]
+        assert "private-" not in json.dumps(page)
+        assert not page["hasMore"]
+        options = page["items"][0]["torrents"]
+        assert [ptsquare_mod.take_ticket(t["token"])["cand"]["_enclosure"] for t in options] == [
+            "private-file-0", "private-file-1"]
+
+    def test_failed_query_can_retry_and_normal_empty_keeps_pagination(self, ptsquare_mod):
+        plugin = FakePlugin([])
+        replies = iter([{"note": "HTTP 429"}, {"rows": [], "hasMore": True}])
+        plugin.engine.searcher.browse = lambda *args, **kwargs: next(replies)
+        error = ptsquare_mod.square_payload(plugin, keyword="山野")
+        assert not error["success"] and error["message"] == "HTTP 429"
+        assert plugin.limiter.cooled == ["馒头"]
+        retry = ptsquare_mod.square_payload(plugin, keyword="山野")
+        assert retry["success"] and retry["hasMore"] and not retry["items"]
+
+
 class TestCacheAndLimit:
     def test_cache_reuses_site_rows_but_compares_current_library(self, ptsquare_mod):
         plugin = FakePlugin([row("TEST-101-LTX 1080p 中字")])

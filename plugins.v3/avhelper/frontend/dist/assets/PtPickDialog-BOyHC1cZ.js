@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { t as torrent4k, g as comparisonLabel } from './ptSquareCache-b2EjlH0j.js';
+import { t as torrent4k, i as comparisonLabel } from './ptSquareCache-D6zSJiZp.js';
 import { a as seenBadge } from './filmMemory-bAgBG8op.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
