@@ -218,7 +218,7 @@ class AVHelper(_PluginBase):
     <path d="m10 23 3.3-6.1 3.1 6.1Z" fill="#baa1ff"/>
   </g>
 </svg>""".encode("utf-8")
-    plugin_version = "1.2.0"
+    plugin_version = "1.2.1"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
