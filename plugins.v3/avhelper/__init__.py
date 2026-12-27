@@ -206,7 +206,7 @@ class AVHelper(_PluginBase):
 
     PLUGIN_ID = PLUGIN_ID
     plugin_name = "AV 资源助手"
-    plugin_desc = "JAV 榜单/演员/详情浏览，番号与演员订阅，PT 选种下载与 Telegram 通知"
+    plugin_desc = "JAV 榜单/演员/详情浏览，番号与演员订阅，字幕搜索与下载，PT 选种下载与 Telegram 通知"
     # v3 已安装卡片以 ./plugin_icon/ 为基址。使用同源静态标志，市场封面仍由清单提供。
     plugin_icon = "../api/v1/plugin/AVHelper/img?brand=avh2"
     _brand = """<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 36 36">
@@ -218,7 +218,7 @@ class AVHelper(_PluginBase):
     <path d="m10 23 3.3-6.1 3.1 6.1Z" fill="#baa1ff"/>
   </g>
 </svg>""".encode("utf-8")
-    plugin_version = "1.2.1"
+    plugin_version = "1.2.2"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"

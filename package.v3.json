@@ -1,14 +1,15 @@
 {
   "AVHelper": {
     "name": "AV 资源助手",
-    "description": "JAV 榜单/演员/详情浏览，番号与演员订阅，PT 选种下载与通知（Vue 联邦界面，需要 MoviePilot ≥ 3.1.0）。仅供学习研究使用，请遵守当地法律法规。",
+    "description": "JAV 榜单/演员/详情浏览，番号与演员订阅，字幕搜索与下载，PT 选种下载与通知（Vue 联邦界面，需要 MoviePilot ≥ 3.1.0）。仅供学习研究使用，请遵守当地法律法规。",
     "labels": "发现",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "icon": "https://raw.githubusercontent.com/ssmengyan/MoviePilot-Plugins-AV/main/icons/avhelper.png",
     "author": "ssmengyan",
     "level": 1,
     "system_version": ">=3.1.0",
     "history": {
+      "v1.2.2": "新增字幕搜索与下载，可按番号或关键词查找字幕，按语言筛选。支持 SubtitleCat、MoviePilot 站点和自定义 HTTPS JSON 源，PT 字幕搜索沿用站点限流与冷却设置。",
       "v1.2.1": "站点搜索支持按演员名和关键词浏览海报、筛选版本，保留单片选种。更新组件入口版本，修复浏览器沿用旧资源导致的加载错误。",
       "v1.2.0": "榜单后台缓存详情和预览图，补齐演员名并清理下榜专用缓存。订阅按匹配结果提醒，优化手机选种、下载回执、历史浏览和封面显示。",
       "v1.1.14": "榜单定期更新并在后台补全演员、详情和预览图。下榜只清理专用缓存。订阅仅在有合格候选待确认或下载器已接单时推送。",

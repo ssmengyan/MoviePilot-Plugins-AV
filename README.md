@@ -2,13 +2,13 @@
 
 # AVHelper · AV 资源助手
 
-在 MoviePilot v3 中按演员或番号找片，比较各站版本，跟踪订阅、下载和入库进度。
+在 MoviePilot v3 中按演员或番号找片，比较各站版本，查找字幕，跟踪订阅、下载和入库进度。
 
 [安装](#安装) · [第一次使用](#第一次使用) · [常用操作](#常用操作) · [更新记录](https://github.com/ssmengyan/MoviePilot-Plugins-AV/releases)
 
 ![AVHelper 发现榜单，左侧为分组导航，右侧展开连接检查并显示月榜](assets/readme-home.png)
 
-<sub>AVHelper v1.2.1 · 封面、番号、演员名和个人数据已在截图中遮盖。</sub>
+<sub>截图来自 AVHelper v1.2.1 · 封面、番号、演员名和个人数据已在截图中遮盖。</sub>
 
 </div>
 
@@ -50,6 +50,8 @@ https://github.com/ssmengyan/MoviePilot-Plugins-AV
 - **核对下载和入库**　在「任务」处理待确认的候选，在「下载」查看进度和历史。「已入库的番号」显示媒体库中的影片，「下载历史 → 全部记忆足迹」保留看过、曾入库和不收藏的记录。
 
 ### 字幕搜索
+
+在「字幕搜索」输入番号或关键词，也可以从影片详情进入。结果按影片和来源分组，选择所需语言即可下载。
 
 在「设置 → 字幕」选择偏好语言和字幕站点。默认启用 SubtitleCat。MoviePilot 中具备字幕搜索能力或可通过通用 PT 字幕页搜索的站点可直接选择，沿用 MoviePilot 中的站点配置。
 
