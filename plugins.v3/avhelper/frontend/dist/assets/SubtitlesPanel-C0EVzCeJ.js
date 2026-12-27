@@ -57,7 +57,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const mappingFields = [...resultFields, ...optionalFields];
     const defaultPaths = Object.fromEntries(mappingFields.map((field) => [field.key, field.defaultPath]));
     const custom = ref({ type: "", name: "", searchUrl: "" });
-    const fieldPaths = ref({ ...defaultPaths });
+    const fieldPaths = ref({});
     const optionalFieldGroup = ref();
     const customError = ref("");
     const searchUrlError = ref("");
@@ -94,7 +94,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         name: source?.name ?? "",
         searchUrl: source?.searchUrl ?? ""
       };
-      fieldPaths.value = { ...defaultPaths };
+      fieldPaths.value = source ? { ...defaultPaths } : {};
       customError.value = "";
       searchUrlError.value = "";
       try {
@@ -123,8 +123,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       for (const field of mappingFields) {
         const path = fieldPaths.value[field.key]?.trim() ?? "";
         if (!path && (field.key === "title" || field.key === "language" || field.key === "download")) {
-          customError.value = `请填写「${field.label}」对应的字段路径。`;
-          return;
+          continue;
         }
         if (path && !/^[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u.test(path)) {
           if (optionalFieldGroup.value && optionalFields.some((item) => item.key === field.key)) {
@@ -427,7 +426,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               _createElementVNode("p", {
                                 id: "subtitle-source-fields-hint",
                                 class: "custom-source-form__hint text-caption text-medium-emphasis"
-                              }, " 填写接口返回的字段名，嵌套字段用点号连接。结果列表留空时读取顶层数组。 ")
+                              }, " 嵌套字段用点号连接。结果列表留空时读取顶层数组，其余留空时使用灰色提示中的字段名。 ")
                             ], -1)),
                             _createElementVNode("div", _hoisted_8, [
                               (_openBlock(), _createElementBlock(_Fragment, null, _renderList(resultFields, (field) => {
@@ -456,7 +455,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 _cache[17] || (_cache[17] = _createElementVNode("p", {
                                   id: "subtitle-source-optional-hint",
                                   class: "custom-source-form__hint text-caption text-medium-emphasis"
-                                }, " 接口没有对应字段时，可以留空。 ", -1)),
+                                }, " 灰色文字是字段名示例，留空则不读取该字段。 ", -1)),
                                 _createElementVNode("div", _hoisted_10, [
                                   (_openBlock(), _createElementBlock(_Fragment, null, _renderList(optionalFields, (field) => {
                                     return _createVNode(_component_v_text_field, {
@@ -465,11 +464,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                       "onUpdate:modelValue": ($event) => fieldPaths.value[field.key] = $event,
                                       label: field.label,
                                       variant: "outlined",
+                                      placeholder: field.defaultPath,
                                       density: "comfortable",
                                       "hide-details": "",
+                                      "persistent-placeholder": "",
                                       autocomplete: "off",
                                       "aria-describedby": "subtitle-source-optional-hint"
-                                    }, null, 8, ["modelValue", "onUpdate:modelValue", "label"]);
+                                    }, null, 8, ["modelValue", "onUpdate:modelValue", "label", "placeholder"]);
                                   }), 64))
                                 ])
                               ])
@@ -562,6 +563,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SubtitlesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-610ef35b"]]);
+const SubtitlesPanel = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2cbbc629"]]);
 
 export { SubtitlesPanel as default };
