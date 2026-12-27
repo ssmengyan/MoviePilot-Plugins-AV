@@ -262,12 +262,21 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   /** `/bootstrap` 的 `defaultRule` 是否已经当兜底填过一次（仅当 `/rule` 尚未返回时）。 */
   let ruleHydrated = false
 
+  function applyHostDraft(config: HostConfigDraft): void {
+    Object.assign(hostConfig, {
+      ...config,
+      subtitle_mp_sites: [...config.subtitle_mp_sites],
+      subtitle_external_sources: config.subtitle_external_sources.map(source => ({ ...source })),
+      subtitle_languages: [...config.subtitle_languages],
+    })
+  }
+
   /** 首次取值：`initialConfig` 在挂载前就位；此刻还没有「用户编辑」可被覆盖。 */
   function hydrateHostFromProps(): void {
     if (hostHydrated) return
     hostHydrated = true
     hostBase.value = normalizeHostConfig(options.initialConfig)
-    Object.assign(hostConfig, hostBase.value)
+    applyHostDraft(hostBase.value)
   }
 
   hydrateHostFromProps()
@@ -284,7 +293,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
     if (hostDirty.value) return
     const next: HostConfigDraft = normalizeHostConfig(conf)
     hostHydrated = true
-    Object.assign(hostConfig, next)
+    applyHostDraft(next)
     hostBase.value = { ...next }
     hostLoaded.value = true
   }
@@ -332,7 +341,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       // 宿主配置整份还没读到（数据台入口的常态，`GET plugin/<id>` 还在飞或失败了）：
       // 先把 `/bootstrap` 的 enabled 显示出来，免得把开关画成"假的关"。
       // 它只够显示 —— `hostLoaded` 仍是 false，第 2 步保存照样会被挡下，不会拿它去 PUT。
-      hostBase.value = { ...hostConfig, enabled: data.enabled }
+      hostBase.value = { ...(hostBase.value ?? normalizeHostConfig(hostConfig)), enabled: data.enabled }
       hostConfig.enabled = data.enabled
     }
   }
@@ -500,6 +509,9 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       // 同理：`/img` 的两道闸也存「真正生效的那个数」，否则 GET 回来是空串，界面看不出当前口径。
       img_rate_limit: toImgRateText(str(from.img_rate_limit).trim()),
       img_concurrency: toImgConcurrencyText(str(from.img_concurrency).trim()),
+      subtitle_mp_sites: [...from.subtitle_mp_sites],
+      subtitle_external_sources: from.subtitle_external_sources.map(source => ({ ...source })),
+      subtitle_languages: [...from.subtitle_languages],
     }
   }
 
@@ -576,7 +588,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
         // 保存期间没有新编辑 → 把草稿对齐到提交时的归一化值（去空白 / 夹取上限）；
         // 有新编辑 → 留着，继续脏。
         if (sameHost(toHostPayload(hostConfig), hostSnapshot)) {
-          Object.assign(hostConfig, hostSnapshot)
+          applyHostDraft(hostSnapshot)
         }
       }
 
@@ -601,7 +613,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
   /** 丢弃全部未保存改动（关闭弹窗/放弃编辑时用）。 */
   function reset(): void {
     resetRule()
-    if (hostBase.value) Object.assign(hostConfig, hostBase.value)
+    if (hostBase.value) applyHostDraft(hostBase.value)
     notifyPatches.value = {}
   }
 

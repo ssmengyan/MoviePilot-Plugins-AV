@@ -11,11 +11,12 @@ export interface SectionItem {
 }
 
 /**
- * 设置台七栏（0.10.0 收口：移除自建刮削与演员库配置栏，刮削交回 Emby 侧 MetaTube）。
+ * 设置台栏目与导航顺序。
  */
 export const SETTINGS_SECTIONS: SectionItem[] = [
   { key: 'general', title: '常规', icon: 'mdi-cog-outline' },
   { key: 'sites', title: '搜索站点', icon: 'mdi-web' },
+  { key: 'subtitles', title: '字幕', icon: 'mdi-subtitles-outline' },
   { key: 'rule', title: '下载规则', icon: 'mdi-filter-cog' },
   { key: 'notify', title: '通知', icon: 'mdi-bell' },
   { key: 'library', title: '媒体库', icon: 'mdi-server' },
@@ -30,6 +31,7 @@ export const SETTINGS_SECTIONS: SectionItem[] = [
 export const DIRTY_GROUPS: Record<string, 'none' | 'rule' | 'host' | 'notify' | 'both'> = {
   general: 'host',
   sites: 'rule',
+  subtitles: 'host',
   rule: 'rule',
   notify: 'notify',
   library: 'host',
