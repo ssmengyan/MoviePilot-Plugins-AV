@@ -49,6 +49,14 @@ https://github.com/ssmengyan/MoviePilot-Plugins-AV
 - **订阅新片**　在影片详情订阅番号，或在演员页订阅新片。进入「订阅」修改单条规则时，可用历史候选对比修改前后的匹配结果。
 - **核对下载和入库**　在「任务」处理待确认的候选，在「下载」查看进度和历史。「已入库的番号」显示媒体库中的影片，「下载历史 → 全部记忆足迹」保留看过、曾入库和不收藏的记录。
 
+### 字幕搜索
+
+在「设置 → 字幕」选择偏好语言和字幕站点。默认启用 SubtitleCat。MoviePilot 中具备字幕搜索能力或可通过通用 PT 字幕页搜索的站点可直接选择，沿用 MoviePilot 中的站点配置。
+
+SubtitleCat 每批检查 8 条来源。没有找到符合偏好语言的可下载字幕时，会自动检查下一批，单次搜索最多自动检查 24 条。列表还有未检查的来源时，可以点「继续检查」，每次接着查 8 条。
+
+自定义源需提供公网 HTTPS JSON 接口，搜索地址使用 `{number}` 传入番号或关键词。默认读取顶层数组和每项的 `title`、`language`、`downloadUrl`。接口结构有差异时，可在添加源时设置字段路径，例如 `data.items`。下载地址须与搜索接口同域，可填写相对地址。
+
 ## 反馈与许可
 
 [提交问题](https://github.com/ssmengyan/MoviePilot-Plugins-AV/issues) · [Telegram 讨论组](https://t.me/+viOEqkMVc4w3Yjg1)

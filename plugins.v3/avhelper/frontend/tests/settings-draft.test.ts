@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DIRTY_GROUPS, SETTINGS_SECTIONS } from '../src/components/settings/panels'
 import { useSettingsDraft } from '../src/composables/useSettingsDraft'
 import { confirmHostConfigSaved } from '../src/composables/hostConfigSync'
-import type { PluginApi } from '../src/composables/usePluginApi'
+import type { PluginApi, PluginConfig } from '../src/composables/usePluginApi'
 
 function makeApi(overrides: Partial<PluginApi> = {}): PluginApi {
   return {
@@ -47,10 +47,11 @@ describe('settings panels & unified dirty state', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(draft.connectionChanged.value).toBe(false)
   })
-  it('SETTINGS_SECTIONS 与 DIRTY_GROUPS 收口为 7 栏，无 scrape/actor 残留', () => {
+  it('SETTINGS_SECTIONS 与 DIRTY_GROUPS 包含字幕设置，无 scrape/actor 残留', () => {
     expect(SETTINGS_SECTIONS.map(item => item.key)).toEqual([
       'general',
       'sites',
+      'subtitles',
       'rule',
       'notify',
       'library',
@@ -65,8 +66,65 @@ describe('settings panels & unified dirty state', () => {
       'rule',
       'runtime',
       'sites',
+      'subtitles',
     ])
     expect(DIRTY_GROUPS.notify).toBe('notify')
+    expect(DIRTY_GROUPS.subtitles).toBe('host')
+  })
+
+  it('迁移旧字幕站点设置并保存 PT 站点、外部来源和多选语言', async () => {
+    const onSaveHost = vi.fn()
+    const draft = useSettingsDraft({
+      api: makeApi(),
+      initialConfig: { enabled: true, subtitle_sites: [] },
+      onSaveHost,
+    })
+    await draft.load()
+    expect(draft.hostConfig.subtitle_external_sources).toEqual([{ type: 'subtitlecat', enabled: false }])
+    expect(draft.hostConfig.subtitle_mp_sites).toEqual([])
+    expect(draft.hostConfig.subtitle_languages).toEqual(['zh-CN', 'zh-TW'])
+    draft.hostConfig.subtitle_mp_sites = ['mp:42']
+    draft.hostConfig.subtitle_external_sources = []
+    draft.hostConfig.subtitle_languages = ['ja', 'en']
+    expect(draft.sectionDirty('subtitles')).toBe(true)
+    expect(await draft.save()).toBe(true)
+    expect(onSaveHost).toHaveBeenCalledWith(expect.objectContaining({
+      subtitle_mp_sites: ['mp:42'], subtitle_external_sources: [], subtitle_languages: ['ja', 'en'],
+    }))
+    expect(draft.sectionDirty('subtitles')).toBe(false)
+  })
+
+  it.each([
+    [0, { enabled: false }],
+    [1, { name: '新名称' }],
+    [1, { searchUrl: 'https://subs.example/new?q={number}' }],
+    [1, { fields: 'title=data.name' }],
+    [1, { type: 'json-456' }],
+  ] as const)('只修改字幕源 %s 的单个字段也会保存并重新读到', async (index, patch) => {
+    const initialConfig = {
+      enabled: true,
+      subtitle_external_sources: [
+        { type: 'subtitlecat', enabled: true },
+        { type: 'json-123', enabled: true, name: '自定义', searchUrl: 'https://subs.example/?q={number}', fields: '' },
+      ],
+    }
+    let stored: PluginConfig | undefined
+    const onSaveHost = vi.fn((payload: PluginConfig) => { stored = payload })
+    const draft = useSettingsDraft({ api: makeApi(), initialConfig, onSaveHost })
+    await draft.load()
+    expect(draft.sectionDirty('subtitles')).toBe(false)
+    Object.assign(draft.hostConfig.subtitle_external_sources[index]!, patch)
+    expect(draft.sectionDirty('subtitles')).toBe(true)
+    expect(await draft.save()).toBe(true)
+    expect(onSaveHost).toHaveBeenCalledTimes(1)
+    expect(draft.sectionDirty('subtitles')).toBe(false)
+
+    const reopened = useSettingsDraft({ api: makeApi(), initialConfig: stored, onSaveHost: vi.fn() })
+    await reopened.load()
+    expect(reopened.hostConfig.subtitle_external_sources[index]).toEqual({
+      ...initialConfig.subtitle_external_sources[index], ...patch,
+    })
+    expect(reopened.sectionDirty('subtitles')).toBe(false)
   })
 
   it('notify 草稿纳入统一 dirty 与 sectionDirty，回退修改后自动消除脏标记', async () => {
