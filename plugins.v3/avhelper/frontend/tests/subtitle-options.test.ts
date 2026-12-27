@@ -1,6 +1,23 @@
 ﻿import { describe, expect, it, vi } from 'vitest'
-import { validateSubtitleSearchUrl } from '../src/composables/subtitleOptions'
+import { loadSubtitleOptions, refreshSubtitleScope, validateSubtitleSearchUrl } from '../src/composables/subtitleOptions'
 import type { PluginApi } from '../src/composables/usePluginApi'
+
+describe('字幕搜索范围', () => {
+  it('手选站点全部失效时不改用其他来源', () => {
+    expect(refreshSubtitleScope(['mp:7'], ['subtitlecat'])).toEqual([])
+    expect(refreshSubtitleScope([], ['mp:7', 'subtitlecat'])).toEqual([])
+  })
+
+  it('保留仍可用的手选站点，仅默认范围跟随新增站点', () => {
+    expect(refreshSubtitleScope(['mp:7', 'mp:8'], ['subtitlecat', 'mp:8'])).toEqual(['mp:8'])
+    expect(refreshSubtitleScope(null, ['mp:7', 'subtitlecat'])).toBeNull()
+  })
+
+  it('站点列表不完整时提示重试', async () => {
+    const get = vi.fn().mockResolvedValue({ siteOptions: [] })
+    await expect(loadSubtitleOptions({ get, post: vi.fn() })).rejects.toThrow('读取字幕选项失败')
+  })
+})
 
 describe('validateSubtitleSearchUrl', () => {
   it('submits the original address and returns the server-normalized template', async () => {

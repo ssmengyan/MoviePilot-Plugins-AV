@@ -20,6 +20,44 @@ export interface LibrarySearchItem {
   actors?: Array<{ name?: string; jp?: string; zh?: string }>
 }
 
+export interface SubtitleVersion {
+  itemId: string
+  sourceId: string
+  path: string
+  res?: string
+  streamsKnown?: boolean
+  canFetch?: boolean
+  subtitles?: ('embedded' | 'external' | 'tagged')[]
+}
+
+export const subtitleFilters = [
+  { value: 'all', title: '全部字幕状态' },
+  { value: 'missing', title: '未发现字幕' },
+  { value: 'present', title: '有字幕' },
+  { value: 'tagged', title: '中字标签' },
+  { value: 'embedded', title: '内封字幕' },
+  { value: 'external', title: '外挂字幕' },
+  { value: 'unknown', title: '状态未知' },
+] as const
+export type SubtitleFilter = typeof subtitleFilters[number]['value']
+
+export function subtitleState(source: SubtitleVersion) {
+  if (source.subtitles?.length) return 'present'
+  return source.streamsKnown ? 'missing' : 'unknown'
+}
+
+export function subtitleLabel(source: SubtitleVersion): string {
+  const labels = { embedded: '内封', external: '外挂', tagged: '中字标签' }
+  return source.subtitles?.map(key => labels[key]).join(' · ') ||
+    (source.streamsKnown ? '未发现字幕' : '字幕未知')
+}
+
+export function matchesSubtitles(versions: SubtitleVersion[] | undefined, filter: SubtitleFilter) {
+  if (filter === 'all') return true
+  if (!versions?.length) return filter === 'unknown'
+  return versions.some(v => subtitleState(v) === filter || v.subtitles?.some(type => type === filter))
+}
+
 /** 一条卡片是否命中搜索词（番号走 `normKey`，标题/演员走原文小写包含）。 */
 export function matchLibraryItem(item: LibrarySearchItem, rawQuery: unknown): boolean {
   const text = String(rawQuery ?? '').trim().toLowerCase()

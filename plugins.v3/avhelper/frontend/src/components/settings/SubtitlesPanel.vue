@@ -5,7 +5,7 @@ import type { HostConfigDraft } from '../../composables/settingsModel'
 import { loadSubtitleOptions, validateSubtitleSearchUrl, type ExternalSubtitleSource, type SubtitleOptions } from '../../composables/subtitleOptions'
 import { errorText, type PluginApi } from '../../composables/usePluginApi'
 
-type SubtitleConfig = Pick<HostConfigDraft, 'subtitle_mp_sites' | 'subtitle_external_sources' | 'subtitle_languages'>
+type SubtitleConfig = Pick<HostConfigDraft, 'subtitle_mp_sites' | 'subtitle_external_sources' | 'subtitle_languages' | 'subtitle_auto'>
 const props = defineProps<{ api: PluginApi; config: SubtitleConfig; disabled: boolean }>()
 const emit = defineEmits<{ (event: 'patch', value: Partial<SubtitleConfig>): void }>()
 const options = ref<SubtitleOptions>()
@@ -48,6 +48,13 @@ const externalRows = computed(() => props.config.subtitle_external_sources.map(s
   url: source.searchUrl?.match(/^https:\/\/[^/?#]+/)?.[0] || externalTypes.value.find(type => type.id === source.type)?.url,
 })))
 const configuredTypes = computed(() => new Set(props.config.subtitle_external_sources.map(source => source.type)))
+
+function toggleLanguage(id: string): void {
+  const current = props.config.subtitle_languages
+  emit('patch', { subtitle_languages: current.includes(id)
+    ? current.filter(code => code !== id)
+    : [...current, id] })
+}
 
 function addSource(type: string): void {
   if (configuredTypes.value.has(type)) return
@@ -158,14 +165,44 @@ onMounted(load)
     {{ error }} <v-btn variant="text" @click="load">重试</v-btn>
   </v-alert>
   <template v-if="options">
-    <v-card variant="outlined" class="mb-4">
-      <v-card-title>
-        <v-icon icon="mdi-web" color="primary" class="me-2" />
-        MoviePilot 字幕站点
-      </v-card-title>
-      <v-card-text class="d-flex align-center justify-space-between flex-wrap ga-2">
-        <span>{{ selectedNames || (nativeSites.length ? '未选择站点' : 'MoviePilot 暂无可用的字幕站点。') }}</span>
+    <v-card variant="tonal" class="avh-panel">
+      <v-card-item>
+        <template #prepend><v-icon icon="mdi-translate" color="primary" /></template>
+        <v-card-title>偏好语言</v-card-title>
+      </v-card-item>
+      <v-card-text>
+        <div class="avh-languages" role="group" aria-label="偏好语言">
+          <button type="button" :aria-pressed="!config.subtitle_languages.length" :disabled="disabled"
+            @click="emit('patch', { subtitle_languages: [] })">不限</button>
+          <button v-for="language in options.languageOptions" :key="language.id" type="button"
+            :aria-pressed="config.subtitle_languages.includes(language.id)" :disabled="disabled"
+            @click="toggleLanguage(language.id)">
+            <v-icon v-if="config.subtitle_languages.includes(language.id)" icon="mdi-check" size="14" />
+            {{ language.name }}
+          </button>
+        </div>
+        <div class="avh-subtitle-note mt-2">可多选。选择「不限」会显示所有支持的语言。</div>
+        <v-switch
+          :model-value="config.subtitle_auto" :disabled="disabled" color="primary" hide-details
+          label="新片下载完成后自动补字幕"
+          @update:model-value="emit('patch', { subtitle_auto: !!$event })"
+        />
+        <div class="avh-subtitle-note">影片入库后，若没有字幕轨、外挂或中字标签，按偏好语言搜索并保存一份同名外挂。已有影片可在「已入库」手动补字幕。</div>
+      </v-card-text>
+    </v-card>
+
+    <v-card variant="tonal" class="avh-panel">
+      <v-card-item>
+        <template #prepend><v-icon icon="mdi-web" color="primary" /></template>
+        <v-card-title>MoviePilot 字幕站点</v-card-title>
+      </v-card-item>
+      <v-card-text class="avh-subtitle-sites">
+        <div>
+          <div>{{ selectedNames || (nativeSites.length ? '未选择站点' : '暂无可用的字幕站点') }}</div>
+          <div class="avh-subtitle-note mt-1">沿用 MoviePilot 的登录信息，只搜索已勾选的站点。</div>
+        </div>
         <v-btn
+          color="primary"
           variant="tonal"
           prepend-icon="mdi-checkbox-multiple-marked-outline"
           :disabled="disabled || (!nativeSites.length && !config.subtitle_mp_sites.length)"
@@ -181,20 +218,23 @@ onMounted(load)
       @confirm="emit('patch', { subtitle_mp_sites: $event })"
     />
 
-    <v-card variant="outlined" class="mb-4">
-      <v-card-title>
-        <v-icon icon="mdi-power-cycle" color="primary" class="me-2" />
-        外部字幕源
-      </v-card-title>
+    <v-card variant="tonal" class="avh-panel">
+      <v-card-item>
+        <template #prepend><v-icon icon="mdi-radar" color="primary" /></template>
+        <v-card-title>外部字幕源</v-card-title>
+      </v-card-item>
       <v-card-text v-if="externalRows.length">
         <div class="d-flex flex-column ga-2">
           <div v-for="source in externalRows" :key="source.type" class="external-source">
             <div class="external-source__info">
-              <div class="font-weight-medium">{{ source.name }}</div>
-              <div v-if="source.url" class="text-caption text-medium-emphasis">{{ source.url }}</div>
+              <div class="font-weight-medium">{{ source.name }}
+                <span class="avh-source-type">{{ source.searchUrl ? 'JSON' : '内置' }}</span>
+              </div>
+              <div v-if="source.url" class="avh-subtitle-note">{{ source.url }}</div>
             </div>
             <div class="external-source__actions">
               <v-switch
+                inset
                 :model-value="source.enabled"
                 :aria-label="`启用 ${source.name}`"
                 :disabled="disabled"
@@ -206,6 +246,7 @@ onMounted(load)
               <v-btn
                 v-if="source.searchUrl"
                 icon="mdi-pencil-outline"
+                title="编辑字幕源"
                 size="small"
                 variant="text"
                 :disabled="disabled"
@@ -226,11 +267,11 @@ onMounted(load)
         </div>
       </v-card-text>
       <v-card-text v-else>未添加外部字幕源。</v-card-text>
-      <v-card-actions>
+      <v-card-actions class="avh-source-footer">
         <v-menu>
           <template #activator="{ props: menuProps }">
-            <v-btn v-bind="menuProps" variant="tonal" prepend-icon="mdi-plus" :slim="false" :disabled="disabled">
-              添加源
+            <v-btn v-bind="menuProps" color="primary" variant="tonal" prepend-icon="mdi-plus" :slim="false" :disabled="disabled">
+              添加字幕源
             </v-btn>
           </template>
           <v-list>
@@ -245,21 +286,29 @@ onMounted(load)
             <v-list-item title="自定义 JSON 接口" @click="editCustom()" />
           </v-list>
         </v-menu>
+        <span class="avh-subtitle-note">点击顶部「保存修改」后生效。</span>
       </v-card-actions>
     </v-card>
 
-    <v-dialog v-model="customOpen" :persistent="validatingUrl" max-width="640" scrollable attach="body">
-      <v-form :disabled="validatingUrl || disabled" @submit.prevent="saveCustom">
-        <v-card :title="custom.type ? '编辑字幕源' : '添加自定义字幕源'">
-          <v-card-text class="custom-source-form">
-            <v-text-field v-model="custom.name" label="名称" variant="outlined" maxlength="80"
+    <v-dialog v-model="customOpen" :persistent="validatingUrl" max-width="640" scrollable attach="body"
+      class="avh-dialog" transition="avh-dialog">
+      <v-card>
+        <v-card-item>
+          <template #prepend><v-icon icon="mdi-code-json" color="primary" /></template>
+          <v-card-title>{{ custom.type ? '编辑字幕源' : '添加自定义字幕源' }}</v-card-title>
+        </v-card-item>
+        <v-divider />
+        <v-card-text>
+          <v-form id="avh-subtitle-source-form" class="custom-source-form"
+            :disabled="validatingUrl || disabled" @submit.prevent="saveCustom">
+            <v-text-field v-model="custom.name" label="名称" :mobile-layout="false" variant="outlined" maxlength="80"
               density="comfortable" hide-details />
             <div class="custom-source-form__field">
-              <v-text-field v-model="custom.searchUrl" label="搜索接口" :placeholder="urlExample" variant="outlined"
+              <v-text-field v-model="custom.searchUrl" label="搜索接口" :mobile-layout="false" :placeholder="urlExample" variant="outlined"
                 density="comfortable" :hide-details="!searchUrlError" :error-messages="searchUrlError"
                 aria-describedby="subtitle-source-url-hint" @update:model-value="searchUrlError = ''" />
               <p id="subtitle-source-url-hint" class="custom-source-form__hint text-caption text-medium-emphasis">
-                用 {number} 代入搜索词。接口返回 JSON，下载地址与接口同域。
+                使用公网 HTTPS 接口，用 {number} 代入搜索词。下载地址须与接口同域。
               </p>
             </div>
             <section class="custom-source-form__section" aria-labelledby="subtitle-source-fields-title">
@@ -270,7 +319,7 @@ onMounted(load)
                 </p>
               </div>
               <div class="custom-source-form__mapping">
-                <v-text-field v-for="field in resultFields" :key="field.key"
+                <v-text-field v-for="field in resultFields" :key="field.key" :mobile-layout="false"
                   v-model="fieldPaths[field.key]" :label="field.label"
                   :placeholder="'example' in field ? field.example : field.defaultPath"
                   variant="outlined" density="comfortable" hide-details persistent-placeholder autocomplete="off"
@@ -283,7 +332,7 @@ onMounted(load)
                     灰色文字是字段名示例，留空则不读取该字段。
                   </p>
                   <div class="custom-source-form__mapping">
-                    <v-text-field v-for="field in optionalFields" :key="field.key"
+                    <v-text-field v-for="field in optionalFields" :key="field.key" :mobile-layout="false"
                       v-model="fieldPaths[field.key]" :label="field.label" variant="outlined"
                       :placeholder="field.defaultPath" density="comfortable" hide-details persistent-placeholder
                       autocomplete="off" aria-describedby="subtitle-source-optional-hint" />
@@ -292,36 +341,17 @@ onMounted(load)
               </details>
             </section>
             <v-alert v-if="customError" type="error" variant="tonal">{{ customError }}</v-alert>
-          </v-card-text>
-          <v-card-actions class="justify-end">
-            <v-btn variant="text" :disabled="validatingUrl" @click="customOpen = false">取消</v-btn>
-            <v-btn type="submit" color="primary" variant="flat" :disabled="disabled" :loading="validatingUrl">确定</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-form>
+          </v-form>
+        </v-card-text>
+        <v-divider />
+        <v-card-actions class="justify-end">
+          <v-btn variant="text" :disabled="validatingUrl" @click="customOpen = false">取消</v-btn>
+          <v-btn type="submit" form="avh-subtitle-source-form" color="primary" variant="flat"
+            :disabled="disabled" :loading="validatingUrl">确定</v-btn>
+        </v-card-actions>
+      </v-card>
     </v-dialog>
 
-    <v-card variant="outlined">
-      <v-card-title>偏好语言</v-card-title>
-      <v-card-text>
-        <v-select
-          :model-value="config.subtitle_languages"
-          :items="options.languageOptions"
-          item-title="name"
-          item-value="id"
-          label="字幕语言"
-          :disabled="disabled"
-          multiple
-          chips
-          closable-chips
-          variant="outlined"
-          density="compact"
-          hint="搜索只显示所选语言。清空后显示全部支持的语言。"
-          persistent-hint
-          @update:model-value="(value: string[]) => emit('patch', { subtitle_languages: value })"
-        />
-      </v-card-text>
-    </v-card>
   </template>
 </template>
 
@@ -337,6 +367,7 @@ onMounted(load)
 
 .custom-source-form {
   gap: 16px;
+  padding-top: 10px;
 }
 
 .custom-source-form__field {
@@ -344,13 +375,13 @@ onMounted(load)
 }
 
 .custom-source-form__hint {
-  padding-inline: 16px;
+  overflow-wrap: anywhere;
 }
 
 .custom-source-form__section,
 .custom-source-form__optional {
   padding-top: 16px;
-  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-top: 1px solid var(--avh-border);
 }
 
 .custom-source-form__section,
@@ -378,14 +409,90 @@ onMounted(load)
   align-content: center;
 }
 
+.avh-panel {
+  margin-bottom: 12px;
+}
+
+.avh-panel .v-btn.v-btn--variant-tonal:not(.v-btn--disabled) {
+  color: var(--avh-accent) !important;
+  border-radius: var(--avh-radius-md);
+  letter-spacing: normal;
+}
+
+.avh-panel :deep(.v-card-title) {
+  white-space: normal;
+}
+
+.avh-languages,
+.avh-subtitle-sites,
+.avh-source-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.avh-languages {
+  gap: 6px;
+}
+
+.avh-languages button {
+  padding: 5px 12px;
+  font-size: 13px;
+  border-radius: 999px;
+  border: 1px solid var(--avh-border) !important;
+  color: var(--avh-muted);
+  transition: border-color var(--avh-feedback), background-color var(--avh-feedback);
+}
+
+.avh-languages button:hover,
+.avh-languages button[aria-pressed="true"] {
+  border-color: var(--avh-border-hover) !important;
+}
+
+.avh-languages button[aria-pressed="true"],
+.avh-source-type {
+  color: var(--avh-accent);
+  background: var(--avh-tint) !important;
+  font-weight: 600;
+}
+
+.avh-languages button:disabled {
+  opacity: 0.6;
+}
+
+.avh-subtitle-sites > div {
+  flex: 1 1 250px;
+  overflow-wrap: anywhere;
+}
+
+.avh-subtitle-note {
+  color: var(--avh-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.avh-source-footer {
+  padding: 0 16px 16px;
+  min-height: 0;
+}
+
+.avh-source-type {
+  padding: 2px 6px;
+  margin-left: 4px;
+  font-size: 11px;
+  border-radius: var(--avh-radius-sm);
+}
+
 .external-source {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   padding: 10px 12px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
+  background: rgb(var(--v-theme-surface));
 }
 
 .external-source__info {
@@ -397,6 +504,32 @@ onMounted(load)
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 16px;
+  gap: 6px;
+}
+
+.external-source__actions :deep(.v-switch) {
+  flex: none;
+}
+
+@media (max-width: 600px) {
+  .avh-languages button {
+    min-height: 38px;
+  }
+
+  .external-source {
+    flex-wrap: wrap;
+  }
+
+  .external-source__actions {
+    margin-left: auto;
+  }
+
+  .avh-source-footer {
+    padding-inline: 12px;
+  }
+
+  .custom-source-form__mapping {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

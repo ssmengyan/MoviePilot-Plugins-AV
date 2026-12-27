@@ -1,13 +1,18 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
+import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,toDisplayString:_toDisplayString,createElementVNode:_createElementVNode,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,toDisplayString:_toDisplayString,createElementVNode:_createElementVNode,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock} = await importShared('vue');
 
-const _hoisted_1 = { class: "d-flex align-center mb-2" };
+const _hoisted_1 = { class: "d-flex flex-wrap align-center mb-2" };
 const _hoisted_2 = { class: "text-caption text-medium-emphasis" };
-const _hoisted_3 = { class: "text-caption text-medium-emphasis" };
+const _hoisted_3 = { class: "avh-picker-option" };
 const _hoisted_4 = {
+  key: 0,
+  class: "text-caption text-medium-emphasis"
+};
+const _hoisted_5 = {
   key: 0,
   class: "text-caption text-medium-emphasis pa-2"
 };
@@ -69,6 +74,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         "max-width": "640",
         scrollable: "",
         attach: "body",
+        class: "avh-dialog",
+        transition: "avh-dialog",
         "onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => emit("update:modelValue", $event))
       }, {
         default: _withCtx(() => [
@@ -85,7 +92,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 ]),
                 _: 1
               }),
-              _createVNode(_component_v_card_subtitle, null, {
+              _createVNode(_component_v_card_subtitle, { class: "text-wrap mb-3" }, {
                 default: _withCtx(() => [
                   _createTextVNode(_toDisplayString(_ctx.hint), 1)
                 ]),
@@ -97,6 +104,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     modelValue: query.value,
                     "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => query.value = $event),
                     label: "按名字筛选",
+                    "mobile-layout": false,
                     "prepend-inner-icon": "mdi-magnify",
                     variant: "outlined",
                     density: "compact",
@@ -107,11 +115,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _createElementVNode("div", _hoisted_1, [
                     _createVNode(_component_v_btn, {
                       size: "small",
+                      color: "primary",
                       variant: "text",
                       onClick: selectVisible
                     }, {
                       default: _withCtx(() => _cache[5] || (_cache[5] = [
-                        _createTextVNode("全选（当前筛选）")
+                        _createTextVNode("全选当前")
                       ])),
                       _: 1
                     }),
@@ -121,7 +130,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       onClick: clearVisible
                     }, {
                       default: _withCtx(() => _cache[6] || (_cache[6] = [
-                        _createTextVNode("全不选（当前筛选）")
+                        _createTextVNode("清空当前")
                       ])),
                       _: 1
                     }),
@@ -135,18 +144,20 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       modelValue: draft.value,
                       "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => draft.value = $event),
                       value: site.id,
-                      label: site.name,
                       density: "compact",
                       "hide-details": "",
                       color: "primary"
                     }, {
-                      append: _withCtx(() => [
-                        _createElementVNode("span", _hoisted_3, _toDisplayString(site.description), 1)
+                      label: _withCtx(() => [
+                        _createElementVNode("span", _hoisted_3, [
+                          _createTextVNode(_toDisplayString(site.name) + " ", 1),
+                          site.description ? (_openBlock(), _createElementBlock("span", _hoisted_4, _toDisplayString(site.description), 1)) : _createCommentVNode("", true)
+                        ])
                       ]),
                       _: 2
-                    }, 1032, ["modelValue", "value", "label"]);
+                    }, 1032, ["modelValue", "value"]);
                   }), 128)),
-                  !filtered.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_4, "没有匹配的站点。")) : _createCommentVNode("", true)
+                  !filtered.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_5, "没有匹配的站点。")) : _createCommentVNode("", true)
                 ]),
                 _: 1
               }),
@@ -185,4 +196,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-export { _sfc_main as _ };
+const SitePickerDialog = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-53b2f82b"]]);
+
+export { SitePickerDialog as S };

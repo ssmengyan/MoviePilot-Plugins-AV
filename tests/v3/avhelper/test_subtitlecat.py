@@ -41,6 +41,11 @@ def provider():
     return _load_entry().subtitles.PROVIDERS["subtitlecat"]
 
 
+@pytest.fixture
+def limiter():
+    return _limiter(_load_entry())
+
+
 @pytest.mark.parametrize(("url", "normalized", "message"), [
     ("  https://字幕.example:443/搜索/{number}?q={number}&filter=a%2Bb  ",
      "https://xn--p8so3e.example/%E6%90%9C%E7%B4%A2/{number}?q={number}&filter=a%2Bb", ""),
@@ -109,7 +114,8 @@ def test_search_and_download_through_registered_routes(provider, monkeypatch):
     plugin._limiter = _limiter(entry)
     plugin._proxy = "http://localhost:8888"
 
-    def fake_fetch(path, *, proxy, max_size, params=None):
+    def fake_fetch(path, *, proxy, max_size, limiter, params=None):
+        assert limiter is plugin.limiter
         assert proxy == plugin._proxy
         if path == "/index.php":
             assert params == {"search": "abc123"}
@@ -123,7 +129,8 @@ def test_search_and_download_through_registered_routes(provider, monkeypatch):
             return SRT
         pytest.fail(f"Unexpected URL {path}")
 
-    def fake_size(path, *, proxy):
+    def fake_size(path, *, proxy, limiter):
+        assert limiter is plugin.limiter
         assert path == "/subs/456/ABC-123%2B.zh-zh-TW.srt"
         assert proxy == plugin._proxy
         return len(SRT)
@@ -178,9 +185,9 @@ def test_search_and_download_through_registered_routes(provider, monkeypatch):
     assert response.json()["success"] is False
 
 
-def test_empty_result(provider, monkeypatch):
+def test_empty_result(provider, monkeypatch, limiter):
     monkeypatch.setattr(provider, "_fetch", lambda *args, **kwargs: b'<table class="sub-table"></table>')
-    assert provider.search("ABC-123") == {"number": "ABC-123", "candidates": [], "truncated": False}
+    assert provider.search("ABC-123", limiter=limiter) == {"number": "ABC-123", "candidates": [], "truncated": False}
 
 
 @pytest.mark.parametrize("term", ["示例 作品 & 演员", "Studio 54"])
@@ -190,7 +197,8 @@ def test_keyword_search_through_subtitle_route(provider, monkeypatch, term):
     plugin.chain = None
     plugin._limiter = _limiter(entry)
 
-    def fetch(path, *, proxy, max_size, params=None):
+    def fetch(path, *, proxy, max_size, limiter, params=None):
+        assert limiter is plugin.limiter
         if path == "/index.php":
             assert params == {"search": term}
             return b'<table class="sub-table"><tr><td><a href="subs/123/result.html">Alternate title</a></td></tr></table>'
@@ -235,7 +243,8 @@ def test_subtitlecat_batched_search_and_continuation(provider, monkeypatch, firs
             return no_download
         return f'<div class="sub-single"><a id="download_zh-CN" href="/subs/{index}/ABC-123.srt">Download</a></div>'.encode()
 
-    def size(path, *, proxy):
+    def size(path, *, proxy, limiter):
+        assert limiter is plugin.limiter
         size_calls.append(int(path.split("/")[2]))
         return 1024
 
@@ -277,7 +286,7 @@ def test_subtitlecat_batched_search_and_continuation(provider, monkeypatch, firs
     assert response["success"] is False
 
 
-def test_size_is_measured_per_download_and_deduplicated(provider, monkeypatch):
+def test_size_is_measured_per_download_and_deduplicated(provider, monkeypatch, limiter):
     paths = []
     zh_cn = "/subs/123/ABC-123-zh-CN.srt"
     zh_tw = "/subs/123/ABC-123-zh-TW.srt"
@@ -297,7 +306,7 @@ def test_size_is_measured_per_download_and_deduplicated(provider, monkeypatch):
         return nullcontext(SimpleNamespace(status_code=200, headers=headers))
 
     monkeypatch.setattr(provider.requests, "head", head)
-    provider._add_download_sizes(candidates, proxy="")
+    provider._add_download_sizes(candidates, proxy="", limiter=limiter)
     assert sorted(paths) == sorted([zh_cn, zh_tw, unknown])
     assert [[row.get("sizeBytes") for row in candidate["languages"]] for candidate in candidates] == [
         [22526, 22499, None, None], [22499],
@@ -312,37 +321,37 @@ def test_size_is_measured_per_download_and_deduplicated(provider, monkeypatch):
     "/subs/123/ABC-123.srt?url=https://example.org",
     "/subs/123/ABC-123.html",
 ])
-def test_download_refuses_noncanonical_paths(provider, monkeypatch, path):
+def test_download_refuses_noncanonical_paths(provider, monkeypatch, path, limiter):
     def unexpected(*args, **kwargs):
         pytest.fail("Unexpected upstream request")
 
     monkeypatch.setattr(provider, "_fetch", unexpected)
     with pytest.raises(provider.SubtitleCatError):
-        provider.download(path)
+        provider.download(path, limiter=limiter)
 
 
-def test_download_checks_for_srt(provider, monkeypatch):
+def test_download_checks_for_srt(provider, monkeypatch, limiter):
     path = "/subs/123/ABC-123.srt"
     monkeypatch.setattr(provider, "_fetch", lambda *args, **kwargs: b"<html>Blocked</html>")
     with pytest.raises(provider.SubtitleCatError, match="\\.srt"):
-        provider.download(path)
+        provider.download(path, limiter=limiter)
     encoded = SRT.decode("ascii").encode("utf-16")
     monkeypatch.setattr(provider, "_fetch", lambda *args, **kwargs: encoded)
-    assert base64.b64decode(provider.download(path)["content"]) == encoded
+    assert base64.b64decode(provider.download(path, limiter=limiter)["content"]) == encoded
 
 
-def test_provider_scope_and_partial_results(monkeypatch):
+def test_provider_scope_and_partial_results(monkeypatch, limiter):
     service = _load_entry().subtitles
     calls = []
 
     def provider(name, result=None):
-        def search(number, *, proxy, languages):
+        def search(number, *, proxy, languages, limiter):
             calls.append((name, number, proxy, tuple(languages)))
             if result is None:
                 raise service.SubtitleError("site unavailable")
             return result
 
-        def download(path, *, proxy):
+        def download(path, *, proxy, limiter):
             return {"filename": name + path}
 
         return SimpleNamespace(NAME=name, search=search, download=download)
@@ -356,15 +365,15 @@ def test_provider_scope_and_partial_results(monkeypatch):
         "second": provider("Second"),
     })
     config = {"sites": ["first", "second"], "languages": ["en", "ja"]}
-    result = service.search("abc123", config, proxy="fixture")
+    result = service.search("abc123", config, proxy="fixture", limiter=limiter)
     assert result["candidates"][0]["site"] == "first"
     assert result["errors"] == [{"site": "second", "name": "Second", "error": "site unavailable"}]
     assert sorted(calls) == [
         ("First", "abc123", "fixture", ("en", "ja")),
         ("Second", "abc123", "fixture", ("en", "ja")),
     ]
-    assert service.search("abc123", config, requested=["first"])["errors"] == []
-    assert service.download("second", "/two", config)["filename"] == "Second/two"
+    assert service.search("abc123", config, requested=["first"], limiter=limiter)["errors"] == []
+    assert service.download("second", "/two", config, limiter=limiter)["filename"] == "Second/two"
 
 
 def _limiter(entry):
@@ -689,7 +698,7 @@ def test_generic_pt_failure_is_reported_alongside_successful_sites(monkeypatch, 
      "https://字幕.example/subtitle.html", "https://xn--p8so3e.example/subtitle.html"),
 ])
 def test_custom_json_source_search_download_and_public_resolution(
-    monkeypatch, configured_host, request_host, file_url, page_url, expected_page,
+    monkeypatch, configured_host, request_host, file_url, page_url, expected_page, limiter,
 ):
     service = _load_entry().subtitles
     provider = service.subtitlejson
@@ -721,29 +730,29 @@ def test_custom_json_source_search_download_and_public_resolution(
 
     monkeypatch.setattr(provider, "HTTPSConnectionPool", pool)
     monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("8.8.8.8", 443))])
-    candidate, = service.search("arm987", config)["candidates"]
+    candidate, = service.search("arm987", config, limiter=limiter)["candidates"]
     subtitle, = candidate["languages"]
     assert (candidate["site"], subtitle["code"]) == (site_id, "zh-CN")
     assert candidate["url"] == expected_page
     assert candidate["uploadedAt"] == "2026-12-25 11:52:01+00:00"
-    download = service.download(site_id, subtitle["path"], config)
+    download = service.download(site_id, subtitle["path"], config, limiter=limiter)
     assert download["filename"] == "ARM-987.srt"
     assert base64.b64decode(download["content"]) == SRT
 
     response_bodies["/api?q=Sample%20%26%20Title"] = json.dumps(rows).encode()
-    keyword_result = service.search("Sample & Title", config)
+    keyword_result = service.search("Sample & Title", config, limiter=limiter)
     assert [item["title"] for item in keyword_result["candidates"]] == ["ARM-987"]
 
     monkeypatch.setattr(provider, "MAX_RESULTS", 1)
     response_bodies["/api?q=ARM-987"] = json.dumps(rows).encode()
-    assert service.search("ARM-987", config)["truncated"] is False
+    assert service.search("ARM-987", config, limiter=limiter)["truncated"] is False
     rows["data"]["items"].append({"title": "ARM-987", "lang": "zh_CN", "file": "/files/other.srt"})
     response_bodies["/api?q=ARM-987"] = json.dumps(rows).encode()
-    assert service.search("ARM-987", config)["truncated"] is True
+    assert service.search("ARM-987", config, limiter=limiter)["truncated"] is True
 
     monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("127.0.0.1", 443))])
     with pytest.raises(service.SubtitleError, match="不在公网"):
-        service.search("ARM-987", config)
+        service.search("ARM-987", config, limiter=limiter)
 
 
 

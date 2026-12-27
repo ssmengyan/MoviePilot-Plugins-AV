@@ -69,7 +69,7 @@ def options(config, *, chain=None):
     }
 
 
-def search(number, config, *, requested=None, proxy=""):
+def search(number, config, *, limiter, requested=None, proxy=""):
     active = config["sites"]
     sites = active if requested is None else _selection(requested, active, ())
     if not sites:
@@ -81,7 +81,7 @@ def search(number, config, *, requested=None, proxy=""):
         provider = PROVIDERS.get(site)
         name = provider.NAME if provider else custom[site]["name"]
         try:
-            found = (provider.search(number, proxy=proxy, languages=languages) if provider else
+            found = (provider.search(number, proxy=proxy, languages=languages, limiter=limiter) if provider else
                      subtitlejson.search(number, custom[site], config["languages"]))
         except SubtitleError as exc:
             return {"site": site, "name": name, "error": str(exc)}
@@ -105,13 +105,13 @@ def _site_result(site, name, result):
     }
 
 
-def continue_search(site, cursor, config, *, proxy=""):
+def continue_search(site, cursor, config, *, limiter, proxy=""):
     provider = PROVIDERS.get(site) if isinstance(site, str) and site in config["sites"] else None
     continuation = getattr(provider, "continue_search", None)
     if not continuation or not isinstance(cursor, str) or not cursor:
         raise SubtitleError("该站点无法继续检查，请重新搜索。")
     languages = config["languages"] or list(LANGUAGES)
-    result = continuation(cursor, proxy=proxy, languages=languages)
+    result = continuation(cursor, proxy=proxy, languages=languages, limiter=limiter)
     return _combine([_site_result(site, provider.NAME, result)])
 
 
@@ -145,7 +145,7 @@ async def search_all(number, config, *, limiter, requested=None, proxy="", chain
     if external:
         jobs.append(_search_group(
             "external", "外部字幕源",
-            asyncio.to_thread(search, number, config, requested=external, proxy=proxy),
+            asyncio.to_thread(search, number, config, requested=external, proxy=proxy, limiter=limiter),
         ))
     if native:
         jobs.append(_search_group(
@@ -165,7 +165,7 @@ async def _search_group(site, name, job):
         return {"site": site, "name": name, "error": str(exc)}
 
 
-def download(site, path, config, *, proxy="", chain=None):
+def download(site, path, config, *, limiter, proxy="", chain=None):
     if isinstance(site, str) and site in config.get("moviePilotSites", ()):
         return mpsubtitles.download(site, path, mpsubtitles.sources(chain))
     if not isinstance(site, str) or site not in config["sites"]:
@@ -175,4 +175,4 @@ def download(site, path, config, *, proxy="", chain=None):
                    if item["type"] == site and "searchUrl" in item), None)
     if provider is None and custom is None:
         raise SubtitleError("字幕站点未启用或不受支持。")
-    return provider.download(path, proxy=proxy) if provider else subtitlejson.download(custom, path)
+    return provider.download(path, proxy=proxy, limiter=limiter) if provider else subtitlejson.download(custom, path)

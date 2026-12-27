@@ -30,7 +30,7 @@ from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
 from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, javdbweb, notify, paths, projection,
-               ptsquare, ranking, recipevault, scoring, subtitles)
+               ptsquare, ranking, recipevault, scoring, subtitles, librarysubs)
 from .client import (JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask,
                      reset as reset_javdb_state)
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
@@ -206,7 +206,7 @@ class AVHelper(_PluginBase):
 
     PLUGIN_ID = PLUGIN_ID
     plugin_name = "AV 资源助手"
-    plugin_desc = "JAV 榜单/演员/详情浏览，番号与演员订阅，字幕搜索与下载，PT 选种下载与 Telegram 通知"
+    plugin_desc = "JAV 榜单/演员/详情浏览，番号与演员订阅，字幕搜索与补全，PT 选种下载与 Telegram 通知"
     # v3 已安装卡片以 ./plugin_icon/ 为基址。使用同源静态标志，市场封面仍由清单提供。
     plugin_icon = "../api/v1/plugin/AVHelper/img?brand=avh2"
     _brand = """<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 36 36">
@@ -218,7 +218,7 @@ class AVHelper(_PluginBase):
     <path d="m10 23 3.3-6.1 3.1 6.1Z" fill="#baa1ff"/>
   </g>
 </svg>""".encode("utf-8")
-    plugin_version = "1.2.2"
+    plugin_version = "1.2.4"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -228,6 +228,9 @@ class AVHelper(_PluginBase):
     _enabled = False
     _proxy = DEFAULT_PROXY
     _subtitle_config = subtitles.settings({})
+    _subtitle_auto = True
+    _subtitle_batch = None
+    _subtitle_batch_lock = threading.Lock()
     _javdb_bin = ""
     _data_root = ""
     #: `data_root` 配置被拒收时的原因（空串 = 配置可用）；`init_plugin()` 写日志 + 发通知
@@ -285,6 +288,7 @@ class AVHelper(_PluginBase):
         self._img_rate_limit = None
         self._img_concurrency = None
         self._subtitle_config = subtitles.settings(config or {})
+        self._subtitle_auto = pick_bool((config or {}).get("subtitle_auto"), True)
         if config:
             self._enabled = bool(config.get("enabled"))
             self._proxy = str(config.get("proxy") or "")
@@ -389,6 +393,8 @@ class AVHelper(_PluginBase):
 
     def stop_service(self) -> None:
         """释放后台资源：取消挂起的立即检查任务、让启动预热收手。"""
+        if self._subtitle_batch is not None:
+            self._subtitle_batch.cancel()
         if self._ranks is not None:
             self._ranks.close()
             self._ranks = None
@@ -397,6 +403,7 @@ class AVHelper(_PluginBase):
         self._warm_thread = None
         try:
             remove_plugin_once_job(self.__class__.__name__, ONCE_JOB_ID)
+            remove_plugin_once_job(self.__class__.__name__, "subtitle_fill")
         except Exception:
             pass
 
@@ -746,6 +753,7 @@ class AVHelper(_PluginBase):
             "subtitle_mp_sites": self._subtitle_config["moviePilotSites"],
             "subtitle_external_sources": self._subtitle_config["externalSources"],
             "subtitle_languages": self._subtitle_config["languages"],
+            "subtitle_auto": self._subtitle_auto,
             "javdb_bin": self._javdb_bin,
             "data_root": self._data_root,
             "emby_host": self._emby_host,
@@ -959,6 +967,27 @@ class AVHelper(_PluginBase):
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "继续检查字幕搜索结果",
+            },
+            {
+                "path": "/library/subtitles/batch",
+                "endpoint": self.api_subtitle_batch,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "启动或停止批量补字幕",
+            },
+            {
+                "path": "/library/subtitles/progress",
+                "endpoint": self.api_subtitle_progress,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "查看批量补字幕进度",
+            },
+            {
+                "path": "/library/subtitles",
+                "endpoint": self.api_library_subtitles,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "搜索并保存指定影片版本的外挂字幕",
             },
             {
                 "path": "/subtitles/download",
@@ -2615,6 +2644,8 @@ class AVHelper(_PluginBase):
             self.film_cache_forget()
         try:
             items = self._library_items()
+            if items:
+                librarysubs.annotate(self, items)
         except Exception as error:
             logger.error(f"AVHelper 组装已入库列表失败：{error}")
             return {"success": False, "message": "已入库列表读取失败", "items": [], "total": 0}
@@ -2989,11 +3020,38 @@ class AVHelper(_PluginBase):
         try:
             data = await asyncio.to_thread(
                 subtitles.continue_search, payload.get("site"), payload.get("cursor"),
-                self._subtitle_config, proxy=self._proxy,
+                self._subtitle_config, proxy=self._proxy, limiter=self.limiter,
             )
         except subtitles.SubtitleError as exc:
             return {"success": False, "message": str(exc)}
         return {"success": True, "data": data}
+
+    def _batch_runner(self):
+        with self._subtitle_batch_lock:
+            if self._subtitle_batch is None:
+                self._subtitle_batch = librarysubs.SubtitleBatch()
+            return self._subtitle_batch
+
+    def api_subtitle_progress(self) -> Dict[str, Any]:
+        return {"success": True, "data": self._batch_runner().snapshot()}
+
+    async def api_subtitle_batch(self, request: Request) -> Dict[str, Any]:
+        payload = await self._json_body(request)
+        try:
+            return {"success": True, "data": self._batch_runner().command(self, payload)}
+        except subtitles.SubtitleError as error:
+            return {"success": False, "message": str(error)}
+
+    async def api_library_subtitles(self, request: Request) -> Dict[str, Any]:
+        payload = await self._json_body(request)
+        try:
+            message = await asyncio.to_thread(librarysubs.manual, self, payload)
+            return {"success": True, "message": message}
+        except subtitles.SubtitleError as error:
+            return {"success": False, "message": str(error)}
+        except Exception as error:
+            logger.warning(f"AVHelper 补字幕失败：{type(error).__name__}")
+            return {"success": False, "message": "补字幕失败，请检查字幕源和媒体目录权限。"}
 
     async def api_subtitles_download(self, request: Request) -> Dict[str, Any]:
         payload = await self._json_body(request)
@@ -3002,6 +3060,7 @@ class AVHelper(_PluginBase):
             data = await asyncio.to_thread(
                 subtitles.download, payload.get("site", "subtitlecat"),
                 path if isinstance(path, str) else "", self._subtitle_config, proxy=self._proxy, chain=self.chain,
+                limiter=self.limiter,
             )
         except subtitles.SubtitleError as exc:
             return {"success": False, "message": str(exc)}
@@ -3405,7 +3464,19 @@ class AVHelper(_PluginBase):
             return False
         if refreshed:
             self.film_cache_forget()
+        self.job_subtitles()
         return refreshed
+
+    def schedule_subtitles(self, entry: Dict[str, Any]) -> None:
+        if self._subtitle_auto and librarysubs.enqueue(self, entry):
+            add_plugin_once_job(self.__class__.__name__, "subtitle_fill", self.job_subtitles,
+                                name="AV 新片补字幕", delay_seconds=30)
+
+    def job_subtitles(self) -> None:
+        try:
+            librarysubs.process(self)
+        except Exception as error:
+            logger.warning(f"AVHelper 自动补字幕失败，下轮再试：{type(error).__name__}")
 
     def schedule_merge_versions(self, number: str, old_ids: Any = None) -> bool:
         """洗版「合并保留多版本」的延迟收尾：`MERGE_DELAY_SECONDS` 后重查条目并合并。

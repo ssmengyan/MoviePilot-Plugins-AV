@@ -417,6 +417,7 @@ export interface HostConfigDraft {
   subtitle_mp_sites: string[]
   subtitle_external_sources: ExternalSubtitleSource[]
   subtitle_languages: string[]
+  subtitle_auto: boolean
 }
 
 /** `/bootstrap` 里用得到的字段（`cacheSize*` 与 `check` 是后端正在补的，取不到就 `—`）。 */
@@ -743,6 +744,7 @@ export function sameHost(a: HostConfigDraft | null, b: HostConfigDraft | null): 
     a.img_concurrency === b.img_concurrency &&
     sameValue(a.subtitle_mp_sites, b.subtitle_mp_sites) &&
     sameSubtitleSources(a.subtitle_external_sources, b.subtitle_external_sources) &&
+    a.subtitle_auto === b.subtitle_auto &&
     sameValue(a.subtitle_languages, b.subtitle_languages)
   )
 }
@@ -777,6 +779,7 @@ export function normalizeHostConfig(raw: unknown): HostConfigDraft {
     img_concurrency: toImgConcurrencyText(src.img_concurrency),
     subtitle_mp_sites: configSelection(src.subtitle_mp_sites, []).filter(id => /^mp:[1-9]\d*$/.test(id)),
     subtitle_external_sources: normalizeExternalSubtitleSources(src.subtitle_external_sources, src.subtitle_sites),
+    subtitle_auto: src.subtitle_auto !== false,
     subtitle_languages: configSelection(src.subtitle_languages, ['zh-CN', 'zh-TW']),
   }
 }

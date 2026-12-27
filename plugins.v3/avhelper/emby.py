@@ -864,6 +864,8 @@ def extract_item_versions(item: Dict[str, Any]) -> List[Dict[str, Any]]:
         single = len(sources) == 1
         path = str(source.get("Path") or (item.get("Path") if single else "") or "")
         name = str(source.get("Name") or (name_top if single else ""))
+        streams = source.get("MediaStreams") or (item.get("MediaStreams") if single else []) or []
+        tracks = [s for s in streams if isinstance(s, dict)]
         res = _stream_resolution(source)
         if not res:
             parsed = parse_av_number(path or name)
@@ -879,6 +881,9 @@ def extract_item_versions(item: Dict[str, Any]) -> List[Dict[str, Any]]:
             "path": path,
             "res": res,
             "version": evidence,
+            "streamsKnown": any(s.get("Type") == "Video" for s in tracks),
+            "subtitleTracks": sorted({"external" if s.get("IsExternal") else "embedded"
+                                      for s in tracks if s.get("Type") == "Subtitle"}),
             "cnsub": evidence["subtitle"] == "yes",
             "aiUncensored": evidence["crackType"] == "ai",
             "uncensored": evidence["uncensored"],
@@ -893,6 +898,15 @@ def version_summary(versions: List[Dict[str, Any]]) -> str:
 def compare_upgrade(lib_entry: Optional[Dict[str, Any]], cand: Dict[str, Any]) -> str:
     """兼容只读取升级提示的调用方。"""
     return versioning.compare(lib_entry, cand or {})["label"]
+
+
+def confirmed_number(entry: Dict[str, Any]) -> str:
+    file_number = parse_av_number(_file_stem(entry.get("path") or ""))
+    if file_number.matched:
+        title = extract_av_from_title(entry.get("name"))
+        if title.matched and title.norm_key == file_number.norm_key:
+            return title.display_number
+    return ""
 
 
 def library_rows(index: Dict[str, Dict[str, Any]],
@@ -919,6 +933,10 @@ def library_rows(index: Dict[str, Dict[str, Any]],
     for item_id, key in best_keys(index).items():
         entry = index.get(key) or {}
         shown = shown_number(key, entry.get("name"))
+        # 短的刮削站点 ID 也可能长得像番号。只有标题与文件名相互印证时才纠正它。
+        confirmed = confirmed_number(entry)
+        if confirmed and canon_key(shown) != canon_key(confirmed):
+            shown = confirmed
         fallback = display_number(key)
 
         rows.append({
@@ -951,7 +969,27 @@ def library_rows(index: Dict[str, Dict[str, Any]],
             },
             "addedAt": emby_time_text(entry.get("created")),
         })
-    return rows
+    # 同一媒体源可能同时出现在合并后的主番号和独立的刮削 ID 下。
+    # 让版本最全的卡片先认领，最终仍按原来的入库时间排列。没有媒体源的老记录原样保留。
+    claimed = set()
+    for row in sorted(rows, key=lambda r: len(r["lib"]["versions"]), reverse=True):
+        lib = row["lib"]
+        if not lib["versions"]:
+            continue
+        keep = []
+        for source in lib["versions"]:
+            identity = (source.get("itemId") or lib["id"], source.get("sourceId") or source.get("path"))
+            if identity[1] and identity in claimed:
+                continue
+            claimed.add(identity)
+            keep.append(source)
+        if len(keep) != len(lib["versions"]):
+            lib["versions"] = keep
+            lib["versionSummary"] = version_summary(keep)
+            lib["itemIds"] = list(dict.fromkeys(v.get("itemId") or lib["id"] for v in keep))
+            if not keep:
+                row["lib"] = None
+    return [row for row in rows if row["lib"]]
 
 
 def memory_rows(index: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1498,14 +1536,14 @@ class EmbyLibrary:
         while len(out) < MAX_ITEMS:
             data = self._api(self._items_base or f"{self._prefix()}/Items", ParentId=parent,
                              Recursive="true",
-                             IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
+                             IncludeItemTypes="Movie", Fields="Path,MediaSources,MediaStreams,ProviderIds,Name,DateCreated",
                              StartIndex=start, Limit=PAGE, EnableTotalRecordCount="true",
                              SortBy="DateCreated", SortOrder="Descending")
             if not isinstance(data, dict) and not start and not self._items_base:
                 # 管理员直查不被接受时退回用户维度（两家各版本行为不一）
                 self._items_base = self._user_items_base()
                 data = self._api(self._items_base, ParentId=parent, Recursive="true",
-                                 IncludeItemTypes="Movie", Fields="Path,MediaSources,ProviderIds,Name,DateCreated",
+                                 IncludeItemTypes="Movie", Fields="Path,MediaSources,MediaStreams,ProviderIds,Name,DateCreated",
                                  StartIndex=start, Limit=PAGE, EnableTotalRecordCount="true",
                                  SortBy="DateCreated", SortOrder="Descending")
             if not isinstance(data, dict) or not isinstance(data.get("Items"), list):

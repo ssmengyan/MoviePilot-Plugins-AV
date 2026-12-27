@@ -32,6 +32,22 @@ class SubtitleCatError(SubtitleError):
     """A validation or upstream error that can be shown in the subtitle view."""
 
 
+class _Blocked(SubtitleCatError):
+    """Stop the scan instead of treating a block as an unavailable language list."""
+
+
+def _check_cooldown(limiter):
+    if limiter.cooling(ORIGIN) > 0:
+        reason = limiter.blocked_reason(ORIGIN)
+        raise _Blocked(f"SubtitleCat 处于冷却中（{reason or '访问受限'}），请稍后重试。")
+
+
+def _check_response(limiter, status):
+    if status in (403, 429):
+        limiter.note_blocked(ORIGIN, reason=f"HTTP {status}")
+        raise _Blocked(f"SubtitleCat 返回 HTTP {status}，已暂停请求并进入冷却。")
+
+
 def _file_path(value: str, suffix: str, *, base: str = f"{ORIGIN}/") -> str:
     """Accept only a single .html or .srt filename under SubtitleCat's numeric folders."""
     if not value or len(value) > 1024 or any(ord(char) < 32 for char in value):
@@ -49,12 +65,14 @@ def _file_path(value: str, suffix: str, *, base: str = f"{ORIGIN}/") -> str:
     return quote(path, safe="/")
 
 
-def _fetch(path: str, *, proxy: str, max_size: int, params: dict | None = None) -> bytes:
+def _fetch(path: str, *, limiter, proxy: str, max_size: int, params: dict | None = None) -> bytes:
+    _check_cooldown(limiter)
     proxies = {"http": proxy, "https": proxy} if proxy else None
     try:
         with requests.get(f"{ORIGIN}{path}", params=params, headers=HEADERS,
                           proxies=proxies, timeout=TIMEOUT, stream=True,
                           allow_redirects=False) as response:
+            _check_response(limiter, response.status_code)
             if response.status_code != 200:
                 raise SubtitleCatError(f"SubtitleCat 返回 HTTP {response.status_code}，请稍后重试。")
             data = bytearray()
@@ -67,22 +85,24 @@ def _fetch(path: str, *, proxy: str, max_size: int, params: dict | None = None) 
         raise SubtitleCatError("无法连接 SubtitleCat，请检查网络或 AV Helper 的代理设置。") from exc
 
 
-def _document(path: str, *, proxy: str, params: dict | None = None) -> html.HtmlElement:
-    content = _fetch(path, proxy=proxy, max_size=MAX_PAGE, params=params)
+def _document(path: str, *, limiter, proxy: str, params: dict | None = None) -> html.HtmlElement:
+    content = _fetch(path, proxy=proxy, max_size=MAX_PAGE, params=params, limiter=limiter)
     try:
         return html.fromstring(content, parser=html.HTMLParser(encoding="utf-8"))
     except (etree.ParserError, ValueError) as exc:
         raise SubtitleCatError("无法读取 SubtitleCat 页面。") from exc
 
 
-def _candidate(entry: tuple[str, str, str], *, proxy: str, languages) -> dict:
+def _candidate(entry: tuple[str, str, str], *, limiter, proxy: str, languages) -> dict:
     title, path, size = entry
     result = {"title": title, "url": f"{ORIGIN}{path}", "sourceSize": size, "languages": []}
     try:
-        document = _document(path, proxy=proxy)
+        document = _document(path, proxy=proxy, limiter=limiter)
         rows = document.find_class("sub-single")
         if not rows:
             raise SubtitleCatError("无法读取 SubtitleCat 的语言列表。")
+    except _Blocked:
+        raise
     except SubtitleCatError:
         return {**result, "unavailable": True}
     for language in languages:
@@ -102,23 +122,27 @@ def _candidate(entry: tuple[str, str, str], *, proxy: str, languages) -> dict:
     return result
 
 
-def _download_size(path: str, *, proxy: str) -> int | None:
+def _download_size(path: str, *, limiter, proxy: str) -> int | None:
     """Read the size of an individual SRT without fetching its body."""
+    _check_cooldown(limiter)
     proxies = {"http": proxy, "https": proxy} if proxy else None
     try:
         with requests.head(
             f"{ORIGIN}{path}", headers={**HEADERS, "Accept-Encoding": "identity"},
             proxies=proxies, timeout=SIZE_TIMEOUT, allow_redirects=False,
         ) as response:
+            _check_response(limiter, response.status_code)
             if response.status_code != 200 or response.headers.get("Content-Encoding", "identity") != "identity":
                 return None
             length = int(response.headers.get("Content-Length", "0"))
             return length if 0 < length <= MAX_SRT else None
+    except _Blocked:
+        raise
     except (requests.RequestException, ValueError):
         return None
 
 
-def _add_download_sizes(candidates: list[dict], *, proxy: str) -> None:
+def _add_download_sizes(candidates: list[dict], *, limiter, proxy: str) -> None:
     downloads = [
         language for candidate in candidates for language in candidate["languages"]
         if language["path"]
@@ -127,19 +151,20 @@ def _add_download_sizes(candidates: list[dict], *, proxy: str) -> None:
         return
     paths = list(dict.fromkeys(language["path"] for language in downloads))
     with ThreadPoolExecutor(max_workers=min(6, len(paths))) as executor:
-        sizes = dict(zip(paths, executor.map(lambda path: _download_size(path, proxy=proxy), paths), strict=True))
+        results = executor.map(lambda path: _download_size(path, proxy=proxy, limiter=limiter), paths)
+        sizes = dict(zip(paths, results, strict=True))
     for language in downloads:
         size = sizes[language["path"]]
         if size is not None:
             language["sizeBytes"] = size
 
 
-def search(value: str, *, proxy: str = "", languages=LANGUAGES) -> dict:
+def search(value: str, *, limiter, proxy: str = "", languages=LANGUAGES) -> dict:
     try:
         number, match = parse_query(value)
     except ValueError as exc:
         raise SubtitleCatError(str(exc)) from exc
-    document = _document("/index.php", proxy=proxy, params={"search": number})
+    document = _document("/index.php", proxy=proxy, params={"search": number}, limiter=limiter)
     tables = document.find_class("sub-table")
     if not tables:
         raise SubtitleCatError("无法读取 SubtitleCat 的搜索结果。")
@@ -158,17 +183,17 @@ def search(value: str, *, proxy: str = "", languages=LANGUAGES) -> dict:
     if not entries:
         return {"number": number, "candidates": [], "truncated": False}
     return _scan(number, tuple(entries.values()), 0, languages=tuple(languages),
-                 proxy=proxy, limit=MAX_AUTO_CHECKS)
+                 proxy=proxy, limit=MAX_AUTO_CHECKS, limiter=limiter)
 
 
-def _scan(number, entries, checked, *, languages, proxy, limit):
+def _scan(number, entries, checked, *, languages, proxy, limit, limiter):
     candidates = []
     end = min(checked + limit, len(entries))
     with ThreadPoolExecutor(max_workers=2) as executor:
         while checked < end:
             next_index = min(checked + BATCH_SIZE, end)
             batch = list(executor.map(
-                lambda entry: _candidate(entry, proxy=proxy, languages=languages),
+                lambda entry: _candidate(entry, proxy=proxy, languages=languages, limiter=limiter),
                 entries[checked:next_index],
             ))
             checked = next_index
@@ -176,7 +201,7 @@ def _scan(number, entries, checked, *, languages, proxy, limit):
             if any(language["path"] for item in batch for language in item["languages"]):
                 break
 
-    _add_download_sizes(candidates, proxy=proxy)
+    _add_download_sizes(candidates, proxy=proxy, limiter=limiter)
     scan = {"checked": checked, "total": len(entries)}
     if checked < len(entries):
         cursor = token_urlsafe(24)
@@ -185,19 +210,19 @@ def _scan(number, entries, checked, *, languages, proxy, limit):
     return {"number": number, "candidates": candidates, "truncated": False, "scan": scan}
 
 
-def continue_search(cursor: str, *, proxy: str, languages) -> dict:
+def continue_search(cursor: str, *, limiter, proxy: str, languages) -> dict:
     scan = SCAN_CURSORS.get(cursor)
     if not scan or scan[3:] != (tuple(languages), proxy):
         raise SubtitleCatError("继续检查已失效，请重新搜索。")
     number, entries, checked, _, _ = scan
-    return _scan(number, entries, checked, languages=tuple(languages), proxy=proxy, limit=BATCH_SIZE)
+    return _scan(number, entries, checked, languages=tuple(languages), proxy=proxy, limit=BATCH_SIZE, limiter=limiter)
 
 
-def download(path: str, *, proxy: str = "") -> dict:
+def download(path: str, *, limiter, proxy: str = "") -> dict:
     # Require the canonical form returned by search before making any request.
     if not path.startswith("/subs/") or _file_path(path, "srt") != path:
         raise SubtitleCatError("无效的 SubtitleCat 字幕链接。")
-    content = _fetch(path, proxy=proxy, max_size=MAX_SRT)
+    content = _fetch(path, proxy=proxy, max_size=MAX_SRT, limiter=limiter)
     timing_sample = content
     if content.startswith((b"\xff\xfe", b"\xfe\xff")):
         try:

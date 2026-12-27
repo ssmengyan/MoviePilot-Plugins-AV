@@ -3,6 +3,7 @@
 import asyncio
 import re
 from contextlib import nullcontext
+from datetime import datetime, timezone
 from secrets import token_urlsafe
 from threading import Lock
 from types import SimpleNamespace
@@ -18,7 +19,7 @@ from urllib3.exceptions import HTTPError
 
 from .projection import BoundedTTLCache
 from .ptsquare import is_blocked_note
-from .sitesearch import ADAPTER_MTEAM, UA, detect_adapter, mteam_api_host
+from .sitesearch import ADAPTER_MTEAM, UA, detect_adapter, int_of, mteam_api_host
 from .subtitlecommon import (MAX_DOWNLOAD, SubtitleError, browser_file, language_allowed,
                              language_code, subtitle_filename, upload_time)
 from .subtitlequery import parse_query
@@ -26,6 +27,7 @@ from .subtitlehttp import public_get
 
 TICKETS = BoundedTTLCache(maxsize=1024, ttl=600)
 MAX_RESULTS_PER_SITE = 30
+MTEAM_PAGE_SIZE = 20
 # M-Team's /api/subtitle/langs returns these IDs instead of language codes.
 MTEAM_LANGUAGE_CODES = {"6": "en", "15": "ja", "16": "ko", "18": "und", "25": "zh-CN", "28": "zh-TW"}
 
@@ -219,13 +221,28 @@ def _mteam_request(site: dict, endpoint: str, **body):
     raise SubtitleError("馒头字幕接口请求失败。")
 
 
-def _search_mteam(number: str, site: dict) -> list:
-    data = _mteam_request(site, "search", json={"keyword": number, "pageNumber": 1, "pageSize": 20})
+def _mteam_time(value) -> str:
+    text = str(value or "").strip()
+    if re.fullmatch(r"[0-9]{10}(?:[0-9]{3})?(?:\.[0-9]+)?", text):
+        seconds = float(text)
+        if seconds >= 10**12:
+            seconds /= 1000
+        return datetime.fromtimestamp(seconds, timezone.utc).isoformat(sep=" ")
+    return upload_time(text)
+
+
+def _search_mteam(number: str, site: dict) -> tuple[list, bool]:
+    data = _mteam_request(site, "search", json={"keyword": number, "pageNumber": 1, "pageSize": MTEAM_PAGE_SIZE})
+    pages = total = 0
     if isinstance(data, dict):
+        pages = int_of(data.get("totalPages"))
+        total = int_of(data.get("total")) or int_of(data.get("totalCount"))
         data = next((data[key] for key in ("data", "items", "records", "list")
                      if isinstance(data.get(key), list)), None)
     if not isinstance(data, list):
         raise SubtitleError("馒头返回的字幕列表格式有误。")
+    # Use the raw first page, before invalid rows and non-preferred languages are removed.
+    more = pages > 1 if pages else total > len(data) if total else len(data) >= MTEAM_PAGE_SIZE
     origin = _site_url(site)
     rows = []
     for row in data:
@@ -235,16 +252,15 @@ def _search_mteam(number: str, site: dict) -> list:
         torrent_id = torrent.get("id") if isinstance(torrent, dict) else torrent
         filename = row.get("filename") or row.get("fileName") or ""
         size = str(row.get("size") or "")
-        created = str(row.get("createdDate") or "")
         rows.append(SimpleNamespace(
             site=site["id"], title=row.get("name") or filename, file_name=filename,
             language=row.get("lang") or row.get("language"), subtitle_id=str(row["id"]),
             size=int(size) if re.fullmatch(r"[0-9]{1,12}", size) else 0,
             page_url=urljoin(origin.rstrip("/") + "/", f"detail/{torrent_id}") if str(torrent_id).isdigit() else "",
             enclosure="", site_ua=site.get("ua"), mteam=True,
-            uploaded_at=upload_time(created),
+            uploaded_at=_mteam_time(row.get("createdDate")) or _mteam_time(row.get("lastModifiedDate")),
         ))
-    return rows
+    return rows, more
 
 
 def _observe_native_search():
@@ -321,34 +337,41 @@ def _search_site(number, match, site, languages, chain, limiter):
             ):
                 _start_search(limiter, name)
                 limiter.note_site_search(name)
-                return _search_nexus(number, site, languages) or rows
-            return rows
+                rows = _search_nexus(number, site, languages) or rows
+            return rows, False
         except _SiteBlocked:
             limiter.site_cooldown(name)
             raise
 
 
-async def search(number: str, sites: dict, languages: list[str], *, limiter, chain=None) -> dict:
-    number, match = parse_query(number)
-    responses = await asyncio.gather(*(
-        asyncio.to_thread(_search_site, number, match, site, languages, chain, limiter)
-        for site in sites.values()
-    ), return_exceptions=True)
+def _search_sites(number, match, sites, languages, chain, limiter):
     errors = []
     rows = []
-    for (site_id, site), response in zip(sites.items(), responses, strict=True):
-        if isinstance(response, SubtitleError):
-            errors.append({"site": site_id, "name": site["name"], "error": str(response)})
-        elif isinstance(response, BaseException):
-            raise response
-        else:
-            rows.extend(response)
-    if responses and len(errors) == len(responses):
+    truncated = False
+    started = False
+    for site_id, site in sites.items():
+        try:
+            # Skip unavailable sites before waiting. _start_search rechecks after the gap.
+            _check_available(limiter, site["name"])
+            if started:
+                limiter.site_gap()
+            started = True
+            found, more = _search_site(number, match, site, languages, chain, limiter)
+            rows.extend(found)
+            truncated |= more
+        except SubtitleError as exc:
+            errors.append({"site": site_id, "name": site["name"], "error": str(exc)})
+    if sites and len(errors) == len(sites):
         raise SubtitleError("；".join(error["error"] for error in errors))
+    return rows, errors, truncated
+
+
+async def search(number: str, sites: dict, languages: list[str], *, limiter, chain=None) -> dict:
+    number, match = parse_query(number)
+    rows, errors, truncated = await asyncio.to_thread(_search_sites, number, match, sites, languages, chain, limiter)
     seen = set()
     counts = dict.fromkeys(sites, 0)
     candidates = {}
-    truncated = False
     for row in rows or []:
         site_id = f"mp:{row.site}"
         site = sites.get(site_id)

@@ -10,6 +10,7 @@ import { parse } from '@vue/compiler-sfc'
 import {
   LIBRARY_REFRESH_SETTLE_MS,
   filterLibraryItems,
+  matchesSubtitles, subtitleLabel, type SubtitleVersion,
   libraryErrorState,
   matchLibraryItem,
   scheduleAfterRefresh,
@@ -18,6 +19,25 @@ import actorsViewSrc from '../src/components/views/ActorsView.vue?raw'
 import discoverViewSrc from '../src/components/views/DiscoverView.vue?raw'
 import libraryViewSrc from '../src/components/views/LibraryView.vue?raw'
 import ptSquareViewSrc from '../src/components/views/PtSquareView.vue?raw'
+
+describe('按媒体源筛选字幕', () => {
+  const plain: SubtitleVersion = { itemId: '10', sourceId: '1', path: 'a.mp4', streamsKnown: true }
+  const soft: SubtitleVersion = { ...plain, sourceId: '2', subtitles: ['embedded', 'external'] }
+  it('同一影片有字幕和缺字幕的版本可以分别找到', () => {
+    expect(matchesSubtitles([plain, soft], 'missing')).toBe(true)
+    expect(matchesSubtitles([plain, soft], 'present')).toBe(true)
+    expect(matchesSubtitles([soft], 'missing')).toBe(false)
+    expect(matchesSubtitles([soft], 'external')).toBe(true)
+    expect(subtitleLabel(soft)).toBe('内封 · 外挂')
+  })
+  it('标签与轨道分开，缺少轨道信息不判为缺字幕', () => {
+    const tagged: SubtitleVersion = { ...plain, subtitles: ['tagged'] }
+    expect(matchesSubtitles([tagged], 'tagged')).toBe(true)
+    expect(matchesSubtitles([tagged], 'embedded')).toBe(false)
+    expect(matchesSubtitles([{ ...plain, streamsKnown: false }], 'missing')).toBe(false)
+    expect(matchesSubtitles(undefined, 'unknown')).toBe(true)
+  })
+})
 
 describe('LibraryView 本地搜索：番号归一 + actors[] 演员名', () => {
   const items = [

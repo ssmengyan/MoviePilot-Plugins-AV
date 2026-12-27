@@ -511,6 +511,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       img_concurrency: toImgConcurrencyText(str(from.img_concurrency).trim()),
       subtitle_mp_sites: [...from.subtitle_mp_sites],
       subtitle_external_sources: from.subtitle_external_sources.map(source => ({ ...source })),
+      subtitle_auto: from.subtitle_auto,
       subtitle_languages: [...from.subtitle_languages],
     }
   }

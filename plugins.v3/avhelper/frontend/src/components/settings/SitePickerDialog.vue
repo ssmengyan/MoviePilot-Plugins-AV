@@ -45,17 +45,19 @@ function confirm(): void {
 </script>
 
 <template>
-  <v-dialog :model-value="modelValue" max-width="640" scrollable attach="body" @update:model-value="emit('update:modelValue', $event)">
+  <v-dialog :model-value="modelValue" max-width="640" scrollable attach="body" class="avh-dialog"
+    transition="avh-dialog" @update:model-value="emit('update:modelValue', $event)">
     <v-card>
       <v-card-title class="d-flex align-center">
         <v-icon icon="mdi-checkbox-multiple-marked-outline" color="primary" class="me-2" />
         选择站点
       </v-card-title>
-      <v-card-subtitle>{{ hint }}</v-card-subtitle>
+      <v-card-subtitle class="text-wrap mb-3">{{ hint }}</v-card-subtitle>
       <v-card-text>
         <v-text-field
           v-model="query"
           label="按名字筛选"
+          :mobile-layout="false"
           prepend-inner-icon="mdi-magnify"
           variant="outlined"
           density="compact"
@@ -63,9 +65,9 @@ function confirm(): void {
           hide-details
           class="mb-3"
         />
-        <div class="d-flex align-center mb-2">
-          <v-btn size="small" variant="text" @click="selectVisible">全选（当前筛选）</v-btn>
-          <v-btn size="small" variant="text" @click="clearVisible">全不选（当前筛选）</v-btn>
+        <div class="d-flex flex-wrap align-center mb-2">
+          <v-btn size="small" color="primary" variant="text" @click="selectVisible">全选当前</v-btn>
+          <v-btn size="small" variant="text" @click="clearVisible">清空当前</v-btn>
           <v-spacer />
           <span class="text-caption text-medium-emphasis">已选 {{ draft.length }}</span>
         </div>
@@ -75,13 +77,14 @@ function confirm(): void {
           :key="site.id"
           v-model="draft"
           :value="site.id"
-          :label="site.name"
           density="compact"
           hide-details
           color="primary"
         >
-          <template #append>
-            <span class="text-caption text-medium-emphasis">{{ site.description }}</span>
+          <template #label>
+            <span class="avh-picker-option">{{ site.name }}
+              <span v-if="site.description" class="text-caption text-medium-emphasis">{{ site.description }}</span>
+            </span>
           </template>
         </v-checkbox>
         <div v-if="!filtered.length" class="text-caption text-medium-emphasis pa-2">没有匹配的站点。</div>
@@ -94,3 +97,14 @@ function confirm(): void {
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+.avh-picker-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+}
+</style>

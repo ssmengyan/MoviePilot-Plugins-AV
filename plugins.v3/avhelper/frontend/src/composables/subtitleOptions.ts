@@ -55,10 +55,15 @@ export function normalizeExternalSubtitleSources(raw: unknown, legacy: unknown):
   return [...sources.values()]
 }
 
+/** null 表示尚未手选。手选范围失效时保留空选择，等待用户重新选择。 */
+export function refreshSubtitleScope(scope: string[] | null, active: string[]): string[] | null {
+  return scope === null ? null : scope.filter(id => active.includes(id))
+}
+
 export async function loadSubtitleOptions(api: PluginApi): Promise<SubtitleOptions> {
   const response = await usePluginApi(api, null).getRaw('subtitles/options')
   const data = unwrap<SubtitleOptions>(response)
-  if (response?.success === false || !Array.isArray(data?.siteOptions)) {
+  if (response?.success === false || !Array.isArray(data?.siteOptions) || !Array.isArray(data?.sites)) {
     throw new Error(apiMessage(response) || '读取字幕选项失败')
   }
   return data

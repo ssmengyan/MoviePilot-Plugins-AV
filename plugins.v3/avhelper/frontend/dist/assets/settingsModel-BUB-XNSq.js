@@ -1,5 +1,5 @@
 import { P as POLICY_MIN_INTERVAL_MIN, a as POLICY_MAX_PER_DAY } from './settingsPolicy-DBiOCUov.js';
-import { n as normalizeExternalSubtitleSources } from './subtitleOptions-D9wcboiX.js';
+import { n as normalizeExternalSubtitleSources } from './subtitleOptions-D1JIoFfZ.js';
 
 const BT_SOURCE_MAPPING_KEYS = [
   "listPath",
@@ -399,7 +399,7 @@ function sameSubtitleSources(a, b) {
 }
 function sameHost(a, b) {
   if (!a || !b) return a === b;
-  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb && a.img_rate_limit === b.img_rate_limit && a.img_concurrency === b.img_concurrency && sameValue(a.subtitle_mp_sites, b.subtitle_mp_sites) && sameSubtitleSources(a.subtitle_external_sources, b.subtitle_external_sources) && sameValue(a.subtitle_languages, b.subtitle_languages);
+  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb && a.img_rate_limit === b.img_rate_limit && a.img_concurrency === b.img_concurrency && sameValue(a.subtitle_mp_sites, b.subtitle_mp_sites) && sameSubtitleSources(a.subtitle_external_sources, b.subtitle_external_sources) && a.subtitle_auto === b.subtitle_auto && sameValue(a.subtitle_languages, b.subtitle_languages);
 }
 function configSelection(value, defaults) {
   return Array.isArray(value) ? [...new Set(value.filter((item) => typeof item === "string" && !!item))] : defaults;
@@ -422,6 +422,7 @@ function normalizeHostConfig(raw) {
     img_concurrency: toImgConcurrencyText(src.img_concurrency),
     subtitle_mp_sites: configSelection(src.subtitle_mp_sites, []).filter((id) => /^mp:[1-9]\d*$/.test(id)),
     subtitle_external_sources: normalizeExternalSubtitleSources(src.subtitle_external_sources, src.subtitle_sites),
+    subtitle_auto: src.subtitle_auto !== false,
     subtitle_languages: configSelection(src.subtitle_languages, ["zh-CN", "zh-TW"])
   };
 }

@@ -29,7 +29,7 @@ from app.sdk.network import SitesHelper
 
 from . import btsources
 from . import emby
-from . import scoring
+from . import scoring, versioning
 from .client import is_auth_error
 from .projection import pick_bool
 from .ratelimit import (POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN, is_antibot_error)
@@ -531,6 +531,16 @@ def version_summary_of(*texts: Any) -> Dict[str, Any]:
             tags.update(scanner(text) or {})
         except Exception:                              # noqa: BLE001 - 版本画像是旁路，不许拖垮入账
             continue
+    return tags
+
+
+def completed_version_tags(entry: Dict[str, Any]) -> Dict[str, Any]:
+    tags = version_summary_of(entry.get("spec"), entry.get("title"))
+    if entry.get("cnsub") or versioning.identify(str(entry.get("title") or ""), local=True)["subtitle"] == "yes":
+        tags["is_zh_sub"] = True
+    elif not tags:
+        # 重新下载的版本无特征时也需覆盖旧版留下的中字标签。
+        tags["is_zh_sub"] = False
     return tags
 
 
@@ -1360,6 +1370,7 @@ class TaskEngine:
             "thumb": thumb,
             "site": cand.get("site") or "",
             "spec": cand.get("spec") or "",
+            "cnsub": bool(cand.get("cnsub")),
             "size": cand.get("size") or "",
             "hash": str(torrent_hash or ""),
             "downloader": str(downloader_name or ""),
@@ -2379,7 +2390,7 @@ class TaskEngine:
                 continue            # 没番号归一不出 key：留在队列里当「已完成」显示，别悄悄丢掉
             finished = entry["finished_at"]
             # 版本画像（影片记忆 §3.2）：从种名解析 `4K / 1080P / AI破解 / 中字`，台账与记忆各记一份
-            tags = version_summary_of(entry.get("spec"), entry.get("title"))
+            tags = completed_version_tags(entry)
             if self._ledger_upsert(
                 number,
                 title=str(entry.get("title") or ""),
@@ -2421,7 +2432,16 @@ class TaskEngine:
                 self._wash_after_done(entry)
             except Exception as error:
                 logger.error(f"AVHelper 洗版收尾失败（{entry.get('number')}）：{error}")
+            self._schedule_subtitles(entry)
         return remaining
+
+    def _schedule_subtitles(self, entry: Dict[str, Any]) -> None:
+        try:
+            schedule = getattr(self.plugin, "schedule_subtitles", None)
+            if callable(schedule) and not completed_version_tags(entry).get("is_zh_sub"):
+                schedule(entry)
+        except Exception as error:
+            logger.warning(f"AVHelper 自动补字幕排期失败（{entry.get('number')}）：{error}")
 
     def _flush_gone(self, queue: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """把「下载器里已经没有」的条目从队列摘掉，返回摘完的队列。
@@ -2461,6 +2481,7 @@ class TaskEngine:
             logger.error(f"AVHelper 核对 Emby 索引失败（这次只摘队列）：{error}")
             library = {}
 
+        completed = set()
         for entry in gone:
             number = str(entry.get("number") or "")
             digest = str(entry.get("hash") or "")
@@ -2485,7 +2506,7 @@ class TaskEngine:
                 )
                 continue
             finished = time.strftime("%Y-%m-%d %H:%M:%S")
-            tags = version_summary_of(entry.get("spec"), entry.get("title"))
+            tags = completed_version_tags(entry)
             if self._ledger_upsert(
                 number,
                 title=str(entry.get("title") or ""),
@@ -2504,6 +2525,7 @@ class TaskEngine:
             ):
                 self._memory_mark(entry, number, seen_at=finished, tags=tags)
                 if in_library:
+                    completed.add(_queue_fingerprint(entry))
                     logger.info(f"AVHelper 种子已不在下载器但 Emby 已有：{number} 按已完成登记")
                     self.notifier.info("下载已完成",
                                        f"{number} 的种子已不在下载器里，Emby 库里已有，"
@@ -2516,9 +2538,12 @@ class TaskEngine:
                                        f"{GONE_DONE_PROGRESS:.0f}%，按已完成记入「下载历史」")
 
         removed = {_queue_fingerprint(entry) for entry in gone}
+        confirmed = []
 
         def keep(cur: Any) -> List[Dict[str, Any]]:
             """就地摘掉这些条目；其余条目与顺序原样保留（期间新插入的不能丢）。"""
+            confirmed.extend(item for item in (cur or []) if isinstance(item, dict)
+                             and _queue_fingerprint(item) in completed and not _is_frozen(item))
             return [item for item in (cur or [])
                     if not (isinstance(item, dict) and _queue_fingerprint(item) in removed)]
 
@@ -2527,6 +2552,8 @@ class TaskEngine:
         except Exception as error:
             logger.error(f"AVHelper 从队列移除已在下载器消失的条目失败：{error}")
             return queue
+        for entry in confirmed:
+            self._schedule_subtitles(entry)
         return remaining
 
     # ---------- 下载台账 ----------

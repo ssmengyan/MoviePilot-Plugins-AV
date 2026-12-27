@@ -20,6 +20,18 @@ const consoleSrc = source('components/Console.vue')
 const drawer = source('components/detail/DetailDrawer.vue')
 const actors = source('components/views/ActorsView.vue')
 
+it('桌面侧栏和手机菜单共享的分组包含全部数据栏目，每栏只出现一次且有图标', () => {
+  const sections = consoleSrc.match(/const DATA_SECTIONS\b[\s\S]*?\n\]/)?.[0] ?? ''
+  const groups = consoleSrc.match(/const navGroups\b[\s\S]*?\n\]/)?.[0] ?? ''
+  const icons = consoleSrc.match(/const navIcons\b[\s\S]*?\n\}/)?.[0] ?? ''
+  const keys = Array.from(sections.matchAll(/key: '(\w+)'/g), match => match[1]!)
+  const grouped = Array.from(groups.matchAll(/keys: \[([^\]]+)\]/g))
+    .flatMap(row => Array.from(row[1]!.matchAll(/'(\w+)'/g), match => match[1]!))
+  expect(keys).toContain('subtitles')
+  expect(grouped.sort()).toEqual(keys.sort())
+  for (const key of keys) expect(icons).toContain(key + ': ')
+})
+
 describe('宽表可横向滚动，操作列不再被裁切', () => {
   it('CandTable 宽屏使用表格，窄屏切换为可操作的选种卡', () => {
     expect(candTable).toContain('@container cand (max-width: 791px)')

@@ -7,7 +7,7 @@ import { filledThumbs, queueThumb } from '../common/common'
 import type { OpenMoviePayload } from '../../composables/detailSeed'
 import { enterWithoutComposition } from '../../composables/ime'
 import { MOVIE_SEARCH_PLACEHOLDER } from '../../composables/movieSiteSearch'
-import { loadSubtitleOptions, type SubtitleOptions } from '../../composables/subtitleOptions'
+import { loadSubtitleOptions, refreshSubtitleScope, type SubtitleOptions } from '../../composables/subtitleOptions'
 import { formatSubtitleUploadTime } from '../../composables/subtitleTime'
 import {
   apiMessage,
@@ -80,6 +80,13 @@ const enabledSites = computed(() => options.value?.siteOptions.filter(site => op
 const selectedSites = computed(() => scope.value ?? enabledSites.value.map(site => site.id))
 const labels = computed(() => Object.fromEntries(options.value?.languageOptions.map(language => [language.id, language.name]) ?? []))
 const noSites = computed(() => !!options.value && selectedSites.value.length === 0)
+const languageSummary = computed(() => options.value?.languages.map(languageLabel).join('、') || '不限语言')
+
+function toggleSite(id: string): void {
+  scope.value = selectedSites.value.includes(id)
+    ? selectedSites.value.filter(item => item !== id)
+    : [...selectedSites.value, id]
+}
 let pendingOptions: Promise<void> | undefined
 
 function loadOptions(): Promise<void> {
@@ -91,11 +98,7 @@ async function refreshOptions(): Promise<void> {
   optionError.value = ''
   try {
     options.value = await loadSubtitleOptions(props.api)
-    if (scope.value?.length) {
-      const activeSites = options.value.sites
-      const remaining = scope.value.filter(site => activeSites.includes(site))
-      scope.value = remaining.length ? remaining : null
-    }
+    scope.value = refreshSubtitleScope(scope.value, options.value.sites)
   } catch (error) {
     optionError.value = errorText(error)
   }
@@ -117,7 +120,7 @@ const suppliedThumb = ref('')
 const resultThumb = computed(() => suppliedThumb.value
   || filledThumbs.value[movieNumber.value] || '')
 const subtitleCount = computed(() => result.value?.candidates.reduce(
-  (count, candidate) => count + candidate.languages.length, 0,
+  (count, candidate) => count + candidate.languages.filter(item => item.path).length, 0,
 ) ?? 0)
 const hasUncheckedResults = computed(() => result.value?.scans?.some(scan => !!scan.cursor) ?? false)
 const searching = ref(false)
@@ -136,6 +139,7 @@ function openResultMovie(): void {
 function sizeLabel(bytes?: number): string {
   if (!bytes) return '—'
   if (bytes < 1024) return `${bytes} B`
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(2)} MB`
   return `${(bytes / 1024).toFixed(2)} KB`
 }
 
@@ -151,9 +155,9 @@ async function search(thumb = ''): Promise<void> {
   result.value = null
   try {
     await pendingOptions
-    if (id !== searchId || noSites.value) return
+    if (id !== searchId || !options.value || optionError.value || noSites.value) return
     const api = usePluginApi(props.api, props.toast)
-    const sites = scope.value?.join(',')
+    const sites = selectedSites.value.join(',')
     const response = await api.getRaw('subtitles/search', { params: { number, sites } })
     const data = unwrap<SearchResult>(response)
     if (response?.success === false || !Array.isArray(data?.candidates)) {
@@ -248,6 +252,7 @@ watch(() => props.searchRequest, request => {
       <v-text-field
         v-model="input"
         class="avh-subtitle-search__input"
+        prepend-inner-icon="mdi-subtitles-outline"
         aria-label="番号或关键词"
         :placeholder="MOVIE_SEARCH_PLACEHOLDER"
         autocomplete="off"
@@ -261,35 +266,35 @@ watch(() => props.searchRequest, request => {
       <v-btn
         color="primary"
         variant="flat"
+        class="avh-subtitle-search__submit"
         prepend-icon="mdi-magnify"
         :loading="searching"
-        :disabled="!input.trim() || noSites || searching"
+        :disabled="!input.trim() || !options || !!optionError || noSites || searching"
         @click="search()"
       >搜索字幕</v-btn>
+      <v-btn class="avh-subtitle-search__settings" variant="outlined" color="primary"
+        size="small" title="字幕设置" aria-label="字幕设置" @click="emit('settings')">
+        <v-icon icon="mdi-cog-outline" size="18" /><span class="ms-2">字幕设置</span>
+      </v-btn>
     </div>
 
-    <div class="avh-subtitle-search__toolbar">
-      <v-select
-        v-if="enabledSites.length"
-        :model-value="selectedSites"
-        :items="enabledSites"
-        item-title="name"
-        item-value="id"
-        label="搜索范围"
-        multiple
-        chips
-        density="compact"
-        variant="outlined"
-        hide-details
-        :disabled="searching"
-        @update:model-value="scope = $event.length === enabledSites.length ? null : $event"
-      />
-      <v-btn variant="text" size="small" prepend-icon="mdi-cog-outline" @click="emit('settings')">字幕设置</v-btn>
+    <div v-if="options && !optionError" class="avh-subtitle-search__filters">
+      <div v-if="enabledSites.length" class="avh-subtitle-search__sites" role="group" aria-label="搜索范围">
+        <span>搜索范围</span>
+        <button v-for="site in enabledSites" :key="site.id" type="button"
+          :aria-pressed="selectedSites.includes(site.id)" :disabled="searching" @click="toggleSite(site.id)">
+          <v-icon v-if="selectedSites.includes(site.id)" icon="mdi-check" size="14" />
+          {{ site.name }}
+        </button>
+      </div>
+      <span class="avh-subtitle-search__languages">
+        <v-icon icon="mdi-translate" size="16" />{{ languageSummary }}
+      </span>
     </div>
     <v-alert v-if="optionError" type="warning" variant="tonal" density="compact">
       {{ optionError }} <v-btn variant="text" size="small" @click="loadOptions">重试</v-btn>
     </v-alert>
-    <v-alert v-if="noSites" type="info" variant="tonal" density="compact">
+    <v-alert v-if="noSites && !optionError" type="info" variant="tonal" density="compact">
       {{ enabledSites.length ? '请选择至少一个字幕站点。' : '请在字幕设置中启用搜索站点。' }}
     </v-alert>
     <v-progress-linear v-if="searching" indeterminate color="primary" />
@@ -301,7 +306,9 @@ watch(() => props.searchRequest, request => {
         {{ error.name }} · {{ error.error }}
       </v-alert>
       <div v-for="scan in result.scans" :key="scan.site" class="avh-subtitle-search__scan">
-        <span role="status">{{ scan.siteName }} 已检查 {{ scan.checked }} / {{ scan.total }} 条来源</span>
+        <span role="status">{{ scan.siteName }} · 已检查 {{ scan.checked }} / {{ scan.total }} 条来源</span>
+        <v-progress-linear v-if="scan.cursor" :indeterminate="continuing === scan.site"
+          :model-value="scan.checked / scan.total * 100" color="primary" rounded height="4" />
         <v-btn
           v-if="scan.cursor"
           color="primary"
@@ -314,7 +321,7 @@ watch(() => props.searchRequest, request => {
       </div>
       <v-alert v-if="continueError" type="error" variant="tonal">{{ continueError }}</v-alert>
       <v-alert v-if="result.truncated" type="info" variant="tonal" density="compact">
-        部分站点仅检查前几条匹配。
+        部分站点只显示了前几条结果，试试更具体的关键词。
       </v-alert>
       <EmptyState
         v-if="!result.candidates.length"
@@ -342,7 +349,7 @@ watch(() => props.searchRequest, request => {
           <div v-else class="avh-subtitle-search__poster avh-subtitle-search__placeholder" aria-hidden="true">
             <v-icon icon="mdi-movie-open-outline" size="22" />
           </div>
-          <div>
+          <div class="avh-subtitle-search__summary">
             <h3 class="avh-subtitle-search__number">
               <button
                 v-if="canOpenMovie"
@@ -355,114 +362,157 @@ watch(() => props.searchRequest, request => {
               <template v-else>{{ result.number }}</template>
             </h3>
             <div class="avh-subtitle-search__hint">
-              搜到 {{ result.candidates.length }} 个来源 · {{ subtitleCount }} 条字幕
+              {{ result.candidates.length }} 个来源 · {{ subtitleCount }} 条可下载字幕
             </div>
           </div>
         </header>
-        <div class="avh-subtitle-search__scroll">
-          <table class="avh-subtitle-search__table" :aria-label="`${result.number} 的字幕`">
-            <thead>
-              <tr>
-                <th scope="col">站点</th>
-                <th scope="col">地址</th>
-                <th scope="col">语言代码</th>
-                <th scope="col">语言</th>
-                <th scope="col">大小</th>
-                <th scope="col" class="avh-subtitle-search__action">操作</th>
-              </tr>
-            </thead>
-            <tbody v-for="candidate in result.candidates" :key="candidate.id ?? candidate.site + candidate.url">
-              <tr v-for="(language, index) in candidate.languages.length ? candidate.languages : [null]" :key="index">
-                <th v-if="index === 0" scope="rowgroup" :rowspan="candidate.languages.length || 1" class="avh-subtitle-search__source">
-                  {{ candidate.siteName }}
-                </th>
-                <td v-if="index === 0" :rowspan="candidate.languages.length || 1" class="avh-subtitle-search__source-page">
-                  <a v-if="candidate.url" class="avh-subtitle-search__original" :href="candidate.url" target="_blank" rel="noopener noreferrer">原网页</a>
-                  <span v-else>—</span>
-                </td>
-                <td>
-                  <span v-if="language" class="avh-subtitle-search__mark">{{ language.code }}</span>
-                  <span v-else class="avh-subtitle-search__hint">—</span>
-                </td>
-                <td>
-                  {{ language ? (language.label || languageLabel(language.code)) : '语言列表暂不可用' }}
-                  <span v-if="language && !language.path" class="avh-subtitle-search__hint avh-subtitle-search__availability">仅站内翻译</span>
-                </td>
-                <td class="avh-subtitle-search__size" :title="language?.sizeBytes ? `${language.sizeBytes} 字节` : undefined">
-                  {{ sizeLabel(language?.sizeBytes) }}
-                </td>
-                <td class="avh-subtitle-search__action">
-                  <v-btn
-                    v-if="language?.path"
-                    class="avh-subtitle-search__download"
-                    color="primary"
-                    variant="outlined"
-                    size="small"
-                    rounded="pill"
-                    :title="language.title"
-                    :aria-label="`下载${languageLabel(language.code)}字幕${language.title ? ' ' + language.title : ''}`"
-                    :disabled="!!downloading && downloading !== candidate.site + language.path"
-                    :loading="downloading === candidate.site + language.path"
-                    @click="download(candidate.site, language.path)"
-                  >下载</v-btn>
-                </td>
-              </tr>
-              <tr class="avh-subtitle-search__source-note">
-                <td colspan="6">
-                  <div class="avh-subtitle-search__note-content avh-subtitle-search__hint">
-                    <span>{{ candidate.title }}</span>
-                    <time v-if="candidate.uploadedAt" :datetime="candidate.uploadedAt.replace(' ', 'T')" title="字幕上传时间">
-                      {{ formatSubtitleUploadTime(candidate.uploadedAt) }}
-                    </time>
+        <div class="avh-subtitle-list" :aria-label="result.number + ' 的字幕'">
+          <div class="avh-subtitle-list__labels" aria-hidden="true">
+            <span>字幕来源</span>
+            <div class="avh-subtitle-list__columns"><span>语言</span><span>大小</span><span>操作</span></div>
+          </div>
+          <section v-for="candidate in result.candidates" :key="candidate.id ?? candidate.site + candidate.url"
+            class="avh-subtitle-list__group">
+            <div class="avh-subtitle-list__source">
+              <strong>{{ candidate.title }}</strong>
+              <div class="avh-subtitle-list__meta">
+                <a v-if="candidate.url" :href="candidate.url" target="_blank" rel="noopener noreferrer"
+                  :aria-label="'打开 ' + candidate.siteName + ' 原网页'" title="打开原网页">
+                  {{ candidate.siteName }} <v-icon icon="mdi-open-in-new" size="13" />
+                </a>
+                <span v-else>{{ candidate.siteName }}</span>
+                <time v-if="candidate.uploadedAt" :datetime="candidate.uploadedAt.replace(' ', 'T')" title="字幕上传时间">
+                  {{ formatSubtitleUploadTime(candidate.uploadedAt) }}
+                </time>
+              </div>
+            </div>
+            <div class="avh-subtitle-list__files">
+              <div v-if="!candidate.languages.length" class="avh-subtitle-search__hint">语言列表暂不可用</div>
+              <div v-for="(language, index) in candidate.languages" :key="language.path || index"
+                class="avh-subtitle-list__file">
+                <div>
+                  <span class="avh-subtitle-list__language">{{ language.label || languageLabel(language.code) }}</span>
+                  <small v-if="language.code !== 'und'">{{ language.code }}</small>
+                  <div v-if="language.title && language.title !== candidate.title" class="avh-subtitle-search__hint">
+                    {{ language.title }}
                   </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </div>
+                <span class="avh-subtitle-list__size" :title="language.sizeBytes ? language.sizeBytes + ' 字节' : undefined">
+                  {{ sizeLabel(language.sizeBytes) }}
+                </span>
+                <v-btn v-if="language.path" color="primary" variant="tonal" size="small"
+                  prepend-icon="mdi-download" :title="language.title"
+                  :aria-label="'下载' + languageLabel(language.code) + '字幕 ' + (language.title || candidate.title)"
+                  :disabled="!!downloading && downloading !== candidate.site + language.path"
+                  :loading="downloading === candidate.site + language.path"
+                  @click="download(candidate.site, language.path)">下载</v-btn>
+                <span v-else class="avh-subtitle-search__hint">仅站内翻译</span>
+              </div>
+            </div>
+          </section>
         </div>
       </article>
     </template>
-    <EmptyState v-else-if="!searching && !searchError && !noSites" text="输入番号或关键词后点「搜索字幕」" />
+    <EmptyState v-else-if="options && !searching && !searchError && !optionError && !noSites"
+      text="输入番号或关键词搜索字幕" hint="也可以从影片详情直接搜索。下载的字幕会保存到当前设备。" />
   </section>
 </template>
 
 <style scoped>
 .avh-subtitle-search {
+  container: subtitles / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   min-width: 0;
   gap: 12px;
 }
 
 .avh-subtitle-search__toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   align-items: center;
-  gap: 8px;
+  grid-template-columns: minmax(0, 510px) auto 1fr;
+  gap: 10px;
 }
 
-.avh-subtitle-search__toolbar :is(.v-text-field, .v-select) {
-  flex: 1 1 14rem;
-  max-width: 26rem;
+.avh-subtitle-search__input,
+.avh-subtitle-search__summary {
+  min-width: 0;
 }
 
-.avh-subtitle-search__input :deep(.v-field) {
+.avh-subtitle-search__input :deep(.v-field),
+.avh-subtitle-search__toolbar .v-btn {
   border-radius: var(--avh-radius-md);
+  letter-spacing: normal;
+}
+
+.avh-subtitle-search__settings {
+  justify-self: end;
+  border-color: var(--avh-border-hover);
+}
+
+.avh-subtitle-search .v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined):not(.v-btn--disabled) {
+  color: var(--avh-accent) !important;
+  border-radius: var(--avh-radius-md);
+  letter-spacing: normal;
+}
+
+.avh-subtitle-search__filters,
+.avh-subtitle-search__sites,
+.avh-subtitle-search__languages,
+.avh-subtitle-search__scan {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--avh-muted);
+  font-size: 12px;
+}
+
+.avh-subtitle-search__filters {
+  gap: 10px 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--avh-border);
+}
+
+.avh-subtitle-search__sites > span {
+  margin-right: 4px;
+}
+
+.avh-subtitle-search__sites button {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--avh-border);
+  transition: border-color var(--avh-feedback), background-color var(--avh-feedback);
+  overflow-wrap: anywhere;
+}
+
+.avh-subtitle-search__sites button:hover {
+  border-color: var(--avh-border-hover);
+}
+
+.avh-subtitle-search__sites button[aria-pressed="true"] {
+  border-color: var(--avh-border-hover);
+  background: var(--avh-tint);
+  color: var(--avh-accent);
+  font-weight: 600;
 }
 
 .avh-subtitle-search__scan {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 8px 12px;
-  color: var(--avh-muted);
-  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.avh-subtitle-search__scan .v-progress-linear {
+  flex: 1 1 72px;
+  max-width: 160px;
 }
 
 .avh-subtitle-search__results {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-md);
   background: rgb(var(--v-theme-surface));
 }
 
@@ -471,15 +521,14 @@ watch(() => props.searchRequest, request => {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
 
 .avh-subtitle-search__poster {
   width: 48px;
   height: 64px;
   flex: none;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 6px;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-sm);
 }
 
 .avh-subtitle-search__poster--open {
@@ -525,119 +574,183 @@ watch(() => props.searchRequest, request => {
   font-size: 11.5px;
 }
 
-.avh-subtitle-search__scroll {
-  overflow-x: auto;
+.avh-subtitle-list {
+  --columns: minmax(0, 1fr) 86px 88px;
+  --files: clamp(340px, 46%, 500px);
+  font-size: 13px;
 }
 
-.avh-subtitle-search__table {
-  width: 100%;
-  min-width: 330px;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 12px;
+.avh-subtitle-list__labels,
+.avh-subtitle-list__group,
+.avh-subtitle-list__columns,
+.avh-subtitle-list__file {
+  display: grid;
+  align-items: center;
+  gap: 12px;
 }
 
-.avh-subtitle-search__table :is(th, td) {
-  padding: 8px;
-  text-align: left;
-}
-
-.avh-subtitle-search__table thead th {
-  background: var(--avh-surface-subtle);
-  color: var(--avh-muted);
-  border-bottom: 1px solid var(--avh-border);
-  font-weight: 600;
-}
-
-.avh-subtitle-search__table thead th:nth-child(2) { width: 18%; }
-.avh-subtitle-search__table thead th:nth-child(3) { width: 20%; }
-.avh-subtitle-search__table thead th:nth-child(4) { width: 19%; }
-.avh-subtitle-search__table thead th:nth-child(5) { width: 15%; }
-.avh-subtitle-search__table thead th:last-child { width: 76px; }
-
-.avh-subtitle-search__table tbody + tbody {
+.avh-subtitle-list__labels,
+.avh-subtitle-list__group {
+  grid-template-columns: minmax(0, 1fr) var(--files);
+  padding: 12px 16px;
   border-top: 1px solid var(--avh-border);
 }
 
-.avh-subtitle-search__table tbody tr + tr:not(.avh-subtitle-search__source-note) {
-  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.065);
+.avh-subtitle-list__labels {
+  padding-block: 8px;
+  background: var(--avh-surface-subtle);
+  color: var(--avh-muted);
+  font-size: 12px;
 }
 
-.avh-subtitle-search__source {
-  font-weight: 500;
-  overflow-wrap: anywhere;
+.avh-subtitle-list__columns {
+  grid-template-columns: var(--columns);
 }
 
-.avh-subtitle-search__source,
-.avh-subtitle-search__source-page {
-  vertical-align: middle;
+.avh-subtitle-list__columns span:last-child {
+  text-align: center;
 }
 
-.avh-subtitle-search__mark {
-  display: inline-block;
-  padding: 1px 6px;
-  border: 1px solid rgba(var(--v-theme-primary), 0.5);
-  border-radius: 4px;
-  background: rgba(var(--v-theme-primary), 0.22);
-  color: rgb(var(--v-theme-on-surface));
-  font-size: 10.5px;
-  white-space: nowrap;
+.avh-subtitle-list__source strong {
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.avh-subtitle-search__source-note td {
-  padding-top: 0;
-}
-
-.avh-subtitle-search__note-content {
+.avh-subtitle-list__meta {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  overflow-wrap: anywhere;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--avh-muted);
 }
 
-.avh-subtitle-search__note-content time {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.avh-subtitle-search__availability {
-  display: block;
-}
-
-.avh-subtitle-search__size {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.avh-subtitle-search__table .avh-subtitle-search__action {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.avh-subtitle-search__original {
-  color: rgb(var(--v-theme-primary));
+.avh-subtitle-list__meta a {
+  color: var(--avh-accent);
   text-decoration: none;
-  white-space: nowrap;
 }
 
-.avh-subtitle-search__original:hover {
+.avh-subtitle-list__meta a:hover {
   text-decoration: underline;
 }
 
-.avh-subtitle-search__download.v-btn--variant-outlined {
-  border-color: var(--avh-border);
+.avh-subtitle-list__file {
+  grid-template-columns: var(--columns);
+  min-height: 34px;
+}
+
+.avh-subtitle-list__file + .avh-subtitle-list__file {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--avh-border);
+}
+
+.avh-subtitle-list__language {
+  font-weight: 500;
+}
+
+.avh-subtitle-list__file small {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: var(--avh-radius-sm);
+  background: var(--avh-tint);
+  color: var(--avh-accent);
+  font-size: 11px;
+}
+
+.avh-subtitle-list__size {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--avh-muted);
+}
+
+.avh-subtitle-list__file .v-btn {
+  border-radius: var(--avh-radius-md);
   letter-spacing: normal;
 }
 
-@media (max-width: 480px) {
-  .avh-subtitle-search__table { min-width: 310px; font-size: 11px; }
-  .avh-subtitle-search__table :is(th, td) { padding-inline: 4px; }
-  .avh-subtitle-search__table thead th:nth-child(2) { width: 50px; }
-  .avh-subtitle-search__table thead th:nth-child(3) { width: 52px; }
-  .avh-subtitle-search__table thead th:nth-child(4) { width: 55px; }
-  .avh-subtitle-search__table thead th:nth-child(5) { width: 57px; }
-  .avh-subtitle-search__table thead th:last-child { width: 54px; }
-  .avh-subtitle-search__mark { padding-inline: 4px; }
-  .avh-subtitle-search__download { min-width: 46px; padding-inline: 8px; }
+.avh-subtitle-list__file > :last-child {
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .avh-subtitle-list__group:hover {
+    background: var(--avh-surface-subtle);
+  }
+}
+
+@container subtitles (max-width: 670px) {
+  .avh-subtitle-search__toolbar {
+    grid-template-columns: minmax(0, 1fr) auto 40px;
+    gap: 8px;
+  }
+
+  .avh-subtitle-search__settings {
+    min-width: 40px;
+    width: 40px;
+  }
+
+  .avh-subtitle-search__settings span,
+  .avh-subtitle-search__input :deep(.v-field__prepend-inner) {
+    display: none;
+  }
+
+  .avh-subtitle-search__toolbar .v-btn {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+
+  .avh-subtitle-search__submit :deep(.v-btn__prepend) {
+    display: none;
+  }
+
+  .avh-subtitle-list__labels {
+    display: none;
+  }
+
+  .avh-subtitle-list__group {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .avh-subtitle-list__file {
+    grid-template-columns: minmax(0, 1fr) auto 80px;
+    gap: 8px;
+  }
+
+  .avh-subtitle-list__file .v-btn {
+    min-height: 44px;
+  }
+
+  .avh-subtitle-list__file small {
+    display: block;
+    width: fit-content;
+    margin: 3px 0 0;
+  }
+
+  .avh-subtitle-search__sites button {
+    min-height: 36px;
+  }
+
+  .avh-subtitle-search__scan .v-progress-linear {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+@container subtitles (max-width: 300px) {
+  .avh-subtitle-search__submit {
+    font-size: 12px;
+    min-width: 0;
+  }
+
+  .avh-subtitle-search__input :deep(input) {
+    font-size: 14px;
+    padding-inline: 10px;
+  }
 }
 </style>

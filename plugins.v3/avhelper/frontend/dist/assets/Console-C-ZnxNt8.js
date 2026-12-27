@@ -1,11 +1,11 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-DtR7IAW0.js","./__federation_fn_import-JrT3xvdd.js","./SitePickerDialog.vue_vue_type_script_setup_true_lang-S8R9qOga.js","./settingsModel-_OrDOw9T.js","./settingsPolicy-DBiOCUov.js","./subtitleOptions-D9wcboiX.js","./usePluginApi-BrvGqySZ.js","./btSourcesDraft-CPBEUSmP.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitesPanel-Ii8YhC3n.css","./SubtitlesPanel-C0EVzCeJ.js","./SubtitlesPanel-DYDCpdD1.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-BG8VCZjP.js","./noticesSeen-CXMnD16x.js","./panels-BLRG4rCo.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-C4BymJbn.js","./LibraryPanel-DX2a3uqA.css","./RuntimePanel-BTjwDGof.js","./RuntimePanel-Cd8Zuh2w.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BtmBXRmn.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-CPFpRBzH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-DED485bZ.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DdhRX0R6.css","./TasksView-CznYRX07.js","./CandTable-oThDTOkb.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-DEyIJiWV.css","./bottomToast-C087uttk.js","./downloadHistory-CjN2bPbL.js","./TasksView-GRHtsd0r.css","./DownloadsView-BxXWGGAz.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-qu-pF5Aa.js","./discoverCache-CBWq8oUJ.js","./ptSquareCache-Br2XFBlq.js","./DownloadsView-7IfPEkaT.css","./LibraryView-BrOcY6XW.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-DvEf7hub.js","./LibraryView-CVOMWDdv.css","./SiteSearchView-Dnv1zCZp.js","./PtSquareView-4C188q0G.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-Tnxoh8Xv.css","./movieSiteSearch-CLIi-pTF.js","./SiteSearchView-CBqLgKGj.css","./SubtitleSearchView-BVw_T8Z-.js","./SubtitleSearchView-B1BP9qMu.css","./DetailDrawer-BwKtUoK7.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-bgfMQP2p.css","./NotifyDrawer-C52m0Upx.js","./NotifyDrawer-EmEyfFQw.css","./SearchDialog-BQY_mVdZ.js","./SearchDialog-Y53OXXbH.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-BF7h-1KW.js","./__federation_fn_import-JrT3xvdd.js","./SitePickerDialog-APPyRafG.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitePickerDialog-BRdB1VRl.css","./settingsModel-BUB-XNSq.js","./settingsPolicy-DBiOCUov.js","./subtitleOptions-D1JIoFfZ.js","./usePluginApi-BrvGqySZ.js","./btSourcesDraft-Ojjdb7U0.js","./SitesPanel-Ii8YhC3n.css","./SubtitlesPanel-DCMRVDem.js","./SubtitlesPanel-DEaiNGcN.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-BG8VCZjP.js","./noticesSeen-CXMnD16x.js","./panels-BLRG4rCo.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-CPV9fzuZ.js","./LibraryPanel-DX2a3uqA.css","./RuntimePanel-D2L2TrJn.js","./RuntimePanel-Cd8Zuh2w.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BtmBXRmn.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-CPFpRBzH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-D-VvAhgt.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DdhRX0R6.css","./TasksView-CznYRX07.js","./CandTable-oThDTOkb.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-DEyIJiWV.css","./bottomToast-C087uttk.js","./downloadHistory-CjN2bPbL.js","./TasksView-GRHtsd0r.css","./DownloadsView-BxXWGGAz.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-qu-pF5Aa.js","./discoverCache-CBWq8oUJ.js","./ptSquareCache-Br2XFBlq.js","./DownloadsView-7IfPEkaT.css","./LibraryView-mWAIzZW0.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-DvEf7hub.js","./LibraryView-DNO5a36r.css","./SiteSearchView-Dnv1zCZp.js","./PtSquareView-4C188q0G.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-Tnxoh8Xv.css","./movieSiteSearch-CLIi-pTF.js","./SiteSearchView-CBqLgKGj.css","./SubtitleSearchView-5JLcnT87.js","./SubtitleSearchView-DTBbUiyP.css","./DetailDrawer-BwKtUoK7.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-bgfMQP2p.css","./NotifyDrawer-C52m0Upx.js","./NotifyDrawer-EmEyfFQw.css","./SearchDialog-BQY_mVdZ.js","./SearchDialog-Y53OXXbH.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BhG1azQZ.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, r as resolveApi, h as hostToast, u as unwrap, c as bindPluginApi } from './usePluginApi-BrvGqySZ.js';
 import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-DxHLbw8X.js';
-import { r as toCheckInfo, n as formatCheckTime, k as formatBytes, u as normalizeHostConfig, v as sameRule, w as sameHost, x as embyHalfFilled, s as str, p as toRuleState, y as toDownloaderOptions, R as RULE_FALLBACK, z as toImgConcurrencyText, A as toImgRateText, D as toCacheGbText, E as toMediaServerType, F as epochSecondsToMs, G as formatMoment } from './settingsModel-_OrDOw9T.js';
+import { r as toCheckInfo, n as formatCheckTime, k as formatBytes, u as normalizeHostConfig, v as sameRule, w as sameHost, x as embyHalfFilled, s as str, p as toRuleState, y as toDownloaderOptions, R as RULE_FALLBACK, z as toImgConcurrencyText, A as toImgRateText, D as toCacheGbText, E as toMediaServerType, F as epochSecondsToMs, G as formatMoment } from './settingsModel-BUB-XNSq.js';
 import { N as NOTIFY_DEFAULTS, t as toNotifySettings, d as NOTIFY_KEYS, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-BLRG4rCo.js';
-import { c as btDirty, n as resetBtSourcesDraft } from './btSourcesDraft-CPBEUSmP.js';
+import { c as btDirty, n as resetBtSourcesDraft } from './btSourcesDraft-Ojjdb7U0.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-eioH5Qmq.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
@@ -403,6 +403,7 @@ function useSettingsDraft(options) {
       img_concurrency: toImgConcurrencyText(str(from.img_concurrency).trim()),
       subtitle_mp_sites: [...from.subtitle_mp_sites],
       subtitle_external_sources: from.subtitle_external_sources.map((source) => ({ ...source })),
+      subtitle_auto: from.subtitle_auto,
       subtitle_languages: [...from.subtitle_languages]
     };
   }
@@ -2808,22 +2809,26 @@ const _hoisted_25 = { class: "avh-overview__value" };
 const _hoisted_26 = { class: "avh-mobilenote__text" };
 const _hoisted_27 = ["src"];
 const _hoisted_28 = {
+  key: 0,
+  class: "avh-save-state"
+};
+const _hoisted_29 = {
   class: "avh-receipts",
   role: "status"
 };
-const _hoisted_29 = { class: "avh-settings__body" };
-const _hoisted_30 = { class: "avh-settings__nav" };
-const _hoisted_31 = { class: "avh-settings__head" };
-const _hoisted_32 = { class: "avh-settings__title" };
-const _hoisted_33 = {
+const _hoisted_30 = { class: "avh-settings__body" };
+const _hoisted_31 = { class: "avh-settings__nav" };
+const _hoisted_32 = { class: "avh-settings__head" };
+const _hoisted_33 = { class: "avh-settings__title" };
+const _hoisted_34 = {
   key: 0,
   class: "avh-settings__hint"
 };
-const _hoisted_34 = {
+const _hoisted_35 = {
   key: 0,
   class: "avh-detail-tab-docked"
 };
-const _hoisted_35 = ["title"];
+const _hoisted_36 = ["title"];
 const {computed,inject,nextTick,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "Console",
@@ -2841,24 +2846,24 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: CONSOLE_EMIT_NAMES,
   setup(__props, { emit: __emit }) {
-    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-DtR7IAW0.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9]):void 0,import.meta.url));
-    const SubtitlesPanel = definePluginAsync(() => __vitePreload(() => import('./SubtitlesPanel-C0EVzCeJ.js'),true?__vite__mapDeps([10,1,2,5,6,8,11]):void 0,import.meta.url));
-    const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-CbwxvM2o.js'),true?__vite__mapDeps([12,1,4,8,13]):void 0,import.meta.url));
-    const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-BG8VCZjP.js'),true?__vite__mapDeps([14,1,15,16,8,17]):void 0,import.meta.url));
-    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-C4BymJbn.js'),true?__vite__mapDeps([18,1,3,4,5,6,8,19]):void 0,import.meta.url));
-    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-BTjwDGof.js'),true?__vite__mapDeps([20,1,3,4,5,6,8,21]):void 0,import.meta.url));
-    const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([22,1,8,23]):void 0,import.meta.url));
-    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-BtmBXRmn.js'),true?__vite__mapDeps([24,1,25,26,27,28,8,29,30,31,32,33,34,35,36,37,38,6,39,40,41,42,43,44,45]):void 0,import.meta.url));
-    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-DED485bZ.js'),true?__vite__mapDeps([46,1,12,4,8,13,6,33,34,47,48,3,5,49,50]):void 0,import.meta.url));
-    const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-CznYRX07.js'),true?__vite__mapDeps([51,1,52,28,8,29,53,42,54,44,55,33,34,56,6,57,47,49,58]):void 0,import.meta.url));
-    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-BxXWGGAz.js'),true?__vite__mapDeps([59,1,33,8,34,28,29,35,36,6,47,40,60,61,42,62,41,63,64,57,43,54,44,53,56,65]):void 0,import.meta.url));
-    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-BrOcY6XW.js'),true?__vite__mapDeps([66,1,33,8,34,35,36,67,26,28,29,54,44,68,37,38,41,42,6,69,40,61,43,57,70]):void 0,import.meta.url));
-    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-Dnv1zCZp.js'),true?__vite__mapDeps([71,1,72,73,8,35,36,74,31,26,32,33,34,37,38,28,29,53,42,56,6,60,44,40,47,64,75,52,54,55,48,49,76,77]):void 0,import.meta.url));
-    const SubtitleSearchView = definePluginAsync(() => __vitePreload(() => import('./SubtitleSearchView-BVw_T8Z-.js'),true?__vite__mapDeps([78,1,33,8,34,35,36,28,29,53,42,60,76,5,6,79]):void 0,import.meta.url));
-    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-4C188q0G.js'),true?__vite__mapDeps([72,73,1,8,35,36,74,31,26,32,33,34,37,38,28,29,53,42,56,6,60,44,40,47,64,75]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-BwKtUoK7.js'),true?__vite__mapDeps([80,1,33,8,34,35,36,28,29,81,6,27,69,57,56,39,54,41,42,63,60,62,64,61,40,44,47,82]):void 0,import.meta.url));
-    const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-C52m0Upx.js'),true?__vite__mapDeps([83,1,33,8,34,28,29,81,47,15,49,84]):void 0,import.meta.url));
-    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-BQY_mVdZ.js'),true?__vite__mapDeps([85,1,25,26,27,28,8,29,30,33,34,35,36,6,44,40,86]):void 0,import.meta.url));
+    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-BF7h-1KW.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9,10]):void 0,import.meta.url));
+    const SubtitlesPanel = definePluginAsync(() => __vitePreload(() => import('./SubtitlesPanel-DCMRVDem.js'),true?__vite__mapDeps([11,1,2,3,4,7,8,12]):void 0,import.meta.url));
+    const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-CbwxvM2o.js'),true?__vite__mapDeps([13,1,6,3,14]):void 0,import.meta.url));
+    const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-BG8VCZjP.js'),true?__vite__mapDeps([15,1,16,17,3,18]):void 0,import.meta.url));
+    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-CPV9fzuZ.js'),true?__vite__mapDeps([19,1,5,6,7,8,3,20]):void 0,import.meta.url));
+    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-D2L2TrJn.js'),true?__vite__mapDeps([21,1,5,6,7,8,3,22]):void 0,import.meta.url));
+    const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([23,1,3,24]):void 0,import.meta.url));
+    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-BtmBXRmn.js'),true?__vite__mapDeps([25,1,26,27,28,29,3,30,31,32,33,34,35,36,37,38,39,8,40,41,42,43,44,45,46]):void 0,import.meta.url));
+    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-D-VvAhgt.js'),true?__vite__mapDeps([47,1,13,6,3,14,8,34,35,48,49,5,7,50,51]):void 0,import.meta.url));
+    const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-CznYRX07.js'),true?__vite__mapDeps([52,1,53,29,3,30,54,43,55,45,56,34,35,57,8,58,48,50,59]):void 0,import.meta.url));
+    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-BxXWGGAz.js'),true?__vite__mapDeps([60,1,34,3,35,29,30,36,37,8,48,41,61,62,43,63,42,64,65,58,44,55,45,54,57,66]):void 0,import.meta.url));
+    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-mWAIzZW0.js'),true?__vite__mapDeps([67,1,58,8,3,34,35,36,37,68,27,29,30,55,45,69,38,39,42,43,70,41,62,44,71]):void 0,import.meta.url));
+    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-Dnv1zCZp.js'),true?__vite__mapDeps([72,1,73,74,3,36,37,75,32,27,33,34,35,38,39,29,30,54,43,57,8,61,45,41,48,65,76,53,55,56,49,50,77,78]):void 0,import.meta.url));
+    const SubtitleSearchView = definePluginAsync(() => __vitePreload(() => import('./SubtitleSearchView-5JLcnT87.js'),true?__vite__mapDeps([79,1,34,3,35,36,37,29,30,54,43,61,77,7,8,80]):void 0,import.meta.url));
+    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-4C188q0G.js'),true?__vite__mapDeps([73,74,1,3,36,37,75,32,27,33,34,35,38,39,29,30,54,43,57,8,61,45,41,48,65,76]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-BwKtUoK7.js'),true?__vite__mapDeps([81,1,34,3,35,36,37,29,30,82,8,28,70,58,57,40,55,42,43,64,61,63,65,62,41,45,48,83]):void 0,import.meta.url));
+    const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-C52m0Upx.js'),true?__vite__mapDeps([84,1,34,3,35,29,30,82,48,16,50,85]):void 0,import.meta.url));
+    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-BQY_mVdZ.js'),true?__vite__mapDeps([86,1,26,27,28,29,3,30,31,34,35,36,37,8,45,41,87]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const navIcons = {
@@ -2869,7 +2874,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       tasks: "M9 6h12M9 12h12M9 18h12M2 6l1.5 1.5L6 4.8M2 12l1.5 1.5L6 10.8M2 18l1.5 1.5L6 16.8",
       downloads: "M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4",
       library: "M4 3h4v18H4zM11 3h3v18h-3zM17 4l4 16",
-      sitesearch: "M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6-6 6"
+      sitesearch: "M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6-6 6",
+      subtitles: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM6.5 11h2m3 0h6m-11 4h6m3 0h2"
     };
     const DATA_SECTIONS = [
       { key: "discover", title: "发现榜单", icon: "mdi-chart-line" },
@@ -2970,6 +2976,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const SETTINGS_HINTS = {
       general: "启用、代理与路径",
       sites: "搜索范围",
+      subtitles: "偏好语言与字幕来源",
       rule: "打分与淘汰",
       notify: "推送与时间表",
       library: "Emby / Jellyfin 媒体库",
@@ -3098,7 +3105,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     } = draft;
     watch(bootstrap, (value) => applyBootstrap(value), { immediate: true });
     const navGroups = computed(() => [
-      { title: "发现", keys: ["discover", "ptsquare", "sitesearch"] },
+      { title: "发现", keys: ["discover", "ptsquare", "sitesearch", "subtitles"] },
       { title: "关注", keys: ["actors", "subs"] },
       { title: "管理", keys: ["tasks", "downloads", "library"] }
     ].map((group) => ({ ...group, items: group.keys.map((key) => dataSections.value.find((i) => i.key === key)) })));
@@ -3889,13 +3896,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loading: _unref(draftSaving),
                       disabled: _unref(draftLoading),
                       class: "me-2",
-                      onClick: saveAll
+                      onClick: saveAll,
+                      "aria-label": _unref(saveButtonLabel)
                     }, {
                       default: _withCtx(() => [
-                        _createTextVNode(_toDisplayString(_unref(saveButtonLabel)), 1)
+                        _cache[39] || (_cache[39] = _createTextVNode("保存修改")),
+                        _unref(dirty) ? (_openBlock(), _createElementBlock("span", _hoisted_28, " ● 未保存")) : _createCommentVNode("", true)
                       ]),
                       _: 1
-                    }, 8, ["color", "variant", "loading", "disabled"]),
+                    }, 8, ["color", "variant", "loading", "disabled", "aria-label"]),
                     _createVNode(_component_v_btn, {
                       variant: "text",
                       icon: "mdi-close",
@@ -3908,13 +3917,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _: 1
                 }),
                 _createVNode(_component_v_divider),
-                _createElementVNode("div", _hoisted_28, [
+                _createElementVNode("div", _hoisted_29, [
                   _createElementVNode("span", null, "规则与通知 · " + _toDisplayString(savedState(_unref(draft).receipts.rule, _unref(draft).ruleDirty.value || _unref(draft).notifyDirty.value)), 1),
                   _createElementVNode("span", null, "宿主配置 · " + _toDisplayString(savedState(_unref(draft).receipts.host, _unref(draft).hostDirty.value)), 1),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: _cache[9] || (_cache[9] = ($event) => settingsSection.value = "sites")
-                  }, "外部源 · " + _toDisplayString(savedState(sourceReceipt.value, _unref(btDirty))) + "（单独保存）", 1),
+                  }, "外部 BT 源 · " + _toDisplayString(savedState(sourceReceipt.value, _unref(btDirty))) + "（单独保存）", 1),
                   _unref(dirty) && [_unref(draft).receipts.host, _unref(draft).receipts.rule].includes("保存失败") ? (_openBlock(), _createBlock(_component_v_btn, {
                     key: 0,
                     variant: "tonal",
@@ -3923,14 +3932,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     loading: _unref(draftSaving),
                     onClick: saveAll
                   }, {
-                    default: _withCtx(() => _cache[39] || (_cache[39] = [
+                    default: _withCtx(() => _cache[40] || (_cache[40] = [
                       _createTextVNode("重试未保存项")
                     ])),
                     _: 1
                   }, 8, ["loading"])) : _createCommentVNode("", true)
                 ]),
-                _createElementVNode("div", _hoisted_29, [
-                  _createElementVNode("nav", _hoisted_30, [
+                _createElementVNode("div", _hoisted_30, [
+                  _createElementVNode("nav", _hoisted_31, [
                     _createVNode(_component_v_list, {
                       density: "compact",
                       nav: "",
@@ -3986,7 +3995,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           class: "ms-2",
                           onClick: retryDraft
                         }, {
-                          default: _withCtx(() => _cache[40] || (_cache[40] = [
+                          default: _withCtx(() => _cache[41] || (_cache[41] = [
                             _createTextVNode("重试")
                           ])),
                           _: 1
@@ -3994,14 +4003,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       ]),
                       _: 1
                     })) : _createCommentVNode("", true),
-                    _createElementVNode("div", _hoisted_31, [
+                    _createElementVNode("div", _hoisted_32, [
                       _createVNode(_component_v_icon, {
                         icon: activeSetting.value.icon,
                         size: "18",
                         color: "primary"
                       }, null, 8, ["icon"]),
-                      _createElementVNode("span", _hoisted_32, _toDisplayString(activeSetting.value.title), 1),
-                      activeSettingHint.value ? (_openBlock(), _createElementBlock("span", _hoisted_33, _toDisplayString(activeSettingHint.value), 1)) : _createCommentVNode("", true)
+                      _createElementVNode("span", _hoisted_33, _toDisplayString(activeSetting.value.title), 1),
+                      activeSettingHint.value ? (_openBlock(), _createElementBlock("span", _hoisted_34, _toDisplayString(activeSettingHint.value), 1)) : _createCommentVNode("", true)
                     ]),
                     _unref(draftLoading) && !ruleView.value ? (_openBlock(), _createBlock(_component_v_skeleton_loader, {
                       key: 1,
@@ -4100,7 +4109,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           ]),
           _: 1
         }, 8, ["model-value"]),
-        showDockedDetailTab.value ? (_openBlock(), _createElementBlock("div", _hoisted_34, [
+        showDockedDetailTab.value ? (_openBlock(), _createElementBlock("div", _hoisted_35, [
           _createElementVNode("button", {
             type: "button",
             class: "avh-detail-tab-docked__open",
@@ -4113,8 +4122,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               icon: "mdi-chevron-left",
               size: "16"
             }),
-            _cache[41] || (_cache[41] = _createElementVNode("span", { class: "avh-detail-tab-docked__text" }, "影片详情", -1))
-          ], 8, _hoisted_35),
+            _cache[42] || (_cache[42] = _createElementVNode("span", { class: "avh-detail-tab-docked__text" }, "影片详情", -1))
+          ], 8, _hoisted_36),
           _createElementVNode("button", {
             type: "button",
             class: "avh-detail-tab-docked__close",
@@ -4176,6 +4185,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-fa969757"]]);
+const Console = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-e61eaf04"]]);
 
 export { CONSOLE_EMIT_NAMES as C, Console as a };

@@ -5,7 +5,7 @@ import { T as Thumb } from './Thumb-DdV57qYO.js';
 import { f as filledThumbs, a as queueThumb } from './common-C2AaNZCh.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
 import { M as MOVIE_SEARCH_PLACEHOLDER } from './movieSiteSearch-CLIi-pTF.js';
-import { l as loadSubtitleOptions } from './subtitleOptions-D9wcboiX.js';
+import { l as loadSubtitleOptions, r as refreshSubtitleScope } from './subtitleOptions-D1JIoFfZ.js';
 import { e as errorText, a as usePluginApi, u as unwrap, b as apiMessage } from './usePluginApi-BrvGqySZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
@@ -24,49 +24,59 @@ function formatSubtitleUploadTime(value) {
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {unref:_unref,resolveComponent:_resolveComponent,withKeys:_withKeys,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,withModifiers:_withModifiers,normalizeClass:_normalizeClass} = await importShared('vue');
+const {unref:_unref,resolveComponent:_resolveComponent,withKeys:_withKeys,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,withModifiers:_withModifiers,normalizeClass:_normalizeClass} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-subtitle-search" };
 const _hoisted_2 = { class: "avh-subtitle-search__toolbar" };
-const _hoisted_3 = { class: "avh-subtitle-search__toolbar" };
-const _hoisted_4 = { role: "status" };
-const _hoisted_5 = {
+const _hoisted_3 = {
+  key: 0,
+  class: "avh-subtitle-search__filters"
+};
+const _hoisted_4 = {
+  key: 0,
+  class: "avh-subtitle-search__sites",
+  role: "group",
+  "aria-label": "搜索范围"
+};
+const _hoisted_5 = ["aria-pressed", "disabled", "onClick"];
+const _hoisted_6 = { class: "avh-subtitle-search__languages" };
+const _hoisted_7 = { role: "status" };
+const _hoisted_8 = {
   key: 3,
   class: "avh-subtitle-search__results"
 };
-const _hoisted_6 = { class: "avh-subtitle-search__head" };
-const _hoisted_7 = {
+const _hoisted_9 = { class: "avh-subtitle-search__head" };
+const _hoisted_10 = {
   key: 1,
   class: "avh-subtitle-search__poster avh-subtitle-search__placeholder",
   "aria-hidden": "true"
 };
-const _hoisted_8 = { class: "avh-subtitle-search__number" };
-const _hoisted_9 = ["aria-label"];
-const _hoisted_10 = { class: "avh-subtitle-search__hint" };
-const _hoisted_11 = { class: "avh-subtitle-search__scroll" };
-const _hoisted_12 = ["aria-label"];
-const _hoisted_13 = ["rowspan"];
-const _hoisted_14 = ["rowspan"];
-const _hoisted_15 = ["href"];
-const _hoisted_16 = { key: 1 };
-const _hoisted_17 = {
+const _hoisted_11 = { class: "avh-subtitle-search__summary" };
+const _hoisted_12 = { class: "avh-subtitle-search__number" };
+const _hoisted_13 = ["aria-label"];
+const _hoisted_14 = { class: "avh-subtitle-search__hint" };
+const _hoisted_15 = ["aria-label"];
+const _hoisted_16 = { class: "avh-subtitle-list__source" };
+const _hoisted_17 = { class: "avh-subtitle-list__meta" };
+const _hoisted_18 = ["href", "aria-label"];
+const _hoisted_19 = { key: 1 };
+const _hoisted_20 = ["datetime"];
+const _hoisted_21 = { class: "avh-subtitle-list__files" };
+const _hoisted_22 = {
   key: 0,
-  class: "avh-subtitle-search__mark"
+  class: "avh-subtitle-search__hint"
 };
-const _hoisted_18 = {
+const _hoisted_23 = { class: "avh-subtitle-list__language" };
+const _hoisted_24 = { key: 0 };
+const _hoisted_25 = {
   key: 1,
   class: "avh-subtitle-search__hint"
 };
-const _hoisted_19 = {
-  key: 0,
-  class: "avh-subtitle-search__hint avh-subtitle-search__availability"
+const _hoisted_26 = ["title"];
+const _hoisted_27 = {
+  key: 1,
+  class: "avh-subtitle-search__hint"
 };
-const _hoisted_20 = ["title"];
-const _hoisted_21 = { class: "avh-subtitle-search__action" };
-const _hoisted_22 = { class: "avh-subtitle-search__source-note" };
-const _hoisted_23 = { colspan: "6" };
-const _hoisted_24 = { class: "avh-subtitle-search__note-content avh-subtitle-search__hint" };
-const _hoisted_25 = ["datetime"];
 const {computed,ref,watch} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "SubtitleSearchView",
@@ -88,6 +98,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const selectedSites = computed(() => scope.value ?? enabledSites.value.map((site) => site.id));
     const labels = computed(() => Object.fromEntries(options.value?.languageOptions.map((language) => [language.id, language.name]) ?? []));
     const noSites = computed(() => !!options.value && selectedSites.value.length === 0);
+    const languageSummary = computed(() => options.value?.languages.map(languageLabel).join("、") || "不限语言");
+    function toggleSite(id) {
+      scope.value = selectedSites.value.includes(id) ? selectedSites.value.filter((item) => item !== id) : [...selectedSites.value, id];
+    }
     let pendingOptions;
     function loadOptions() {
       pendingOptions ??= refreshOptions().finally(() => {
@@ -99,11 +113,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       optionError.value = "";
       try {
         options.value = await loadSubtitleOptions(props.api);
-        if (scope.value?.length) {
-          const activeSites = options.value.sites;
-          const remaining = scope.value.filter((site) => activeSites.includes(site));
-          scope.value = remaining.length ? remaining : null;
-        }
+        scope.value = refreshSubtitleScope(scope.value, options.value.sites);
       } catch (error) {
         optionError.value = errorText(error);
       }
@@ -123,7 +133,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const suppliedThumb = ref("");
     const resultThumb = computed(() => suppliedThumb.value || filledThumbs.value[movieNumber.value] || "");
     const subtitleCount = computed(() => result.value?.candidates.reduce(
-      (count, candidate) => count + candidate.languages.length,
+      (count, candidate) => count + candidate.languages.filter((item) => item.path).length,
       0
     ) ?? 0);
     const hasUncheckedResults = computed(() => result.value?.scans?.some((scan) => !!scan.cursor) ?? false);
@@ -141,6 +151,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     function sizeLabel(bytes) {
       if (!bytes) return "—";
       if (bytes < 1024) return `${bytes} B`;
+      if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(2)} MB`;
       return `${(bytes / 1024).toFixed(2)} KB`;
     }
     async function search(thumb = "") {
@@ -155,9 +166,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       result.value = null;
       try {
         await pendingOptions;
-        if (id !== searchId || noSites.value) return;
+        if (id !== searchId || !options.value || optionError.value || noSites.value) return;
         const api = usePluginApi(props.api, props.toast);
-        const sites = scope.value?.join(",");
+        const sites = selectedSites.value.join(",");
         const response = await api.getRaw("subtitles/search", { params: { number, sites } });
         const data = unwrap(response);
         if (response?.success === false || !Array.isArray(data?.candidates)) {
@@ -245,16 +256,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     return (_ctx, _cache) => {
       const _component_v_text_field = _resolveComponent("v-text-field");
       const _component_v_btn = _resolveComponent("v-btn");
-      const _component_v_select = _resolveComponent("v-select");
+      const _component_v_icon = _resolveComponent("v-icon");
       const _component_v_alert = _resolveComponent("v-alert");
       const _component_v_progress_linear = _resolveComponent("v-progress-linear");
-      const _component_v_icon = _resolveComponent("v-icon");
       return _openBlock(), _createElementBlock("section", _hoisted_1, [
         _createElementVNode("div", _hoisted_2, [
           _createVNode(_component_v_text_field, {
             modelValue: input.value,
             "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => input.value = $event),
             class: "avh-subtitle-search__input",
+            "prepend-inner-icon": "mdi-subtitles-outline",
             "aria-label": "番号或关键词",
             placeholder: _unref(MOVIE_SEARCH_PLACEHOLDER),
             autocomplete: "off",
@@ -268,47 +279,66 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           _createVNode(_component_v_btn, {
             color: "primary",
             variant: "flat",
+            class: "avh-subtitle-search__submit",
             "prepend-icon": "mdi-magnify",
             loading: searching.value,
-            disabled: !input.value.trim() || noSites.value || searching.value,
+            disabled: !input.value.trim() || !options.value || !!optionError.value || noSites.value || searching.value,
             onClick: _cache[1] || (_cache[1] = ($event) => search())
           }, {
-            default: _withCtx(() => _cache[5] || (_cache[5] = [
+            default: _withCtx(() => _cache[4] || (_cache[4] = [
               _createTextVNode("搜索字幕")
             ])),
             _: 1
-          }, 8, ["loading", "disabled"])
-        ]),
-        _createElementVNode("div", _hoisted_3, [
-          enabledSites.value.length ? (_openBlock(), _createBlock(_component_v_select, {
-            key: 0,
-            "model-value": selectedSites.value,
-            items: enabledSites.value,
-            "item-title": "name",
-            "item-value": "id",
-            label: "搜索范围",
-            multiple: "",
-            chips: "",
-            density: "compact",
-            variant: "outlined",
-            "hide-details": "",
-            disabled: searching.value,
-            "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => scope.value = $event.length === enabledSites.value.length ? null : $event)
-          }, null, 8, ["model-value", "items", "disabled"])) : _createCommentVNode("", true),
+          }, 8, ["loading", "disabled"]),
           _createVNode(_component_v_btn, {
-            variant: "text",
+            class: "avh-subtitle-search__settings",
+            variant: "outlined",
+            color: "primary",
             size: "small",
-            "prepend-icon": "mdi-cog-outline",
-            onClick: _cache[3] || (_cache[3] = ($event) => emit("settings"))
+            title: "字幕设置",
+            "aria-label": "字幕设置",
+            onClick: _cache[2] || (_cache[2] = ($event) => emit("settings"))
           }, {
-            default: _withCtx(() => _cache[6] || (_cache[6] = [
-              _createTextVNode("字幕设置")
-            ])),
+            default: _withCtx(() => [
+              _createVNode(_component_v_icon, {
+                icon: "mdi-cog-outline",
+                size: "18"
+              }),
+              _cache[5] || (_cache[5] = _createElementVNode("span", { class: "ms-2" }, "字幕设置", -1))
+            ]),
             _: 1
           })
         ]),
+        options.value && !optionError.value ? (_openBlock(), _createElementBlock("div", _hoisted_3, [
+          enabledSites.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
+            _cache[6] || (_cache[6] = _createElementVNode("span", null, "搜索范围", -1)),
+            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(enabledSites.value, (site) => {
+              return _openBlock(), _createElementBlock("button", {
+                key: site.id,
+                type: "button",
+                "aria-pressed": selectedSites.value.includes(site.id),
+                disabled: searching.value,
+                onClick: ($event) => toggleSite(site.id)
+              }, [
+                selectedSites.value.includes(site.id) ? (_openBlock(), _createBlock(_component_v_icon, {
+                  key: 0,
+                  icon: "mdi-check",
+                  size: "14"
+                })) : _createCommentVNode("", true),
+                _createTextVNode(" " + _toDisplayString(site.name), 1)
+              ], 8, _hoisted_5);
+            }), 128))
+          ])) : _createCommentVNode("", true),
+          _createElementVNode("span", _hoisted_6, [
+            _createVNode(_component_v_icon, {
+              icon: "mdi-translate",
+              size: "16"
+            }),
+            _createTextVNode(_toDisplayString(languageSummary.value), 1)
+          ])
+        ])) : _createCommentVNode("", true),
         optionError.value ? (_openBlock(), _createBlock(_component_v_alert, {
-          key: 0,
+          key: 1,
           type: "warning",
           variant: "tonal",
           density: "compact"
@@ -328,8 +358,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           ]),
           _: 1
         })) : _createCommentVNode("", true),
-        noSites.value ? (_openBlock(), _createBlock(_component_v_alert, {
-          key: 1,
+        noSites.value && !optionError.value ? (_openBlock(), _createBlock(_component_v_alert, {
+          key: 2,
           type: "info",
           variant: "tonal",
           density: "compact"
@@ -340,17 +370,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           _: 1
         })) : _createCommentVNode("", true),
         searching.value ? (_openBlock(), _createBlock(_component_v_progress_linear, {
-          key: 2,
+          key: 3,
           indeterminate: "",
           color: "primary"
         })) : _createCommentVNode("", true),
         searchError.value ? (_openBlock(), _createBlock(ErrorState, {
-          key: 3,
+          key: 4,
           message: searchError.value,
-          onRetry: _cache[4] || (_cache[4] = ($event) => search())
+          onRetry: _cache[3] || (_cache[3] = ($event) => search())
         }, null, 8, ["message"])) : _createCommentVNode("", true),
         downloadError.value ? (_openBlock(), _createBlock(_component_v_alert, {
-          key: 4,
+          key: 5,
           type: "error",
           variant: "tonal"
         }, {
@@ -359,7 +389,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           ]),
           _: 1
         })) : _createCommentVNode("", true),
-        result.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
+        result.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 6 }, [
           (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(result.value.errors, (error) => {
             return _openBlock(), _createBlock(_component_v_alert, {
               key: error.site,
@@ -378,9 +408,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               key: scan.site,
               class: "avh-subtitle-search__scan"
             }, [
-              _createElementVNode("span", _hoisted_4, _toDisplayString(scan.siteName) + " 已检查 " + _toDisplayString(scan.checked) + " / " + _toDisplayString(scan.total) + " 条来源", 1),
-              scan.cursor ? (_openBlock(), _createBlock(_component_v_btn, {
+              _createElementVNode("span", _hoisted_7, _toDisplayString(scan.siteName) + " · 已检查 " + _toDisplayString(scan.checked) + " / " + _toDisplayString(scan.total) + " 条来源", 1),
+              scan.cursor ? (_openBlock(), _createBlock(_component_v_progress_linear, {
                 key: 0,
+                indeterminate: continuing.value === scan.site,
+                "model-value": scan.checked / scan.total * 100,
+                color: "primary",
+                rounded: "",
+                height: "4"
+              }, null, 8, ["indeterminate", "model-value"])) : _createCommentVNode("", true),
+              scan.cursor ? (_openBlock(), _createBlock(_component_v_btn, {
+                key: 1,
                 color: "primary",
                 variant: "tonal",
                 size: "small",
@@ -412,15 +450,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             density: "compact"
           }, {
             default: _withCtx(() => _cache[9] || (_cache[9] = [
-              _createTextVNode(" 部分站点仅检查前几条匹配。 ")
+              _createTextVNode(" 部分站点只显示了前几条结果，试试更具体的关键词。 ")
             ])),
             _: 1
           })) : _createCommentVNode("", true),
           !result.value.candidates.length ? (_openBlock(), _createBlock(EmptyState, {
             key: 2,
             text: hasUncheckedResults.value ? "已检查的来源中暂无匹配字幕，还有结果未检查。" : "没有找到 " + result.value.number + " 的匹配字幕"
-          }, null, 8, ["text"])) : (_openBlock(), _createElementBlock("article", _hoisted_5, [
-            _createElementVNode("header", _hoisted_6, [
+          }, null, 8, ["text"])) : (_openBlock(), _createElementBlock("article", _hoisted_8, [
+            _createElementVNode("header", _hoisted_9, [
               resultThumb.value ? (_openBlock(), _createBlock(Thumb, {
                 key: 0,
                 class: _normalizeClass(["avh-subtitle-search__poster", { "avh-subtitle-search__poster--open": canOpenMovie.value }]),
@@ -437,14 +475,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _withKeys(_withModifiers(openResultMovie, ["self", "prevent"]), ["enter"]),
                   _withKeys(_withModifiers(openResultMovie, ["self", "prevent"]), ["space"])
                 ]
-              }, null, 8, ["class", "src", "plugin-id", "role", "tabindex", "title", "aria-label", "onKeydown"])) : (_openBlock(), _createElementBlock("div", _hoisted_7, [
+              }, null, 8, ["class", "src", "plugin-id", "role", "tabindex", "title", "aria-label", "onKeydown"])) : (_openBlock(), _createElementBlock("div", _hoisted_10, [
                 _createVNode(_component_v_icon, {
                   icon: "mdi-movie-open-outline",
                   size: "22"
                 })
               ])),
-              _createElementVNode("div", null, [
-                _createElementVNode("h3", _hoisted_8, [
+              _createElementVNode("div", _hoisted_11, [
+                _createElementVNode("h3", _hoisted_12, [
                   canOpenMovie.value ? (_openBlock(), _createElementBlock("button", {
                     key: 0,
                     type: "button",
@@ -452,115 +490,107 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     title: "打开影片详情",
                     "aria-label": `打开 ${result.value.number} 详情`,
                     onClick: openResultMovie
-                  }, _toDisplayString(result.value.number), 9, _hoisted_9)) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+                  }, _toDisplayString(result.value.number), 9, _hoisted_13)) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
                     _createTextVNode(_toDisplayString(result.value.number), 1)
                   ], 64))
                 ]),
-                _createElementVNode("div", _hoisted_10, " 搜到 " + _toDisplayString(result.value.candidates.length) + " 个来源 · " + _toDisplayString(subtitleCount.value) + " 条字幕 ", 1)
+                _createElementVNode("div", _hoisted_14, _toDisplayString(result.value.candidates.length) + " 个来源 · " + _toDisplayString(subtitleCount.value) + " 条可下载字幕 ", 1)
               ])
             ]),
-            _createElementVNode("div", _hoisted_11, [
-              _createElementVNode("table", {
-                class: "avh-subtitle-search__table",
-                "aria-label": `${result.value.number} 的字幕`
+            _createElementVNode("div", {
+              class: "avh-subtitle-list",
+              "aria-label": result.value.number + " 的字幕"
+            }, [
+              _cache[11] || (_cache[11] = _createElementVNode("div", {
+                class: "avh-subtitle-list__labels",
+                "aria-hidden": "true"
               }, [
-                _cache[11] || (_cache[11] = _createElementVNode("thead", null, [
-                  _createElementVNode("tr", null, [
-                    _createElementVNode("th", { scope: "col" }, "站点"),
-                    _createElementVNode("th", { scope: "col" }, "地址"),
-                    _createElementVNode("th", { scope: "col" }, "语言代码"),
-                    _createElementVNode("th", { scope: "col" }, "语言"),
-                    _createElementVNode("th", { scope: "col" }, "大小"),
-                    _createElementVNode("th", {
-                      scope: "col",
-                      class: "avh-subtitle-search__action"
-                    }, "操作")
-                  ])
-                ], -1)),
-                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(result.value.candidates, (candidate) => {
-                  return _openBlock(), _createElementBlock("tbody", {
-                    key: candidate.id ?? candidate.site + candidate.url
-                  }, [
-                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(candidate.languages.length ? candidate.languages : [null], (language, index) => {
-                      return _openBlock(), _createElementBlock("tr", { key: index }, [
-                        index === 0 ? (_openBlock(), _createElementBlock("th", {
-                          key: 0,
-                          scope: "rowgroup",
-                          rowspan: candidate.languages.length || 1,
-                          class: "avh-subtitle-search__source"
-                        }, _toDisplayString(candidate.siteName), 9, _hoisted_13)) : _createCommentVNode("", true),
-                        index === 0 ? (_openBlock(), _createElementBlock("td", {
-                          key: 1,
-                          rowspan: candidate.languages.length || 1,
-                          class: "avh-subtitle-search__source-page"
-                        }, [
-                          candidate.url ? (_openBlock(), _createElementBlock("a", {
-                            key: 0,
-                            class: "avh-subtitle-search__original",
-                            href: candidate.url,
-                            target: "_blank",
-                            rel: "noopener noreferrer"
-                          }, "原网页", 8, _hoisted_15)) : (_openBlock(), _createElementBlock("span", _hoisted_16, "—"))
-                        ], 8, _hoisted_14)) : _createCommentVNode("", true),
-                        _createElementVNode("td", null, [
-                          language ? (_openBlock(), _createElementBlock("span", _hoisted_17, _toDisplayString(language.code), 1)) : (_openBlock(), _createElementBlock("span", _hoisted_18, "—"))
-                        ]),
-                        _createElementVNode("td", null, [
-                          _createTextVNode(_toDisplayString(language ? language.label || languageLabel(language.code) : "语言列表暂不可用") + " ", 1),
-                          language && !language.path ? (_openBlock(), _createElementBlock("span", _hoisted_19, "仅站内翻译")) : _createCommentVNode("", true)
-                        ]),
-                        _createElementVNode("td", {
-                          class: "avh-subtitle-search__size",
-                          title: language?.sizeBytes ? `${language.sizeBytes} 字节` : void 0
-                        }, _toDisplayString(sizeLabel(language?.sizeBytes)), 9, _hoisted_20),
-                        _createElementVNode("td", _hoisted_21, [
-                          language?.path ? (_openBlock(), _createBlock(_component_v_btn, {
-                            key: 0,
-                            class: "avh-subtitle-search__download",
-                            color: "primary",
-                            variant: "outlined",
-                            size: "small",
-                            rounded: "pill",
-                            title: language.title,
-                            "aria-label": `下载${languageLabel(language.code)}字幕${language.title ? " " + language.title : ""}`,
-                            disabled: !!downloading.value && downloading.value !== candidate.site + language.path,
-                            loading: downloading.value === candidate.site + language.path,
-                            onClick: ($event) => download(candidate.site, language.path)
-                          }, {
-                            default: _withCtx(() => _cache[10] || (_cache[10] = [
-                              _createTextVNode("下载")
-                            ])),
-                            _: 2
-                          }, 1032, ["title", "aria-label", "disabled", "loading", "onClick"])) : _createCommentVNode("", true)
-                        ])
-                      ]);
-                    }), 128)),
-                    _createElementVNode("tr", _hoisted_22, [
-                      _createElementVNode("td", _hoisted_23, [
-                        _createElementVNode("div", _hoisted_24, [
-                          _createElementVNode("span", null, _toDisplayString(candidate.title), 1),
-                          candidate.uploadedAt ? (_openBlock(), _createElementBlock("time", {
-                            key: 0,
-                            datetime: candidate.uploadedAt.replace(" ", "T"),
-                            title: "字幕上传时间"
-                          }, _toDisplayString(_unref(formatSubtitleUploadTime)(candidate.uploadedAt)), 9, _hoisted_25)) : _createCommentVNode("", true)
-                        ])
-                      ])
+                _createElementVNode("span", null, "字幕来源"),
+                _createElementVNode("div", { class: "avh-subtitle-list__columns" }, [
+                  _createElementVNode("span", null, "语言"),
+                  _createElementVNode("span", null, "大小"),
+                  _createElementVNode("span", null, "操作")
+                ])
+              ], -1)),
+              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(result.value.candidates, (candidate) => {
+                return _openBlock(), _createElementBlock("section", {
+                  key: candidate.id ?? candidate.site + candidate.url,
+                  class: "avh-subtitle-list__group"
+                }, [
+                  _createElementVNode("div", _hoisted_16, [
+                    _createElementVNode("strong", null, _toDisplayString(candidate.title), 1),
+                    _createElementVNode("div", _hoisted_17, [
+                      candidate.url ? (_openBlock(), _createElementBlock("a", {
+                        key: 0,
+                        href: candidate.url,
+                        target: "_blank",
+                        rel: "noopener noreferrer",
+                        "aria-label": "打开 " + candidate.siteName + " 原网页",
+                        title: "打开原网页"
+                      }, [
+                        _createTextVNode(_toDisplayString(candidate.siteName) + " ", 1),
+                        _createVNode(_component_v_icon, {
+                          icon: "mdi-open-in-new",
+                          size: "13"
+                        })
+                      ], 8, _hoisted_18)) : (_openBlock(), _createElementBlock("span", _hoisted_19, _toDisplayString(candidate.siteName), 1)),
+                      candidate.uploadedAt ? (_openBlock(), _createElementBlock("time", {
+                        key: 2,
+                        datetime: candidate.uploadedAt.replace(" ", "T"),
+                        title: "字幕上传时间"
+                      }, _toDisplayString(_unref(formatSubtitleUploadTime)(candidate.uploadedAt)), 9, _hoisted_20)) : _createCommentVNode("", true)
                     ])
-                  ]);
-                }), 128))
-              ], 8, _hoisted_12)
-            ])
+                  ]),
+                  _createElementVNode("div", _hoisted_21, [
+                    !candidate.languages.length ? (_openBlock(), _createElementBlock("div", _hoisted_22, "语言列表暂不可用")) : _createCommentVNode("", true),
+                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(candidate.languages, (language, index) => {
+                      return _openBlock(), _createElementBlock("div", {
+                        key: language.path || index,
+                        class: "avh-subtitle-list__file"
+                      }, [
+                        _createElementVNode("div", null, [
+                          _createElementVNode("span", _hoisted_23, _toDisplayString(language.label || languageLabel(language.code)), 1),
+                          language.code !== "und" ? (_openBlock(), _createElementBlock("small", _hoisted_24, _toDisplayString(language.code), 1)) : _createCommentVNode("", true),
+                          language.title && language.title !== candidate.title ? (_openBlock(), _createElementBlock("div", _hoisted_25, _toDisplayString(language.title), 1)) : _createCommentVNode("", true)
+                        ]),
+                        _createElementVNode("span", {
+                          class: "avh-subtitle-list__size",
+                          title: language.sizeBytes ? language.sizeBytes + " 字节" : void 0
+                        }, _toDisplayString(sizeLabel(language.sizeBytes)), 9, _hoisted_26),
+                        language.path ? (_openBlock(), _createBlock(_component_v_btn, {
+                          key: 0,
+                          color: "primary",
+                          variant: "tonal",
+                          size: "small",
+                          "prepend-icon": "mdi-download",
+                          title: language.title,
+                          "aria-label": "下载" + languageLabel(language.code) + "字幕 " + (language.title || candidate.title),
+                          disabled: !!downloading.value && downloading.value !== candidate.site + language.path,
+                          loading: downloading.value === candidate.site + language.path,
+                          onClick: ($event) => download(candidate.site, language.path)
+                        }, {
+                          default: _withCtx(() => _cache[10] || (_cache[10] = [
+                            _createTextVNode("下载")
+                          ])),
+                          _: 2
+                        }, 1032, ["title", "aria-label", "disabled", "loading", "onClick"])) : (_openBlock(), _createElementBlock("span", _hoisted_27, "仅站内翻译"))
+                      ]);
+                    }), 128))
+                  ])
+                ]);
+              }), 128))
+            ], 8, _hoisted_15)
           ]))
-        ], 64)) : !searching.value && !searchError.value && !noSites.value ? (_openBlock(), _createBlock(EmptyState, {
-          key: 6,
-          text: "输入番号或关键词后点「搜索字幕」"
+        ], 64)) : options.value && !searching.value && !searchError.value && !optionError.value && !noSites.value ? (_openBlock(), _createBlock(EmptyState, {
+          key: 7,
+          text: "输入番号或关键词搜索字幕",
+          hint: "也可以从影片详情直接搜索。下载的字幕会保存到当前设备。"
         })) : _createCommentVNode("", true)
       ]);
     };
   }
 });
 
-const SubtitleSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-34910501"]]);
+const SubtitleSearchView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-91abea01"]]);
 
 export { SubtitleSearchView as default };

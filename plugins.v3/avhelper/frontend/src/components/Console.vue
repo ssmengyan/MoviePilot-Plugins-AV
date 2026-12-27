@@ -99,6 +99,7 @@ const navIcons: Record<string, string> = {
   downloads: 'M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4',
   library: 'M4 3h4v18H4zM11 3h3v18h-3zM17 4l4 16',
   sitesearch: 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6-6 6',
+  subtitles: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM6.5 11h2m3 0h6m-11 4h6m3 0h2',
 }
 
 const DATA_SECTIONS: SectionItem[] = [
@@ -310,6 +311,7 @@ const activeSetting = computed<SectionItem>(
 const SETTINGS_HINTS: Record<string, string> = {
   general: '启用、代理与路径',
   sites: '搜索范围',
+  subtitles: '偏好语言与字幕来源',
   rule: '打分与淘汰',
   notify: '推送与时间表',
   library: 'Emby / Jellyfin 媒体库',
@@ -550,7 +552,7 @@ const {
 watch(bootstrap, value => applyBootstrap(value), { immediate: true })
 
 const navGroups = computed(() => [
-  { title: '发现', keys: ['discover','ptsquare','sitesearch'] },
+  { title: '发现', keys: ['discover','ptsquare','sitesearch','subtitles'] },
   { title: '关注', keys: ['actors','subs'] },
   { title: '管理', keys: ['tasks','downloads','library'] },
 ].map(group => ({ ...group, items: group.keys.map(key => dataSections.value.find(i => i.key === key)!) })))
@@ -1394,7 +1396,8 @@ onBeforeUnmount(() => {
             :disabled="draftLoading"
             class="me-2"
             @click="saveAll"
-          >{{ saveButtonLabel }}</v-btn>
+            :aria-label="saveButtonLabel"
+          >保存修改<span v-if="dirty" class="avh-save-state"> ● 未保存</span></v-btn>
 
           <v-btn
             variant="text"
@@ -1411,7 +1414,7 @@ onBeforeUnmount(() => {
         <div class="avh-receipts" role="status">
           <span>规则与通知 · {{ savedState(draft.receipts.rule, draft.ruleDirty.value || draft.notifyDirty.value) }}</span>
           <span>宿主配置 · {{ savedState(draft.receipts.host, draft.hostDirty.value) }}</span>
-          <button type="button" @click="settingsSection = 'sites'">外部源 · {{ savedState(sourceReceipt, btSourcesDirty) }}（单独保存）</button>
+          <button type="button" @click="settingsSection = 'sites'">外部 BT 源 · {{ savedState(sourceReceipt, btSourcesDirty) }}（单独保存）</button>
           <v-btn v-if="dirty && [draft.receipts.host,draft.receipts.rule].includes('保存失败')"
             variant="tonal" color="warning" size="small" :loading="draftSaving" @click="saveAll">重试未保存项</v-btn>
         </div>
@@ -2133,6 +2136,22 @@ onBeforeUnmount(() => {
 .avh-settings__bar {
   flex: 0 0 auto;
   padding-inline: 0;
+}
+
+.avh-settings__bar .v-btn.v-btn--variant-tonal:not(.v-btn--disabled) {
+  color: var(--avh-accent) !important;
+}
+
+@media (max-width: 440px) {
+  .avh-settings__bar .avh-save-state,
+  .avh-settings__bar .avh-brand {
+    display: none;
+  }
+
+  .avh-settings__bar .v-toolbar-title {
+    min-width: 3em;
+    margin-inline-start: 12px;
+  }
 }
 
 .avh-settings__body {

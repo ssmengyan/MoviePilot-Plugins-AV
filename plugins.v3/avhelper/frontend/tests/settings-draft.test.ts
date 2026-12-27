@@ -83,13 +83,16 @@ describe('settings panels & unified dirty state', () => {
     expect(draft.hostConfig.subtitle_external_sources).toEqual([{ type: 'subtitlecat', enabled: false }])
     expect(draft.hostConfig.subtitle_mp_sites).toEqual([])
     expect(draft.hostConfig.subtitle_languages).toEqual(['zh-CN', 'zh-TW'])
+    expect(draft.hostConfig.subtitle_auto).toBe(true)
+    draft.hostConfig.subtitle_auto = false
+    expect(draft.sectionDirty('subtitles')).toBe(true)
     draft.hostConfig.subtitle_mp_sites = ['mp:42']
     draft.hostConfig.subtitle_external_sources = []
     draft.hostConfig.subtitle_languages = ['ja', 'en']
     expect(draft.sectionDirty('subtitles')).toBe(true)
     expect(await draft.save()).toBe(true)
     expect(onSaveHost).toHaveBeenCalledWith(expect.objectContaining({
-      subtitle_mp_sites: ['mp:42'], subtitle_external_sources: [], subtitle_languages: ['ja', 'en'],
+      subtitle_auto: false, subtitle_mp_sites: ['mp:42'], subtitle_external_sources: [], subtitle_languages: ['ja', 'en'],
     }))
     expect(draft.sectionDirty('subtitles')).toBe(false)
   })

@@ -26,13 +26,16 @@ function normalizeExternalSubtitleSources(raw, legacy) {
   }
   return [...sources.values()];
 }
+function refreshSubtitleScope(scope, active) {
+  return scope === null ? null : scope.filter((id) => active.includes(id));
+}
 async function loadSubtitleOptions(api) {
   const response = await usePluginApi(api, null).getRaw("subtitles/options");
   const data = unwrap(response);
-  if (response?.success === false || !Array.isArray(data?.siteOptions)) {
+  if (response?.success === false || !Array.isArray(data?.siteOptions) || !Array.isArray(data?.sites)) {
     throw new Error(apiMessage(response) || "读取字幕选项失败");
   }
   return data;
 }
 
-export { loadSubtitleOptions as l, normalizeExternalSubtitleSources as n, validateSubtitleSearchUrl as v };
+export { loadSubtitleOptions as l, normalizeExternalSubtitleSources as n, refreshSubtitleScope as r, validateSubtitleSearchUrl as v };

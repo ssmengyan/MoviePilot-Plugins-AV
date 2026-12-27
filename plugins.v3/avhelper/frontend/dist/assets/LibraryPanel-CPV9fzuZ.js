@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { l as libraryFilterTerms, s as str, i as toggleLibraryFilter } from './settingsModel-_OrDOw9T.js';
+import { l as libraryFilterTerms, s as str, i as toggleLibraryFilter } from './settingsModel-BUB-XNSq.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BrvGqySZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 

@@ -43,6 +43,7 @@ function draftOf(overrides: Partial<HostConfigDraft> = {}): HostConfigDraft {
     img_concurrency: '8',
     subtitle_mp_sites: [],
     subtitle_external_sources: [{ type: 'subtitlecat', enabled: true }],
+    subtitle_auto: true,
     subtitle_languages: ['zh-CN', 'zh-TW'],
     ...overrides,
   }

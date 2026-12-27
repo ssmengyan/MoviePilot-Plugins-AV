@@ -55,6 +55,7 @@
  * 按钮的可点区域、转圈态与防重复点击口径不变，刷新逻辑仍走 `createLibraryRefresher()`。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import SubtitleBatchPanel from './SubtitleBatchPanel.vue'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
 import NumCard from '../common/NumCard.vue'
@@ -68,6 +69,8 @@ import { usePagedList } from '../../composables/usePagedList'
 import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/usePluginApi'
 import {
   filterLibraryItems,
+  matchesSubtitles, subtitleFilters, subtitleLabel, subtitleState,
+  type SubtitleVersion, type SubtitleFilter,
   libraryErrorState,
   scheduleAfterRefresh,
 } from '../../composables/libraryFilter'
@@ -102,7 +105,36 @@ const ENDPOINT = 'plugin/library'
 const LIBRARY_PAGE_SIZE = 60
 
 /** 库列表（后端已按入库时间新→旧给好，前端不再排序）。 */
-const items = ref<CardMovie[]>([])
+type LibraryMovie = CardMovie & { lib?: { versions?: SubtitleVersion[] } | null }
+const items = ref<LibraryMovie[]>([])
+const subtitleFilter = ref<SubtitleFilter>('all')
+const fetching = ref(new Set<string>())
+const batchActive = ref(false)
+
+function sourceKey(source: SubtitleVersion) {
+  return JSON.stringify([source.itemId, source.sourceId])
+}
+
+async function fetchSubtitle(movie: LibraryMovie, source: SubtitleVersion) {
+  const key = sourceKey(source)
+  if (!props.api || !source.canFetch || fetching.value.has(key)) return
+  fetching.value.add(key)
+  try {
+    const response = await props.api.post('plugin/library/subtitles', {
+      number: movie.number, id: movie.lib?.id, itemId: source.itemId, sourceId: source.sourceId,
+    }, { timeout: 180000 })
+    if (!response?.success) throw new Error(response?.message || '字幕未保存，请刷新查看')
+    viewCache.invalidate()
+    source.subtitles = ['external']
+    source.canFetch = false
+    t.success(movie.number + ' · ' + response.message)
+    await load()
+  } catch (err) {
+    t.warning(movie.number + ' · ' + errorText(err))
+  } finally {
+    fetching.value.delete(key)
+  }
+}
 /** 后端给的库里总数（过滤只改显示行数，计数仍按全量）。 */
 const total = ref(0)
 /**
@@ -153,10 +185,11 @@ const viewCache = sharedViewCache<{ items: CardMovie[]; total: number; libraryRe
  * 过滤后的行（FND-016）：番号走 `normKey` 归一，演员名同时查 `actors[]`
  * （卡片展示用它，`item.actor` 常为空 —— 以前搜中文演员名搜不到已入库的片）。
  */
-const rows = computed<CardMovie[]>(() => filterLibraryItems(items.value, query.value))
+const rows = computed(() => filterLibraryItems(items.value, query.value)
+  .filter(movie => matchesSubtitles(movie.lib?.versions, subtitleFilter.value)))
 
 /** 是否带过滤条件 —— 决定空态说"库里没有片子"还是"没匹配到"。 */
-const filtered = computed(() => !!String(query.value || '').trim())
+const filtered = computed(() => subtitleFilter.value !== 'all' || !!String(query.value || '').trim())
 
 /**
  * 卡片墙**分段渲染**（2026-10-15 加）：源数组仍是上面那份**全量过滤结果**（`rows`），
@@ -352,8 +385,12 @@ if (restoreFromCache() && viewCache.isFresh()) {
 
 <template>
   <div class="avh-library">
-    <!-- 工具条：**不画说明句**（用户 2026-10-15 要求），只留搜索 + 刷新 -->
+    <!-- 本地按字幕状态和关键词组合筛选 -->
     <div class="avh-library__toolbar">
+      <v-select
+        v-model="subtitleFilter" :items="subtitleFilters" class="avh-library__filter"
+        aria-label="按字幕状态筛选" density="compact" variant="outlined" hide-details
+      />
       <div class="avh-library__spacer" />
 
       <v-text-field
@@ -376,7 +413,14 @@ if (restoreFromCache() && viewCache.isFresh()) {
     <div v-if="!error && (loaded || items.length)" class="avh-library__stats">
       <v-chip size="x-small" variant="flat" color="success" label>已入库</v-chip>
       <span class="avh-library__hint">{{ summary }}</span>
+      <span class="avh-library__hint">中字标签来自文件名或下载记录，可能是硬字幕</span>
     </div>
+
+    <SubtitleBatchPanel
+      :api="props.api" :movies="rows" :filtered="filtered"
+      :enabled="!warning && !loading && !error && !fetching.size && ['all', 'missing'].includes(subtitleFilter)"
+      @busy="batchActive = $event" @refresh="refreshNow"
+    />
 
     <!-- 后台刷新失败但有旧数据：只挂一条提示，卡片墙留着（FND-016） -->
     <v-alert
@@ -413,7 +457,7 @@ if (restoreFromCache() && viewCache.isFresh()) {
     <EmptyState
       v-else-if="filtered && !rows.length"
       text="没有匹配的番号"
-      hint="试试清空搜索词，或者换个番号 / 演员名"
+      hint="试试清空搜索词或切换字幕筛选"
     />
 
     <template v-else>
@@ -453,6 +497,21 @@ if (restoreFromCache() && viewCache.isFresh()) {
               />
             </template>
           </NumCard>
+          <div
+            v-for="(source, i) in movie.lib?.versions" :key="sourceKey(source)"
+            class="avh-library__subtitle" :title="source.path.split(/[\\/]/).pop()"
+          >
+            <span :class="{ 'avh-library__found': subtitleState(source) === 'present' }">
+              <template v-if="(movie.lib?.versions?.length || 0) > 1">{{ i + 1 }} · {{ source.res }} </template>
+              {{ subtitleLabel(source) }}
+            </span>
+            <v-btn
+              v-if="source.canFetch" size="small" color="primary" variant="flat"
+              :aria-label="movie.number + ' 版本 ' + (i + 1) + ' 搜索并保存字幕'"
+              :disabled="batchActive" :loading="fetching.has(sourceKey(source))" @click="fetchSubtitle(movie, source)"
+            >补字幕</v-btn>
+            <span v-else-if="subtitleState(source) === 'missing'" class="avh-library__hint">请核对路径或番号</span>
+          </div>
         </div>
       </div>
 
@@ -483,6 +542,26 @@ if (restoreFromCache() && viewCache.isFresh()) {
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
+.avh-library__filter {
+  flex: 0 1 164px;
+}
+
+.avh-library__subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin: 4px 2px 0;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.76);
+}
+
+.avh-library__found {
+  color: rgb(var(--v-theme-success));
+}
+
 .avh-library__spacer {
   flex: 1;
 }
@@ -491,6 +570,23 @@ if (restoreFromCache() && viewCache.isFresh()) {
 .avh-library__q {
   width: 220px;
   flex: none;
+}
+
+@media (max-width: 520px) {
+  .avh-library__toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .avh-library__spacer {
+    display: none;
+  }
+
+  .avh-library__q {
+    width: 100%;
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 
 .avh-library__stats {
