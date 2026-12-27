@@ -680,7 +680,11 @@ def film_extra(plugin: Any, view: Any, number: Any = "", emby_id: str = "",
 def movie(plugin: Any, raw: Dict[str, Any], kind: str = "", actor: str = "") -> Dict[str, Any]:
     """把 javdb 记录归一化成契约里的 movie 结构（图片转代理地址）。"""
     number = str(raw.get("number") or "")
-    who = actor or cache.actor_of(plugin, number)
+    who = actor or next((str(a["name"]) for a in raw.get("actors") or []
+                         if isinstance(a, dict) and a.get("name")), "")
+    if not who:
+        known = _batch_index(plugin)["actors"]
+        who = str(known.get(number) or known.get(number.upper()) or "")
     title = str(raw.get("title") or raw.get("origin_title") or "")
     uncensored = (
         kind == "uncensored"
@@ -801,10 +805,13 @@ def downloads_payload(plugin: Any) -> Dict[str, Any]:
             "counts": {"total": 0, "inLibrary": 0, "missing": 0},
         }
     try:
-        library = plugin.emby().index() or {}
+        media = plugin.emby()
+        library = media.index() or {}
+        valid = not getattr(media, "index_stale", False) and getattr(media, "ready", lambda: True)()
+        checked = getattr(media, "index_updated_at", "")
     except Exception as error:
-        logger.error(f"AVHelper 读取 Emby 索引失败（台账库状态一律算不在库）：{error}")
-        library = {}
+        logger.error(f"AVHelper 读取媒体库索引失败：{error}")
+        library, valid, checked = {}, False, ""
     try:
         views = plugin.film_views(
             [str(r.get("number") or r.get("key") or "") for r in rows if isinstance(r, dict)]
@@ -837,6 +844,8 @@ def downloads_payload(plugin: Any) -> Dict[str, Any]:
                 "completedAt": str(row.get("completed_at") or ""),
                 "path": str(row.get("path") or ""),
                 "lib": library.get(key),
+                "libraryUnknown": not valid,
+                "libraryCheckedAt": checked,
                 "failed_reason": str(row.get("failed_reason") or ""),
             }
             extra = film_extra(
@@ -857,7 +866,9 @@ def downloads_payload(plugin: Any) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "success": True,
         "items": items,
-        "counts": {"total": len(items), "inLibrary": in_library, "missing": len(items) - in_library},
+        "libraryValid": valid, "libraryCheckedAt": checked,
+        "counts": {"total": len(items), "inLibrary": in_library if valid else 0,
+                   "missing": len(items) - in_library if valid else 0},
     }
     try:
         state = plugin.engine.downloader_state() or {}

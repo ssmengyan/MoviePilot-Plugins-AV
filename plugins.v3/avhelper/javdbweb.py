@@ -387,8 +387,7 @@ def _detail(session, number: str, mid: str, with_magnets: bool) -> dict:
     }
     if with_magnets:
         rows = _magnets(page)
-        if rows:
-            result.update(magnets=rows, magnets_count=len(rows), has_cnsub=any(m["cnsub"] for m in rows))
+        result.update(magnets=rows, magnets_count=len(rows), has_cnsub=any(m["cnsub"] for m in rows))
     return result
 
 

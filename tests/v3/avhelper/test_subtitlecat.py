@@ -2,9 +2,10 @@ import base64
 import json
 import socket
 import sys
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from io import BytesIO
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 from fastapi import FastAPI
@@ -48,7 +49,7 @@ def provider():
     ("https://{number}.example/", "", "域名"),
     ("https://subs.example:8443/?q={number}", "", "HTTPS"),
     ("http://subs.example/?q={number}", "", "HTTPS"),
-    ("https://user:pass@subs.example/?q={number}", "", "HTTPS"),
+    ("https://user:pass@subs.example/?q={number}", "", "HTTPS"),  # sensitive-ok: reject URL userinfo
     ("https://subs.example/#q={number}", "", "HTTPS"),
     ("https://subs.example/?q=sample", "", "{number}"),
     ("https://subs.example/?q={number}&text=" + "中" * 180, "", "1500"),
@@ -56,6 +57,8 @@ def provider():
 def test_validate_json_source_address_uses_config_rules(monkeypatch, url, normalized, message):
     entry = _load_entry()
     plugin = entry.AVHelper()
+    plugin.chain = None
+    plugin._limiter = _limiter(entry)
     route = next(route for route in plugin.get_api() if route["path"] == "/subtitles/validate-source")
     app = FastAPI()
     app.add_api_route(route["path"], route["endpoint"], methods=route["methods"])
@@ -102,6 +105,8 @@ def test_json_source_filters_regional_language_codes(monkeypatch, label, code):
 def test_search_and_download_through_registered_routes(provider, monkeypatch):
     entry = _load_entry()
     plugin = entry.AVHelper()
+    plugin.chain = None
+    plugin._limiter = _limiter(entry)
     plugin._proxy = "http://localhost:8888"
 
     def fake_fetch(path, *, proxy, max_size, params=None):
@@ -180,7 +185,10 @@ def test_empty_result(provider, monkeypatch):
 
 @pytest.mark.parametrize("term", ["示例 作品 & 演员", "Studio 54"])
 def test_keyword_search_through_subtitle_route(provider, monkeypatch, term):
-    plugin = _load_entry().AVHelper()
+    entry = _load_entry()
+    plugin = entry.AVHelper()
+    plugin.chain = None
+    plugin._limiter = _limiter(entry)
 
     def fetch(path, *, proxy, max_size, params=None):
         if path == "/index.php":
@@ -206,6 +214,8 @@ def test_keyword_search_through_subtitle_route(provider, monkeypatch, term):
 def test_subtitlecat_batched_search_and_continuation(provider, monkeypatch, first_match, auto_checked):
     entry = _load_entry()
     plugin = entry.AVHelper()
+    plugin.chain = None
+    plugin._limiter = _limiter(entry)
     search_calls = []
     detail_calls = []
     size_calls = []
@@ -357,6 +367,10 @@ def test_provider_scope_and_partial_results(monkeypatch):
     assert service.download("second", "/two", config)["filename"] == "Second/two"
 
 
+def _limiter(entry):
+    return entry.RateLimiter(sleep=lambda _: None)
+
+
 def test_moviepilot_source_search_and_browser_download(monkeypatch):
     entry = _load_entry()
     service = entry.subtitles
@@ -375,16 +389,17 @@ def test_moviepilot_source_search_and_browser_download(monkeypatch):
                         enclosure=signed_link, site_ua="Fixture"),
     ]
 
-    class SearchChain:
-        async def async_search_subtitles_by_title(self, number, *, sites, cache_local):
-            assert (number, sites, cache_local) == ("abc123", [7], False)
-            return rows
+    def native_search(*, site, keyword, page):
+        assert (site["id"], keyword, page) == (7, "abc123", 0)
+        return rows
 
-    monkeypatch.setitem(sys.modules, "app.chain.search", SimpleNamespace(SearchChain=SearchChain))
     monkeypatch.setattr(native, "SitesHelper", lambda: SimpleNamespace(get_indexers=lambda: [
             site, {**site, "id": 8, "name": "影片站点", "subtitles": False, "cookie": ""},
     ]))
     plugin = entry.AVHelper()
+    plugin.chain = None
+    plugin._limiter = _limiter(entry)
+    plugin.chain = SimpleNamespace(search_subtitles=native_search)
     plugin._subtitle_config = service.settings({
         "subtitle_sites": [], "subtitle_mp_sites": ["mp:7", "mp:8"],
     })
@@ -444,13 +459,13 @@ def test_moviepilot_source_search_and_browser_download(monkeypatch):
     assert base64.b64decode(downloaded["content"]) == SRT
     assert calls == ["tracker.example", "cdn.example"]
 
-    addresses["cdn.example"] = "10.1.2.3"
+    addresses["cdn.example"] = "10.1.2.3"  # sensitive-ok: reject CDN redirect to a private IP
     calls.clear()
     blocked = client.post("/subtitles/download", json=payload).json()
     assert blocked["success"] is False and "公网" in blocked["message"]
     assert calls == ["tracker.example"]
 
-    addresses["tracker.example"] = "10.1.2.4"
+    addresses["tracker.example"] = "10.1.2.4"  # sensitive-ok: reject a tracker resolving to a private IP
     calls.clear()
     blocked = client.post("/subtitles/download", json=payload).json()
     assert blocked["success"] is False and "公网" in blocked["message"]
@@ -489,11 +504,8 @@ def test_moviepilot_group_keeps_first_valid_upload_time(monkeypatch, timestamps,
         for index, timestamp in enumerate(timestamps, start=1)
     ]
 
-    async def search_native(number, sites):
-        return rows
-
-    monkeypatch.setattr(native, "_search_native", search_native)
-    result = asyncio.run(native.search("ABC-123", {"mp:7": site}, ["zh-CN"]))
+    chain = SimpleNamespace(search_subtitles=lambda **_: rows)
+    result = asyncio.run(native.search("ABC-123", {"mp:7": site}, ["zh-CN"], chain=chain, limiter=_limiter(_load_entry())))
     candidate, = result["candidates"]
     assert len(candidate["languages"]) == len(rows)
     assert candidate["uploadedAt"] == expected
@@ -531,7 +543,7 @@ def test_moviepilot_mteam_numeric_subtitle_language(monkeypatch):
     native = _load_entry().subtitles.mpsubtitles
     origin = "https://kp.m-team.cc"
     site = {"id": 5, "name": "馒头", "url": origin, "apikey": "fixture-key"}
-    other_site = {"id": 7, "name": "测试 PT", "url": "https://tracker.example"}
+    other_site = {"id": 7, "name": "测试 PT", "url": "https://tracker.example", "subtitles": True}
     filename = "ABF-412-LTX.srt"
     other_row = SimpleNamespace(site=7, title="ABF-412-LTX", file_name=filename, language="25",
                                 subtitle_id="1", size=56920, page_url="", enclosure=other_site["url"], site_ua=None)
@@ -551,15 +563,14 @@ def test_moviepilot_mteam_numeric_subtitle_language(monkeypatch):
             data = "fixture%2Btoken%3D"
         return SimpleNamespace(status_code=200, json=lambda: {"code": "0", "data": data})
 
-    class SearchChain:
-        async def async_search_subtitles_by_title(self, number, *, sites, cache_local):
-            assert (number, sites, cache_local) == ("abf412", [7], False)
-            return [other_row]
+    def native_search(*, site, keyword, page):
+        assert (site["id"], keyword, page) == (7, "abf412", 0)
+        return [other_row]
 
-    monkeypatch.setitem(sys.modules, "app.chain.search", SimpleNamespace(SearchChain=SearchChain))
+    chain = SimpleNamespace(search_subtitles=native_search)
     monkeypatch.setattr(native.requests, "post", post)
     sites = {"mp:5": site, "mp:7": other_site}
-    result = asyncio.run(native.search("abf412", sites, ["zh-CN", "zh-TW"]))
+    result = asyncio.run(native.search("abf412", sites, ["zh-CN", "zh-TW"], chain=chain, limiter=_limiter(_load_entry())))
     candidate, = result["candidates"]
     subtitle, = candidate["languages"]
     assert candidate["site"] == "mp:5"
@@ -606,8 +617,8 @@ def test_generic_pt_fallback_search_and_language(monkeypatch, term, expected_que
       <tr><td><a href="https://outside.example/downloadsubs.php?subid=4">ARM-987</a></td></tr>
     </table>""".encode("utf-8")
 
-    async def native_search(number, sites):
-        assert (number, sites) == (term, [4])
+    def native_search(*, site, keyword, page):
+        assert (site["id"], keyword, page) == (4, term, 0)
         return []
 
     def get(url, **kwargs):
@@ -616,9 +627,24 @@ def test_generic_pt_fallback_search_and_language(monkeypatch, term, expected_que
         assert url == f"https://tracker.example/subtitles.php?search={expected_query}"
         return nullcontext(SimpleNamespace(status_code=200, iter_content=lambda _: [markup]))
 
-    monkeypatch.setattr(native, "_search_native", native_search)
+    monkeypatch.setattr(native, "_observe_native_search", lambda: nullcontext(
+        SimpleNamespace(attempted=True, outcome="success", error=None)
+    ))
     monkeypatch.setattr(native.requests, "get", get)
-    result = asyncio.run(native.search(term, {"mp:4": site}, ["zh-CN", "zh-TW"]))
+    limiter = _limiter(_load_entry())
+    search_calls = []
+    note_search = limiter.note_site_search
+
+    def record(name):
+        search_calls.append(name)
+        note_search(name)
+
+    monkeypatch.setattr(limiter, "note_site_search", record)
+    result = asyncio.run(native.search(
+        term, {"mp:4": site}, ["zh-CN", "zh-TW"],
+        chain=SimpleNamespace(search_subtitles=native_search), limiter=limiter,
+    ))
+    assert search_calls == [site["name"], site["name"]]
     assert [candidate["title"] for candidate in result["candidates"]] == expected_titles
     assert result["truncated"] is False
     candidate = result["candidates"][0]
@@ -646,13 +672,13 @@ def test_generic_pt_failure_is_reported_alongside_successful_sites(monkeypatch, 
         return nullcontext(SimpleNamespace(status_code=200, iter_content=lambda _: [markup]))
 
     monkeypatch.setattr(native.requests, "get", get)
-    result = asyncio.run(native.search("ARM-987", sites, ["en"]))
+    result = asyncio.run(native.search("ARM-987", sites, ["en"], limiter=_limiter(_load_entry())))
     assert [candidate["site"] for candidate in result["candidates"]] == ["mp:5"]
     error, = result["errors"]
     assert (error["site"], error["name"]) == ("mp:4", "请求失败的站点")
     assert reason in error["error"] and f"HTTP {status}" in error["error"]
     with pytest.raises(native.SubtitleError, match=f"HTTP {status}"):
-        asyncio.run(native.search("ARM-987", {"mp:4": sites["mp:4"]}, ["en"]))
+        asyncio.run(native.search("ARM-987", {"mp:4": sites["mp:4"]}, ["en"], limiter=_limiter(_load_entry())))
 
 
 @pytest.mark.parametrize(("configured_host", "request_host", "file_url", "page_url", "expected_page"), [
@@ -718,3 +744,172 @@ def test_custom_json_source_search_download_and_public_resolution(
     monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("127.0.0.1", 443))])
     with pytest.raises(service.SubtitleError, match="不在公网"):
         service.search("ARM-987", config)
+
+
+
+@pytest.mark.parametrize("route", ["mteam", "native", "generic"])
+@pytest.mark.parametrize("status", [403, 429])
+def test_pt_search_cooldown_blocks_all_paths(monkeypatch, route, status):
+    import asyncio
+
+    entry = _load_entry()
+    native = entry.subtitles.mpsubtitles
+    site = {"id": 4, "name": route, "url": "https://tracker.example", "cookie": "session=fixture"}
+    if route == "mteam":
+        site.update(url="https://kp.m-team.cc", apikey="fixture-key")
+    if route == "native":
+        site["subtitles"] = True
+    requests_made = []
+    throttle_calls = []
+
+    def get(*args, **kwargs):
+        requests_made.append("generic")
+        return nullcontext(SimpleNamespace(status_code=status))
+
+    def post(*args, **kwargs):
+        requests_made.append("mteam")
+        return SimpleNamespace(status_code=status)
+
+    @contextmanager
+    def observe():
+        value = SimpleNamespace(attempted=False, outcome="skipped", error=None)
+        observations.append(value)
+        yield value
+
+    observations = []
+
+    def search_native(**kwargs):
+        requests_made.append("native")
+        observations[-1].attempted = True
+        observations[-1].outcome = "error"
+        observations[-1].error = f"HTTP {status}"
+        return []
+
+    chain = SimpleNamespace(search_subtitles=search_native)
+    monkeypatch.setattr(native, "_observe_native_search", observe)
+    monkeypatch.setattr(native.requests, "get", get)
+    monkeypatch.setattr(native.requests, "post", post)
+    limiter = _limiter(entry)
+    monkeypatch.setattr(limiter, "throttle", lambda: throttle_calls.append(True))
+
+    def search(limiter):
+        return asyncio.run(native.search("ARM-987", {"mp:4": site}, [], chain=chain, limiter=limiter))
+
+    cooling = _limiter(entry)
+    cooling.site_cooldown(site["name"])
+    with pytest.raises(native.SubtitleError, match="冷却"):
+        search(cooling)
+    assert requests_made == []
+
+    with pytest.raises(native.SubtitleError, match=f"HTTP {status}|被站点限制"):
+        search(limiter)
+    assert not limiter.site_available(site["name"])[0]
+    with pytest.raises(native.SubtitleError, match="冷却"):
+        search(limiter)
+    assert requests_made == [route]
+    assert throttle_calls == [True]
+
+
+def test_native_request_at_hourly_limit_does_not_fall_back(monkeypatch):
+    import asyncio
+
+    entry = _load_entry()
+    native = entry.subtitles.mpsubtitles
+    limits = sys.modules[f"{native.__package__}.ratelimit"]
+    limiter = _limiter(entry)
+    site = {"id": 4, "name": "PT", "url": "https://tracker.example", "cookie": "session=fixture", "subtitles": True}
+    for _ in range(limits.SITE_HOURLY_MAX - 1):
+        limiter.note_site_search(site["name"])
+    monkeypatch.setattr(native, "_observe_native_search", lambda: nullcontext(
+        SimpleNamespace(attempted=True, outcome="success", error=None)
+    ))
+    monkeypatch.setattr(native.requests, "get", lambda *a, **k: pytest.fail("generic fallback bypassed hourly limit"))
+    chain = SimpleNamespace(search_subtitles=lambda **_: [])
+    with pytest.raises(native.SubtitleError, match="本小时已达"):
+        asyncio.run(native.search("ARM-987", {"mp:4": site}, [], chain=chain, limiter=limiter))
+
+
+def test_legacy_native_host_with_empty_result_does_not_retry_via_generic_page(monkeypatch):
+    import asyncio
+
+    entry = _load_entry()
+    native = entry.subtitles.mpsubtitles
+    site = {"id": 4, "name": "PT", "url": "https://tracker.example", "cookie": "session=fixture", "subtitles": True}
+    chain = SimpleNamespace(search_subtitles=lambda **_: [])
+    monkeypatch.setattr(native, "_observe_native_search", nullcontext)
+    monkeypatch.setattr(native.requests, "get", lambda *a, **k: pytest.fail("native result has unknown HTTP status"))
+    result = asyncio.run(native.search("ARM-987", {"mp:4": site}, [], chain=chain, limiter=_limiter(entry)))
+    assert result["candidates"] == []
+    assert result["errors"] == []
+
+
+@pytest.mark.parametrize(("body", "error"), [
+    (b'<form action="takelogin.php"><input type="password"></form>', "返回登录页"),
+    (b"<html><h1>Dashboard</h1></html>", "无法识别"),
+    (b'<form action="subtitles.php"><input name="search"></form><p>No subtitles found</p>', ""),
+    (
+        (b'<form action="?"><input name="search"><select name="lang_id"></select></form>'
+         b'<p>Sorry, nothing here pal :(</p>'),
+        "",
+    ),
+])
+def test_unverified_pt_source_without_native_chain(monkeypatch, body, error):
+    import asyncio
+
+    entry = _load_entry()
+    service = entry.subtitles
+    native = service.mpsubtitles
+    site = {"id": 4, "name": "PT", "url": "https://tracker.example", "cookie": "session=fixture", "subtitles": True}
+    native_only = {**site, "id": 5, "cookie": None}
+    tracker = {"id": 6, "name": "Other", "url": site["url"], "cookie": "session=fixture"}
+    monkeypatch.setattr(native, "SitesHelper", lambda: SimpleNamespace(get_indexers=lambda: [site, native_only, tracker]))
+    config = service.settings({"subtitle_external_sources": [], "subtitle_mp_sites": ["mp:4"]})
+    assert [s["description"] for s in service.options(config)["moviePilotSiteOptions"]] == [
+        "通用 PT 字幕页（未验证）", "通用 PT 字幕页（未验证）",
+    ]
+    chain = SimpleNamespace(search_subtitles=lambda **_: [])
+    assert [s["description"] for s in service.options(config, chain=chain)["moviePilotSiteOptions"]] == [
+        "MoviePilot 原生字幕搜索", "MoviePilot 原生字幕搜索", "通用 PT 字幕页（未验证）",
+    ]
+    monkeypatch.setattr(native.requests, "get", lambda *a, **k: nullcontext(
+        SimpleNamespace(status_code=200, iter_content=lambda _: [body])
+    ))
+
+    if error:
+        with pytest.raises(native.SubtitleError, match=error):
+            asyncio.run(service.search_all("ARM-987", config, limiter=_limiter(entry)))
+    else:
+        result = asyncio.run(service.search_all("ARM-987", config, limiter=_limiter(entry)))
+        assert result["candidates"] == []
+        assert result["errors"] == []
+
+
+@pytest.mark.parametrize("filename", ["wrong.srt", "wrong.ass"])
+def test_download_uses_real_zip_type_over_search_filename(filename):
+    common = sys.modules[f"{_load_entry().subtitles.__package__}.subtitlecommon"]
+    payload = BytesIO()
+    with ZipFile(payload, "w") as archive:
+        archive.writestr("subtitle.srt", SRT)
+    content = payload.getvalue()
+    url = "https://tracker.example/file"
+    assert common.subtitle_filename(filename, 'attachment; filename="subtitle.zip"', url, "Title", content) == "subtitle.zip"
+    assert common.subtitle_filename(filename, "", url, "Title", content) == "Title.zip"
+
+
+def test_download_accepts_microdvd_sub_but_rejects_json():
+    common = sys.modules[f"{_load_entry().subtitles.__package__}.subtitlecommon"]
+    url = "https://tracker.example/file"
+    assert common.subtitle_filename("title.sub", "", url, "Title", b"{5}{98}Test line") == "title.sub"
+    with pytest.raises(common.SubtitleError, match="没有返回有效"):
+        common.subtitle_filename("title.sub", "", url, "Title", b'{"error":"login required"}')
+
+
+@pytest.mark.parametrize("prefix", ["FC2-PP-", "FC2-PPV-"])
+def test_fc2_query_matches_both_spellings_without_changing_input(prefix):
+    query = sys.modules[f"{_load_entry().subtitles.__package__}.subtitlequery"]
+    term = prefix + "1234567"
+    raw, matcher = query.parse_query(term)
+    assert raw == term
+    assert matcher.search("FC2-PP-1234567.srt")
+    assert matcher.search("FC2-PPV-1234567.srt")
+    assert not matcher.search("FC2-PPV-12345670.srt")

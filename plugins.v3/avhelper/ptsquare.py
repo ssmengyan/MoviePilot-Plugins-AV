@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.sdk.logging import logger
 
-from . import emby, scoring, sitesearch, versioning
+from . import emby, namemap, scoring, sitesearch, versioning
 from .projection import BoundedTTLCache
 
 TICKET_TTL = 1800          # 票据 30 分钟：够用户挑完再下，过期要求刷新列表
@@ -128,7 +128,7 @@ def _keep_option(option: Dict[str, Any], *, ai: bool, cnsub: bool, res4k: bool,
         return False
     if res4k and not flags["res4k"]:
         return False
-    if free and not flags["free"]:
+    if free and not (flags["free"] or option.get("discountLabel")):
         return False
     return True
 
@@ -149,14 +149,16 @@ def page_cache_key(*, site: str, kind: str, ai: bool, cnsub: bool, res4k: bool,
     return f"{site}|{kind}|{flags}|{lib_filter}|{keyword}|{int(page)}"
 
 
-def _pick_site(plugin: Any, name: str) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
-    """取站点配置：按名字匹配，为空取第一个可用成人区站点。"""
+def _pick_site(plugin: Any, name: str, keyword: str) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """原生索引器仅支持指定站点的关键词检索，最新发布仍由成人区适配器提供。"""
     names = square_sites(plugin)
-    if not names:
-        return None, []
     target = str(name or "").strip()
     if not target:
+        if not names:
+            return None, []
         target = str(names[0].get("name") or "")
+    if not keyword and not any(row["name"] == target for row in names):
+        return None, names
     try:
         sites = plugin.engine.sites() or []
     except Exception as error:
@@ -166,6 +168,15 @@ def _pick_site(plugin: Any, name: str) -> Tuple[Optional[Dict[str, Any]], List[D
         if str(site.get("name") or "") == target:
             return site, names
     return None, names
+
+
+def _other_names(keyword: str) -> List[str]:
+    """完整姓名有唯一映射时提供其他写法。部分姓名和普通关键词始终按原文检索。"""
+    if not keyword or any(ch.isdigit() for ch in keyword):
+        return []
+    actor = namemap.actor_lookup(keyword) or {}
+    names = [str(actor.get(key) or "").strip() for key in ("jp", "zh", "tw")]
+    return [name for name in dict.fromkeys(names) if name and name != keyword]
 
 
 def _lib_of(index: Dict[str, Any], number: str) -> Optional[Dict[str, Any]]:
@@ -244,12 +255,13 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
     page = max(1, int(page or 1))
     keyword = str(keyword or "").strip()
 
-    site_conf, names = _pick_site(plugin, site)
+    site_conf, names = _pick_site(plugin, site, keyword)
     site_name = str((site_conf or {}).get("name") or "")
     payload: Dict[str, Any] = {
         "success": True,
         "sites": [{"name": row["name"], "adapterLabel": row["adapterLabel"]} for row in names],
         "site": site_name,
+        "otherKeywords": _other_names(keyword),
         "items": [],
         "page": page,
         "hasMore": False,
@@ -258,17 +270,24 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
     }
     if site_conf is None:
         payload["success"] = False
-        payload["message"] = "没有可用的成人区站点（需要已启用馒头或 Rousi）"
+        payload["message"] = ("所选站点不可用，请重新选择搜索站点" if site else
+                              "没有可用的成人区站点（需要已启用馒头或 Rousi）")
         return payload
 
-    cache_key = page_cache_key(site=site_name, kind=kind, ai=ai, cnsub=cnsub, res4k=res4k,
-                               free=free, lib_filter="all", keyword=keyword, page=page)
+    # 缓存键仅包含实际发送给站点的条件。切换本地标签时复用该页的全部版本。
+    adapter = sitesearch.detect_adapter(site_conf)
+    mteam = adapter == sitesearch.ADAPTER_MTEAM
+    cache_key = page_cache_key(site=site_name, kind=kind if mteam else "all",
+                               ai=ai and (mteam or not keyword), cnsub=cnsub and mteam,
+                               res4k=res4k and mteam, free=False, lib_filter="all",
+                               keyword=keyword, page=page)
     cache_key += "|pack" if include_pack else "|single"
+    filters = dict(kind="all" if mteam else kind, ai=ai, cnsub=cnsub, res4k=res4k, free=free)
     if not fresh:
         cached = PAGES.get(cache_key)
         if isinstance(cached, dict):
             groups = cached.pop("groups", {})
-            return _project_page(plugin, cached, groups, lib_filter) if groups else cached
+            return _project_page(plugin, cached, groups, lib_filter, **filters)
 
     limiter = getattr(plugin, "limiter", None)
     if limiter is not None and callable(getattr(limiter, "site_available", None)):
@@ -301,17 +320,15 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
         except Exception:
             pass
 
-    rows = [row for row in (result.get("rows") or []) if isinstance(row, dict)]
-    if not rows:
-        payload["message"] = note or "该站点暂无最新发布"
-        payload["cachedAt"] = time.strftime("%Y-%m-%d %H:%M:%S")
-        PAGES.set(cache_key, dict(payload))
+    if note:
+        payload["success"] = False
+        payload["message"] = note
         return payload
 
+    rows = [row for row in (result.get("rows") or []) if isinstance(row, dict)]
     rule = plugin.global_rule()
     pref_sites = [str(item) for item in (rule.get("prefSites") or [])]
     groups: Dict[str, Dict[str, Any]] = {}
-    order: List[str] = []
     for row in rows:
         title = str(row.get("title") or "")
         description = str(row.get("description") or "")
@@ -326,8 +343,6 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
                 group = {"key": pack_key, "number": title[:40] or "合集",
                          "torrents": [], "cover_hint": "", "pack": True}
                 groups[pack_key] = group
-                order.append(pack_key)
-            key = pack_key
         else:
             key = parsed.norm_key
             group = groups.get(key)
@@ -335,43 +350,46 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
                 group = {"key": key, "number": parsed.display_number,
                          "torrents": [], "cover_hint": "", "pack": False}
                 groups[key] = group
-                order.append(key)
         version = versioning.identify(
             f"{title} {description}", ai_hint=row.get("ai_uncensored_hint"),
             cn_hint=row.get("cnsub_hint"), uncensored_hint=row.get("uncensored_hint"))
         cand = scoring.candidate_from_torrent(row, pref_sites, version=version)
         cand["_enclosure"] = str(row.get("enclosure") or "")
-        cand["_page_url"] = str(row.get("page_url") or "")
+        # 原生索引器的详情链接可能包含凭据，同名资源需要用下载地址区分票据。
+        cand["_page_url"] = "" if adapter == sitesearch.ADAPTER_MP else str(row.get("page_url") or "")
         cand["_site_name"] = str(row.get("site_name") or "")
         cand["_torrent_id"] = str(row.get("torrent_id") or "")
+        if adapter == sitesearch.ADAPTER_MP and not cand["_torrent_id"]:
+            cand["_torrent_id"] = hashlib.sha256(cand["_enclosure"].encode()).hexdigest()
         scoring.score_candidate(cand, rule)
         if not group.get("cover_hint"):
             group["cover_hint"] = str(row.get("cover_hint") or "")
         token = remember_ticket(site_name, group["number"], "", "", cand)
         group["torrents"].append(dict(_option(token, cand), version=version))
 
-    adapter = str(result.get("adapter") or sitesearch.detect_adapter(site_conf))
-    for key in order:
-        group = groups[key]
-        options = [item for item in group["torrents"]
-                   if _keep_option(item, ai=ai, cnsub=cnsub, res4k=res4k, free=free)]
-        if adapter == sitesearch.ADAPTER_ROUSI:
-            # 肉丝没有「有码 / 无码」分类参数，只能在本地按无码特征筛
-            options = [item for item in options if _filter_kind(item, kind)]
-        options.sort(key=lambda item: (0 if item.get("pass") else 1,
-                                       -int(item.get("score") or 0)))
-        group["torrents"] = options
+    for group in groups.values():
+        group["torrents"].sort(key=lambda item: (not item.get("pass"), -int(item.get("score") or 0)))
 
     # 只复用站点结果。本地库、下载和记忆可能在页面缓存有效期内改变。
     payload["page"] = int(result.get("page") or page)
     payload["hasMore"] = bool(result.get("hasMore"))
     payload["cachedAt"] = time.strftime("%Y-%m-%d %H:%M:%S")
     PAGES.set(cache_key, dict(payload, groups=groups))
-    return _project_page(plugin, payload, groups, lib_filter)
+    return _project_page(plugin, payload, groups, lib_filter, **filters)
 
 
-def _project_page(plugin: Any, payload: dict, groups: dict, lib_filter: str) -> dict:
-    numbers = [g["number"] for g in groups.values() if g["torrents"] and not g.get("pack")]
+def _project_page(plugin: Any, payload: dict, groups: dict, lib_filter: str, *,
+                  kind: str, ai: bool, cnsub: bool, res4k: bool, free: bool) -> dict:
+    # 所有标签须同时命中同一条资源。比较结果只写入副本，不修改其他筛选条件共用的缓存。
+    matched = {
+        key: [dict(item) for item in group["torrents"]
+              if _filter_kind(item, kind) and _keep_option(item, ai=ai, cnsub=cnsub, res4k=res4k, free=free)]
+        for key, group in groups.items()
+    }
+    if not any(matched.values()):
+        payload.update(items=[], hiddenCount=len(groups), message="该筛选下暂无结果")
+        return payload
+    numbers = [g["number"] for key, g in groups.items() if matched[key] and not g.get("pack")]
     try:
         views = plugin.film_views(numbers) if numbers else {}
     except Exception as error:
@@ -389,7 +407,7 @@ def _project_page(plugin: Any, payload: dict, groups: dict, lib_filter: str) -> 
 
     items: List[Dict[str, Any]] = []
     for key, group in groups.items():
-        options = [dict(item) for item in group["torrents"]]
+        options = matched[key]
         if not options:
             continue
         number = str(group["number"])
@@ -438,6 +456,7 @@ def _project_page(plugin: Any, payload: dict, groups: dict, lib_filter: str) -> 
         })
 
     payload["items"] = items
+    payload["hiddenCount"] = max(0, len(groups) - len(items))
     payload["message"] = "" if items else "该筛选下暂无结果"
     return payload
 

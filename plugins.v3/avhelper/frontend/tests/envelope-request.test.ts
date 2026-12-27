@@ -155,7 +155,7 @@ describe('HistoryView 四条路径都走统一解包（源码契约）', () => {
     const loadMemory = fnBody(script, 'async function loadMemory(')
     const forget = fnBody(script, 'async function forgetMemory(')
 
-    expect(load).toContain('runListRequest(() => client.get(ENDPOINT)')
+    expect(load).toContain('runListRequest(() => client.get(ENDPOINT, notify ? { params: { fresh: 1 } } : undefined)')
     expect(remove).toContain('runListRequest(() => client.delete!(ENDPOINT')
     expect(loadMemory).toContain('runMemoryRequest(() => client.get(MEMORY_ENDPOINT))')
     expect(forget).toContain('runMemoryRequest(')

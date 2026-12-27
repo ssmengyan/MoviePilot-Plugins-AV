@@ -44,6 +44,7 @@ POLICY_MAX_PER_DAY = 6
 POLICY_MIN_INTERVAL_MIN = 240
 
 _last_request = 0.0
+_throttle_lock = threading.Lock()
 
 
 def _int_or(value: Any, default: int) -> int:
@@ -149,11 +150,11 @@ class RateLimiter:
     def throttle(self) -> None:
         """全局 ≤1 请求/秒：必要时 sleep 到下一个可用窗口。"""
         global _last_request
-        now = time.time()
-        wait = GLOBAL_RPS - (now - _last_request)
-        if wait > 0:
-            self._sleep(wait)
-        _last_request = time.time()
+        with _throttle_lock:
+            wait = GLOBAL_RPS - (time.monotonic() - _last_request)
+            if wait > 0:
+                self._sleep(wait)
+            _last_request = time.monotonic()
 
     def site_gap(self) -> None:
         """站点之间随机间隔 3-8 秒（防触发站点防爬）。"""

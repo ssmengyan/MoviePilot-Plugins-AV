@@ -51,6 +51,7 @@ import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { useEscLayer } from '../../composables/useEscLayer'
 import { splitActorName } from '../../composables/actorName'
 import { createLibraryRefresher } from '../../composables/libraryRefresh'
+import { normKey } from '../../composables/downloadHistory'
 import { playBottomToasts, pushBottomToast } from '../../composables/bottomToast'
 import { cssUrl } from '../../composables/cssUrl'
 import { PREVIEW_CONCURRENCY, createImageQueue } from '../../composables/imageLoadPolicy'
@@ -544,9 +545,51 @@ function magnetUri(hash: string): string {
  * 裸布尔会把 B 片的下单结果算到 A 片头上。同一部片重开保持「✅ 已提交」，
  * 换一部就回到「⬇ 下载该影片」—— 这是本按钮原来的口径。
  */
-const submitted = ref<Set<string>>(new Set())
+const receipts = ref<Record<string, { status: string; id?: string; queueId?: string }>>({})
 /** 当前番号的「✅ 已提交」态（老实现那句 "同一部重开则保持已提交态"）。 */
-const acquired = computed(() => !!activeNumber.value && submitted.value.has(activeNumber.value))
+const downloadStep = computed(() => {
+  const key = normKey(num.value)
+  const record = receipts.value[key]
+  const matches = props.store.tasks.value.filter(t => key && normKey(t.number) === key)
+  const wait = matches.find(t => t.state === 'await' && t.id === record?.id)
+    || matches.find(t => t.state === 'await')
+  const queue = props.store.queue.value.filter(q => key && normKey(q.number) === key && !['failed', 'canceled', 'done'].includes(q.state || ''))
+  const row = queue.find(q => q.id && q.id === record?.queueId)
+    || queue.find(q => q.taskId && q.taskId === record?.id)
+    || (!record?.queueId ? queue[0] : undefined)
+  const check = { label: '核对下载状态', page: 'verify', id: '' }
+  if (wait?.receipt === 'unknown' || (wait?.id && props.store.unverified.value[wait.id])) {
+    return { ...check, id: String(wait.id) }
+  }
+  if (row?.id) return { label: '查看下载进度', page: 'downloads', id: row.id }
+  if (wait?.id) return { label: wait.cands?.length ? '继续选种' : '查看待确认任务', page: 'tasks', id: String(wait.id) }
+  if (record?.status === 'unknown' || record?.status === 'syncing') return check
+  if (record?.status === 'queued') return { label: '查看下载历史', page: 'history', id: key }
+  return { label: props.store.rule.value.trigger === 'auto' ? '按规则下载' : '搜索并选种', page: '', id: '' }
+})
+
+async function followDownload(): Promise<void> {
+  const { page, id } = downloadStep.value
+  if (!page) return ptSearch()
+  if (page !== 'verify') {
+    props.store.destination.value = { page, id }
+    return
+  }
+  const key = normKey(num.value)
+  ptSearching.value = true
+  try {
+    const ok = await props.store.refreshTasks(false)
+    if (!ok || key !== normKey(num.value)) {
+      if (!ok) pushBottomToast('warning', '队列读取失败，请稍后再核对')
+      return
+    }
+    const result = downloadStep.value
+    if (result.page === 'verify') {
+      pushBottomToast('warning', '尚未确认结果，请核对下载器。此次没有重新提交。')
+      if (id) props.store.destination.value = { page: 'tasks', id }
+    } else if (result.page) props.store.destination.value = { page: result.page, id: result.id }
+  } finally { ptSearching.value = false }
+}
 
 /** 键：`<番号>#<hash>` —— 同一颗磁力按钮的状态也只属于自己那一部片。 */
 function dlKey(hash: string): string {
@@ -1071,12 +1114,16 @@ async function ptSearch(): Promise<void> {
       thumb: String(movie.value.thumb || ''),
     })
     if (!res.ok) {
-      pushBottomToast('warning', res.message || '抓取失败，请稍后重试')
+      if (res.kind === 'unknown') receipts.value[normKey(number)] = { status: 'unknown' }
+      pushBottomToast('warning', res.kind === 'unknown' ? '未收到回执，请先核对下载状态' : res.message || '抓取失败，请稍后重试')
       return
     }
     const payload: any = res.data || {}
     playBottomToasts(payload.toasts)
-    if (payload.outcome === 'downloaded') submitted.value = new Set([...submitted.value, number])
+    receipts.value[normKey(number)] = {
+      status: payload.receipt || (payload.outcome === 'downloaded' ? 'queued' : 'pending'),
+      id: payload.task?.id, queueId: payload.queueId,
+    }
     emit('refreshSide')
   } finally {
     ptSearching.value = false
@@ -1869,8 +1916,8 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
             </div>
 
             <div class="avh-acts">
-              <v-btn color="primary" variant="flat" size="small" :loading="ptSearching" @click="ptSearch">
-                {{ acquired ? '✅ 已提交' : '⬇ 下载该影片' }}
+              <v-btn color="primary" variant="flat" size="small" :loading="ptSearching" @click="followDownload">
+                {{ downloadStep.label }}
               </v-btn>
               <v-btn variant="outlined" size="small" :loading="subscribing" @click="subscribeNumber">
                 📌 订阅这个番号

@@ -112,7 +112,7 @@ def mteam_hints(row: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "res_hint": res_hint,
         "codec_hint": MTEAM_VIDEO_CODEC.get(str(row.get("videoCodec") or ""), ""),
-        "cnsub_hint": bool(row.get("hasChineseSubtitle")),
+        "cnsub_hint": bool(row.get("hasChineseSubtitle")) or "中字" in labels,
         "uncensored_hint": any(mark in status_text for mark in _UNCENSORED_MARKERS),
         # AI 破解（`-LTX` / `-LXT`）：标签里写着「AI破解」即认定，退一步才看文本
         "ai_uncensored_hint": ("AI破解" in label_text) or ("ai破解" in status_text),
@@ -288,7 +288,7 @@ def drop_toppings(rows: List[Dict[str, Any]], keyword: str = "") -> List[Dict[st
 
 def browse_result(rows: List[Dict[str, Any]], page: int = 1, *, has_more: bool = False,
                   total: int = 0, note: str = "", adapter: str = "") -> Dict[str, Any]:
-    """浏览结果的统一形状（`SiteSearcher.browse()` 的返回值）。"""
+    """浏览或检索结果。仅在请求失败时填写 note，正常空页保留分页信息。"""
     return {
         "rows": list(rows or []),
         "page": max(1, int(page or 1)),
@@ -496,6 +496,7 @@ def rousi_rows(site: Dict[str, Any], payload: Any, apikey: str,
             "freedate": freedate,
             "downloadvolumefactor": dvf,
             "uploadvolumefactor": uvf,
+            "discount_label": ("FREE" if dvf <= 0 else f"{dvf:.0%}") if dvf < 1 else "",
             "category": "电影",
             "labels": [str(raw_cat)] if raw_cat else [],
             "adapter": ADAPTER_ROUSI,
@@ -634,7 +635,7 @@ class SiteSearcher:
     def browse(self, site: Dict[str, Any], *, kind: str = "all", ai_only: bool = False,
                cnsub_only: bool = False, res_4k: bool = False, keyword: str = "",
                page: int = 1) -> Dict[str, Any]:
-        """浏览一个站点的成人区最新发布，返回 `browse_result()` 的形状。
+        """浏览最新发布或按演员名、番号等关键词检索单站资源。
 
         这里**不做**打分与标签过滤：标签位由调用方按候选字段（`scoring` 那一套）统一判定，
         否则「服务端按标签筛过一遍、本地又按另一套口径筛一遍」会把两边口径的差集悄悄吃掉。
@@ -650,9 +651,13 @@ class SiteSearcher:
                                           keyword=keyword, page=page)
             if adapter == ADAPTER_ROUSI:
                 return self._browse_rousi(site, ai_only=ai_only, keyword=keyword, page=page)
+            if keyword.strip() and self.chain is not None:
+                # 原生索引器没有统一的总页数字段，只展示一次检索返回的结果。
+                rows, _ = self._search_mp(site, keyword)
+                return browse_result(rows, page, adapter=adapter)
         except Exception as error:              # 站点异常不该让整页空白
-            _warn(f"{name} 浏览异常：{error}")
-            return browse_result([], page, note=f"{name} 浏览异常：{str(error)[:120]}",
+            _warn(f"{name} 检索异常：{type(error).__name__}")
+            return browse_result([], page, note=f"{name} 请求失败，请检查站点配置后重试",
                                  adapter=adapter)
         return browse_result([], page, note=f"{name} 不支持成人区浏览", adapter=adapter)
 
@@ -694,21 +699,22 @@ class SiteSearcher:
             return browse_result(
                 [], page, adapter=ADAPTER_MTEAM,
                 note=f"{name} 浏览失败（HTTP {getattr(response, 'status_code', '—')}）")
-        rows = mteam_rows(site, body, apikey, bool(site.get("proxy")))
         data = body.get("data") if isinstance(body.get("data"), dict) else {}
-        raw_rows = data.get("data") if isinstance(data.get("data"), list) else []
+        raw_rows = data.get("data")
+        if not isinstance(raw_rows, list):
+            return browse_result([], page, adapter=ADAPTER_MTEAM, note=f"{name} 未返回有效的资源列表")
+        rows = mteam_rows(site, body, apikey, bool(site.get("proxy")))
         rows = drop_toppings(rows, keyword)
         total_pages = int_of(data.get("totalPages"), 0)
         total = int_of(data.get("total"), 0) or int_of(data.get("totalCount"), 0)
-        has_more = (int(page) < total_pages if total_pages
-                    else len(raw_rows) >= int(payload["pageSize"]))
+        has_more = (int(page) < total_pages if total_pages else
+                    page * payload["pageSize"] < total if total else len(raw_rows) >= payload["pageSize"])
         return browse_result(rows, page, has_more=has_more, total=total,
-                             adapter=ADAPTER_MTEAM,
-                             note=f"{name} 最新 {len(rows)} 条")
+                             adapter=ADAPTER_MTEAM)
 
     def _browse_rousi(self, site: Dict[str, Any], *, ai_only: bool, keyword: str,
                       page: int) -> Dict[str, Any]:
-        """肉丝：`category=9kg` 即成人专区最新列表；未填关键词而开了 AI 破解时用 `LTX` 提纯。"""
+        """肉丝按关键词全站检索。只有浏览最新发布时限定 9kg 分类。"""
         name = str(site.get("name") or "")
         apikey = str(site.get("apikey") or "")
         if not apikey:
@@ -718,12 +724,13 @@ class SiteSearcher:
         if not host:
             return browse_result([], page, note=f"{name} 未配置站点域名，无法浏览",
                                  adapter=ADAPTER_ROUSI)
-        params: Dict[str, Any] = {"category": "9kg", "page": max(1, int(page or 1)),
-                                  "page_size": BROWSE_PAGE_SIZE}
+        params: Dict[str, Any] = {"page": max(1, int(page or 1)), "page_size": BROWSE_PAGE_SIZE}
         if keyword:
             params["keyword"] = str(keyword)
-        elif ai_only:
-            params["keyword"] = "LTX"
+        else:
+            params["category"] = "9kg"
+            if ai_only:
+                params["keyword"] = "LTX"
         headers = {
             "Authorization": f"Bearer {apikey}",
             "Accept": "application/json",
@@ -740,15 +747,16 @@ class SiteSearcher:
             return browse_result(
                 [], page, adapter=ADAPTER_ROUSI,
                 note=f"{name} 浏览失败（HTTP {getattr(response, 'status_code', '—')}）")
-        rows = rousi_rows(site, body, apikey, bool(site.get("proxy")))
         data = body.get("data") if isinstance(body.get("data"), dict) else {}
+        if not isinstance(data.get("torrents"), list):
+            return browse_result([], page, adapter=ADAPTER_ROUSI, note=f"{name} 未返回有效的资源列表")
+        rows = rousi_rows(site, body, apikey, bool(site.get("proxy")))
         total_pages = int_of(data.get("total_pages"), 0) or int_of(data.get("totalPages"), 0)
         total = int_of(data.get("total"), 0) or int_of(data.get("total_count"), 0)
-        has_more = (int(page) < total_pages if total_pages
-                    else len(rows) >= BROWSE_PAGE_SIZE)
+        has_more = (int(page) < total_pages if total_pages else
+                    page * BROWSE_PAGE_SIZE < total if total else len(rows) >= BROWSE_PAGE_SIZE)
         return browse_result(rows, page, has_more=has_more, total=total,
-                             adapter=ADAPTER_ROUSI,
-                             note=f"{name} 最新 {len(rows)} 条")
+                             adapter=ADAPTER_ROUSI)
 
     # ---------- 下载内容 ----------
 

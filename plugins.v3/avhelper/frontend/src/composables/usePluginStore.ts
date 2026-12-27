@@ -57,6 +57,8 @@ export interface CheckResult {
 
 /** `POST plugin/tasks/download` 的返回（后端 `api_task_download`）。 */
 export interface TaskDownloadResult {
+  receipt?: string
+  queueId?: string
   notice?: NoticeItem | null
   hash?: string
   downloader?: string
@@ -80,6 +82,8 @@ export interface PluginToast {
 
 /** `POST plugin/tasks/acquire` 的返回（后端 `api_task_acquire`，0.6.0）。 */
 export interface AcquireResult {
+  receipt?: string
+  queueId?: string
   /** `downloaded` = 已按规则当场下单；`pending` = 落进「任务」页待确认。 */
   outcome?: string
   /** PT 段：`hit` 有合格候选 / `miss` 没有。 */
@@ -101,7 +105,7 @@ export interface AcquireResult {
 }
 
 /** 每次请求的形状判定结果。 */
-type Outcome = { ok: true; res: Record<string, any> } | { ok: false; message: string }
+type Outcome = { ok: true; res: Record<string, any> } | { ok: false; message: string; uncertain?: boolean }
 
 /** 从任意响应/异常里挖一句可显示的中文文案（后端用 `message`，个别地方用 `detail`）。 */
 function textOf(value: unknown): string {
@@ -161,6 +165,9 @@ export function usePluginStore(api: ApiSource) {
   /** 已知番号：`Set` 便于判断，老实现同款（`new Set(d.known)`）。 */
   const known = shallowRef<Set<string>>(new Set())
   const notices: Ref<NoticeItem[]> = ref([])
+  const checkSummary = ref<BootstrapPayload['checkSummary']>()
+  const unverified = ref<Record<string, boolean>>({})
+  const destination = ref({ page: '', id: '' })
   const tasks: Ref<SearchTask[]> = ref([])
   const queue: Ref<QueueItem[]> = ref([])
   const rule: Ref<RuleValue> = ref(toRule(null))
@@ -249,19 +256,20 @@ export function usePluginStore(api: ApiSource) {
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
         const record = raw as Record<string, any>
         if (record.success === false) {
-          return { ok: false, message: textOf(record) || '接口返回失败' }
+          return { ok: false, message: textOf(record) || '接口返回失败', uncertain: record.receipt === 'unknown' }
         }
         return { ok: true, res: record }
       }
       // 数组或其他标量：包一层，调用方按字段取数组时自然落空。
       return { ok: true, res: { data: raw } }
     } catch (err) {
-      return { ok: false, message: textOf((err as any)?.payload) || errorText(err) }
+      return { ok: false, message: textOf((err as any)?.payload) || errorText(err), uncertain: true }
     }
   }
 
   /** 列表类端点（`/check`、`/subs`、`/tasks`）可能顺带回传最新快照，有就同步。 */
   function syncLists(res: Record<string, any>): void {
+    if ('checkSummary' in res) checkSummary.value = res.checkSummary
     const nextSubs = listOf<Subscription>(res.subs)
     if (nextSubs) subs.value = nextSubs
     const nextTasks = listOf<SearchTask>(res.tasks)
@@ -345,6 +353,7 @@ export function usePluginStore(api: ApiSource) {
     if (Array.isArray(data.downloaders)) downloaders.value = data.downloaders
     const nextFavs = listOf<FavActor>(data.favs)
     if (nextFavs) favs.value = nextFavs
+    if ('checkSummary' in data) checkSummary.value = data.checkSummary
     const nextSubs = listOf<Subscription>(data.subs)
     if (nextSubs) subs.value = nextSubs
     const nextTasks = listOf<SearchTask>(data.tasks)
@@ -739,7 +748,10 @@ export function usePluginStore(api: ApiSource) {
       if (extra.thumb) body.thumb = extra.thumb
       beginWrite()
       const outcome = await send('post', 'tasks/acquire', body)
-      if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
+      if (!outcome.ok) {
+
+        return { ok: false, kind: (outcome.uncertain ? 'unknown' : 'error') as ActionResultKind, message: outcome.message }
+      }
       if (outcome.res.success !== true) {
         return { ok: false, kind: 'error' as ActionResultKind, message: textOf(outcome.res) || '请稍后重试' }
       }
@@ -786,12 +798,18 @@ export function usePluginStore(api: ApiSource) {
     const id = String(taskId ?? '').trim()
     const mine = String(cid ?? '').trim()
     return guarded(`download:${id}|${mine || String(site ?? '')}`, async () => {
+      if (unverified.value[id] || tasks.value.some(t => t.id === id && t.receipt === 'unknown')) {
+        return { ok: false, kind: 'unknown' as ActionResultKind, message: '请先核对下载状态' }
+      }
       if (!id) return { ok: false, kind: 'error' as ActionResultKind, message: '缺少任务 id' }
       const body: Record<string, unknown> = { id, site: site || '' }
       if (mine) body.cid = mine
       if (force) body.force = true
       const outcome = await send('post', 'tasks/download', body)
-      if (!outcome.ok) return { ok: false, kind: 'error' as ActionResultKind, message: outcome.message }
+      if (!outcome.ok) {
+        if (outcome.uncertain) unverified.value[id] = true
+        return { ok: false, kind: (outcome.uncertain ? 'unknown' : 'error') as ActionResultKind, message: outcome.message }
+      }
       if (outcome.res.success !== true) {
         return { ok: false, kind: 'error' as ActionResultKind, message: textOf(outcome.res) || '请稍后重试' }
       }
@@ -906,14 +924,14 @@ export function usePluginStore(api: ApiSource) {
   }
 
   /**
-   * `POST plugin/queue/return`：**换资源** —— 摘掉这一行，并让它对应的任务回到「任务」页。
+   * `POST plugin/queue/return`：**换资源** —— 保留原行，返回任务 ID 或待搜索番号。
    *
    * 后端的口径：任务从 `pushed` 置回 `await`，**候选与规则原样保留**（当初就整份落库了），
    * 所以用户一点就能立刻挑别的种子，不必重搜站点。
    */
   function returnDownload(
     rowId: string | number,
-  ): Promise<ActionResult<{ queue?: QueueItem[]; tasks?: SearchTask[] }>> {
+  ): Promise<ActionResult<{ taskId?: string; searchNumber?: string; queue?: QueueItem[]; tasks?: SearchTask[] }>> {
     const id = String(rowId ?? '').trim()
     return guarded(`qreturn:${id}`, async () => {
       if (!id) return { ok: false, kind: 'error' as ActionResultKind, message: '这条下载缺少 id' }
@@ -1047,6 +1065,7 @@ export function usePluginStore(api: ApiSource) {
 
   return {
     // 状态
+    checkSummary, unverified, destination,
     enabled,
     sites,
     downloaders,

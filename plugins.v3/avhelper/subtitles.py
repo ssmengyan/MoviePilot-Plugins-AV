@@ -5,7 +5,6 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 from . import mpsubtitles, subtitlecat, subtitlejson
-from .sitesearch import ADAPTER_MTEAM, detect_adapter
 from .subtitlecommon import SubtitleError
 from .subtitlequery import clean_query, movie_number
 
@@ -45,17 +44,14 @@ def settings(config):
     }
 
 
-def options(config):
-    native = mpsubtitles.sources()
+def options(config, *, chain=None):
+    native = mpsubtitles.sources(chain)
     external_types = [
         {"id": key, "name": provider.NAME, "url": provider.ORIGIN}
         for key, provider in PROVIDERS.items()
     ]
     native_sites = [
-        {"id": key, "name": site["name"], "description": (
-            "馒头字幕接口" if detect_adapter(site) == ADAPTER_MTEAM else
-            "MoviePilot 原生字幕搜索" if site.get("subtitles") else "通用 PT 字幕页"
-        ), "url": ""}
+        {"id": key, "name": site["name"], "description": mpsubtitles.source_description(site, chain), "url": ""}
         for key, site in native.items()
     ]
     native_enabled = [key for key in config["moviePilotSites"] if key in native]
@@ -133,13 +129,13 @@ def _combine(results):
     }
 
 
-async def search_all(number, config, *, requested=None, proxy=""):
+async def search_all(number, config, *, limiter, requested=None, proxy="", chain=None):
     try:
         number = clean_query(number)
     except ValueError as exc:
         raise SubtitleError(str(exc)) from exc
     enabled_native = config["moviePilotSites"]
-    native = await asyncio.to_thread(mpsubtitles.sources) if enabled_native else {}
+    native = await asyncio.to_thread(mpsubtitles.sources, chain) if enabled_native else {}
     native = {key: native[key] for key in enabled_native if key in native}
     active = config["sites"] + list(native)
     selection = active if requested is None else _selection(requested, active, ())
@@ -153,7 +149,8 @@ async def search_all(number, config, *, requested=None, proxy=""):
         ))
     if native:
         jobs.append(_search_group(
-            "moviepilot", "MoviePilot 字幕站点", mpsubtitles.search(number, native, config["languages"]),
+            "moviepilot", "MoviePilot 字幕站点",
+            mpsubtitles.search(number, native, config["languages"], chain=chain, limiter=limiter),
         ))
     if not jobs:
         raise SubtitleError("请选择至少一个已启用的字幕搜索站点。")
@@ -168,9 +165,9 @@ async def _search_group(site, name, job):
         return {"site": site, "name": name, "error": str(exc)}
 
 
-def download(site, path, config, *, proxy=""):
+def download(site, path, config, *, proxy="", chain=None):
     if isinstance(site, str) and site in config.get("moviePilotSites", ()):
-        return mpsubtitles.download(site, path, mpsubtitles.sources())
+        return mpsubtitles.download(site, path, mpsubtitles.sources(chain))
     if not isinstance(site, str) or site not in config["sites"]:
         raise SubtitleError("字幕站点未启用或不受支持。")
     provider = PROVIDERS.get(site)

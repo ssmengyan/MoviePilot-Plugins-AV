@@ -30,7 +30,7 @@ from app.sdk.plugin import _PluginBase
 from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
 from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, javdbweb, notify, paths, projection,
-               ptsquare, recipevault, scoring, subtitles)
+               ptsquare, ranking, recipevault, scoring, subtitles)
 from .client import (JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask,
                      reset as reset_javdb_state)
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
@@ -60,8 +60,6 @@ JAVDB_AUTH_TTL = 60
 
 WARM_RANK_PERIODS = cache.WARM_RANK_PERIODS
 WARM_KIND = cache.WARM_KIND
-WARM_IMAGE_LIMIT = cache.WARM_IMAGE_LIMIT
-WARM_IMAGE_GAP = cache.WARM_IMAGE_GAP
 WARM_MIN_INTERVAL = cache.WARM_MIN_INTERVAL
 WARM_KV_KEY = cache.WARM_KV_KEY
 
@@ -209,11 +207,18 @@ class AVHelper(_PluginBase):
     PLUGIN_ID = PLUGIN_ID
     plugin_name = "AV 资源助手"
     plugin_desc = "JAV 榜单/演员/详情浏览，番号与演员订阅，PT 选种下载与 Telegram 通知"
-    plugin_icon = (
-        "https://raw.githubusercontent.com/ssmengyan/"
-        "MoviePilot-Plugins-AV/main/icons/avhelper.png"
-    )
-    plugin_version = "1.1.11"
+    # v3 已安装卡片以 ./plugin_icon/ 为基址。使用同源静态标志，市场封面仍由清单提供。
+    plugin_icon = "../api/v1/plugin/AVHelper/img?brand=avh2"
+    _brand = """<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 36 36">
+  <defs><linearGradient id="a" x1="0" y1="0" x2=".84" y2="1"><stop stop-color="#9971ff"/><stop offset="1" stop-color="#6033db"/></linearGradient></defs>
+  <rect width="36" height="36" rx="10" fill="url(#a)"/>
+  <g transform="translate(5 5) scale(.9285714)">
+    <path d="M2 23 11 5h5L7 23Z" fill="white"/>
+    <path d="m14.4 15.4 3.1-6.2L24.6 23h-6.1z" fill="#e2d6ff"/>
+    <path d="m10 23 3.3-6.1 3.1 6.1Z" fill="#baa1ff"/>
+  </g>
+</svg>""".encode("utf-8")
+    plugin_version = "1.2.1"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -258,6 +263,7 @@ class AVHelper(_PluginBase):
     _javdb_auth_cache: Tuple[float, Dict[str, Any]] = (0.0, {})
     #: 上一次「取验证码」用的 host：验证码 key 是那边发的，登录必须回到同一个 host
     _javdb_captcha_host = ""
+    _ranks: Optional[ranking.RankWarmer] = None
     _warm_thread: Optional[threading.Thread] = None
     _warm_stop: Optional[threading.Event] = None
     #: 老台账 → 影片记忆的回填是否已在本进程跑过（`seed_memory()`，每个进程只做一次）
@@ -342,6 +348,9 @@ class AVHelper(_PluginBase):
             logger.warning(f"AVHelper 映射表预热失败（端点首次访问会再试一次）：{error}")
         self.start_javdb_bootstrap()
         self.start_warm_up()
+        if self._enabled:
+            self._ranks = ranking.RankWarmer(self)
+            self._ranks.start()
 
     #: 认领下载后多久还算「正在提交」（秒）
     SUBMITTING_STALE_SECONDS = 600
@@ -380,6 +389,9 @@ class AVHelper(_PluginBase):
 
     def stop_service(self) -> None:
         """释放后台资源：取消挂起的立即检查任务、让启动预热收手。"""
+        if self._ranks is not None:
+            self._ranks.close()
+            self._ranks = None
         if self._warm_stop is not None:
             self._warm_stop.set()
         self._warm_thread = None
@@ -1293,7 +1305,8 @@ class AVHelper(_PluginBase):
         """把图床地址转成本插件图片代理地址。"""
         if not url:
             return ""
-        return f"/api/v1/plugin/{PLUGIN_ID}/img?url={quote(str(url), safe='')}"
+        # 生成代理链接时就换源，浏览器不再复用旧网页封面的 24 小时缓存。
+        return f"/api/v1/plugin/{PLUGIN_ID}/img?url={quote(imgproxy.preferred_cover(str(url)), safe='')}"
 
     def emby_image_url(self, item_id: Any, img_type: str = "Primary") -> str:
         """Emby 原图的插件代理地址（带短期签名，M-4 方案 c）。
@@ -1358,9 +1371,6 @@ class AVHelper(_PluginBase):
 
     def warm_up(self, stop: threading.Event) -> None:
         cache.warm_up(self, stop)
-
-    def _warm_rank(self, period: str, stop: threading.Event) -> bool:
-        return cache.warm_rank(self, period, stop)
 
     def cache_size(self, force: bool = False) -> int:
         return cache.cache_size(self, force=force)
@@ -1587,6 +1597,15 @@ class AVHelper(_PluginBase):
         return True
 
     def _detail_pair(self, number: str, mid: str = "") -> Tuple[Optional[Dict], Optional[Dict]]:
+        """同一部影片与预热共享在途请求，避免重复回源。"""
+        with ranking.detail_lock(number):
+            if self._ranks is not None:
+                data, _ = ranking.local_detail(self, number, mid, promote=True)
+                if isinstance(data.get("magnets"), list):
+                    return data, {"number": number, "magnets": data["magnets"]}
+            return self._load_pair(number, mid)
+
+    def _load_pair(self, number: str, mid: str) -> Tuple[Optional[Dict], Optional[Dict]]:
         """取「详情 + 磁力」，能合并就合并成一次子进程调用。"""
         detail_key, magnet_key = f"detail:{number}", f"magnets:{number}"
         detail = self._cache_read(detail_key, TTL_DETAIL)
@@ -1633,11 +1652,25 @@ class AVHelper(_PluginBase):
 
     # ---------- 运行概况 & API ----------
 
+    def _next_schedule(self) -> str:
+        """只采信宿主已注册任务的结果，未启用、旧 SDK 或正在执行时可能没有时间。"""
+        try:
+            from app.sdk.scheduler import list_scheduler_jobs
+            sid = f"{self.PLUGIN_ID}_subcheck"
+            for job in list_scheduler_jobs():
+                data = job if isinstance(job, dict) else vars(job)
+                if data.get("id") == sid:
+                    return str(data.get("next_run") or "")
+        except Exception:
+            return ""
+        return ""
+
     def check_state(self, rule: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """订阅检查的限流状态快照。"""
         rule = rule if isinstance(rule, dict) else self.global_rule()
-        max_per_day = int(rule.get("maxPerDay") or 6)
-        min_interval = int(rule.get("minIntervalMin") or 240)
+        rules = [merge_rule(s.get("rule")) for s in self.store.sub_list()] or [merge_rule(rule)]
+        max_per_day = max(int(r["maxPerDay"]) for r in rules)
+        min_interval = max(int(r["minIntervalMin"]) for r in rules)
         allowed, reason = self.limiter.check_allowed(max_per_day, min_interval)
         state = self.limiter.state()
         checked_today = int(state.get("checked_today") or 0)
@@ -1646,12 +1679,13 @@ class AVHelper(_PluginBase):
         if not allowed:
             if checked_today >= max_per_day:
                 next_at = time.mktime(time.strptime(time.strftime("%Y-%m-%d"), "%Y-%m-%d")) + 86400
-            elif last_check:
-                next_at = last_check + min_interval * 60
+            if last_check:
+                next_at = max(next_at, last_check + min_interval * 60)
         return {
             "allowed": bool(allowed),
             "reason": "" if allowed else str(reason),
             "nextAt": int(next_at),
+            "scheduled": self._next_schedule(),
             "checkedToday": checked_today,
             "lastCheck": int(last_check),
             "maxPerDay": max_per_day,
@@ -1669,6 +1703,8 @@ class AVHelper(_PluginBase):
         payload = {
             "success": True,
             "enabled": self._enabled,
+            "libraryConfigured": self.emby().ready(),
+            "version": self.plugin_version,
             "sites": self.engine.site_options(),
             # 宿主已启用的下载器清单（v1.1.0 §1）：设置台「下载规则」的下拉框直接用这一份，
             # 没配置 / 读不到时是空表（下拉框仍保留「跟随 MoviePilot 默认下载器」那一项）。
@@ -1679,6 +1715,7 @@ class AVHelper(_PluginBase):
             "favs": self._enriched_favs(),
             "aliases": self.store.alias_map(),
             "subs": self.store.sub_list(),
+            "checkSummary": (self.store.kv_get("sub_results_v2", {}) or {}).get("summary"),
             "known": self.store.known_all(),
             "notices": self.store.notice_list(),
             "tasks": public_tasks(self.engine.task_list()),
@@ -1692,12 +1729,14 @@ class AVHelper(_PluginBase):
         }
         fp_src = {
             "enabled": payload["enabled"],
+            "libraryConfigured": payload["libraryConfigured"],
             "sites": payload["sites"],
             "downloaders": payload["downloaders"],
             "btSources": payload["btSources"],
             "favs": payload["favs"],
             "aliases": payload["aliases"],
             "subs": payload["subs"],
+            "checkSummary": payload["checkSummary"],
             "known": payload["known"],
             "notices": payload["notices"],
             "tasks": payload["tasks"],
@@ -1718,16 +1757,23 @@ class AVHelper(_PluginBase):
     def api_rankings(self, period: str = "week", kind: str = "censored", fresh: int = 0) -> Dict[str, Any]:
         """榜单：period=day/week/month，kind=censored/uncensored/fc2。"""
         key = f"rank:{period}:{kind}"
-        data = cache.cached(self, key, TTL_RANK, lambda: self.cli().rankings(period=period, kind=kind),
-                            fresh=bool(fresh))
+        ranks = self._ranks
+        data = (ranks.get((period, kind), fresh=bool(fresh)) if ranks
+                else ranking.load(self, period, kind, bool(fresh)))
         if data is None:
             message = self.fetch_error(key, "榜单抓取失败（站点超时或代理不可达）")
             logger.warning(f"AVHelper 榜单抓取失败（{period}/{kind}）：{message}")
             return {"success": False, "message": message, "movies": []}
         raw_movies = [m for m in (data.get("movies") or []) if isinstance(m, dict)]
-        self.remember_thumbs(raw_movies)
-        movies = [self._movie(m, kind) for m in raw_movies]
-        return {"success": True, "movies": movies, "period": period, "kind": kind}
+        if not ranks:
+            self.remember_thumbs(raw_movies)
+        movies = []
+        for raw in raw_movies:
+            row, stamp = ranking.card(self, raw)
+            movies.append({**self._movie(row, kind), "detailAt": stamp})
+        return {"success": True, "movies": movies, "period": period, "kind": kind,
+                "updatedAt": int(data.get("at") or 0),
+                "stale": bool(data.get("at") and time.time() - data["at"] > TTL_RANK)}
 
     def api_actors(self) -> Dict[str, Any]:
         """演员榜。"""
@@ -1985,6 +2031,8 @@ class AVHelper(_PluginBase):
             payload["steps"] = steps
             payload["message"] = message
             return payload
+        if request.query_params.get("fresh") == "1":
+            self.emby().retry_index()
         self.seed_downloads()
         return self._downloads_payload()
 
@@ -2613,7 +2661,7 @@ class AVHelper(_PluginBase):
             return {"success": False, "ok": False, "message": "缺少下载票据，请刷新列表重试"}
         ticket = ptsquare.take_ticket(token)
         if not ticket:
-            return {"success": False, "ok": False, "message": "票据已过期，请刷新列表重试"}
+            return {"success": False, "ok": False, "expired": True, "message": "票据已过期，请更新此组资源后重新选择"}
         result = await asyncio.to_thread(
             self.engine.download_direct,
             ticket,
@@ -2645,6 +2693,7 @@ class AVHelper(_PluginBase):
         type: str = "Primary",
         e: str = "",
         s: str = "",
+        brand: str = "",
     ) -> Response:
         """图片代理：白名单内 URL（XOR 解包）与媒体服务器原图直取。
 
@@ -2670,6 +2719,10 @@ class AVHelper(_PluginBase):
         非法入参 → **404**；签名过期 → **403**；限流与并发槽满 → **429**。后三者与 502 都带
         `Cache-Control: no-store`，前端 `Thumb.vue` 据此决定「退避重试」还是「直接放弃」。
         """
+        if brand == "avh2":
+            return Response(content=self._brand, media_type="image/svg+xml",
+                            headers={"Cache-Control": "public, max-age=86400",
+                                     "Content-Security-Policy": "default-src 'none'"})
         target = str(emby_person or emby or "").strip()
         kind = ""
         if target:
@@ -2710,6 +2763,7 @@ class AVHelper(_PluginBase):
                 return None
             return imgproxy.emby_image(host, apikey, target, kind, server_type=server_type)
 
+        retry_primary = False
         if disk_etag is None:
             # 回源段才占并发槽（命中磁盘缓存的一律不占）；拿不到槽就 429，不排队等。
             with self.img_gate().slot() as slot:
@@ -2717,12 +2771,21 @@ class AVHelper(_PluginBase):
                     return _img_refusal(429, "too many concurrent image fetches",
                                         **{"Retry-After": "1", "Cache-Control": "no-store"})
                 blob = _fetch()
+                if blob is None and not target:
+                    thumb = imgproxy.cover_thumbnail(url or "")
+                    if thumb:
+                        retry_primary = imgproxy.last_fetch_error() == imgproxy.FETCH_UPSTREAM_ERROR
+                        preview = imgproxy.fetch(thumb, proxy=self._proxy)
+                        if preview is not None:
+                            # 竖图只缓存到自己的地址，主源恢复后仍可取回高清封面。
+                            return Response(content=preview, media_type=imgproxy.media_type(preview),
+                                            headers={"Cache-Control": "no-store", **IMG_RESPONSE_HEADERS})
         else:
             blob = _fetch()
         if blob is None:
             # 错误分档（1.1.7）：上游瞬断重试耗尽回 502，前端据此自动退避重试；
             # 真失败（白名单外 / 上游 404 / 非法入参）仍是 404，前端不白重试。
-            if not target and imgproxy.last_fetch_error() == imgproxy.FETCH_UPSTREAM_ERROR:
+            if not target and (retry_primary or imgproxy.last_fetch_error() == imgproxy.FETCH_UPSTREAM_ERROR):
                 return _img_refusal(502, "upstream image fetch failed",
                                     **{"Cache-Control": "no-store"})
             return _img_refusal(404, "image not found", **{"Cache-Control": "no-store"})
@@ -2800,10 +2863,65 @@ class AVHelper(_PluginBase):
             return {"success": True, "aliases": aliases, "message": action}
         return {"success": True, "aliases": await asyncio.to_thread(self.store.alias_map)}
 
+    def _subscription_rule(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """在同一份历史候选上重算，不创建任务、不发请求，也不写默认规则。"""
+        sid = str(payload.get("id") or "")
+        sub = next((s for s in self.store.sub_list() if str(s["id"]) == sid), None)
+        if not sub or not isinstance(payload.get("rule"), dict):
+            return {"success": False, "message": "订阅已移除或规则无效"}
+        before = merge_rule(sub["rule"])
+        proposed = merge_rule({**before, **payload["rule"]})
+        if payload["action"] == "update":
+            if not self.store.sub_update_rule(sub["id"], proposed):
+                return {"success": False, "message": "订阅不存在"}
+            return {"success": True, "subs": self.store.sub_list()}
+        rows = self.store.sub_samples(sub["type"], sub["name"])
+
+        def evaluate(rule):
+            reasons = {}
+            passed = 0
+            picks = []
+            for sample in rows:
+                choices = []
+                for original in sample:
+                    item = dict(original)
+                    item["pref"] = item.get("site") in (rule.get("prefSites") or [])
+                    if (item.get("src") == "PT" and rule.get("sites")
+                            and item.get("site") not in rule["sites"]):
+                        reasons["站点未选"] = reasons.get("站点未选", 0) + 1
+                        continue
+                    choices.append(item)
+                ranked = scoring.rank_candidates(choices, rule)
+                pt_hit = any(c.get("src") == "PT" and c.get("pass") for c in ranked)
+                if rule.get("btMode") == "always":
+                    active = [c for c in ranked if c.get("src") == "PT" or c.get("sourceType") == "external_bt"]
+                elif pt_hit or not rule.get("btFallback"):
+                    active = [c for c in ranked if c.get("src") == "PT"]
+                else:
+                    active = ranked
+                if len(active) < len(ranked):
+                    reasons["未启用此 BT 来源"] = reasons.get("未启用此 BT 来源", 0) + len(ranked) - len(active)
+                    ranked = scoring.rank_candidates(active, rule)
+                for cand in ranked:
+                    if cand.get("pass"):
+                        passed += 1
+                        if cand.get("picked"):
+                            picks.append(" · ".join(str(cand.get(k) or "") for k in ("site", "spec", "size")))
+                        continue
+                    for bit in cand.get("breakdown", "").split(" · "):
+                        if "✗" in bit:
+                            reasons[bit] = reasons.get(bit, 0) + 1
+            return {"passed": passed, "reasons": reasons, "pick": next(iter(picks), "")}
+
+        return {"success": True, "total": sum(map(len, rows)),
+                "before": evaluate(before), "after": evaluate(proposed)}
+
     async def api_subs(self, request: Request) -> Dict[str, Any]:
         """订阅：GET 列表、POST 新增、DELETE 删除。"""
         if request.method == "POST":
             payload = await self._json_body(request)
+            if payload.get("action") in ("preview", "update"):
+                return await asyncio.to_thread(self._subscription_rule, payload)
             sub_type = str(payload.get("type") or "actor")
             name = str(payload.get("name") or "").strip()
             if sub_type not in ("actor", "number") or not name:
@@ -2845,7 +2963,7 @@ class AVHelper(_PluginBase):
         return {"success": True, "rule": self.global_rule()}
 
     async def api_subtitles_options(self) -> Dict[str, Any]:
-        return {"success": True, "data": await asyncio.to_thread(subtitles.options, self._subtitle_config)}
+        return {"success": True, "data": await asyncio.to_thread(subtitles.options, self._subtitle_config, chain=self.chain)}
 
     async def api_subtitles_validate_source(self, request: Request) -> Dict[str, Any]:
         payload = await self._json_body(request)
@@ -2860,6 +2978,7 @@ class AVHelper(_PluginBase):
             data = await subtitles.search_all(
                 number, self._subtitle_config,
                 requested=sites.split(",") if sites is not None else None, proxy=self._proxy,
+                chain=self.chain, limiter=self.limiter,
             )
         except subtitles.SubtitleError as exc:
             return {"success": False, "message": str(exc)}
@@ -2882,7 +3001,7 @@ class AVHelper(_PluginBase):
         try:
             data = await asyncio.to_thread(
                 subtitles.download, payload.get("site", "subtitlecat"),
-                path if isinstance(path, str) else "", self._subtitle_config, proxy=self._proxy,
+                path if isinstance(path, str) else "", self._subtitle_config, proxy=self._proxy, chain=self.chain,
             )
         except subtitles.SubtitleError as exc:
             return {"success": False, "message": str(exc)}
@@ -2968,6 +3087,8 @@ class AVHelper(_PluginBase):
         return {
             "success": bool(result.get("ok")),
             "message": message,
+            "receipt": result.get("receipt", "queued" if result.get("ok") else "rejected"),
+            "queueId": result.get("queueId", ""),
             "notice": result.get("notice"),
             "hash": result.get("hash"),
             "downloader": result.get("downloader"),
@@ -3077,7 +3198,7 @@ class AVHelper(_PluginBase):
         }
 
     async def api_queue_return(self, request: Request) -> Dict[str, Any]:
-        """换资源（摘掉下载并将任务置回 await）。"""
+        """重选资源，保留原下载记录。"""
         payload = await self._json_body(request)
         tid = str(payload.get("id") or "").strip()
         if not tid:
@@ -3086,6 +3207,8 @@ class AVHelper(_PluginBase):
         result = await asyncio.to_thread(self.engine.return_entry, tid)
         snap = await self._snapshot()
         return {
+            "taskId": result.get("taskId", ""),
+            "searchNumber": result.get("searchNumber", ""),
             "success": bool(result.get("ok")),
             "message": str(result.get("message") or ""),
             "tasks": snap["tasks"],
@@ -3168,6 +3291,7 @@ class AVHelper(_PluginBase):
         return {
             "success": True,
             "limited": bool(result.get("limited")),
+            "checkSummary": (await asyncio.to_thread(self.store.kv_get, "sub_results_v2", {}) or {}).get("summary"),
             "notices": result.get("notices") or [],
             "message": result.get("message") or "",
             "subs": subs,
@@ -3224,7 +3348,14 @@ class AVHelper(_PluginBase):
 
     def api_cache_clean(self) -> Dict[str, Any]:
         """手动清理缓存：清空图片缓存与 JSON 缓存（保留 SQLite 库与备份）。"""
+        active = self._ranks
+        if active:
+            active.close()
+            self._ranks = None
         freed = cache.purge_cache(self)
+        if active and self._enabled:
+            self._ranks = ranking.RankWarmer(self)
+            self._ranks.start()
         size = self.cache_size(force=True)
         return {
             "success": True,

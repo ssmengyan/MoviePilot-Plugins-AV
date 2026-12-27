@@ -335,6 +335,43 @@ class TestResolve:
         assert isinstance(content, bytes)
 
 
+class TestPosterKeyword:
+    def test_rousi_search_does_not_restrict_category_or_replace_name_with_ltx(self, monkeypatch):
+        searcher = ss.SiteSearcher()
+        requests = []
+        monkeypatch.setattr(searcher, "_http", lambda **kwargs: object())
+
+        def request(client, method, url, **kwargs):
+            requests.append(kwargs["params"])
+            return object(), ""
+
+        monkeypatch.setattr(searcher, "_call", request)
+        monkeypatch.setattr(searcher, "_json", lambda response: ROUSI_PAYLOAD)
+        page = searcher.browse(ROUSI_SITE, keyword="石川", ai_only=True, page=2)
+        assert requests == [{"keyword": "石川", "page": 2, "page_size": 100}]
+        assert page["rows"][0]["discount_label"] == "FREE"
+        searcher.browse(ROUSI_SITE, ai_only=True)
+        assert requests[1] == {"category": "9kg", "keyword": "LTX", "page": 1, "page_size": 100}
+
+    def test_mteam_sends_name_with_category_and_labels(self, monkeypatch):
+        searcher = ss.SiteSearcher()
+        requests = []
+        monkeypatch.setattr(searcher, "_http", lambda **kwargs: object())
+
+        def request(client, method, url, **kwargs):
+            requests.append(kwargs["json"])
+            return object(), ""
+
+        monkeypatch.setattr(searcher, "_call", request)
+        monkeypatch.setattr(searcher, "_json", lambda response: MTEAM_PAYLOAD)
+        page = searcher.browse(MTEAM_SITE, keyword="白石", kind="censored", cnsub_only=True, res_4k=True)
+        assert requests[0]["keyword"] == "白石"
+        assert requests[0]["mode"] == "adult"
+        assert requests[0]["categories"] == ["410", "424", "431", "437"]
+        assert requests[0]["labelsNew"] == ["中字", "4k"]
+        assert page["rows"][0]["cnsub_hint"] and not page["note"]
+
+
 class TestSearchDispatch:
     """站点搜索分派：馒头/肉丝/其它三条路径各自走到对应实现。"""
 

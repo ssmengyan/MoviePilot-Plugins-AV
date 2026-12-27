@@ -65,20 +65,27 @@ def upload_time(value) -> str:
 def subtitle_filename(filename: str, disposition: str, url: str, title: str, content: bytes) -> str:
     message = Message()
     message["Content-Disposition"] = disposition
-    for name in (filename, message.get_filename() or "", unquote(urlsplit(url).path.rsplit("/", 1)[-1])):
-        name = PurePosixPath(name.replace("\\", "/")).name
+    response_names = (message.get_filename() or "", unquote(urlsplit(url).path.rsplit("/", 1)[-1]))
+    archive = next((ext for ext, magic in ARCHIVES.items() if content.startswith(magic)), "")
+    names = (*response_names, filename) if archive else (filename, *response_names)
+    for candidate in names:
+        name = PurePosixPath(candidate.replace("\\", "/")).name
         suffix = PurePosixPath(name).suffix.lower()
-        if suffix in FILE_TYPES or suffix in ARCHIVES:
+        if archive and suffix == archive:
+            break
+        if not archive and (suffix in FILE_TYPES or suffix in ARCHIVES):
             break
     else:
-        suffix = next((ext for ext, magic in ARCHIVES.items() if content.startswith(magic)), ".srt" if b"-->" in content else "")
+        suffix = archive or (".srt" if b"-->" in content else "")
         name = title[:120] + suffix
     sample = content[:512]
     if sample.startswith((b"\xff\xfe", b"\xfe\xff")):
         sample = sample.decode("utf-16", errors="ignore").encode("utf-8")
     markup = sample.lstrip(b"\xef\xbb\xbf \t\r\n").lower()
-    if (not suffix or markup.startswith((b"<!doctype", b"<html", b"<head", b"<body", b"{"))
-            or suffix in ARCHIVES and not content.startswith(ARCHIVES[suffix])
+    microdvd = suffix == ".sub" and re.match(rb"\{\d+\}\{\d*\}[^\r\n]", markup)
+    if (not suffix or markup.startswith((b"<!doctype", b"<html", b"<head", b"<body"))
+            or markup.startswith(b"{") and not microdvd
+            or suffix in ARCHIVES and suffix != archive
             or suffix == ".srt" and b"-->" not in content and "-->".encode("utf-16-le") not in content
             and "-->".encode("utf-16-be") not in content):
         raise SubtitleError("站点没有返回有效的字幕文件。")

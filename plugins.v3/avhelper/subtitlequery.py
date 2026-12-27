@@ -33,5 +33,7 @@ def number_matcher(number: str) -> re.Pattern:
     parts = number.split("-")
     if parts[-1].isdigit() and not parts[0].isdigit():
         parts[-1] = r"0*" + (parts[-1].lstrip("0") or "0")
+    if parts[:2] == ["FC2", "PPV"]:
+        parts[1] = "PPV?"
     token = r"[-_ ]*".join(parts)
     return re.compile(rf"(?<![A-Za-z0-9]){token}(?![0-9])", re.I)

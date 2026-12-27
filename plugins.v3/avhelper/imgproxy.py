@@ -464,9 +464,27 @@ def upgrade_scheme(url: str) -> str:
     return urllib.parse.urlunparse(parsed._replace(scheme="https"))
 
 
+_COVER_FILE = r"([a-zA-Z0-9]{2}/[a-zA-Z0-9]+\.jpg)"
+_WEB_COVER = re.compile(r"https?://c[0-9]+\.jdbstatic\.com/covers/" + _COVER_FILE)
+_APP_COVERS = "https://tp.mllsh.com/rhe951l4q/covers/"
+_APP_COVER = re.compile(re.escape(_APP_COVERS) + _COVER_FILE)
+
+
+def preferred_cover(url: str) -> str:
+    """网页封套带居中水印，改取同一图片 ID 的 App 大图。保留剧照、头像和其他图源。"""
+    match = _WEB_COVER.fullmatch(url)
+    return _APP_COVERS + match[1] if match else url
+
+
+def cover_thumbnail(url: str) -> str:
+    """App 大图不可用时，网页竖图仍可按同一 ID 取到。"""
+    match = _APP_COVER.fullmatch(_normalize(url))
+    return "https://c0.jdbstatic.com/thumbs/" + match[1] if match else ""
+
+
 def _normalize(url: str) -> str:
-    """进缓存/发请求前统一口径（http→https），保证 `cached()` 与 `fetch()` 命中同一份。"""
-    return upgrade_scheme(url) if isinstance(url, str) else url
+    """旧代理链接、榜单预热、ETag 和回源共用新图地址，避开已有的带水印缓存。"""
+    return preferred_cover(upgrade_scheme(url)) if isinstance(url, str) else url
 
 
 # ---------------------------------------------------------------------------
@@ -534,9 +552,13 @@ def emby_cache_path(item_id: str, img_type: str = "Primary") -> str:
     return os.path.join(cache_dir(), EMBY_CACHE_PREFIX + digest + ".jpg")
 
 
+def rank_path(url: str) -> str:
+    return os.path.join(cache_dir(), "ranking-v1", os.path.basename(_cache_path(url)))
+
+
 def cached(url: str) -> bool:
     """这张图是否已经在本地缓存里（预热时用来跳过已缓存的那部分，不读文件内容）。"""
-    return bool(url) and os.path.exists(_cache_path(url))
+    return bool(url) and (os.path.exists(_cache_path(url)) or os.path.exists(rank_path(url)))
 
 
 def cached_emby(item_id: str, img_type: str = "Primary") -> bool:
@@ -576,7 +598,7 @@ def cached_etag(url: str = "", emby_id: str = "", img_type: str = "Primary") -> 
     text = str(url or "")
     if not text:
         return None
-    return _stat_etag(_cache_path(text))
+    return _stat_etag(_cache_path(text)) or _stat_etag(rank_path(text))
 
 
 def forget_emby(item_id: str, img_type: str = "Primary") -> bool:
@@ -815,7 +837,7 @@ def _download(url: str, proxy: str, sleep: Callable[[float], Any]) -> Optional[b
     return None
 
 
-def fetch(url: str, proxy: str = PROXY, *,
+def fetch(url: str, proxy: str = PROXY, *, ranking: bool = False,
           sleep: Callable[[float], Any] = time.sleep) -> Optional[bytes]:
     """取图并返回解包后的图片字节；命中缓存直接读文件。失败返回 None。
 
@@ -833,16 +855,31 @@ def fetch(url: str, proxy: str = PROXY, *,
     path = _cache_path(url)
     data = _read_cache(path)
     if data is not None:
-        return data                           # 缓存读失败就当没缓存，往下走网络
+        return data
+    special = rank_path(url)
+
+    def reuse(blob):
+        # 已被前台使用的图片转为共享缓存。硬链接不重复占空间，也不会覆盖已有文件。
+        if blob is not None and not ranking:
+            try:
+                os.link(special, path)
+            except OSError:
+                if not os.path.exists(path) and os.path.isfile(special):
+                    _store(path, blob)
+        return blob
+
+    data = _read_cache(special)
+    if data is not None:
+        return reuse(data)
     leader, ticket = _inflight_join(path)
     if not leader:
-        return _inflight_wait(ticket)
+        return reuse(_inflight_wait(ticket))
     data = None
     try:
         data = _download(url, proxy=proxy, sleep=sleep)
         error = FETCH_OK if data is not None else last_fetch_error()
         if data is not None and cache_write_ok(len(data)):
-            _store(path, data)
+            _store(special if ranking else path, data)
         # 预算用满时**照常回图、只是不落盘**：宁可多回一次源，也不让匿名刷图把卷写满
     except BaseException:                     # pragma: no cover - 防御：异常也要放走后来者
         _inflight_done(path, ticket, None, FETCH_UPSTREAM_ERROR)

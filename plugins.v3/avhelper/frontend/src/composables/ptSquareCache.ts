@@ -25,7 +25,7 @@ export type PtKind = 'all' | 'censored' | 'uncensored'
 /** 库状态筛选：`fresh` = 未看过（在库 / 已下载 / 有影片记忆一律滤掉，影片记忆 §4.2）。 */
 export type PtLibFilter = 'all' | 'fresh' | 'unowned' | 'owned'
 
-/** 筛选状态（模块级单例，切换栏目后保持不变）。 */
+/** 站点搜索与 PT 广场分别保存筛选状态。 */
 export interface PtSquareFilter {
   /** 站点名；空串表示由后端取第一个可用成人区站点。 */
   site: string
@@ -51,6 +51,7 @@ export interface PtSquareSite {
 
 /** 一条 PT 种子（后端 `PtTorrentOption`，绝不含 `_enclosure`）。 */
 export interface PtTorrent {
+  change?: string
   /** 服务端票据，提交下载时回传。 */
   token: string
   site?: string
@@ -132,6 +133,8 @@ export interface PtSquareCard {
 
 /** 一页缓存（方案 §4.1：`items` / `page` / `hasMore` / `cachedAt`）。 */
 export interface PtSquarePage {
+  hiddenCount?: number
+  otherKeywords?: string[]
   items: PtSquareCard[]
   page: number
   hasMore: boolean
@@ -150,17 +153,25 @@ export interface PtSquareSnapshot {
   versionSummary: string
 }
 
-/** 当前筛选状态。 */
-export const squareFilter = reactive<PtSquareFilter>({
-  site: '',
-  kind: 'all',
-  ai: false,
-  cnsub: false,
-  res4k: false,
-  free: false,
-  libFilter: 'all',
-  keyword: '',
-})
+export function newSquareFilter(): PtSquareFilter {
+  return {
+    site: '', kind: 'all', ai: false, cnsub: false, res4k: false,
+    free: false, libFilter: 'all', keyword: '',
+  }
+}
+
+export const squareFilter = reactive(newSquareFilter())
+
+/** 按规则限定可选站点，优先站点在前。没有可用的已选站点时不扩大范围。 */
+export function posterSites(available: string[], allowed: string[], preferred: string[]): string[] {
+  const scope = available.filter(name => name && (!allowed.length || allowed.includes(name)))
+  return [...new Set([...preferred.filter(name => scope.includes(name)), ...scope])]
+}
+
+/** 清除标签和库状态后继续展示同一站点、同一关键词的结果。 */
+export function clearSquareFilters(state: PtSquareFilter): void {
+  Object.assign(state, newSquareFilter(), { site: state.site, keyword: state.keyword })
+}
 
 /** 页面缓存存储（真实键带实例作用域；对外仍按 `filterKey()` 存取，FND-012）。 */
 const pageStore = reactive(new Map<string, PtSquarePage>())
@@ -307,6 +318,21 @@ function cardKeyOf(card: PtSquareCard): string {
 }
 
 /** 合并同一番号的两批种子：按 `token` 去重，保留首次出现的顺序。 */
+export function compareRefresh(previous: PtTorrent[], next: PtTorrent[]) {
+  const promo = (row: PtTorrent) => row.discountLabel || (row.free ? '免费' : '普通')
+  return next.map(row => {
+    const old = previous.find(item => item.token === row.token && item.site === row.site)
+    const changes: string[] = []
+    if (!old) changes.push('新增资源')
+    else {
+      if (old.size !== row.size) changes.push('大小 ' + (old.size || '未知') + ' → ' + (row.size || '未知'))
+      if (promo(old) !== promo(row) || old.free !== row.free) changes.push('促销 ' + promo(old) + ' → ' + promo(row))
+      if (old.spec !== row.spec) changes.push('规格变化')
+    }
+    return { ...row, change: changes.join(' · ') }
+  })
+}
+
 export function mergeTorrents(
   current: PtTorrent[] | null | undefined,
   incoming: PtTorrent[] | null | undefined,
@@ -479,7 +505,7 @@ export async function submitPtDownload(
   } catch (err: any) {
     const failure = err?.payload ?? err?.response?.data
     const rejected = failure?.success === false || failure?.ok === false
-    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: {} }
+    return { ok: false, message: rejected && failure.message ? String(failure.message) : uncertain, data: failure || {} }
   } finally {
     submitting.delete(key)
   }

@@ -4,6 +4,11 @@
  * 全部颜色都由宿主的 `--v-theme-*` 派生，深浅主题自动跟随；组件里不再写死深色十六进制值。
  * 由 `Console.vue` 以副作用导入，随联邦产物的 CSS 一起加载。
  */
+.avh-console .avh-located {
+  box-shadow: inset 0 0 0 2px rgba(var(--v-theme-primary), .65);
+  background: rgba(var(--v-theme-primary), .05);
+}
+
 :root,
 .avh-console,
 .avh-dialog {

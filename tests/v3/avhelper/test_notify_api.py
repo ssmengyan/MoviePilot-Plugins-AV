@@ -131,6 +131,51 @@ def call(coro):
 # ---------- 1. notify_conf 的默认值与清洗 ----------
 
 
+class TestProductFlow:
+    def test_snapshot_preview_is_local_and_update_is_isolated(self, plugin, store_mod, tmp_path):
+        store = store_mod.Store(db_path=tmp_path / "test.db")
+        store.init()
+        plugin._store = store
+        sid = store.sub_add("actor", "甲", {"mustCnsub": False, "preferAiUncensored": False})
+        store.sub_add("actor", "乙", {"minSeeders": 9})
+        store.kv_set("rule", {"minSeeders": 7})
+        store.task_add({"id": "test", "number": "X-101", "actor": "甲", "source": "sub",
+                        "cands": [{"site": "A", "seeders": 20, "src": "PT", "res": "1080p"}]})
+        payload = {"action": "preview", "id": sid, "rule": {"mustCnsub": True}}
+        before = store.sub_list()
+        sample = plugin._subscription_rule(payload)
+        assert sample["before"]["passed"] == 1 and sample["after"]["passed"] == 0
+        assert sample["after"]["reasons"]
+        assert store.sub_list() == before and not store.kv_get("queue", [])
+        assert plugin._subscription_rule({**payload, "id": before[1]["id"]})["total"] == 0
+        assert plugin._subscription_rule({**payload, "action": "update"})["success"]
+        first, second = store.sub_list()
+        assert first["rule"]["mustCnsub"] and not first["rule"]["preferAiUncensored"]
+        assert second == before[1] and store.kv_get("rule") == {"minSeeders": 7}
+        assert store.task_get("test")["cands"][0].get("pass") is None
+
+    def test_midnight_is_not_necessarily_next_allowed(self, plugin, api_mod, store_mod, tmp_path):
+        store = store_mod.Store(db_path=tmp_path / "test.db")
+        store.init()
+        plugin._store = store
+        today = api_mod.time.strftime("%Y-%m-%d")
+        start = api_mod.time.mktime(api_mod.time.strptime(today, "%Y-%m-%d"))
+        store.kv_set("subcheck:count:" + today, 6)
+        store.kv_set("subcheck:last", start + 23 * 3600)
+        state = plugin.check_state({})
+        assert not state["allowed"] and state["nextAt"] == start + 27 * 3600
+
+    def test_notice_action_is_tied_to_task_id(self, plugin, store_mod, tmp_path):
+        from avhelper_under_test.notify import Notifier
+        store = store_mod.Store(db_path=tmp_path / "test.db")
+        store.init()
+        notifier = Notifier(plugin, store)
+        store.notice_add({"title": "旧通知"})
+        for tid in ("t1", "t2"):
+            notifier.candidate_ready("X-101", 2, push=False, task_id=tid)
+        assert [n.get("target") for n in store.notice_list()] == ["tasks:t2", "tasks:t1", None]
+
+
 class TestNotifyConf:
     def test_defaults_when_keys_missing(self, plugin, api_mod):
         """老规则（没有这四个键）→ 全推、不过滤、时间表 = 老的三档。"""

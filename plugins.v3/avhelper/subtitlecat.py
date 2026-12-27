@@ -127,7 +127,7 @@ def _add_download_sizes(candidates: list[dict], *, proxy: str) -> None:
         return
     paths = list(dict.fromkeys(language["path"] for language in downloads))
     with ThreadPoolExecutor(max_workers=min(6, len(paths))) as executor:
-        sizes = dict(zip(paths, executor.map(lambda path: _download_size(path, proxy=proxy), paths)))
+        sizes = dict(zip(paths, executor.map(lambda path: _download_size(path, proxy=proxy), paths), strict=True))
     for language in downloads:
         size = sizes[language["path"]]
         if size is not None:

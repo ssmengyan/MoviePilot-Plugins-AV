@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -13,7 +15,7 @@ from urllib.parse import unquote
 from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
 
-from . import imgproxy, paths
+from . import paths
 from .client import is_auth_error, is_upgrade_required
 
 THUMB_KEY = "num2thumb"      # 番号 → 封面原图的本地索引（任务/下载队列补图用）
@@ -29,8 +31,6 @@ CACHE_SIZE_TTL = 60        # 缓存体积的内存缓存时长（秒）
 # 启动预热（§8.2）
 WARM_RANK_PERIODS = ("week", "day", "month")
 WARM_KIND = "censored"
-WARM_IMAGE_LIMIT = 60
-WARM_IMAGE_GAP = 0.05
 WARM_MIN_INTERVAL = 900
 WARM_KV_KEY = "warmup_at"
 
@@ -122,12 +122,22 @@ def cache_read(key: str, ttl: int) -> Any:
         return None
 
 
+def atomic_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False, suffix=".tmp")
+    try:
+        with tmp:
+            tmp.write(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
 def cache_write(plugin: Any, key: str, data: Any, ttl: int) -> None:
     """写 JSON 缓存并登记到清理索引。"""
     path = cache_file(key)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        atomic_json(path, data)
         plugin.store.cache_put(key, str(path), ttl)
         if key.startswith("detail:"):
             inv = getattr(plugin, "invalidate_detail", None)
@@ -370,7 +380,7 @@ def job_cacheclean(plugin: Any) -> int:
         if not folder.exists():
             continue
         for path in folder.glob("*"):
-            if path.is_file() and not is_keep_file(path) and str(path) not in indexed:
+            if path.is_file() and path.suffix != ".tmp" and not is_keep_file(path) and str(path) not in indexed:
                 try:
                     removed_bytes += path.stat().st_size
                     path.unlink()
@@ -458,58 +468,17 @@ def start_warm_up(plugin: Any) -> bool:
 
 
 def warm_up(plugin: Any, stop: threading.Event) -> None:
-    """预热首屏数据与封面（守护线程里跑，全程 best-effort，绝不向外抛）。"""
+    """榜单有独立的刷新线程，这里只处理启动时的一次性工作。"""
     try:
         cache_size(plugin, force=True)
         if stop.is_set():
             return
         plugin.seed_downloads()
-        failed: List[str] = []
-        for period in WARM_RANK_PERIODS:
-            if stop.is_set():
-                return
-            if not plugin._warm_rank(period, stop):
-                failed.append(period)
-        if stop.is_set():
-            return
-        cached(plugin, "actors", TTL_RANK, lambda: plugin.cli().actors_rank())
-        plugin.store.kv_set(WARM_KV_KEY, int(time.time()))
-        if failed:
-            logger.warning(
-                f"AVHelper 首屏预热部分失败：{'/'.join(failed)}（{WARM_KIND}）；"
-                f"原因：{fetch_error(plugin, f'rank:{failed[0]}:{WARM_KIND}', '未知')}"
-            )
-        else:
-            logger.info(
-                f"AVHelper 首屏预热完成：榜单 {'/'.join(WARM_RANK_PERIODS)}（{WARM_KIND}）与封面"
-            )
+        if not stop.is_set():
+            cached(plugin, "actors", TTL_RANK, lambda: plugin.cli().actors_rank())
+            plugin.store.kv_set(WARM_KV_KEY, int(time.time()))
     except Exception as error:
         logger.error(f"AVHelper 首屏预热失败：{error}")
-
-
-def warm_rank(plugin: Any, period: str, stop: threading.Event) -> bool:
-    """预热一档榜单：数据 + 番号封面索引 + 首屏封面图片 + Emby 索引；抓到数据返回 True。"""
-    data = cached(
-        plugin,
-        f"rank:{period}:{WARM_KIND}",
-        TTL_RANK,
-        lambda: plugin.cli().rankings(period=period, kind=WARM_KIND),
-    )
-    if not isinstance(data, dict):
-        return False
-    movies = [m for m in (data.get("movies") or []) if isinstance(m, dict)]
-    remember_thumbs(plugin, movies)
-    if movies:
-        plugin._movie(movies[0])
-    for raw in movies[:WARM_IMAGE_LIMIT]:
-        if stop.is_set():
-            return True
-        url = str(raw.get("cover_url") or raw.get("thumb_url") or "")
-        if not url or imgproxy.cached(url):
-            continue
-        imgproxy.fetch(url, proxy=plugin._proxy)
-        time.sleep(WARM_IMAGE_GAP)
-    return True
 
 
 def raw_image(plugin_id: str, url: Any) -> str:

@@ -34,7 +34,7 @@
  *   已放大时回到 `1x`；
  * · 拖拽位移超过 4 像素时吞掉紧随其后的一次背景点击，避免松手时误关灯箱。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, watch, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useEscLayer } from '../../composables/useEscLayer'
 import {
   DOUBLE_CLICK_SCALE,
@@ -51,7 +51,21 @@ import {
 } from '../../composables/lightboxMath'
 
 const open = ref(false)
-/** 当前图片列表（老 `LB.list`）。 */
+const dialog = ref<HTMLElement | null>(null)
+let origin: HTMLElement | null = null
+function focusDialog() {
+  if (open.value && !dialog.value?.contains(document.activeElement)) {
+    dialog.value?.querySelector<HTMLElement>('.avh-lb__close')?.focus({ preventScroll: true })
+  }
+}
+watch(open, value => {
+  if (value) {
+    origin = document.activeElement as HTMLElement | null
+    void nextTick(() => requestAnimationFrame(focusDialog))
+  } else {
+    void nextTick(() => { if (!open.value && origin?.isConnected) origin.focus({ preventScroll: true }) })
+  }
+}, { flush: 'sync' })
 const list = ref<string[]>([])
 /** 当前下标（老 `LB.idx`）。 */
 const idx = ref(0)
@@ -273,6 +287,16 @@ function onImgError(): void {
  */
 function onKeydown(event: KeyboardEvent): void {
   if (!open.value) return
+  if (event.key === 'Tab' && dialog.value) {
+    const nodes = Array.from(dialog.value.querySelectorAll<HTMLElement>('button:not(:disabled),[tabindex="0"]'))
+      .filter(node => node.getClientRects().length)
+    if (!nodes.length) return
+    event.preventDefault()
+    event.stopPropagation()
+    const current = nodes.indexOf(document.activeElement as HTMLElement)
+    nodes[(current + (event.shiftKey ? -1 : 1) + nodes.length) % nodes.length]?.focus()
+    return
+  }
   if (event.key === 'ArrowLeft') {
     event.preventDefault()
     step(-1)
@@ -317,10 +341,12 @@ defineExpose({ openAt, step, close, isOpen })
     v-model="open"
     :z-index="3000"
     class="avh-lb-overlay"
+    @after-enter="focusDialog"
   >
     <!-- 点背景关闭；图片本身可拖动平移，所以点图不再触发关闭（判定仍只看 `target === currentTarget`） -->
     <div
       v-if="open"
+      ref="dialog"
       class="avh-lb"
       role="dialog"
       aria-modal="true"

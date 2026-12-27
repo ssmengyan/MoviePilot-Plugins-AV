@@ -120,8 +120,12 @@ class TestAtomicClaim:
         chain.download = boom
         result = engine.download(tid)
         assert result["ok"] is False
-        assert "下载器炸了" in result["message"]
+        assert result["receipt"] == "unknown"
+        chain.download = lambda **kwargs: (_ for _ in ()).throw(AssertionError("重复提交"))
+        assert engine.download(tid)["receipt"] == "unknown"
         assert _state(store, tid) == "await"
+        assert engine.cancel_task(tid)["ok"]
+        assert not store.kv_get("unverified_tasks", {})
 
     def test_no_candidate_restores_await(self, tasks_mod, store_mod, tmp_path):
         engine, store, chain, _ = _engine(tasks_mod, store_mod, tmp_path)

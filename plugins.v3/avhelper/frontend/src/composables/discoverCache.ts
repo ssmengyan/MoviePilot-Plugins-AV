@@ -17,6 +17,7 @@
 import { reactive, ref } from 'vue'
 import type { PluginApi } from './usePluginApi'
 import { PREFETCH_N, createDetailPrefetcher } from './prefetchDetail'
+import { cachedDetail, dropDetail } from './detailCache'
 import { CACHE_LIMITS, registerCache, scopedKey, setBounded, unscopedKey } from './cacheScope'
 
 /**
@@ -40,6 +41,7 @@ export interface RankMovie {
   /** 磁力条数。 */
   magnets?: number
   actor?: string
+  detailAt?: number
   /** javdb 内部 id（打开详情时回传，能省一次「番号 → id」往返）。 */
   id?: string
   /** 已入库（Emby 命中）时是对象。 */
@@ -62,6 +64,24 @@ export interface RankMovie {
 export interface RankEntry {
   error: string
   data?: RankMovie[]
+  recheckAt?: number
+  stale?: boolean
+}
+
+/** 榜单仍可直接显示。首次后台补全期间短轮询，完成后只偶尔检查本地快照。 */
+export function acceptRank(key: string, data: RankMovie[], stale: boolean): void {
+  const previous = new Map(rankCache.get(key)?.data?.map(m => [m.number, m]))
+  for (const movie of data) {
+    const old = previous.get(movie.number)
+    const detail = cachedDetail(movie.number)
+    if (!detail || !movie.detailAt) continue
+    if (detail.error || (old?.detailAt && movie.detailAt > old.detailAt)
+      || (movie.actor && !detail.data?.movie?.actor) || (old?.id && old.id !== movie.id)) {
+      dropDetail(movie.number)
+    }
+  }
+  const pending = data.some(m => m.detailAt === 0)
+  rankCache.set(key, { error: '', data, stale, recheckAt: Date.now() + (pending ? 15000 : 300000) })
 }
 
 /**

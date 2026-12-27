@@ -63,6 +63,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  (event: 'locate', target: string): void
   /** 请求关闭抽屉（老 `#nClose` → `closeAll()`）。 */
   (event: 'close'): void
   /** 「清空」已确认，请求壳执行清空（不可恢复，文案由壳给）。 */
@@ -158,6 +159,12 @@ watch(
 )
 
 /** 画给模板的时间（老 `shortTime(n.time)`：`''` → `—`）。 */
+function action(target = '') {
+  if (target === 'settings:general') return '修复登录'
+  if (/^tasks:[\w.-]+$/.test(target)) return '查看任务'
+  if (/^downloads:[\w.-]+$/.test(target)) return '查看下载'
+  return ''
+}
 const rows = computed(() =>
   (props.notices || []).map((item, index) => ({
     key: `${item.time || ''}#${index}`,
@@ -214,6 +221,8 @@ const rows = computed(() =>
             <div class="avh-notify__h">{{ row.head }}</div>
             <div v-if="row.item.title" class="avh-notify__ttl">{{ row.item.title }}</div>
             <div class="avh-notify__b">{{ row.item.body || '' }}</div>
+            <v-btn v-if="action(row.item.target)" variant="tonal" size="small" color="primary" class="my-2"
+              @click="emit('locate', row.item.target || '')">{{ action(row.item.target) }}</v-btn>
             <div v-if="row.item.meta" class="avh-notify__meta">{{ row.item.meta }}</div>
             <!-- 图片纪律照抄：总是 `referrerpolicy="no-referrer"`，直连失败才回落 /img；
                  两跳都失败时 `Thumb` 的占位文案就是老实现那句「主图加载失败」。

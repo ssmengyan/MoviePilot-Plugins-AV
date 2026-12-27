@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import brandUrl from '../brand.svg'
 import { definePluginAsync } from '../composables/asyncComponent'
 // 设计令牌与统一细滚动条（P2-1）：全局样式，随本组件的 CSS 一起加载。
 import '../styles/tokens.css'
@@ -89,6 +90,17 @@ const props = withDefaults(defineProps<ConfigProps & { mode?: ConsoleMode }>(), 
  */
 const emit = defineEmits(CONSOLE_EMIT_NAMES)
 
+const navIcons: Record<string, string> = {
+  discover: 'M3 19V5m0 14h18M6 14l5-6 4 4 6-8',
+  ptsquare: 'M12 2a10 10 0 1 0 .01 20A10 10 0 0 0 12 2ZM16 8l-2 6-6 2 2-6z',
+  actors: 'M9 3a4 4 0 1 0 .01 8A4 4 0 0 0 9 3ZM2 21v-2q0-5 7-5h2m7-3 1.5 3.2L23 15l-2.5 2.5.5 3.5-3-1.6-3 1.6.5-3.5L13 15l3.5-.8z',
+  subs: 'M5 17a2 2 0 1 1 0 4 2 2 0 1 1 0-4M3 10a11 11 0 0 1 11 11M3 3a18 18 0 0 1 18 18',
+  tasks: 'M9 6h12M9 12h12M9 18h12M2 6l1.5 1.5L6 4.8M2 12l1.5 1.5L6 10.8M2 18l1.5 1.5L6 16.8',
+  downloads: 'M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4',
+  library: 'M4 3h4v18H4zM11 3h3v18h-3zM17 4l4 16',
+  sitesearch: 'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6-6 6',
+}
+
 const DATA_SECTIONS: SectionItem[] = [
   { key: 'discover', title: '发现榜单', icon: 'mdi-chart-line' },
   // 「PT 广场」（方案 §4.1）：站点成人区的当页种子按番号聚合成卡片墙，卡片上直接下单。
@@ -165,13 +177,14 @@ const subtitleSearchRequest = ref<MovieSiteSearch | null>(null)
 
 watch(section, (next, prev) => {
   if (!prev || prev === next) return
-  saveSectionScroll(prev, contentEl.value)
-  void nextTick(() => restoreSectionScroll(next, contentEl.value))
+  saveSectionScroll(pluginId.value + "/" + prev, contentEl.value)
+  void nextTick(() => restoreSectionScroll(pluginId.value + "/" + next, contentEl.value))
 })
 
 /** 第一次切到「站点搜索」时把视图挂上，之后一直保活（`v-show` 只切显隐）。 */
 watch(section, value => {
   if (value === 'sitesearch') siteSearchVisited.value = true
+  if (value === 'downloads') downloadsVisited.value = true
   if (value === 'subtitles') subtitleSearchVisited.value = true
 }, { flush: 'sync' })
 /**
@@ -203,6 +216,14 @@ const noticeClearing = ref(false)
  */
 const drawerState = createDetailDrawerState()
 const searchOpen = ref(false)
+const resumeResults = ref(false)
+const downloadsVisited = ref(false)
+watch(drawerState.isOpen, open => {
+  if (!open && resumeResults.value) {
+    if (!drawerState.isDocked.value) searchOpen.value = true
+    resumeResults.value = false
+  }
+})
 const searchEverOpened = ref(false)
 const searchKeyword = ref('')
 const searchNonce = ref(0)
@@ -370,6 +391,8 @@ function currentApi(): PluginApi {
 setCacheScope(pluginId.value)
 configureNoticesScope(pluginId.value)
 watch(pluginId, value => {
+  resumeResults.value = searchOpen.value = false
+  query.value = searchKeyword.value = ''
   setCacheScope(value)
   configureNoticesScope(value)
 })
@@ -377,6 +400,15 @@ watch(pluginId, value => {
 // 传**函数**而不是 `currentApi()` 的一次求值结果（FND-018）：`api` 是 props，宿主重渲染后
 // 可能换对象（切弹窗、分身场景切实例）；三个 composable 每次请求时现取，才不会打旧实例。
 const store = usePluginStore(currentApi)
+
+// 仅导航至现有数据，站点搜索只填写番号，避免重复发起请求。
+watch(store.destination, ({ page, id }) => {
+  if (!['tasks', 'downloads', 'sitesearch', 'history'].includes(page)) return
+  if (drawerState.isOpen.value) drawerState.dockDrawer('manual')
+  if (page === 'sitesearch') siteSearchRequest.value = { number: id, prefillOnly: true }
+  section.value = page === 'history' ? 'downloads' : page
+  void nextTick(() => { if (contentEl.value) contentEl.value.scrollTop = 0 })
+})
 
 /**
  * `/bootstrap` 轮询：只认最新一次发起的响应（共享 store 的序号闸）。
@@ -453,6 +485,11 @@ const cachePercent = computed<number | null>(() => {
 const cacheLimitText = computed(() => String((bootstrap.value as any)?.cacheLimitText || '—'))
 
 /** 设置草稿：脏标记与保存顺序都在这里（设计文档 §5）。 */
+const sourceReceipt = ref('')
+function savedState(label: string, changed: boolean) {
+  if (label === '保存中') return label
+  return changed ? (label === '保存失败' || label === '请检查配置' ? label : '待保存') : label === '已保存' ? label : '未更改'
+}
 const draft = useSettingsDraft({
   api: currentApi,
   initialConfig: props.initialConfig,
@@ -512,6 +549,15 @@ const {
 /** `/bootstrap` 轮询结果灌进草稿：站点清单、缓存占用、限流信息只有它有。 */
 watch(bootstrap, value => applyBootstrap(value), { immediate: true })
 
+const navGroups = computed(() => [
+  { title: '发现', keys: ['discover','ptsquare','sitesearch'] },
+  { title: '关注', keys: ['actors','subs'] },
+  { title: '管理', keys: ['tasks','downloads','library'] },
+].map(group => ({ ...group, items: group.keys.map(key => dataSections.value.find(i => i.key === key)!) })))
+function choosePage(event: Event) {
+  const item = dataSections.value.find(i => i.key === (event.target as HTMLSelectElement).value)
+  if (item) pick(item)
+}
 const activeNavKey = computed(() => `data:${section.value}`)
 
 /** 草稿还没就绪时（`/rule` 在飞）为 null，面板按需隐藏/回显空值。 */
@@ -524,6 +570,8 @@ function patchRule(patch: Partial<RuleState>): void {
 }
 
 function pick(item: SectionItem): void {
+  missingTarget.value = ''
+  store.destination.value = { page: '', id: '' }
   section.value = item.key
 }
 
@@ -669,6 +717,7 @@ function runSearch(): void {
 
 /** 搜索结果里点影片：老 `closeAll(); openMovie(el.dataset.num, el.dataset.id || '')`。 */
 function onSearchPickMovie(payload: OpenMoviePayload): void {
+  resumeResults.value = true
   searchOpen.value = false
   onOpenMovie(payload)
 }
@@ -789,6 +838,34 @@ function openSubtitleSettings(): void {
  * 顺带办两件事：① 读一次「落到哪一栏」的一次性便签（`settingsJump.ts`）；
  * ② 首次打开时把设置草稿拉起来（`/rule` + `/notices`，都在本机、很快）。
  */
+const settingsContent = ref<HTMLElement | null>(null)
+let focusLogin = false
+function showLogin() {
+  if (!focusLogin) return
+  focusLogin = false
+  const panel = settingsContent.value
+  const login = panel?.querySelector<HTMLElement>('.avh-auth')
+  if (panel && login) panel.scrollTop += login.getBoundingClientRect().top - panel.getBoundingClientRect().top - 54
+}
+const missingTarget = ref('')
+function locateNotice(target: string) {
+  if (target === 'settings:general') {
+    notifyOpen.value = false
+    openSettings()
+    settingsSection.value = 'general'
+    focusLogin = true
+    return
+  }
+  const match = /^(tasks|downloads):([\w.-]+)$/.exec(target)
+  if (!match) return
+  const [, page, id] = match
+  const exists = page === 'tasks'
+    ? store.tasks.value.some(task => task.id === id && task.state === 'await')
+    : store.queue.value.some(item => item.id === id && !['failed','done','canceled'].includes(item.state || ''))
+  notifyOpen.value = false
+  missingTarget.value = exists ? '' : '该目标已处理或暂不可用'
+  store.destination.value = { page: page!, id: exists ? id! : '' }
+}
 function openSettings(): void {
   applyPendingSection()
   ensureDraft()
@@ -960,6 +1037,7 @@ watch(
  */
 function applyPendingSection(): void {
   const pending = takePendingSettingsSection()
+  focusLogin = pending === 'general'
   // 「落地到哪一栏」**认不出就忽略**：栏目 key 从开发期就在变（0.3.x 的 `SETTINGS_SECTIONS`
   // 只有七栏，0.9.0 才加「演员」），一个过期的 key 不该让设置窗口停在空白上 ——
   // 认不出就留在当前栏（0.9.1 的「透明设置窗口」就是它留下的：落点是一个没有面板的 key）。
@@ -998,7 +1076,7 @@ onBeforeUnmount(() => {
         于是它必然落在工具条几何中心，与右块有几颗按钮无关。
       -->
       <div class="avh-topbar__left">
-        <v-icon icon="mdi-movie-open-star" color="primary" class="ms-2" />
+        <img class="avh-brand ms-2" :src="brandUrl" width="31" height="31" alt="" />
         <v-toolbar-title class="avh-title">
           <span class="text-h6">AV 资源助手</span>
           <span v-if="version" class="text-caption text-medium-emphasis">v{{ version }}</span>
@@ -1079,21 +1157,34 @@ onBeforeUnmount(() => {
         现在搬进这里：窄栏里它照样完整可读，内容区则拿到整宽。
       -->
       <nav class="avh-nav">
+        <label class="avh-chooser">
+          <svg class="avh-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="navIcons[section]" /></svg>
+          <select :value="section" aria-label="切换栏目" @change="choosePage">
+            <optgroup v-for="group in navGroups" :key="group.title" :label="group.title">
+              <option v-for="item in group.items" :key="item.key" :value="item.key">{{ item.title }}{{ item.badge?.count ? ' · ' + item.badge.count : '' }}</option>
+            </optgroup>
+          </select>
+        </label>
         <div class="avh-nav__scroll">
           <v-list density="compact" nav :selected="[activeNavKey]" mandatory>
-            <v-list-subheader>数据台</v-list-subheader>
+            <template v-for="group in navGroups" :key="group.title">
+            <v-list-subheader>{{ group.title }}</v-list-subheader>
             <!--
               数量角标（老 `nav .pill`）：`#append` 插槽画在标题右侧，与老 `<button>文字<span class="pill">`
               的位置一致。「发现榜单」「站点搜索」的 `badge` 为 `null` → 不画，照老实现。
             -->
             <v-list-item
-              v-for="item in dataSections"
+              v-for="item in group.items"
               :key="item.key"
               :value="`data:${item.key}`"
-              :prepend-icon="item.icon"
               :title="item.title"
               @click="pick(item)"
             >
+              <template #prepend>
+                <svg class="avh-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path :d="navIcons[item.key]" />
+                </svg>
+              </template>
               <template #append>
                 <span
                   v-if="item.badge"
@@ -1102,6 +1193,7 @@ onBeforeUnmount(() => {
                 >{{ item.badge.count }}</span>
               </template>
             </v-list-item>
+            </template>
           </v-list>
 
           <!-- 运行概况（挂载后取 /bootstrap，自适应轮询，页面不可见时暂停）。
@@ -1128,35 +1220,6 @@ onBeforeUnmount(() => {
             <v-card-subtitle v-if="updatedAt" class="text-caption">更新于 {{ updatedAt }}</v-card-subtitle>
 
             <v-card-text>
-              <div class="avh-metrics">
-                <button type="button" class="avh-metric" @click="goSection('subs')">
-                  <span class="avh-metric__num">{{ overview.subs === null ? '—' : overview.subs }}</span>
-                  <span class="avh-metric__label">订阅</span>
-                </button>
-                <button
-                  type="button"
-                  class="avh-metric"
-                  :class="{ 'avh-metric--warn': (overview.awaitTasks ?? 0) > 0 }"
-                  @click="goSection('tasks')"
-                >
-                  <span class="avh-metric__num">{{ overview.awaitTasks === null ? '—' : overview.awaitTasks }}</span>
-                  <span class="avh-metric__label">待确认</span>
-                </button>
-                <button
-                  type="button"
-                  class="avh-metric"
-                  :class="{ 'avh-metric--primary': (overview.downloading ?? 0) > 0 }"
-                  @click="goSection('downloads')"
-                >
-                  <span class="avh-metric__num">{{ overview.downloading === null ? '—' : overview.downloading }}</span>
-                  <span class="avh-metric__label">下载中</span>
-                </button>
-                <button type="button" class="avh-metric" @click="goSection('actors')">
-                  <span class="avh-metric__num">{{ overview.favorites === null ? '—' : overview.favorites }}</span>
-                  <span class="avh-metric__label">收藏演员</span>
-                </button>
-              </div>
-
               <div class="avh-overview__row">
                 <span>缓存占用</span>
                 <span class="avh-overview__value">
@@ -1168,8 +1231,11 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="avh-overview__row">
-                <span>下次检查</span>
+                <span>最早可检查</span>
                 <span class="avh-overview__value">{{ overview.nextCheck }}</span>
+              </div>
+              <div class="avh-overview__row">
+                <span>计划触发</span><span class="avh-overview__value">{{ (bootstrap as any)?.check?.scheduled || '未知' }}</span>
               </div>
 
               <v-alert
@@ -1200,6 +1266,9 @@ onBeforeUnmount(() => {
 
       <!-- 内容区 -->
       <section ref="contentEl" class="avh-content">
+        <v-alert v-if="missingTarget" variant="tonal" density="compact" closable @click:close="missingTarget = ''">
+          {{ missingTarget }} <v-btn size="small" variant="text" @click="missingTarget = ''; goSection('tasks')">返回任务列表</v-btn>
+        </v-alert>
         <!--
           窄屏运行概况折叠后仍保留**故障提示与刷新入口**（FND-011）：`≤768px` 时
           `.avh-overview` 整块 `display:none`，把 runtimeError 报警条与那颗刷新按钮一起藏了 ——
@@ -1255,9 +1324,16 @@ onBeforeUnmount(() => {
           @open-movie="onOpenMovie"
         />
 
+        <DownloadsView v-if="downloadsVisited && framePluginId" v-show="section === 'downloads'"
+          :key="'queue-'+framePluginId" :visible="section === 'downloads'"
+          :store="store" :plugin-id="framePluginId" :api="currentApi()" :toast="injectedToast"
+          @refresh-side="refreshRuntime(true)" @open-movie="onOpenMovie" @open-actor="openActorFromOverlay" />
+        <DiscoverView v-if="framePluginId" v-show="section === 'discover'"
+          :key="'discover-'+framePluginId" :settings-open="settingsOpen" :bootstrap="bootstrap" :store="store" :plugin-id="framePluginId" :api="currentApi()"
+          :toast="injectedToast" @switch="openSettings" @open-movie="onOpenMovie" @open-actor="openActorFromOverlay" />
         <component
           :is="nativeView"
-          v-if="nativeView && framePluginId && section !== 'sitesearch' && section !== 'subtitles'"
+          v-if="nativeView && framePluginId && !['sitesearch','downloads','discover','subtitles'].includes(section)"
           :key="section === 'actors' ? `actors:${actorNonce}` : section"
           :store="store"
           :plugin-id="framePluginId"
@@ -1294,6 +1370,7 @@ onBeforeUnmount(() => {
     -->
     <v-dialog
       :model-value="settingsOpen"
+      @after-enter="showLogin"
       class="avh-dialog"
       transition="avh-dialog"
       max-width="1120"
@@ -1302,7 +1379,7 @@ onBeforeUnmount(() => {
     >
       <v-card class="avh-settings">
         <v-toolbar density="comfortable" color="surface" class="avh-settings__bar">
-          <v-icon icon="mdi-cog-outline" color="primary" class="ms-2" />
+          <img class="avh-brand ms-2" :src="brandUrl" width="29" height="29" alt="" />
           <v-toolbar-title class="text-h6">设置</v-toolbar-title>
 
           <v-spacer />
@@ -1331,6 +1408,13 @@ onBeforeUnmount(() => {
 
         <v-divider />
 
+        <div class="avh-receipts" role="status">
+          <span>规则与通知 · {{ savedState(draft.receipts.rule, draft.ruleDirty.value || draft.notifyDirty.value) }}</span>
+          <span>宿主配置 · {{ savedState(draft.receipts.host, draft.hostDirty.value) }}</span>
+          <button type="button" @click="settingsSection = 'sites'">外部源 · {{ savedState(sourceReceipt, btSourcesDirty) }}（单独保存）</button>
+          <v-btn v-if="dirty && [draft.receipts.host,draft.receipts.rule].includes('保存失败')"
+            variant="tonal" color="warning" size="small" :loading="draftSaving" @click="saveAll">重试未保存项</v-btn>
+        </div>
         <div class="avh-settings__body">
           <!-- 左栏：设置七栏 -->
           <nav class="avh-settings__nav">
@@ -1359,7 +1443,7 @@ onBeforeUnmount(() => {
           <v-divider vertical />
 
           <!-- 右栏：当前设置栏 -->
-          <section class="avh-settings__content">
+          <section ref="settingsContent" class="avh-settings__content">
             <v-alert
               v-if="draftError"
               type="warning"
@@ -1399,6 +1483,7 @@ onBeforeUnmount(() => {
             />
 
             <SitesPanel
+              @save-status="sourceReceipt = $event"
               v-else-if="settingsSection === 'sites'"
               :sites="ruleView?.sites || []"
               :pref-sites="ruleView?.prefSites || []"
@@ -1448,6 +1533,7 @@ onBeforeUnmount(() => {
             />
 
             <LibraryPanel
+              :connection-changed="draft.connectionChanged.value"
               v-else-if="settingsSection === 'library'"
               :config="hostConfig"
               :validation="validation"
@@ -1541,6 +1627,8 @@ onBeforeUnmount(() => {
 
     <SearchDialog
       v-if="framePluginId && searchEverOpened"
+      :key="framePluginId"
+      :suspended="resumeResults"
       :open="searchOpen"
       :keyword="searchKeyword"
       :search-nonce="searchNonce"
@@ -1563,6 +1651,7 @@ onBeforeUnmount(() => {
       :plugin-id="framePluginId"
       :clearing="noticeClearing"
       @close="notifyOpen = false"
+      @locate="locateNotice"
       @clear="clearNoticesFromDrawer"
     />
 
@@ -1680,6 +1769,12 @@ onBeforeUnmount(() => {
 
 /* 三段式顶栏的左块：与右块等宽（flex-basis 0）、内容左对齐。
    `min-width: 0` + `overflow: hidden` 让它在窄弹窗里先被压缩，把宽度让给中间的搜索框。 */
+.avh-brand { flex: none; border-radius: 28%; }
+.avh-nav-icon { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-inline-end: 10px; }
+@media(max-width: 600px) {
+  .avh-brand { width: 26px; height: 26px; }
+  .avh-nav-icon { width: 16px; height: 16px; margin-inline-end: 5px; }
+}
 .avh-topbar__left {
   flex: 1 1 0;
   min-width: 0;
@@ -2327,6 +2422,16 @@ onBeforeUnmount(() => {
   .avh-settings__head {
     gap: 5px;
   }
+}
+.avh-receipts { display:flex; align-items:center; flex-wrap:wrap; padding:8px 16px; gap:5px 18px; font-size:12px; background:var(--avh-surface-subtle); }
+.avh-receipts button { color:rgb(var(--v-theme-primary)); }
+.avh-chooser { display:none; }
+@media (max-width:768px) {
+  .avh-nav .avh-nav__scroll { display:none; }
+  .avh-chooser { flex:1; min-width:0; display:flex; gap:7px; align-items:center; padding:0 10px;
+    color:rgb(var(--v-theme-primary)); background:rgba(var(--v-theme-primary),.09); border-radius:10px; }
+  .avh-chooser select { appearance:auto; color:inherit; font-weight:650; font-size:14px; width:100%; min-width:0; height:42px; }
+  .avh-chooser option, .avh-chooser optgroup { background:rgb(var(--v-theme-surface)); color:rgb(var(--v-theme-on-surface)); }
 }
 </style>
 

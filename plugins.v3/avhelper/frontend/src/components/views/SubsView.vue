@@ -37,14 +37,16 @@
  * 用宿主 `moviepilot:confirm` 拦一道（拿不到注入时 `useHostConfirm` 会降级 `window.confirm`），
  * 文案与本视图其余提示同风格。想回到"点一下即删"只删 `onUnsubscribe` 里的 `confirm` 那几行即可。
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import RulePanel from '../settings/RulePanel.vue'
+import { unwrap, errorText } from '../../composables/usePluginApi'
 import EmptyState from '../common/EmptyState.vue'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { requestSettingsSection } from '../../composables/settingsJump'
 import { toRuleState } from '../../composables/settingsModel'
 import type { PluginStore } from '../../composables/usePluginStore'
-import { shortTime, toRule, type RuleValue, type Subscription } from '../../composables/storeTypes'
+import { shortTime, type RuleValue, type Subscription } from '../../composables/storeTypes'
 
 const props = withDefaults(
   defineProps<{
@@ -99,14 +101,16 @@ const hasSubs = computed(() => subs.value.length > 0)
  * （`res` 缺省 `1080p`、`minSeeders` 缺省 0、`trigger === 'auto'` 才算自动下载）。
  */
 function ruleSummary(raw: RuleValue | null | undefined): string {
-  const r = raw || {}
+  const r = toRuleState(raw)
   return (
-    `${r.res || '1080p'} 优先` +
+    (r.res === 'only4k' ? '仅 4K' : r.res === '2160p' ? '4K 优先' : '1080P 优先') +
+    (r.preferAiUncensored ? ' · AI 破解优先' : '') +
+    (r.preferPtOverBt ? ' · PT 优先' : '') +
     (r.mustCnsub ? ' · 必须中字' : '') +
     (r.preferUncensored ? ' · 破解优先' : '') +
     (r.allow4k ? ' · 4K 择优' : '') +
     ` · 做种≥${r.minSeeders || 0}` +
-    (r.btFallback ? ' · BT 兜底' : '') +
+    (r.btMode === 'always' ? ' · 同查外部 BT' : r.btFallback ? ' · BT 兜底' : ' · 仅 PT') +
     ` · ${r.trigger === 'auto' ? '命中自动下载' : '命中仅通知'}` +
     ((r.sites || []).length ? ` · 限 ${(r.sites || []).length} 站` : '')
   )
@@ -114,18 +118,18 @@ function ruleSummary(raw: RuleValue | null | undefined): string {
 
 /** 每条订阅的规则副本（缺省按 `storeTypes` 的后端镜像补齐，与 `ruleSummary` 的兜底一致）。 */
 function subRule(sub: Subscription): RuleValue {
-  return toRule(sub.rule)
+  return toRuleState(sub.rule)
 }
 
 /** 老实现 `s.last || s.created || ''` → `shortTime`；全空时 `shortTime('')` 自己给 `—`。 */
 function lastText(sub: Subscription): string {
-  const raw = String(sub.last || sub.created || '')
+  const raw = String(sub.last || '')
   return raw ? shortTime(raw) : '—'
 }
 
 /** 命中次数：老实现 `(s.hits || 0)`（0 也照画，不省略）。 */
 function hitsText(sub: Subscription): number {
-  return Number(sub.hits) || 0
+  return Number(sub.result?.matches) || 0
 }
 
 /** 类型图标：老实现 `s.type === 'actor' ? '👤' : '🎞'`（**只有 `actor` 算演员**）。 */
@@ -274,6 +278,50 @@ async function onUnsubscribe(sub: Subscription): Promise<void> {
 }
 
 /** 「⚙ 编辑规则」：本视图不做编辑器，直接打开设置窗口并落在「下载规则」栏。 */
+type Comparison = { passed: number; reasons: Record<string, number>; pick: string }
+const editing = ref<Subscription | null>(null)
+const localRule = ref(toRuleState(null))
+const savingOne = ref(false)
+const preview = ref<{ total: number; before: Comparison; after: Comparison } | null>(null)
+const previewError = ref('')
+let revision = 0
+let timer: ReturnType<typeof setTimeout>
+function editRule(sub: Subscription) {
+  localRule.value = toRuleState(sub.rule)
+  editing.value = sub
+}
+async function submitRule(action: 'preview' | 'update') {
+  const sub = editing.value
+  if (!sub || !props.api?.post || savingOne.value) return
+  const ticket = ++revision
+  if (action === 'update') savingOne.value = true
+  try {
+    const raw = await props.api.post('plugin/subs', { action, id: sub.id, rule: { ...localRule.value } })
+    const result = unwrap<any>(raw)
+    if (ticket !== revision || !editing.value) return
+    if (!result?.success) throw Error(result?.message || '未收到有效回执')
+    if (action === 'preview') preview.value = result
+    else {
+      props.store.gate.invalidate()
+      props.store.subs.value = result.subs
+      editing.value = null
+      t.success('已保存这条订阅的规则')
+      emit('refreshSide')
+    }
+  } catch (err) {
+    if (ticket !== revision) return
+    if (action === 'preview') previewError.value = errorText(err)
+    else t.error(errorText(err))
+  } finally { if (action === 'update') savingOne.value = false }
+}
+watch([editing, localRule], () => {
+  revision++
+  clearTimeout(timer)
+  preview.value = null
+  previewError.value = ''
+  if (editing.value) timer = setTimeout(() => void submitRule('preview'), 260)
+}, { deep: true })
+onBeforeUnmount(() => { clearTimeout(timer); revision++ })
 function goRuleSettings(): void {
   // `switch` 只互换两个弹窗、不带载荷：用一次性便签让设置台实例直接落在「下载规则」栏。
   requestSettingsSection('rule')
@@ -296,16 +344,21 @@ function goRuleSettings(): void {
     </div>
 
     <!-- 规则只读回显：老实现这里是「默认规则」编辑弹窗，现在唯一归属是设置台「下载规则」栏。 -->
-    <div class="avh-subs__rulecard">
+    <v-alert v-if="store.checkSummary.value?.text" variant="tonal" density="compact" class="mb-3" role="status">
+      <b>最近一轮 · {{ store.checkSummary.value.at }}</b>
+      <div>{{ store.checkSummary.value.text }}</div>
+    </v-alert>
+    <details class="avh-subs__rulecard">
+      <summary>默认规则 · 手动搜索与新建订阅</summary>
       <div class="avh-subs__rulehd">
-        <div class="avh-subs__ruletitle">默认规则（手动搜索与新建订阅的基准）</div>
+        <div class="avh-subs__ruletitle">已有订阅保留各自的规则</div>
         <v-btn
           variant="tonal"
           color="primary"
           size="small"
           prepend-icon="mdi-cog-outline"
           @click="goRuleSettings"
-        >编辑规则</v-btn>
+        >编辑默认规则</v-btn>
       </div>
       <div class="avh-subs__hint mb-2">分辨率策略：{{ resText }}</div>
       <div class="avh-subs__rulegrid">
@@ -316,7 +369,7 @@ function goRuleSettings(): void {
           </span>
         </div>
       </div>
-    </div>
+    </details>
 
     <div v-if="hasSubs">
       <div v-for="(sub, index) in subs" :key="rowKey(sub, index)" class="avh-sub">
@@ -345,10 +398,16 @@ function goRuleSettings(): void {
             >{{ sub.name }}</div>
             <div class="avh-subs__hint avh-sub__rule">{{ ruleSummary(subRule(sub)) }}</div>
             <div class="avh-subs__hint avh-sub__stat">
-              命中 {{ hitsText(sub) }} 次 · 上次检查 {{ lastText(sub) }}
+              <template v-if="sub.result?.status">
+                <b :class="{ 'text-warning': sub.result.status !== 'completed' }">{{ sub.result.detail }}</b>
+                · 检查 {{ sub.result.checks }} 次 · 命中 {{ hitsText(sub) }} 次
+              </template>
+              <template v-else-if="sub.hits">旧版累计 {{ sub.hits }} 次（含未命中）</template>
+              {{ sub.last ? ' 上次检查 ' + lastText(sub) : ' 尚未检查' }}
             </div>
           </div>
           <div class="avh-sub__right">
+            <v-btn size="small" variant="tonal" color="primary" @click.stop="editRule(sub)">仅修改此订阅</v-btn>
             <v-btn
               variant="outlined"
               size="small"
@@ -369,6 +428,33 @@ function goRuleSettings(): void {
     </div>
 
     <EmptyState v-else text="还没有订阅" />
+    <v-dialog :model-value="!!editing" max-width="760" scrollable :persistent="savingOne"
+      @update:model-value="(value: boolean) => { if (!value && !savingOne) editing = null }">
+      <v-card v-if="editing">
+        <v-card-title>仅修改此订阅 · {{ editing.name }}</v-card-title>
+        <v-card-text>
+          <RulePanel :rule="localRule" :policy-min-interval="240" :site-scope-count="localRule.sites.length"
+            :site-options="store.sites.value" :sites-loaded="true" :downloader-options="store.downloaders.value"
+            @patch="patch => Object.assign(localRule, patch)" />
+        </v-card-text>
+        <div class="avh-impact" aria-live="polite">
+          <div v-if="previewError">预览失败 · {{ previewError }}</div>
+          <div v-else-if="!preview">正在用已有候选试算…</div>
+          <div v-else-if="!preview.total">暂无历史候选可供比较。保存后从下次检查起生效。</div>
+          <template v-else>
+            <strong>已有 {{ preview.total }} 条候选 · 合格 {{ preview.before.passed }} → {{ preview.after.passed }}</strong>
+            <div v-for="phase in (['before', 'after'] as const)" :key="phase">
+              {{ phase === 'before' ? '修改前' : '修改后' }} · {{ preview[phase].pick || '无推荐' }}
+              <span v-for="(count, why) in preview[phase].reasons" :key="why"> · {{ why }} × {{ count }}</span>
+            </div>
+            <small>仅重算已有候选，不会搜索或提交下载。</small>
+          </template>
+        </div>
+        <v-card-actions><v-spacer /><v-btn :disabled="savingOne" @click="editing = null">取消</v-btn>
+          <v-btn color="primary" variant="flat" :loading="savingOne" @click="submitRule('update')">保存此订阅</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
@@ -402,6 +488,7 @@ function goRuleSettings(): void {
 }
 
 /* 规则卡头部：标题在左、「编辑规则」按钮在右（窄屏自动折行） */
+.avh-subs__rulecard summary { cursor:pointer; padding:4px 0; font-weight:600; font-size:13px; }
 .avh-subs__rulehd {
   display: flex;
   align-items: center;
@@ -491,5 +578,13 @@ function goRuleSettings(): void {
   display: flex;
   gap: 6px;
   white-space: nowrap;
+}
+.avh-impact { background:rgba(var(--v-theme-primary),.06); font-size:13px; padding:12px 22px; max-height:24vh; overflow:auto; }
+.avh-impact strong { color:rgb(var(--v-theme-primary)); }
+.avh-sub__right { flex-wrap:wrap; }
+@media (max-width:760px) {
+  .avh-sub__hd { flex-wrap:wrap; }
+  .avh-sub__main { flex:1 1 75%; }
+  .avh-sub__right { width:100%; }
 }
 </style>

@@ -10,6 +10,7 @@
 
 /** 一次性导航载荷：目标编号 + 可选的演员/封面上下文（用于搜索与详情卡片回显）。 */
 export interface MovieSiteSearch {
+  prefillOnly?: boolean
   number: string
   actor?: string
   thumb?: string

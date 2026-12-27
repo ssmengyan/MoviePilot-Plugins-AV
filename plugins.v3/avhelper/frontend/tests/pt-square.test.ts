@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  clearSquareFilters,
   filterKey,
   mergeSquareItems,
+  newSquareFilter,
+  posterSites,
   rememberSquare,
   ptDownloadState,
   resetPtSubmitted,
@@ -58,6 +61,28 @@ function card(number: string, tokens: string[]): PtSquareCard {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('站点搜索海报墙', () => {
+  it('遵守搜索范围和优先顺序，不自动启用范围外的站点', () => {
+    const sites = ['A', 'B', 'C']
+    expect(posterSites(sites, ['A', 'B'], ['C', 'B', 'B'])).toEqual(['B', 'A'])
+    expect(posterSites(sites, [], ['C'])).toEqual(['C', 'A', 'B'])
+    expect(posterSites(sites, ['失效站点'], ['A'])).toEqual([])
+  })
+
+  it('清除筛选保留演员与站点，广场与站点搜索的选项独立', () => {
+    const browse = newSquareFilter()
+    const search = newSquareFilter()
+    search.keyword = '山野'
+    search.site = '站点 A'
+    search.kind = 'uncensored'
+    search.ai = search.cnsub = search.res4k = search.free = true
+    search.libFilter = 'fresh'
+    clearSquareFilters(search)
+    expect(filterKey(search)).toBe('站点 A|all|0|0|0|0|all|%E5%B1%B1%E9%87%8E')
+    expect(filterKey(browse)).toBe('|all|0|0|0|0|all|')
+  })
 })
 
 describe('filterKey：筛选键的顺序与稳定性', () => {

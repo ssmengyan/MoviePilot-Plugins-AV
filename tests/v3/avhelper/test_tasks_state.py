@@ -116,7 +116,7 @@ class _Notifier:
         self.notices.append(("演员订阅命中", number))
         return {"title": "演员订阅命中", "body": number}
 
-    def candidate_ready(self, number, count, push=True):
+    def candidate_ready(self, number, count, push=True, task_id=""):
         self.notices.append(("候选待确认", number))
         return {"title": "候选待确认", "body": number}
 
@@ -606,6 +606,30 @@ class TestDuplicateReason:
         engine, store, _, _ = make_engine(tasks_mod, store_mod, tmp_path)
         store.download_upsert("IPZZ-912-UC", state="downloaded", hash="h" * 40, source="plugin")
         assert engine.duplicate_reason("IPZZ-912", "sub")
+
+    def test_no_new_movies_counts_checks_only(self, tasks_mod, store_mod, tmp_path):
+        engine, store, _, _ = make_engine(tasks_mod, store_mod, tmp_path, movies=[{"number": "IPZZ-961"}])
+        store.sub_add("actor", "演员", {})
+        store.known_add("IPZZ-961")
+        result = engine.check()
+        assert result["summary"] == {"total": 1, "completed": 1, "failed": 0, "skipped": 0, "hits": 0}
+        row = store.sub_list()[0]
+        assert row["result"]["checks"] == 1 and row["result"]["matches"] == 0
+        assert row["hits"] == 0
+
+    def test_stale_index_cannot_report_missing(self, tasks_mod, store_mod, tmp_path):
+        from types import SimpleNamespace
+        from avhelper_under_test import projection
+        engine, store, _, _ = make_engine(tasks_mod, store_mod, tmp_path)
+        store.download_upsert("IPZZ-961", state="downloaded", source="plugin")
+        media = SimpleNamespace(index=lambda: {}, index_stale=True, index_updated_at="2026-12-10")
+        plugin = SimpleNamespace(store=store, emby=lambda: media, engine=engine,
+                                 image_url=str, emby_image_url=str, film_views=lambda _: {})
+        result = projection.downloads_payload(plugin)
+        assert result["items"][0]["libraryUnknown"] and result["libraryCheckedAt"] == "2026-12-10"
+        assert result["counts"]["missing"] == 0
+        media.index_stale = False
+        assert projection.downloads_payload(plugin)["counts"]["missing"] == 1
 
     def test_check_skips_number_sub_order(self, tasks_mod, store_mod, tmp_path):
         """端到端：订阅巡检里番号订阅已在库 → 不下单（任务表为空）。"""

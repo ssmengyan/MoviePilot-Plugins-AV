@@ -11,11 +11,19 @@
 import { parse } from '@vue/compiler-sfc'
 import { describe, expect, it } from 'vitest'
 import {
+  filterRecords,
   IMPORT_GRACE_H,
   parseTimeMs,
   withinGrace,
 } from '../src/composables/downloadHistory'
 import historySrc from '../src/components/views/HistoryView.vue?raw'
+
+it('库索引失效的记录仍可查找，但不会混入缺失筛选', () => {
+  const stale = { number: 'A-112', libraryUnknown: true }
+  const missing = { number: 'B-113' }
+  expect(filterRecords([stale, missing], 'A112', false)).toEqual([stale])
+  expect(filterRecords([stale, missing], '', true)).toEqual([missing])
+})
 
 /** 造一个**不带时区**的本地时间串（与后端 `datetime.now().isoformat()` 同形）。 */
 function localIso(ms: number, millis = false): string {

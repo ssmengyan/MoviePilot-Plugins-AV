@@ -28,7 +28,7 @@ const optionalFields = [
 const mappingFields = [...resultFields, ...optionalFields]
 const defaultPaths = Object.fromEntries(mappingFields.map(field => [field.key, field.defaultPath]))
 const custom = ref({ type: '', name: '', searchUrl: '' })
-const fieldPaths = ref<Record<string, string>>({ ...defaultPaths })
+const fieldPaths = ref<Record<string, string>>({})
 const optionalFieldGroup = ref<HTMLDetailsElement>()
 const customError = ref('')
 const searchUrlError = ref('')
@@ -70,7 +70,7 @@ function removeSource(type: string): void {
 function editCustom(source?: ExternalSubtitleSource): void {
   custom.value = { type: source?.type ?? '', name: source?.name ?? '',
     searchUrl: source?.searchUrl ?? '' }
-  fieldPaths.value = { ...defaultPaths }
+  fieldPaths.value = source ? { ...defaultPaths } : {}
   customError.value = ''
   searchUrlError.value = ''
   try {
@@ -100,8 +100,7 @@ async function saveCustom(): Promise<void> {
   for (const field of mappingFields) {
     const path = fieldPaths.value[field.key]?.trim() ?? ''
     if (!path && (field.key === 'title' || field.key === 'language' || field.key === 'download')) {
-      customError.value = `请填写「${field.label}」对应的字段路径。`
-      return
+      continue
     }
     if (path && !/^[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u.test(path)) {
       if (optionalFieldGroup.value && optionalFields.some(item => item.key === field.key)) {
@@ -267,7 +266,7 @@ onMounted(load)
               <div class="custom-source-form__intro">
                 <h3 id="subtitle-source-fields-title" class="text-subtitle-2">字段映射</h3>
                 <p id="subtitle-source-fields-hint" class="custom-source-form__hint text-caption text-medium-emphasis">
-                  填写接口返回的字段名，嵌套字段用点号连接。结果列表留空时读取顶层数组。
+                  嵌套字段用点号连接。结果列表留空时读取顶层数组，其余留空时使用灰色提示中的字段名。
                 </p>
               </div>
               <div class="custom-source-form__mapping">
@@ -281,13 +280,13 @@ onMounted(load)
                 <summary class="text-subtitle-2 custom-source-form__summary">可选字段</summary>
                 <div class="custom-source-form__optional-content">
                   <p id="subtitle-source-optional-hint" class="custom-source-form__hint text-caption text-medium-emphasis">
-                    接口没有对应字段时，可以留空。
+                    灰色文字是字段名示例，留空则不读取该字段。
                   </p>
                   <div class="custom-source-form__mapping">
                     <v-text-field v-for="field in optionalFields" :key="field.key"
                       v-model="fieldPaths[field.key]" :label="field.label" variant="outlined"
-                      density="comfortable" hide-details autocomplete="off"
-                      aria-describedby="subtitle-source-optional-hint" />
+                      :placeholder="field.defaultPath" density="comfortable" hide-details persistent-placeholder
+                      autocomplete="off" aria-describedby="subtitle-source-optional-hint" />
                   </div>
                 </div>
               </details>

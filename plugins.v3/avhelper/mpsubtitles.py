@@ -2,9 +2,12 @@
 
 import asyncio
 import re
+from contextlib import nullcontext
 from secrets import token_urlsafe
+from threading import Lock
 from types import SimpleNamespace
 from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urljoin, urlsplit, urlunsplit
+from weakref import WeakValueDictionary
 
 import requests
 from app.sdk.config import settings as host_settings
@@ -14,6 +17,7 @@ from lxml import etree, html
 from urllib3.exceptions import HTTPError
 
 from .projection import BoundedTTLCache
+from .ptsquare import is_blocked_note
 from .sitesearch import ADAPTER_MTEAM, UA, detect_adapter, mteam_api_host
 from .subtitlecommon import (MAX_DOWNLOAD, SubtitleError, browser_file, language_allowed,
                              language_code, subtitle_filename, upload_time)
@@ -25,22 +29,41 @@ MAX_RESULTS_PER_SITE = 30
 # M-Team's /api/subtitle/langs returns these IDs instead of language codes.
 MTEAM_LANGUAGE_CODES = {"6": "en", "15": "ja", "16": "ko", "18": "und", "25": "zh-CN", "28": "zh-TW"}
 
-def sources() -> dict:
-    try:
-        from app.chain.search import SearchChain
+_site_locks = WeakValueDictionary()
+_site_locks_guard = Lock()
 
-        native_available = callable(getattr(SearchChain, "async_search_subtitles_by_title", None))
+
+class _SiteBlocked(SubtitleError):
+    """A site refused a search and must enter cooldown."""
+
+
+def _native_method(chain):
+    method = getattr(chain, "search_subtitles", None)
+    return method if callable(method) else None
+
+
+def _generic_page(site):
+    return bool(site.get("cookie") and _site_url(site))
+
+
+def source_description(site, chain):
+    if detect_adapter(site) == ADAPTER_MTEAM:
+        return "馒头字幕接口" if site.get("apikey") else ""
+    if site.get("subtitles") and _native_method(chain):
+        return "MoviePilot 原生字幕搜索"
+    return "通用 PT 字幕页（未验证）" if _generic_page(site) else ""
+
+
+def sources(chain=None) -> dict:
+    try:
         indexers = SitesHelper().get_indexers() or []
-    except ImportError:
-        return {}
     except Exception as exc:
         logger.warning(f"AVHelper 无法读取 MoviePilot 字幕站点（{type(exc).__name__}）")
         return {}
     return {
         f"mp:{site['id']}": site for site in indexers
-        if (site.get("name") and type(site.get("id")) is int and site["id"] > 0
-            and (site.get("apikey") if detect_adapter(site) == ADAPTER_MTEAM
-                 else (native_available and site.get("subtitles")) or site.get("cookie")))
+        if site.get("name") and type(site.get("id")) is int and site["id"] > 0
+        and source_description(site, chain)
     }
 
 
@@ -88,7 +111,11 @@ def _search_nexus(number: str, site: dict, languages: list[str]) -> list:
             status = response.status_code
             if 300 <= status < 400:
                 raise SubtitleError(f"字幕页返回跳转（HTTP {status}），请检查 MoviePilot 中的站点地址和登录状态。")
-            if status in (401, 403):
+            if status == 429:
+                raise _SiteBlocked("字幕页请求失败（HTTP 429）。")
+            if status == 403:
+                raise _SiteBlocked("字幕页拒绝访问（HTTP 403），请检查 MoviePilot 中的站点登录状态。")
+            if status == 401:
                 raise SubtitleError(f"字幕页拒绝访问（HTTP {status}），请检查 MoviePilot 中的站点登录状态。")
             if status != 200:
                 raise SubtitleError(f"字幕页请求失败（HTTP {status}）。")
@@ -105,9 +132,23 @@ def _search_nexus(number: str, site: dict, languages: list[str]) -> list:
         tree = html.fromstring(bytes(body), parser=html.HTMLParser(encoding="utf-8"))
     except etree.ParserError as exc:
         raise SubtitleError("无法读取站点字幕页。") from exc
+    if tree.xpath('//form[.//input[@type="password"] or contains(@action,"takelogin.php")]'):
+        raise SubtitleError("站点返回登录页，请更新 MoviePilot 中的站点登录信息。")
+    links = tree.xpath('//tr//a[contains(@href,"downloadsubs.php")]')
+    empty = re.search(
+        r"(?:没有(?:找到)?|找不到|暂无|暫無|尚無|沒有(?:找到)?)\s*字幕"
+        r"|no\s+(?:matching\s+)?subtitles?(?:\s+found)?\b|nothing here pal",
+        " ".join(tree.text_content().split()), re.IGNORECASE,
+    )
+    # NexusPHP uses the current page via action="?" and supplies lang_id.
+    search_form = tree.xpath(
+        '//form[.//input[@name="search"] and (contains(@action,"subtitles.php") or .//select[@name="lang_id"])]'
+    )
+    if not links and not (search_form and empty):
+        raise SubtitleError("站点返回的页面无法识别为通用 PT 字幕页。")
     rows = []
     seen = set()
-    for link in tree.xpath('//a[contains(@href,"downloadsubs.php")]'):
+    for link in links:
         try:
             url = urljoin(page, link.get("href"))
             parts = urlsplit(url)
@@ -165,10 +206,14 @@ def _mteam_request(site: dict, endpoint: str, **body):
             proxies=getattr(host_settings, "PROXY", None) if site.get("proxy") else None,
             timeout=(5, 15), allow_redirects=False, **body,
         )
+        if response.status_code in (403, 429):
+            raise _SiteBlocked(f"馒头字幕接口拒绝请求（HTTP {response.status_code}）。")
         if response.status_code == 200:
             payload = response.json()
             if isinstance(payload, dict) and str(payload.get("code")) == "0":
                 return payload.get("data")
+    except _SiteBlocked:
+        raise
     except (requests.RequestException, ValueError):
         pass
     raise SubtitleError("馒头字幕接口请求失败。")
@@ -202,59 +247,98 @@ def _search_mteam(number: str, site: dict) -> list:
     return rows
 
 
-async def _search_native(number: str, sites: list[int]) -> list:
-    from app.chain.search import SearchChain
-
-    if not callable(getattr(SearchChain, "async_search_subtitles_by_title", None)):
-        return []
+def _observe_native_search():
+    # Recent MoviePilot releases report the underlying HTTP failure separately
+    # from the list returned by PluginChain.search_subtitles.
     try:
-        return await SearchChain().async_search_subtitles_by_title(number, sites=sites, cache_local=False) or []
-    except Exception as exc:
-        raise SubtitleError("MoviePilot 字幕搜索失败。") from exc
+        from app.application.site.observation import capture_site_search_observation
+    except ImportError:
+        return nullcontext()
+    return capture_site_search_observation()
 
 
-async def _search_pt(number: str, site: dict, languages: list[str]) -> list:
-    native_error = None
-    rows = []
-    if site.get("subtitles"):
+def _check_available(limiter, name):
+    available, reason = limiter.site_available(name)
+    if not available:
+        raise SubtitleError(reason or f"{name}暂不可用")
+
+
+def _start_search(limiter, name):
+    _check_available(limiter, name)
+    limiter.throttle()
+    _check_available(limiter, name)
+
+
+def _search_native(number, site, method, limiter):
+    name = site["name"]
+    _start_search(limiter, name)
+    with _observe_native_search() as observation:
         try:
-            rows = await _search_native(number, [site["id"]])
-        except SubtitleError as exc:
-            native_error = exc
-    _, match = parse_query(number)
-    if site.get("cookie") and not any(
-        (row.title or row.file_name)
-        and (match is None or match.search(row.title or "") or match.search(row.file_name or ""))
-        and _origin(row.enclosure) and language_allowed(_language(row.language, site), languages)
-        for row in rows
-    ):
-        fallback = await asyncio.to_thread(_search_nexus, number, site, languages)
-        if fallback:
-            return fallback
-    if native_error:
-        raise native_error
-    return rows
+            rows = method(site=site, keyword=number, page=0) or []
+        except Exception as exc:
+            response = getattr(exc, "response", None)
+            status = getattr(response, "status_code", None) or getattr(exc, "status_code", None)
+            if status in (403, 429) or is_blocked_note(str(exc)):
+                raise _SiteBlocked("MoviePilot 原生字幕搜索被站点限制。") from exc
+            raise SubtitleError("MoviePilot 原生字幕搜索失败。") from exc
+        finally:
+            if observation is None or observation.attempted:
+                limiter.note_site_search(name)
+    if observation is None:
+        # Older hosts can hide HTTP failures in an empty list. Avoid a second
+        # request when the outcome of the first one is unknown.
+        return rows, False
+    if observation.outcome in {"rate_limited", "forbidden"} or is_blocked_note(observation.error):
+        raise _SiteBlocked("MoviePilot 原生字幕搜索被站点限制。")
+    if observation.outcome == "login_invalid":
+        raise SubtitleError("站点登录失效，请更新 MoviePilot 中的站点登录信息。")
+    if observation.outcome not in {"success", "skipped"}:
+        raise SubtitleError("MoviePilot 原生字幕搜索未完成，请稍后重试。")
+    return rows, observation.outcome == "success"
 
 
-async def search(number: str, sites: dict, languages: list[str]) -> dict:
+def _search_site(number, match, site, languages, chain, limiter):
+    name = site["name"]
+    # Serialize searches for the same site so an in-flight response can
+    # update cooldown before a second subtitle search is admitted.
+    with _site_locks_guard:
+        lock = _site_locks.get(name)
+        if lock is None:
+            lock = _site_locks[name] = Lock()
+    with lock:
+        try:
+            if detect_adapter(site) == ADAPTER_MTEAM:
+                _start_search(limiter, name)
+                limiter.note_site_search(name)
+                return _search_mteam(number, site)
+            method = _native_method(chain) if site.get("subtitles") else None
+            rows, may_fallback = _search_native(number, site, method, limiter) if method else ([], True)
+            if may_fallback and _generic_page(site) and not any(
+                (row.title or row.file_name)
+                and (match is None or match.search(row.title or "") or match.search(row.file_name or ""))
+                and _origin(row.enclosure) and language_allowed(_language(row.language, site), languages)
+                for row in rows
+            ):
+                _start_search(limiter, name)
+                limiter.note_site_search(name)
+                return _search_nexus(number, site, languages) or rows
+            return rows
+        except _SiteBlocked:
+            limiter.site_cooldown(name)
+            raise
+
+
+async def search(number: str, sites: dict, languages: list[str], *, limiter, chain=None) -> dict:
     number, match = parse_query(number)
-    jobs = {}
-    native_ids = []
-    for site_id, site in sites.items():
-        if detect_adapter(site) == ADAPTER_MTEAM:
-            jobs[site_id] = (site["name"], asyncio.to_thread(_search_mteam, number, site))
-        elif site.get("cookie"):
-            jobs[site_id] = (site["name"], _search_pt(number, site, languages))
-        else:
-            native_ids.append(site["id"])
-    if native_ids:
-        jobs["moviepilot"] = ("MoviePilot 字幕站点", _search_native(number, native_ids))
-    responses = await asyncio.gather(*(job for _, job in jobs.values()), return_exceptions=True)
+    responses = await asyncio.gather(*(
+        asyncio.to_thread(_search_site, number, match, site, languages, chain, limiter)
+        for site in sites.values()
+    ), return_exceptions=True)
     errors = []
     rows = []
-    for (site_id, (name, _)), response in zip(jobs.items(), responses):
+    for (site_id, site), response in zip(sites.items(), responses, strict=True):
         if isinstance(response, SubtitleError):
-            errors.append({"site": site_id, "name": name, "error": str(response)})
+            errors.append({"site": site_id, "name": site["name"], "error": str(response)})
         elif isinstance(response, BaseException):
             raise response
         else:

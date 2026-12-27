@@ -17,6 +17,8 @@
  * 前端不再自己换算：同一个字节数在两处显示成不同写法比缺省更糟。
  */
 export interface DownloadRecord {
+  libraryUnknown?: boolean
+  libraryCheckedAt?: string
   /** 归一化 key（`IPZZ-961` / `ipzz00961` / `IPZZ961` 归一后的形态），删除时回传它。 */
   key?: string
   /** 展示用番号（javdb 口径 `IPZZ-961`）。 */
@@ -234,7 +236,7 @@ export function filterRecords(
   const key = normKey(text)
   return (items || []).filter(item => {
     if (!item) return false
-    if (onlyMissing && inLibrary(item)) return false
+    if (onlyMissing && (item.libraryUnknown || inLibrary(item))) return false
     if (!text) return true
     const number = normKey(item.number || item.key)
     const title = String(item.title || '').toLowerCase()

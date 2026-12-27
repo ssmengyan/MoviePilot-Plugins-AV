@@ -106,7 +106,9 @@ const tables = ref<Array<InstanceType<typeof CandTable> | null>>([])
  */
 const pending = computed<SearchTask[]>(() => {
   const all = Array.isArray(props.store.tasks.value) ? props.store.tasks.value : []
+  const id = props.store.destination.value.id
   return all.filter(item => item.state === PENDING_TASK_STATE)
+    .sort((a, b) => Number(b.id === id) - Number(a.id === id))
 })
 
 /** 行 key：老实现按数组顺序画、没有 key 概念；这里优先用任务 id，保证刷新时行不被重建。 */
@@ -195,6 +197,16 @@ const refreshing = ref(false)
  * 并发口径（2026-10-14）：每行各发各的请求、各转各的圈，互不阻塞也不互相清；
  * 结果提示走插件自带底部提示条，一次结果一条，两条同时回来也都在。
  */
+async function verifyTask(id: string): Promise<void> {
+  if (!(await props.store.refreshTasks(false))) {
+    pushBottomToast('warning', '下载队列读取失败，请稍后核对')
+    return
+  }
+  const row = props.store.queue.value.find(q => q.taskId === id)
+  if (row?.id) props.store.destination.value = { page: 'downloads', id: row.id }
+  else pushBottomToast('warning', '尚无对应队列记录，请检查下载器。未重新提交。')
+}
+
 async function onDownload(payload: CandDownloadPayload): Promise<void> {
   // 软确认（影片记忆 §5.3）：不在库、但曾下载 / 有影片记忆的番号先弹确认框；取消就解掉这一行的转圈
   const target = pending.value.find(item => String(item.id ?? '') === payload.taskId)
@@ -219,17 +231,20 @@ async function onDownload(payload: CandDownloadPayload): Promise<void> {
   if (res.kind === 'busy') return
   if (!res.ok) {
     clearRow(payload.taskId, payload.cid)
-    pushBottomToast('warning', `${sitePrefix(payload.site)}下载失败：${res.message || '请稍后重试'}`)
+    pushBottomToast('warning', res.kind === 'unknown' ? '结果待核实，请先检查下载器' : `${sitePrefix(payload.site)}下载失败：${res.message || '请稍后重试'}`)
     return
   }
   // 成功不清转圈：store 已就地标成 `pushed`（卡片与按钮一起消失），再静默对齐一次服务端。
-  pushBottomToast('success', `已提交下载：${sitePrefix(payload.site)}进度见「下载」页`)
+  delete props.store.unverified.value[payload.taskId]
+  pushBottomToast(res.data?.receipt === 'syncing' ? 'warning' : 'success',
+    res.data?.receipt === 'syncing' ? res.message : `已提交下载：${sitePrefix(payload.site)}进度见「下载」页`)
   void props.store.refreshTasks(false)
 }
 
 /** 某一行等太久还没结论（`CandTable` 的安全阀）：只提示，不碰别的行、不取消请求。 */
 function onDownloadTimeout(payload: CandTimeoutPayload): void {
-  pushBottomToast('warning', `${sitePrefix(payload.site)}下载提交超时：请刷新任务后重试`)
+  props.store.unverified.value[payload.taskId] = true
+  pushBottomToast('warning', `${sitePrefix(payload.site)}提交超时，请先核对下载状态`)
 }
 
 /** 行内「取消任务」：老 `cancelTask(tid, btn)`（后端置 `canceled`，任务与角标都不再算它）。 */
@@ -242,6 +257,7 @@ async function onCancel(payload: { taskId: string }): Promise<void> {
     t.warning('取消任务失败')
     t.info(res.message || '请稍后重试')
   } else {
+    delete props.store.unverified.value[payload.taskId]
     t.warning('已取消任务')
     t.info(`${num ? num + ' · ' : ''}已从待确认里移除`)
     // store 已用后端回传的任务表刷新（那条卡片消失），这里只解掉按钮的进行中态。
@@ -377,8 +393,11 @@ onBeforeUnmount(() => {
       <CandTable
         v-for="(task, index) in pending"
         :key="rowKey(task, index)"
+        :class="{ 'avh-located': task.id && task.id === store.destination.value.id }"
         ref="tables"
         :task="task"
+      :uncertain="!!store.unverified.value[String(task.id)] || store.tasks.value.some(t => t.id === task.id && t.receipt === 'unknown')"
+      @verify="verifyTask(String(task.id))"
         :plugin-id="pluginId"
         :subscribe-state="subscribeStateOf(task)"
         cancelable

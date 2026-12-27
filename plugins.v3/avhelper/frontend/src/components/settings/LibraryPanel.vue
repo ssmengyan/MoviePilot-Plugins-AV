@@ -25,6 +25,7 @@ import {
 import { errorText, hostToast, unwrap, type HostToast, type PluginApi } from '../../composables/usePluginApi'
 
 const props = defineProps<{
+  connectionChanged?: boolean
   config: HostConfigDraft
   /** 跨栏校验提示（两栏只填一半）。 */
   validation: string
@@ -124,6 +125,7 @@ function locationText(row: LibraryRow): string {
  * 后端会比对已保存的地址：不一致时回 400，界面把原因原样显示出来。
  */
 async function probe(): Promise<void> {
+  if (props.connectionChanged) return
   if (probing.value) return
   const client = props.api
   if (!client || typeof client.post !== 'function') {
@@ -247,6 +249,7 @@ async function probe(): Promise<void> {
           color="primary"
           prepend-icon="mdi-magnify-scan"
           :loading="probing"
+          :disabled="connectionChanged"
           @click="probe"
         >读取媒体库</v-btn>
       </div>
@@ -255,6 +258,7 @@ async function probe(): Promise<void> {
         读取用的是 <strong>已保存</strong> 的地址与密钥；改了地址或密钥请先点「保存修改」。
       </div>
 
+      <div v-if="connectionChanged" role="status" class="text-warning">连接信息已修改，请先保存，再读取媒体库。</div>
       <div v-if="probeError" class="text-caption text-warning mt-2">{{ probeError }}</div>
 
       <div v-if="libraries.length" class="avh-libs mt-3">
