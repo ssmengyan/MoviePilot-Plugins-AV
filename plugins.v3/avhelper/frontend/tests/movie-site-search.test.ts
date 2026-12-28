@@ -42,6 +42,9 @@ describe('siteSearchResultKey', () => {
 
   it('规则关键字段变化则不复用（res / btMode / 开关 / 种子数）', () => {
     const base = siteSearchResultKey('SSIS-001', ['pt'], rule)
+    const strict = siteSearchResultKey('SSIS-001', ['pt'], { ...rule, versionFilter: 'uncensored' })
+    expect(strict).not.toBe(base)
+    expect(siteSearchResultKey('SSIS-001', ['pt'], { ...rule, versionFilter: 'ai' })).not.toBe(strict)
     expect(siteSearchResultKey('SSIS-001', ['pt'], { ...rule, res: '720p' })).not.toBe(base)
     expect(siteSearchResultKey('SSIS-001', ['pt'], { ...rule, btMode: 'fallback' })).not.toBe(base)
     expect(siteSearchResultKey('SSIS-001', ['pt'], { ...rule, preferPtOverBt: false })).not.toBe(base)

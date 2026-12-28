@@ -1,11 +1,11 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import RulePanel from './RulePanel-CbwxvM2o.js';
+import RulePanel from './RulePanel-PutQ99xv.js';
 import { h as hostToast, u as unwrap, e as errorText } from './usePluginApi-BrvGqySZ.js';
 import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { r as requestSettingsSection } from './settingsJump-CctRPjh8.js';
-import { p as toRuleState } from './settingsModel-BUB-XNSq.js';
-import { s as shortTime } from './storeTypes-DxHLbw8X.js';
+import { q as toRuleState, r as versionOptions, u as versionChoice } from './settingsModel-Co03dH0l.js';
+import { s as shortTime } from './storeTypes-BHZWATPw.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');
@@ -56,7 +56,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const hasSubs = computed(() => subs.value.length > 0);
     function ruleSummary(raw) {
       const r = toRuleState(raw);
-      return (r.res === "only4k" ? "仅 4K" : r.res === "2160p" ? "4K 优先" : "1080P 优先") + (r.preferAiUncensored ? " · AI 破解优先" : "") + (r.preferPtOverBt ? " · PT 优先" : "") + (r.mustCnsub ? " · 必须中字" : "") + (r.preferUncensored ? " · 破解优先" : "") + (r.allow4k ? " · 4K 择优" : "") + ` · 做种≥${r.minSeeders || 0}` + (r.btMode === "always" ? " · 同查外部 BT" : r.btFallback ? " · BT 兜底" : " · 仅 PT") + ` · ${r.trigger === "auto" ? "命中自动下载" : "命中仅通知"}` + ((r.sites || []).length ? ` · 限 ${(r.sites || []).length} 站` : "");
+      return (r.res === "only4k" ? "仅 4K" : r.res === "2160p" ? "4K 优先" : "1080P 优先") + (r.versionFilter !== "any" ? " · " + versionOptions[r.versionFilter] : "") + (r.preferAiUncensored && r.versionFilter !== "ai" ? " · AI 破解优先" : "") + (r.preferPtOverBt ? " · PT 优先" : "") + (r.mustCnsub ? " · 必须中字" : "") + (r.preferUncensored ? " · 破解优先" : "") + (r.allow4k ? " · 4K 择优" : "") + ` · 做种≥${r.minSeeders || 0}` + (r.btMode === "always" ? " · 同查外部 BT" : r.btFallback ? " · BT 兜底" : " · 仅 PT") + ` · ${r.trigger === "auto" ? "命中自动下载" : "命中仅通知"}` + ((r.sites || []).length ? ` · 限 ${(r.sites || []).length} 站` : "");
     }
     function subRule(sub) {
       return toRuleState(sub.rule);
@@ -99,8 +99,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const r = toRuleState(props.store.rule.value);
       return [
         { label: "必须中文字幕", text: r.mustCnsub ? "开" : "关", on: !!r.mustCnsub },
-        { label: "破解 / 无码版优先", text: r.preferUncensored ? "开" : "关", on: !!r.preferUncensored },
-        { label: "AI 破解（LTX）优先", text: r.preferAiUncensored ? "开" : "关", on: !!r.preferAiUncensored },
+        { label: "版本策略", text: versionOptions[versionChoice(r)], on: versionChoice(r) !== "any" },
+        ...r.versionFilter === "ai" ? [] : [{ label: "AI 破解（LTX）优先", text: r.preferAiUncensored ? "开" : "关", on: !!r.preferAiUncensored }],
         { label: "允许 4K 择优", text: r.allow4k ? "开" : "关", on: !!r.allow4k },
         { label: "做种数下限", text: `${r.minSeeders || 0} 个`, on: false },
         { label: "PT 搜不到时允许 BT 磁力兜底", text: r.btFallback ? "开" : "关", on: !!r.btFallback },
@@ -454,6 +454,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const SubsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-758a528c"]]);
+const SubsView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-f7c6525d"]]);
 
 export { SubsView as default };

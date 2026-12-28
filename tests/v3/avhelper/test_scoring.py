@@ -1,31 +1,13 @@
 """打分与候选转换的单测：只覆盖纯函数，不碰网络与宿主。
 
-模块按文件路径独立加载——插件包 `__init__.py` 依赖宿主 `app.sdk`，在有宿主的环境外不可导入，
-而 scoring/store/longshot/ratelimit 这几个模块只用标准库，适合独立验证。
+测试夹具按插件包加载评分及版本识别模块。
 """
 
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
+from conftest import _load
 
 
-PLUGIN_DIR = Path(__file__).resolve().parents[3] / "plugins.v3" / "avhelper"
-
-
-def load_module(name: str):
-    """按文件路径加载插件模块（与 conftest 用同一份缓存，避免重复加载）。"""
-    key = f"avhelper_{name}"
-    if key in sys.modules:
-        return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, PLUGIN_DIR / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[key] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-scoring = load_module("scoring")
+scoring = _load("scoring")
 
 # 真实站点种名（取自 MoviePilot 实际搜索结果），用于验证标题解析
 REAL_1080P = "The Wandering Earth 2 2023 GBR BluRay 1080p x265 10bit DTS 5.1 2Audios-CMCT"

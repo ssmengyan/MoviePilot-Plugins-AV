@@ -7,18 +7,12 @@
 import re
 from typing import Any, Dict, List, Optional
 
+from . import versioning
+
 # 标题特征正则（执行方案 §6.5 指定的特征，并按方案要求"先在真实种名上调好再上线"）
 # 注意：chs/gb 必须加词边界——裸 `gb` 会命中 `GBR`（英国区码），把普通种子误判成有中字。
 _CNSUB_RE = re.compile(r"中字|中文|简体|\bchs\b|\bgb\b", re.IGNORECASE)
-# AI 破解（`-LTX` / `-LXT` 模型破解）与「无码/破解/流出」分开判定：前者是算法去码后的新片源，
-# 打分与升级提示都要能单独识别。三个字母的短词必须加前后边界，否则会命中普通英文单词。
-_AI_UNCENSORED_RE = re.compile(
-    r"(?<![A-Za-z0-9])(?:ltx|lxt)(?![A-Za-z0-9])"
-    r"|ai[-_ ]*破解|ltx[-_ ]*(?:模型)?破解|lxt[-_ ]*(?:模型)?破解",
-    re.IGNORECASE)
-_UNCENSORED_RE = re.compile(
-    r"无码|破解|uncensored|leak|流出|(?<![A-Za-z0-9])(?:ltx|lxt)(?![A-Za-z0-9])",
-    re.IGNORECASE)
+VERSION_FILTERS = {"uncensored": "仅破解/无码", "ai": "仅 AI 破解"}
 _RES_2160_RE = re.compile(r"2160p|4k|uhd", re.IGNORECASE)
 _RES_1080_RE = re.compile(r"1080p|fhd", re.IGNORECASE)
 _RES_720_RE = re.compile(r"720p", re.IGNORECASE)
@@ -46,12 +40,12 @@ def detect_cnsub(title: str) -> bool:
 
 def detect_uncensored(title: str) -> bool:
     """从种名判定是否无码/破解版。"""
-    return bool(_UNCENSORED_RE.search(title or ""))
+    return versioning.identify(title or "")["uncensored"]
 
 
 def detect_ai_uncensored(title: str) -> bool:
     """从种名判定是否 AI 破解（`-LTX` / `-LXT` 模型破解）。"""
-    return bool(_AI_UNCENSORED_RE.search(title or ""))
+    return versioning.identify(title or "")["crackType"] == "ai"
 
 
 def detect_codec(title: str) -> str:
@@ -116,15 +110,13 @@ def candidate_from_torrent(torrent: Any, pref_sites: Optional[List[str]] = None,
     codec = str(_get(torrent, "codec_hint", "")) or detect_codec(title) or "—"
     if version is not None:
         cnsub = version["subtitle"] == "yes"
-        ai_uncensored = version["crackType"] == "ai"
-        uncensored = version["uncensored"]
     else:
-        # 自动订阅和站点搜索保留现有判定；广场传入逐条核对后的版本证据。
         cnsub = bool(_get(torrent, "cnsub_hint", False)) or detect_cnsub(title) or detect_cnsub(description)
-        uncensored = (bool(_get(torrent, "uncensored_hint", False))
-                      or detect_uncensored(title) or detect_uncensored(description))
-        ai_uncensored = (bool(_get(torrent, "ai_uncensored_hint", False))
-                         or detect_ai_uncensored(title) or detect_ai_uncensored(description))
+        version = versioning.identify(f"{title} {description}",
+                                      ai_hint=_get(torrent, "ai_uncensored_hint", False),
+                                      uncensored_hint=_get(torrent, "uncensored_hint", False))
+    uncensored = version["uncensored"]
+    ai_uncensored = version["crackType"] == "ai"
     try:
         seeders = int(_get(torrent, "seeders", 0) or 0)
     except (TypeError, ValueError):
@@ -185,8 +177,9 @@ def candidate_from_magnet(magnet: Dict[str, Any], pref_sites: Optional[List[str]
     直接按字节格式化会得到荒唐的“8 KB”。
     """
     title = str(magnet.get("name") or "")
-    uncensored = detect_uncensored(title) or bool(magnet.get("uncensored"))
-    ai_uncensored = detect_ai_uncensored(title)
+    version = versioning.identify(title, uncensored_hint=magnet.get("uncensored"))
+    uncensored = version["uncensored"]
+    ai_uncensored = version["crackType"] == "ai"
     res = detect_resolution(title) or "1080p"
     if ai_uncensored:
         spec = f"{res} / {detect_codec(title) or 'H264'} / AI破解"
@@ -238,8 +231,9 @@ def candidate_from_external_bt(item: Dict[str, Any], source_name: str,
     """
     row = item if isinstance(item, dict) else {}
     title = str(row.get("title") or "")
-    uncensored = bool(row.get("uncensored")) or detect_uncensored(title)
-    ai_uncensored = detect_ai_uncensored(title)
+    version = versioning.identify(title, uncensored_hint=row.get("uncensored"))
+    uncensored = version["uncensored"]
+    ai_uncensored = version["crackType"] == "ai"
     res = detect_resolution(title) or "1080p"
     codec = detect_codec(title) or "H264"
     if ai_uncensored:
@@ -290,6 +284,17 @@ def candidate_from_external_bt(item: Dict[str, Any], source_name: str,
     }
 
 
+def matches_version(cand: Dict[str, Any], rule: Dict[str, Any]) -> bool:
+    """试算和重查也会读取历史候选，需重新核对标题中的否定或冲突标记。"""
+    mode = rule.get("versionFilter")
+    if mode not in VERSION_FILTERS:
+        return True
+    evidence = versioning.identify(f"{cand.get('title') or ''} {cand.get('sub') or ''}",
+                                   ai_hint=cand.get("aiUncensored") is True,
+                                   uncensored_hint=cand.get("uncensored") is True)
+    return evidence["crackType"] == "ai" if mode == "ai" else evidence["uncensored"]
+
+
 def score_candidate(cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any]:
     """按订阅规则给单个候选打 0-100 分并生成明细（数值取演示原型口径）。"""
     score = 0
@@ -331,6 +336,10 @@ def score_candidate(cand: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, Any
     else:
         score += 5
         why.append(f"{res or '未知'} +5")
+
+    if not matches_version(cand, rule):
+        passed = False
+        why.append(f"版本不符 ✗（{VERSION_FILTERS[rule['versionFilter']]}）")
 
     if cand.get("cnsub"):
         score += 32
@@ -503,7 +512,9 @@ def explain(task_cands: List[Dict[str, Any]], rule: Dict[str, Any]) -> str:
     rule_text = f"规则「{res_label}"
     if rule.get("mustCnsub"):
         rule_text += " / 必须中字"
-    if rule.get("preferAiUncensored"):
+    if rule.get("versionFilter") in VERSION_FILTERS:
+        rule_text += " / " + VERSION_FILTERS[rule["versionFilter"]]
+    if rule.get("preferAiUncensored") and rule.get("versionFilter") != "ai":
         rule_text += " / AI破解优先"
     if rule.get("preferUncensored"):
         rule_text += " / 破解优先"

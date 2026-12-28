@@ -56,6 +56,7 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import SubtitleBatchPanel from './SubtitleBatchPanel.vue'
+import { requestSettingsSection } from '../../composables/settingsJump'
 import EmptyState from '../common/EmptyState.vue'
 import ErrorState from '../common/ErrorState.vue'
 import NumCard from '../common/NumCard.vue'
@@ -70,7 +71,7 @@ import { errorText, hostToast, unwrap, type PluginApi } from '../../composables/
 import {
   filterLibraryItems,
   matchesSubtitles, subtitleFilters, subtitleLabel, subtitleState,
-  type SubtitleVersion, type SubtitleFilter,
+  type SubtitleVersion, type SubtitleFilter, subtitleBlocks,
   libraryErrorState,
   scheduleAfterRefresh,
 } from '../../composables/libraryFilter'
@@ -90,6 +91,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** 点卡片：把番号交出去，由壳打开「影片详情」抽屉（与发现榜单同一个事件名与形状）。 */
   (event: 'openMovie', payload: OpenMoviePayload): void
+  (event: 'switch'): void
 }>()
 
 const t = hostToast(props.toast as any)
@@ -190,6 +192,13 @@ const rows = computed(() => filterLibraryItems(items.value, query.value)
 
 /** 是否带过滤条件 —— 决定空态说"库里没有片子"还是"没匹配到"。 */
 const filtered = computed(() => subtitleFilter.value !== 'all' || !!String(query.value || '').trim())
+const unauthorized = computed(() => rows.value.reduce((total, movie) =>
+  total + (movie.lib?.versions?.filter(v => v.fetchBlock === 'unauthorized').length || 0), 0))
+
+function openLibrarySettings() {
+  requestSettingsSection('library')
+  emit('switch')
+}
 
 /**
  * 卡片墙**分段渲染**（2026-10-15 加）：源数组仍是上面那份**全量过滤结果**（`rows`），
@@ -416,6 +425,10 @@ if (restoreFromCache() && viewCache.isFresh()) {
       <span class="avh-library__hint">中字标签来自文件名或下载记录，可能是硬字幕</span>
     </div>
 
+    <v-alert v-if="unauthorized && !loading && !warning && !error" type="warning" variant="tonal" density="compact" class="mb-3">
+      有 {{ unauthorized }} 个版本的目录未获补字幕授权。
+      <v-btn size="small" variant="text" @click="openLibrarySettings">前往媒体库设置</v-btn>
+    </v-alert>
     <SubtitleBatchPanel
       :api="props.api" :movies="rows" :filtered="filtered"
       :enabled="!warning && !loading && !error && !fetching.size && ['all', 'missing'].includes(subtitleFilter)"
@@ -510,7 +523,9 @@ if (restoreFromCache() && viewCache.isFresh()) {
               :aria-label="movie.number + ' 版本 ' + (i + 1) + ' 搜索并保存字幕'"
               :disabled="batchActive" :loading="fetching.has(sourceKey(source))" @click="fetchSubtitle(movie, source)"
             >补字幕</v-btn>
-            <span v-else-if="subtitleState(source) === 'missing'" class="avh-library__hint">请核对路径或番号</span>
+            <span v-else-if="subtitleState(source) !== 'present'" class="avh-library__hint">
+              {{ subtitleBlocks[source.fetchBlock || ''] || '请核对路径或番号' }}
+            </span>
           </div>
         </div>
       </div>

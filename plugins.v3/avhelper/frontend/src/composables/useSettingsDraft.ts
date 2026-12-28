@@ -268,6 +268,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       subtitle_mp_sites: [...config.subtitle_mp_sites],
       subtitle_external_sources: config.subtitle_external_sources.map(source => ({ ...source })),
       subtitle_languages: [...config.subtitle_languages],
+      subtitle_roots: [...config.subtitle_roots],
     })
   }
 
@@ -512,6 +513,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): UseSettingsD
       subtitle_mp_sites: [...from.subtitle_mp_sites],
       subtitle_external_sources: from.subtitle_external_sources.map(source => ({ ...source })),
       subtitle_auto: from.subtitle_auto,
+      subtitle_roots: [...from.subtitle_roots],
       subtitle_languages: [...from.subtitle_languages],
     }
   }

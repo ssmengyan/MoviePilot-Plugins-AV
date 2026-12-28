@@ -27,7 +27,18 @@ export interface SubtitleVersion {
   res?: string
   streamsKnown?: boolean
   canFetch?: boolean
+  fetchBlock?: string
   subtitles?: ('embedded' | 'external' | 'tagged')[]
+}
+
+export const subtitleBlocks: Record<string, string> = {
+  unauthorized: '目录未授权',
+  inaccessible: '请检查挂载和读取权限',
+  readonly: '目录不可写',
+  number: '无法识别番号',
+  unsupported: '不支持此文件或路径',
+  symlink: '不支持符号链接',
+  streams: '媒体库未返回轨道信息',
 }
 
 export const subtitleFilters = [

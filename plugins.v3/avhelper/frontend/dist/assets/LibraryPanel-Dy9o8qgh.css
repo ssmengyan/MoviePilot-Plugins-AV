@@ -1,35 +1,47 @@
 
-.avh-panel[data-v-5a7c3605] {
+.avh-root-tools[data-v-0dd68134], .avh-root[data-v-0dd68134] { display: flex; gap: 8px; align-items: center;
+}
+.avh-root-tools[data-v-0dd68134] { flex-wrap: wrap;
+}
+.avh-root-tools .v-input[data-v-0dd68134] { flex: 1 1 210px;
+}
+.avh-root[data-v-0dd68134] { padding: 8px 4px; cursor: pointer; border-bottom: 1px solid rgba(var(--v-theme-on-surface), .1);
+}
+.avh-root input[data-v-0dd68134] { appearance: auto; flex: 0 0 18px; width: 18px; height: 18px; margin-inline-end: 6px; accent-color: rgb(var(--v-theme-primary));
+}
+.avh-root__path[data-v-0dd68134] { min-width: 0; overflow-wrap: anywhere;
+}
+.avh-panel[data-v-0dd68134] {
   margin-bottom: 12px;
 }
-.avh-grid[data-v-5a7c3605] {
+.avh-grid[data-v-0dd68134] {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 12px 16px;
 }
 
 /* 筛选串 + 「读取媒体库」按钮：窄屏自然折行 */
-.avh-filter[data-v-5a7c3605] {
+.avh-filter[data-v-0dd68134] {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex-wrap: wrap;
 }
-.avh-filter[data-v-5a7c3605] > :first-child {
+.avh-filter[data-v-0dd68134] > :first-child {
   flex: 1 1 320px;
   min-width: 0;
 }
-.avh-libs__head[data-v-5a7c3605] {
+.avh-libs__head[data-v-0dd68134] {
   margin-bottom: 6px;
 }
-.avh-libs__list[data-v-5a7c3605] {
+.avh-libs__list[data-v-0dd68134] {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
 /* 库芯片：未选 = 描边；已选 = 主色填充。颜色全部走主题语义色。 */
-.avh-lib[data-v-5a7c3605] {
+.avh-lib[data-v-0dd68134] {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -41,18 +53,18 @@
   background: transparent;
   cursor: pointer;
 }
-.avh-lib--on[data-v-5a7c3605] {
+.avh-lib--on[data-v-0dd68134] {
   border-color: rgba(var(--v-theme-primary), 0.6);
   background: rgba(var(--v-theme-primary), 0.16);
 }
-.avh-lib__name[data-v-5a7c3605] {
+.avh-lib__name[data-v-0dd68134] {
   font-size: 12.5px;
   font-weight: 600;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.avh-lib__meta[data-v-5a7c3605] {
+.avh-lib__meta[data-v-0dd68134] {
   font-size: 11.5px;
   color: rgba(var(--v-theme-on-surface), 0.55);
   overflow: hidden;

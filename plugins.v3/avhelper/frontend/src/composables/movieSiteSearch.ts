@@ -22,6 +22,7 @@ export const MOVIE_SEARCH_PLACEHOLDER = '番号或关键词（如 MIDV-946）…
 const RULE_KEY_FIELDS = [
   'res',
   'mustCnsub',
+  'versionFilter',
   'preferUncensored',
   'preferAiUncensored',
   'allow4k',
@@ -60,7 +61,7 @@ export function siteSearchResultKey(number: string, sites: string[], rule: unkno
   const source = (rule && typeof rule === 'object' ? rule : {}) as Record<string, unknown>
   const fields = RULE_KEY_FIELDS.map(key => {
     const value = source[key]
-    if (key === 'res' || key === 'btMode') return `${key}=${String(value ?? '').trim()}`
+    if (key === 'res' || key === 'btMode' || key === 'versionFilter') return `${key}=${String(value ?? '').trim()}`
     if (key === 'minSeeders') return `${key}=${Number.isFinite(Number(value)) ? Number(value) : 0}`
     return `${key}=${flag(value) ? 1 : 0}`
   })

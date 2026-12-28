@@ -26,7 +26,22 @@ import {
   toImgConcurrencyText,
   toImgRateText,
   toRuleState,
+  versionChoice, versionPatch, sameRule,
 } from '../src/composables/settingsModel'
+
+describe('版本策略', () => {
+  it('兼容旧规则，并使四个选项保存后均可读回', () => {
+    const legacy = toRuleState({ preferUncensored: 'true', preferAiUncensored: false })
+    expect(versionChoice(legacy)).toBe('prefer')
+    expect(versionChoice(toRuleState({}))).toBe('any')
+    for (const key of ['any', 'prefer', 'uncensored', 'ai'] as const) {
+      const next = toRuleState({ ...legacy, ...versionPatch(key) })
+      expect(versionChoice(next)).toBe(key)
+      expect(next.preferAiUncensored).toBe(false)
+      expect(sameRule(legacy, next)).toBe(key === 'prefer')
+    }
+  })
+})
 
 describe('str', () => {
   it('原样返回字符串，非字符串转 String，空值用兜底', () => {

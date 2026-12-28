@@ -218,7 +218,7 @@ class AVHelper(_PluginBase):
     <path d="m10 23 3.3-6.1 3.1 6.1Z" fill="#baa1ff"/>
   </g>
 </svg>""".encode("utf-8")
-    plugin_version = "1.2.4"
+    plugin_version = "1.2.5"
     plugin_label = "发现"
     plugin_author = "ssmengyan"
     plugin_config_prefix = "avhelper_"
@@ -229,6 +229,7 @@ class AVHelper(_PluginBase):
     _proxy = DEFAULT_PROXY
     _subtitle_config = subtitles.settings({})
     _subtitle_auto = True
+    _subtitle_roots = ()
     _subtitle_batch = None
     _subtitle_batch_lock = threading.Lock()
     _javdb_bin = ""
@@ -289,6 +290,7 @@ class AVHelper(_PluginBase):
         self._img_concurrency = None
         self._subtitle_config = subtitles.settings(config or {})
         self._subtitle_auto = pick_bool((config or {}).get("subtitle_auto"), True)
+        self._subtitle_roots = librarysubs.configured_roots((config or {}).get("subtitle_roots"))
         if config:
             self._enabled = bool(config.get("enabled"))
             self._proxy = str(config.get("proxy") or "")
@@ -754,6 +756,7 @@ class AVHelper(_PluginBase):
             "subtitle_external_sources": self._subtitle_config["externalSources"],
             "subtitle_languages": self._subtitle_config["languages"],
             "subtitle_auto": self._subtitle_auto,
+            "subtitle_roots": list(self._subtitle_roots),
             "javdb_bin": self._javdb_bin,
             "data_root": self._data_root,
             "emby_host": self._emby_host,
@@ -967,6 +970,13 @@ class AVHelper(_PluginBase):
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "继续检查字幕搜索结果",
+            },
+            {
+                "path": "/library/subtitles/roots",
+                "endpoint": self.api_subtitle_roots,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "检查已保存的补字幕目录",
             },
             {
                 "path": "/library/subtitles/batch",
@@ -3031,6 +3041,9 @@ class AVHelper(_PluginBase):
             if self._subtitle_batch is None:
                 self._subtitle_batch = librarysubs.SubtitleBatch()
             return self._subtitle_batch
+
+    def api_subtitle_roots(self) -> Dict[str, Any]:
+        return {"success": True, "roots": librarysubs.root_status(self)}
 
     def api_subtitle_progress(self) -> Dict[str, Any]:
         return {"success": True, "data": self._batch_runner().snapshot()}

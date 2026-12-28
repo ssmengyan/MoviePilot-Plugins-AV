@@ -1,11 +1,11 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-BF7h-1KW.js","./__federation_fn_import-JrT3xvdd.js","./SitePickerDialog-APPyRafG.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitePickerDialog-BRdB1VRl.css","./settingsModel-BUB-XNSq.js","./settingsPolicy-DBiOCUov.js","./subtitleOptions-D1JIoFfZ.js","./usePluginApi-BrvGqySZ.js","./btSourcesDraft-Ojjdb7U0.js","./SitesPanel-Ii8YhC3n.css","./SubtitlesPanel-DCMRVDem.js","./SubtitlesPanel-DEaiNGcN.css","./RulePanel-CbwxvM2o.js","./RulePanel-DRieJspC.css","./NotifyPanel-BG8VCZjP.js","./noticesSeen-CXMnD16x.js","./panels-BLRG4rCo.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-CPV9fzuZ.js","./LibraryPanel-DX2a3uqA.css","./RuntimePanel-D2L2TrJn.js","./RuntimePanel-Cd8Zuh2w.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BtmBXRmn.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-CPFpRBzH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-D-VvAhgt.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-DxHLbw8X.js","./SubsView-DdhRX0R6.css","./TasksView-CznYRX07.js","./CandTable-oThDTOkb.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-DEyIJiWV.css","./bottomToast-C087uttk.js","./downloadHistory-CjN2bPbL.js","./TasksView-GRHtsd0r.css","./DownloadsView-BxXWGGAz.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-qu-pF5Aa.js","./discoverCache-CBWq8oUJ.js","./ptSquareCache-Br2XFBlq.js","./DownloadsView-7IfPEkaT.css","./LibraryView-mWAIzZW0.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-DvEf7hub.js","./LibraryView-DNO5a36r.css","./SiteSearchView-Dnv1zCZp.js","./PtSquareView-4C188q0G.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-Tnxoh8Xv.css","./movieSiteSearch-CLIi-pTF.js","./SiteSearchView-CBqLgKGj.css","./SubtitleSearchView-5JLcnT87.js","./SubtitleSearchView-DTBbUiyP.css","./DetailDrawer-BwKtUoK7.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-bgfMQP2p.css","./NotifyDrawer-C52m0Upx.js","./NotifyDrawer-EmEyfFQw.css","./SearchDialog-BQY_mVdZ.js","./SearchDialog-Y53OXXbH.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./SitesPanel-B0XK7_XT.js","./__federation_fn_import-JrT3xvdd.js","./SitePickerDialog-APPyRafG.js","./_plugin-vue_export-helper-pcqpp-6-.js","./SitePickerDialog-BRdB1VRl.css","./settingsModel-Co03dH0l.js","./subtitleOptions-D1JIoFfZ.js","./usePluginApi-BrvGqySZ.js","./btSourcesDraft-CNJqAS7F.js","./SitesPanel-Ii8YhC3n.css","./SubtitlesPanel-DCMRVDem.js","./SubtitlesPanel-DEaiNGcN.css","./RulePanel-PutQ99xv.js","./RulePanel-Do9BEF6o.css","./NotifyPanel-BG8VCZjP.js","./noticesSeen-CXMnD16x.js","./panels-BLRG4rCo.js","./NotifyPanel-Bei7qMWz.css","./LibraryPanel-Ddy95xNB.js","./LibraryPanel-Dy9o8qgh.css","./RuntimePanel-Bke-YXUd.js","./RuntimePanel-Cd8Zuh2w.css","./AboutPanel-CUDI84jT.js","./AboutPanel-DHRSW6Pt.css","./ActorsView-BtmBXRmn.js","./ActorRow-Mann9q6d.js","./a11y-e1dxR9Vy.js","./actorName-Dwo9_xIK.js","./Thumb-DdV57qYO.js","./Thumb-BsBnkXhX.css","./ActorRow-JD89mG-L.css","./BackToTop-eioH5Qmq.js","./BackToTop-DCDMy48a.css","./EmptyState-Bjwtkp8F.js","./EmptyState-ChMJ0VyG.css","./ErrorState-BgZeG7NP.js","./ErrorState-BOFDCEZY.css","./PosterGridSkeleton-BM7SzNbl.js","./PosterGridSkeleton-Dmp6kI_R.css","./cssUrl-BPDSSGOV.js","./detailSeed-PcdXsAPZ.js","./prefetchDetail-CPFpRBzH.js","./cacheScope-Clc5Ia5R.js","./usePagedList-Bf5DtHlv.js","./filmMemory-bAgBG8op.js","./ActorsView-BhIG7vKg.css","./SubsView-CKEL0A90.js","./useHostDialogs-BAe2sF63.js","./settingsJump-CctRPjh8.js","./storeTypes-BHZWATPw.js","./SubsView-D-xosshP.css","./TasksView-D1ToDP2o.js","./CandTable-oThDTOkb.js","./common-C2AaNZCh.js","./safeUrl-DQNyFKuT.js","./CandTable-DEyIJiWV.css","./bottomToast-C087uttk.js","./downloadHistory-CjN2bPbL.js","./TasksView-GRHtsd0r.css","./DownloadsView-BxXWGGAz.js","./ime-SA9N_lJM.js","./viewCache-J_mr2x5m.js","./memorySync-qu-pF5Aa.js","./discoverCache-CBWq8oUJ.js","./ptSquareCache-Br2XFBlq.js","./DownloadsView-7IfPEkaT.css","./LibraryView-Dvu4G4Cy.js","./NumCard-BJJxiOoH.js","./NumCard-eNn6bOhm.css","./libraryRefresh-DvEf7hub.js","./LibraryView-CnkNg-6E.css","./SiteSearchView-BxSIQXOL.js","./PtSquareView-4C188q0G.js","./asyncComponent-BhG1azQZ.js","./asyncComponent-Cbis9JiT.css","./PtSquareView-Tnxoh8Xv.css","./movieSiteSearch-DnlSHcPG.js","./SiteSearchView-CBqLgKGj.css","./SubtitleSearchView-CDoy7aN-.js","./SubtitleSearchView-DTBbUiyP.css","./DetailDrawer-BwKtUoK7.js","./useEscLayer-DCD9d3z2.js","./DetailDrawer-bgfMQP2p.css","./NotifyDrawer-DQNc_dTT.js","./NotifyDrawer-EmEyfFQw.css","./SearchDialog-BQY_mVdZ.js","./SearchDialog-Y53OXXbH.css"])))=>i.map(i=>d[i]);
 import { d as definePluginAsync, _ as __vitePreload } from './asyncComponent-BhG1azQZ.js';
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { e as errorText, r as resolveApi, h as hostToast, u as unwrap, c as bindPluginApi } from './usePluginApi-BrvGqySZ.js';
-import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-DxHLbw8X.js';
-import { r as toCheckInfo, n as formatCheckTime, k as formatBytes, u as normalizeHostConfig, v as sameRule, w as sameHost, x as embyHalfFilled, s as str, p as toRuleState, y as toDownloaderOptions, R as RULE_FALLBACK, z as toImgConcurrencyText, A as toImgRateText, D as toCacheGbText, E as toMediaServerType, F as epochSecondsToMs, G as formatMoment } from './settingsModel-BUB-XNSq.js';
+import { P as PENDING_TASK_STATE, t as toRule } from './storeTypes-BHZWATPw.js';
+import { z as toCheckInfo, o as formatCheckTime, m as formatBytes, A as normalizeHostConfig, D as sameRule, E as sameHost, F as embyHalfFilled, s as str, q as toRuleState, G as toDownloaderOptions, R as RULE_FALLBACK, H as toImgConcurrencyText, J as toImgRateText, K as toCacheGbText, L as toMediaServerType, M as epochSecondsToMs, N as formatMoment } from './settingsModel-Co03dH0l.js';
 import { N as NOTIFY_DEFAULTS, t as toNotifySettings, d as NOTIFY_KEYS, D as DIRTY_GROUPS, S as SETTINGS_SECTIONS } from './panels-BLRG4rCo.js';
-import { c as btDirty, n as resetBtSourcesDraft } from './btSourcesDraft-Ojjdb7U0.js';
+import { c as btDirty, n as resetBtSourcesDraft } from './btSourcesDraft-CNJqAS7F.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
 import { B as BackToTop, s as saveSectionScroll, r as restoreSectionScroll } from './BackToTop-eioH5Qmq.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
@@ -19,7 +19,7 @@ import { r as requestSettingsSection, t as takePendingSettingsSection } from './
 import { i as isSeenOrOwned } from './filmMemory-bAgBG8op.js';
 import { c as clearBottomToasts, b as bottomToasts, d as dismissBottomToast } from './bottomToast-C087uttk.js';
 import { c as configureNoticesScope, a as countUnread } from './noticesSeen-CXMnD16x.js';
-import { t as toMovieSiteSearch } from './movieSiteSearch-CLIi-pTF.js';
+import { t as toMovieSiteSearch } from './movieSiteSearch-DnlSHcPG.js';
 import { b as setCacheScope, c as clearAllCaches } from './cacheScope-Clc5Ia5R.js';
 import { h as clearDetailCache } from './prefetchDetail-CPFpRBzH.js';
 import { a as useEscBarrier } from './useEscLayer-DCD9d3z2.js';
@@ -228,7 +228,8 @@ function useSettingsDraft(options) {
       ...config,
       subtitle_mp_sites: [...config.subtitle_mp_sites],
       subtitle_external_sources: config.subtitle_external_sources.map((source) => ({ ...source })),
-      subtitle_languages: [...config.subtitle_languages]
+      subtitle_languages: [...config.subtitle_languages],
+      subtitle_roots: [...config.subtitle_roots]
     });
   }
   function hydrateHostFromProps() {
@@ -404,6 +405,7 @@ function useSettingsDraft(options) {
       subtitle_mp_sites: [...from.subtitle_mp_sites],
       subtitle_external_sources: from.subtitle_external_sources.map((source) => ({ ...source })),
       subtitle_auto: from.subtitle_auto,
+      subtitle_roots: [...from.subtitle_roots],
       subtitle_languages: [...from.subtitle_languages]
     };
   }
@@ -2846,24 +2848,24 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   },
   emits: CONSOLE_EMIT_NAMES,
   setup(__props, { emit: __emit }) {
-    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-BF7h-1KW.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9,10]):void 0,import.meta.url));
-    const SubtitlesPanel = definePluginAsync(() => __vitePreload(() => import('./SubtitlesPanel-DCMRVDem.js'),true?__vite__mapDeps([11,1,2,3,4,7,8,12]):void 0,import.meta.url));
-    const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-CbwxvM2o.js'),true?__vite__mapDeps([13,1,6,3,14]):void 0,import.meta.url));
-    const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-BG8VCZjP.js'),true?__vite__mapDeps([15,1,16,17,3,18]):void 0,import.meta.url));
-    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-CPV9fzuZ.js'),true?__vite__mapDeps([19,1,5,6,7,8,3,20]):void 0,import.meta.url));
-    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-D2L2TrJn.js'),true?__vite__mapDeps([21,1,5,6,7,8,3,22]):void 0,import.meta.url));
-    const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([23,1,3,24]):void 0,import.meta.url));
-    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-BtmBXRmn.js'),true?__vite__mapDeps([25,1,26,27,28,29,3,30,31,32,33,34,35,36,37,38,39,8,40,41,42,43,44,45,46]):void 0,import.meta.url));
-    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-D-VvAhgt.js'),true?__vite__mapDeps([47,1,13,6,3,14,8,34,35,48,49,5,7,50,51]):void 0,import.meta.url));
-    const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-CznYRX07.js'),true?__vite__mapDeps([52,1,53,29,3,30,54,43,55,45,56,34,35,57,8,58,48,50,59]):void 0,import.meta.url));
-    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-BxXWGGAz.js'),true?__vite__mapDeps([60,1,34,3,35,29,30,36,37,8,48,41,61,62,43,63,42,64,65,58,44,55,45,54,57,66]):void 0,import.meta.url));
-    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-mWAIzZW0.js'),true?__vite__mapDeps([67,1,58,8,3,34,35,36,37,68,27,29,30,55,45,69,38,39,42,43,70,41,62,44,71]):void 0,import.meta.url));
-    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-Dnv1zCZp.js'),true?__vite__mapDeps([72,1,73,74,3,36,37,75,32,27,33,34,35,38,39,29,30,54,43,57,8,61,45,41,48,65,76,53,55,56,49,50,77,78]):void 0,import.meta.url));
-    const SubtitleSearchView = definePluginAsync(() => __vitePreload(() => import('./SubtitleSearchView-5JLcnT87.js'),true?__vite__mapDeps([79,1,34,3,35,36,37,29,30,54,43,61,77,7,8,80]):void 0,import.meta.url));
-    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-4C188q0G.js'),true?__vite__mapDeps([73,74,1,3,36,37,75,32,27,33,34,35,38,39,29,30,54,43,57,8,61,45,41,48,65,76]):void 0,import.meta.url));
-    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-BwKtUoK7.js'),true?__vite__mapDeps([81,1,34,3,35,36,37,29,30,82,8,28,70,58,57,40,55,42,43,64,61,63,65,62,41,45,48,83]):void 0,import.meta.url));
-    const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-C52m0Upx.js'),true?__vite__mapDeps([84,1,34,3,35,29,30,82,48,16,50,85]):void 0,import.meta.url));
-    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-BQY_mVdZ.js'),true?__vite__mapDeps([86,1,26,27,28,29,3,30,31,34,35,36,37,8,45,41,87]):void 0,import.meta.url));
+    const SitesPanel = definePluginAsync(() => __vitePreload(() => import('./SitesPanel-B0XK7_XT.js'),true?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9]):void 0,import.meta.url));
+    const SubtitlesPanel = definePluginAsync(() => __vitePreload(() => import('./SubtitlesPanel-DCMRVDem.js'),true?__vite__mapDeps([10,1,2,3,4,6,7,11]):void 0,import.meta.url));
+    const RulePanel = definePluginAsync(() => __vitePreload(() => import('./RulePanel-PutQ99xv.js'),true?__vite__mapDeps([12,1,5,6,7,3,13]):void 0,import.meta.url));
+    const NotifyPanel = definePluginAsync(() => __vitePreload(() => import('./NotifyPanel-BG8VCZjP.js'),true?__vite__mapDeps([14,1,15,16,3,17]):void 0,import.meta.url));
+    const LibraryPanel = definePluginAsync(() => __vitePreload(() => import('./LibraryPanel-Ddy95xNB.js'),true?__vite__mapDeps([18,1,5,6,7,3,19]):void 0,import.meta.url));
+    const RuntimePanel = definePluginAsync(() => __vitePreload(() => import('./RuntimePanel-Bke-YXUd.js'),true?__vite__mapDeps([20,1,5,6,7,3,21]):void 0,import.meta.url));
+    const AboutPanel = definePluginAsync(() => __vitePreload(() => import('./AboutPanel-CUDI84jT.js'),true?__vite__mapDeps([22,1,3,23]):void 0,import.meta.url));
+    const ActorsView = definePluginAsync(() => __vitePreload(() => import('./ActorsView-BtmBXRmn.js'),true?__vite__mapDeps([24,1,25,26,27,28,3,29,30,31,32,33,34,35,36,37,38,7,39,40,41,42,43,44,45]):void 0,import.meta.url));
+    const SubsView = definePluginAsync(() => __vitePreload(() => import('./SubsView-CKEL0A90.js'),true?__vite__mapDeps([46,1,12,5,6,7,3,13,33,34,47,48,49,50]):void 0,import.meta.url));
+    const TasksView = definePluginAsync(() => __vitePreload(() => import('./TasksView-D1ToDP2o.js'),true?__vite__mapDeps([51,1,52,28,3,29,53,42,54,44,55,33,34,56,7,57,47,49,58]):void 0,import.meta.url));
+    const DownloadsView = definePluginAsync(() => __vitePreload(() => import('./DownloadsView-BxXWGGAz.js'),true?__vite__mapDeps([59,1,33,3,34,28,29,35,36,7,47,40,60,61,42,62,41,63,64,57,43,54,44,53,56,65]):void 0,import.meta.url));
+    const LibraryView = definePluginAsync(() => __vitePreload(() => import('./LibraryView-Dvu4G4Cy.js'),true?__vite__mapDeps([66,1,57,7,3,48,33,34,35,36,67,26,28,29,54,44,68,37,38,41,42,69,40,61,43,70]):void 0,import.meta.url));
+    const SiteSearchView = definePluginAsync(() => __vitePreload(() => import('./SiteSearchView-BxSIQXOL.js'),true?__vite__mapDeps([71,1,72,73,3,35,36,74,31,26,32,33,34,37,38,28,29,53,42,56,7,60,44,40,47,64,75,52,54,55,48,49,76,77]):void 0,import.meta.url));
+    const SubtitleSearchView = definePluginAsync(() => __vitePreload(() => import('./SubtitleSearchView-CDoy7aN-.js'),true?__vite__mapDeps([78,1,33,3,34,35,36,28,29,53,42,60,76,6,7,79]):void 0,import.meta.url));
+    const PtSquareView = definePluginAsync(() => __vitePreload(() => import('./PtSquareView-4C188q0G.js'),true?__vite__mapDeps([72,73,1,3,35,36,74,31,26,32,33,34,37,38,28,29,53,42,56,7,60,44,40,47,64,75]):void 0,import.meta.url));
+    const DetailDrawer = definePluginAsync(() => __vitePreload(() => import('./DetailDrawer-BwKtUoK7.js'),true?__vite__mapDeps([80,1,33,3,34,35,36,28,29,81,7,27,69,57,56,39,54,41,42,63,60,62,64,61,40,44,47,82]):void 0,import.meta.url));
+    const NotifyDrawer = definePluginAsync(() => __vitePreload(() => import('./NotifyDrawer-DQNc_dTT.js'),true?__vite__mapDeps([83,1,33,3,34,28,29,81,47,15,49,84]):void 0,import.meta.url));
+    const SearchDialog = definePluginAsync(() => __vitePreload(() => import('./SearchDialog-BQY_mVdZ.js'),true?__vite__mapDeps([85,1,25,26,27,28,3,29,30,33,34,35,36,7,44,40,86]):void 0,import.meta.url));
     const props = __props;
     const emit = __emit;
     const navIcons = {

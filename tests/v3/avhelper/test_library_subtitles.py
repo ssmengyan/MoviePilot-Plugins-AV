@@ -125,6 +125,92 @@ def test_reject_changed_source_and_out_of_root(scene):
     assert not submit(scene)["success"] and not scene.calls
 
 
+@pytest.mark.parametrize("mode", ["manual", "batch", "auto"])
+def test_hardlinked_library_requires_separate_grant(scene, mode):
+    download = scene.tmp_path / "downloads"
+    media = scene.tmp_path / "media"
+    download.mkdir()
+    video = media / "av" / "IPZZ-961.mp4"
+    video.parent.mkdir(parents=True)
+    seed_file = download / "different.name.mp4"
+    seed_file.hardlink_to(scene.video)
+    video.hardlink_to(seed_file)
+    scene.item["Path"] = scene.item["MediaSources"][0]["Path"] = str(video)
+    scene.publish()
+    plugin = scene.plugin
+    plugin.global_rule = lambda: {"savePath": str(download)}
+    assert version(scene)["fetchBlock"] == "unauthorized"
+    if mode == "manual":
+        assert not submit(scene)["success"]
+    elif mode == "batch":
+        assert batch(scene, action="start", items=[scene.payload])["success"]
+        assert finish(scene)["skipped"] == 1
+    else:
+        seed(scene.store, make_entry(state="done", progress=100))
+        scene.engine.queue(fresh=True)
+        plugin.job_subtitles()
+        assert scene.store.kv_get("subtitle_pending")
+    assert not scene.calls
+
+    subs = scene.api.librarysubs
+    plugin._subtitle_roots = subs.configured_roots([str(media / "offline"), str(media), str(media)])
+    status = plugin.api_subtitle_roots()["roots"]
+    assert len(status) == 2 and status[0]["error"] and not status[1]["error"]
+    assert version(scene)["canFetch"] and not subs._video(str(seed_file), subs._roots(plugin))
+    assert str(media) not in scene.engine._media_roots({"savePath": str(download)})
+    if mode == "manual":
+        assert submit(scene)["success"]
+    elif mode == "batch":
+        assert batch(scene, action="start", items=[scene.payload])["success"]
+        assert finish(scene)["saved"] == 1
+    else:
+        plugin.job_subtitles()
+        assert not scene.store.kv_get("subtitle_pending")
+    assert video.with_suffix(".zh-CN.srt").read_bytes() == SRT
+    assert not list(download.glob("*.srt")) and seed_file.samefile(video)
+    assert scene.refresh == [("42", False)]
+    assert plugin.global_rule()["savePath"] == str(download)
+    assert version(scene)["subtitles"] == ["external"]
+    assert not submit(scene)["success"]
+
+
+@pytest.mark.parametrize("roots", [["/"], ["/config"], ["relative"], [""], [None], ["/app/plugins"]])
+def test_invalid_explicit_grant_never_falls_back(scene, roots):
+    scene.plugin._subtitle_roots = scene.api.librarysubs.configured_roots(roots)
+    assert version(scene)["fetchBlock"] == "unauthorized"
+    assert not submit(scene)["success"] and not scene.calls
+    scene.plugin._subtitle_roots = scene.api.librarysubs.configured_roots([])
+    assert version(scene)["canFetch"]
+
+
+def test_same_download_and_default_root_checked_once(scene, monkeypatch):
+    monkeypatch.setattr(scene.api.librarysubs.tasks, "DEFAULT_MEDIA_ROOTS", (str(scene.tmp_path) + "/",))
+    assert scene.plugin.api_subtitle_roots()["roots"] == [{"path": str(scene.tmp_path), "error": ""}]
+
+
+def test_permission_and_track_reasons(scene, monkeypatch):
+    subs = scene.api.librarysubs
+    assert subs.configured_roots(["/Media/av/", "/media/av"]) == ["/media/av"]
+    original = subs.os.access
+    monkeypatch.setattr(subs.os, "access", lambda path, flags:
+                        False if path == scene.tmp_path and flags & subs.os.W_OK else original(path, flags))
+    assert version(scene)["fetchBlock"] == "readonly"
+    assert not submit(scene)["success"] and not scene.calls
+    scene.item["MediaSources"][0]["MediaStreams"] = []
+    scene.publish()
+    assert version(scene)["fetchBlock"] == "streams"
+
+
+def test_revoked_grant_stops_pending_save(scene, monkeypatch):
+    def revoke(*args, **kwargs):
+        scene.plugin._subtitle_roots = [str(scene.tmp_path / "different")]
+        return scene.download(*args, **kwargs)
+
+    monkeypatch.setattr(scene.api.subtitles, "download", revoke)
+    assert not submit(scene)["success"]
+    assert not scene.video.with_suffix(".zh-CN.srt").exists() and not scene.refresh
+
+
 def test_queue_delay_reload_and_multiversion(scene):
     old = scene.video.with_name("IPZZ-961-old.mp4")
     old.write_bytes(b"old")

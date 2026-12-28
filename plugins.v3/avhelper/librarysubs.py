@@ -25,21 +25,64 @@ _BUSY = set()
 PENDING = "subtitle_pending"
 
 
-def _video(path, roots):
+def configured_roots(raw):
+    """保留无效配置供诊断。显式配置失效时不能回退到下载目录。"""
+    if raw is None or raw == "" or raw == []:
+        return []
+    values = raw if isinstance(raw, list) else [raw]
+    return list(dict.fromkeys(tasks.container_media_path(v).rstrip("/") or "/"
+                              for v in values if isinstance(v, str))) or ["/"]
+
+
+def _safe_root(folder):
+    if not folder.is_absolute() or folder == folder.parent or ".." in folder.parts:
+        return False
+    return not (len(folder.parts) > 1 and folder.parts[1] in {
+        "config", "app", "moviepilot", "etc", "proc", "sys", "dev", "usr", "boot", "run",
+    })
+
+
+def root_status(plugin):
+    """只检查已保存的目录，不接收请求指定的文件系统路径。"""
+    result = []
+    paths = (Path(tasks.container_media_path(root)) for root in _roots(plugin) if root)
+    for path in dict.fromkeys(paths):
+        message = ""
+        try:
+            if not _safe_root(path):
+                message = "请选择具体的媒体目录"
+            elif path.resolve(strict=True) != path:
+                message = "不支持符号链接"
+            elif not path.is_dir() or not os.access(path, os.R_OK | os.X_OK):
+                message = "目录不可访问，请检查挂载和读取权限"
+            elif not os.access(path, os.W_OK):
+                message = "目录不可写"
+        except (OSError, RuntimeError, ValueError):
+            message = "目录不可访问，请检查挂载"
+        result.append({"path": str(path), "error": message})
+    return result
+
+
+def _locate(path, roots):
     video = Path(tasks.container_media_path(path))
-    if video.suffix.lower() in {".strm", ".iso"} or not emby._MEDIA_EXT.search(video.name):
-        return None
+    if (not video.is_absolute() or ".." in video.parts or video.suffix.lower() in {".strm", ".iso"}
+            or not emby._MEDIA_EXT.search(video.name)):
+        return None, "unsupported"
+    if not any(_safe_root(folder) and folder in video.parents
+               for folder in (Path(tasks.container_media_path(r)) for r in roots)):
+        return None, "unauthorized"
     try:
-        if not video.is_absolute() or video.resolve(strict=True) != video or not video.is_file():
-            return None
-        for root in roots:
-            folder = Path(tasks.container_media_path(root))
-            if (folder.is_absolute() and folder != folder.parent and folder in video.parents
-                    and folder.resolve(strict=True) == folder):
-                return video
+        if video.resolve(strict=True) != video:
+            return None, "symlink"
+        if video.is_file() and os.access(video, os.R_OK):
+            return video, ""
     except (OSError, RuntimeError, ValueError):
         pass
-    return None
+    return None, "inaccessible"
+
+
+def _video(path, roots):
+    return _locate(path, roots)[0]
 
 
 def _sidecars(folder):
@@ -71,7 +114,8 @@ def _tagged(row):
 
 
 def _roots(plugin):
-    return (*tasks.DEFAULT_MEDIA_ROOTS, plugin.global_rule().get("savePath"))
+    return getattr(plugin, "_subtitle_roots", None) or (
+        *tasks.DEFAULT_MEDIA_ROOTS, plugin.global_rule().get("savePath"))
 
 
 def annotate(plugin, rows):
@@ -87,20 +131,29 @@ def annotate(plugin, rows):
         tagged = len(versions) == 1 and _tagged(record)
         out = []
         for source in versions:
-            video = _video(source.get("path"), roots)
+            video, reason = _locate(source.get("path"), roots)
             tracks = set(source.get("subtitleTracks") or [])
             if video:
                 if video.parent not in folders:
-                    folders[video.parent] = _sidecars(video.parent)
-                stems = folders[video.parent]
+                    folders[video.parent] = (_sidecars(video.parent),
+                                             os.access(video.parent, os.W_OK | os.X_OK))
+                stems, writable = folders[video.parent]
                 if stems is not None and video.stem.casefold() in stems:
                     tracks.add("external")
+                if stems is None:
+                    reason = "inaccessible"
+                elif not writable:
+                    reason = "readonly"
             if not tracks and (source.get("cnsub") or tagged):
                 tracks.add("tagged")
-            # 不修改 Emby 五分钟索引中的原始对象。
+            if tracks:
+                reason = "present"
+            elif not movie_number(number):
+                reason = "number"
+            elif not source.get("streamsKnown"):
+                reason = "streams"
             out.append({**source, "subtitles": sorted(tracks),
-                        "canFetch": bool(not tracks and video and folders[video.parent] is not None
-                                         and source.get("streamsKnown") and movie_number(number))})
+                        "canFetch": not reason, "fetchBlock": reason})
         row["lib"]["versions"] = out
 
 
@@ -205,6 +258,8 @@ def fetch(plugin, number, source, *, stopped=None):
         suffix, raw = _find(plugin, movie_number(number))
         if stopped is not None and stopped.is_set():
             raise InterruptedError
+        if _video(source.get("path"), _roots(plugin)) != video:
+            raise SubtitleError("影片路径或补字幕目录授权已变化，请刷新媒体库。")
         _save(video, identity, suffix, raw)
     finally:
         with _LOCK:

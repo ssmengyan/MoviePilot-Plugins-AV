@@ -3,6 +3,7 @@ const RULE_FALLBACK = {
   res: "1080p",
   mustCnsub: false,
   preferUncensored: false,
+  versionFilter: "any",
   allow4k: true,
   minSeeders: 3,
   sites: [],

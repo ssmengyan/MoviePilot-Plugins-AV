@@ -14,9 +14,10 @@
  *
  * 数据归属：宿主配置，点「保存修改」时走 `onSaveHost`（宿主接 `save` 就由宿主 PUT）。
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   libraryFilterTerms,
+  subtitleRoot, validSubtitleRoot,
   str,
   toggleLibraryFilter,
   type HostConfigDraft,
@@ -57,6 +58,53 @@ interface LibraryRow {
 const libraries = ref<LibraryRow[]>([])
 const probedType = ref('')
 const probedAt = ref(false)
+const inputRoot = ref('')
+const rootPath = computed(() => subtitleRoot(inputRoot.value))
+const roots = computed(() => props.config.subtitle_roots)
+const status = ref(new Map<string, string>())
+const choices = computed(() => {
+  const paths = new Map<string, string>()
+  for (const path of status.value.keys()) paths.set(path, '当前生效')
+  for (const path of roots.value) if (!paths.has(path)) paths.set(path, '已选目录')
+  for (const row of libraries.value) {
+    if (!Array.isArray(row.locations)) continue
+    for (const location of row.locations) {
+      const path = subtitleRoot(str(location))
+      if (path) paths.set(path, row.name || '媒体库')
+    }
+  }
+  return [...paths].map(([path, name]) => ({ path, name }))
+})
+const checking = ref(false)
+const checkError = ref('')
+async function checkRoots() {
+  if (!props.api || checking.value) return
+  checking.value = true
+  checkError.value = ''
+  try {
+    const result = unwrap<any>(await props.api.get('plugin/library/subtitles/roots'))
+    if (!Array.isArray(result?.roots)) throw new Error('请稍后重试')
+    status.value = new Map(result.roots.map((item: any) => [item.path, item.error]))
+  } catch {
+    status.value.clear()
+    checkError.value = '暂时无法检查目录，请稍后重试'
+  } finally {
+    checking.value = false
+  }
+}
+onMounted(checkRoots)
+
+function toggleRoot(path: string) {
+  const selected = roots.value.includes(path)
+  if (!selected && !validSubtitleRoot(path)) return
+  patch('subtitle_roots', selected ? roots.value.filter(item => item !== path) : [...roots.value, path])
+}
+
+function addRoot() {
+  if (!validSubtitleRoot(rootPath.value)) return
+  if (!roots.value.includes(rootPath.value)) toggleRoot(rootPath.value)
+  inputRoot.value = ''
+}
 
 const TYPE_ITEMS: Array<{ value: MediaServerType; label: string }> = [
   { value: 'auto', label: '自动识别（复用 MP）' },
@@ -285,9 +333,55 @@ async function probe(): Promise<void> {
       </div>
     </v-card-text>
   </v-card>
+
+  <v-card variant="tonal" class="avh-panel">
+    <v-card-item>
+      <template #prepend><v-icon icon="mdi-folder-key-outline" color="primary" /></template>
+      <v-card-title>补字幕允许目录</v-card-title>
+    </v-card-item>
+    <v-card-text>
+      <div>勾选媒体库路径或手动添加 MoviePilot 容器内的目录。字幕保存在影片旁，下载和洗版删旧设置保持不变。</div>
+      <div class="avh-root-tools my-3">
+        <v-btn size="small" color="primary" variant="tonal" :loading="probing"
+          :disabled="connectionChanged" @click="probe">读取媒体库目录</v-btn>
+        <v-btn size="small" variant="text" :loading="checking" @click="checkRoots">检查已保存目录</v-btn>
+      </div>
+      <div class="text-caption mb-1" :class="roots.length ? 'text-primary' : 'text-medium-emphasis'" role="status">
+        {{ roots.length ? '保存后仅允许以下勾选的 ' + roots.length + ' 个目录' : '未勾选时沿用默认媒体目录和下载规则的保存目录。' }}
+      </div>
+      <div v-if="checkError" class="text-caption text-warning">{{ checkError }}</div>
+      <label v-for="{ path, name } in choices" :key="path" class="avh-root">
+        <input type="checkbox" :checked="roots.includes(path)" :aria-label="'允许补字幕 ' + path"
+          :disabled="!validSubtitleRoot(path) && !roots.includes(path)" @change="toggleRoot(path)" />
+        <span class="avh-root__path">
+          <strong>{{ path }}</strong>
+          <span class="d-block text-caption text-medium-emphasis">{{ name }}
+            <span v-if="!validSubtitleRoot(path)" class="text-warning"> · 请填写具体的容器内目录</span>
+            <span v-else-if="status.has(path)" :class="status.get(path) ? 'text-warning' : 'text-primary'">
+              · {{ status.get(path) || '可读写' }}
+            </span>
+            <span v-else-if="roots.includes(path)" class="text-primary"> · 保存后检查权限</span>
+          </span>
+        </span>
+      </label>
+      <div class="avh-root-tools mt-3">
+        <v-text-field v-model="inputRoot" label="手动添加目录" placeholder="/data/media/av"
+          :error-messages="inputRoot.trim() && !validSubtitleRoot(rootPath) ? '请输入具体的绝对路径，不能使用根目录或上级路径' : ''"
+          hide-details="auto" variant="outlined" density="compact" @keydown.enter.prevent="addRoot" />
+        <v-btn variant="tonal" color="primary" :disabled="!validSubtitleRoot(rootPath) || roots.includes(rootPath)"
+          @click="addRoot">添加</v-btn>
+      </div>
+    </v-card-text>
+  </v-card>
 </template>
 
 <style scoped>
+.avh-root-tools, .avh-root { display: flex; gap: 8px; align-items: center; }
+.avh-root-tools { flex-wrap: wrap; }
+.avh-root-tools .v-input { flex: 1 1 210px; }
+.avh-root { padding: 8px 4px; cursor: pointer; border-bottom: 1px solid rgba(var(--v-theme-on-surface), .1); }
+.avh-root input { appearance: auto; flex: 0 0 18px; width: 18px; height: 18px; margin-inline-end: 6px; accent-color: rgb(var(--v-theme-primary)); }
+.avh-root__path { min-width: 0; overflow-wrap: anywhere; }
 .avh-panel {
   margin-bottom: 12px;
 }

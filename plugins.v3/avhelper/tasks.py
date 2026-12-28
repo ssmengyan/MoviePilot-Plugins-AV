@@ -1,9 +1,8 @@
 """订阅检查与“搜种 → 打分 → 下载”编排（执行方案 §6.4/§6.5/§6.6/§6.7）。
 
 订阅检查：
-  演员订阅 → javdb 作品史（24h 缓存）与 known 表做差集 → 新片发“订阅命中新片”通知 → 搜种；
-  番号订阅 → 直接搜该番号，文案固定为“订阅命中，开始搜索”。
-  搜到候选后：rule.trigger == 'auto' 且有通过项 → 直接下载；否则建任务等用户点“下载”。
+  演员订阅检查新片，限定版本时轮流重查未命中的影片。番号订阅按番号搜索。
+  存在合格候选时，依据订阅规则提交下载或发送待确认提醒。
 
 搜种（§6.7）：交给 `sitesearch.SiteSearcher` 按站点分派适配器——
 馒头走成人区 API（`mode=adult`），肉丝不带分类过滤，其余站点走 MP 原生索引器但不带媒体类型；
@@ -45,6 +44,7 @@ DEFAULT_RULE: Dict[str, Any] = {
     # 破解 / 无码版优先默认关（2026-12-07）：开了它是版本档里的硬优先层，会压过分更高
     # 的中字种；只影响缺键的规则（新装），已保存的显式值不迁移。
     "preferUncensored": False,
+    "versionFilter": "any",
     # AI 破解（`-LTX` / `-LXT` 模型破解）优先：默认开 —— 同番号的 AI 破解版通常画质与观感都更好，
     # 且与「破解 / 无码版优先」互斥计分（见 `scoring.score_candidate`）。
     "preferAiUncensored": True,
@@ -302,6 +302,10 @@ def merge_rule(rule: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     # 直接 `bool()` 会把它们全判成真（`preferAiUncensored` 缺省为真，写错值就是白开关）。
     merged["preferAiUncensored"] = pick_bool(merged.get("preferAiUncensored"), True)
     merged["preferUncensored"] = pick_bool(merged.get("preferUncensored"), False)
+    mode = str(merged.get("versionFilter") or "any")
+    merged["versionFilter"] = mode if mode in scoring.VERSION_FILTERS else "any"
+    if merged["versionFilter"] != "any":
+        merged["preferUncensored"] = False
     merged["maxPerDay"] = min(max(_int_or(merged.get("maxPerDay"), POLICY_MAX_PER_DAY), 1),
                               POLICY_MAX_PER_DAY)
     merged["minIntervalMin"] = max(_int_or(merged.get("minIntervalMin"), POLICY_MIN_INTERVAL_MIN),
@@ -993,7 +997,7 @@ class TaskEngine:
         if auto is None:
             auto = str(rule.get("trigger") or "notify") == "auto"
         retry = []
-        duplicate = self.duplicate_reason(number, source, retry=retry)
+        duplicate = self.duplicate_reason(number, source, retry=retry, rule=rule, actor=actor)
         if duplicate:
             # 只在订阅那条路上会走到（manual 恒放行）：补写 known 让下一轮作品史差集不再把它
             # 当新片，然后回一条空任务 —— 调用方按 `state == 'skipped'` 给提示（见 `_after_task`）。
@@ -1116,10 +1120,10 @@ class TaskEngine:
         if cand is None and site_name:
             cand = next((c for c in cands
                          if c.get("site") == site_name and (force or c.get("pass"))), None)
-        if not cand and force and site_name:
-            cand = next((c for c in cands if c.get("site") == site_name), None)
+        if cand is not None and not force and not cand.get("pass"):
+            return {"ok": False, "message": "该版本不符合规则，请确认是否仍要下载", "notice": None}
         if not cand:
-            cand = next((c for c in cands if c.get("picked")), None) \
+            cand = next((c for c in cands if c.get("picked") and c.get("pass")), None) \
                 or next((c for c in cands if c.get("pass")), None)
         if not cand:
             return {"ok": False, "message": "该任务没有可下载的候选", "notice": None}
@@ -2896,7 +2900,7 @@ class TaskEngine:
                 keys.append(key)
         return keys
 
-    def duplicate_reason(self, number: str, source: str = "sub", *, retry=None) -> str:
+    def duplicate_reason(self, number: str, source: str = "sub", *, retry=None, rule=None, actor="") -> str:
         """下单前查重：`''` = 放行；非空 = 拦下来的原因（中文，直接进日志/通知）。
 
         三处任一命中就不再下单（v4.1 §9.2 第 2 条），并把命中原因定位到具体那一处：
@@ -2949,8 +2953,12 @@ class TaskEngine:
             if _same_number(task.get("number"), keys, canon):
                 if retry is not None and task["state"] == "await" and task.get("source") == "sub":
                     existing = self.store.task_get(task["id"])
+                    # 收紧单条订阅后，已有普通版不能阻止同一订阅继续寻找指定版本。
                     if (existing and existing["state"] == "await"
-                            and not any(c.get("pass") for c in existing.get("cands") or [])
+                            and not any(c.get("pass") and (
+                                (existing.get("actor") or "") != (actor or "")
+                                or scoring.matches_version(c, rule or {}))
+                                for c in existing.get("cands") or [])
                             and task["id"] not in (self.store.kv_get("unverified_tasks", {}) or {})):
                         retry.append(task["id"])
                         continue
@@ -3097,14 +3105,18 @@ class TaskEngine:
             return [self.notifier.info("检查失败", f"{name}：没有取到作品史")]
         known = set(self.store.known_all())
         fresh = [m for m in movies if m.get("number") and m.get("number") not in known]
-        if not fresh:
+        # 每次最多搜索三部。为待匹配的作品保留一个名额，其他名额优先处理新片。
+        waiting = []
+        if rule.get("versionFilter") in scoring.VERSION_FILTERS:
+            waiting = self.store.actor_waiting(sub, limit=max(1, 3 - len(fresh)))
+        if not fresh and not waiting:
             return [self.notifier.info("检查完成", f"{name}：没有新片")]
         notices: List[Dict[str, Any]] = []
-        for movie in fresh[:3]:  # 单次最多处理 3 部，避免一次检查把站点打爆
+        for movie in fresh[:3 - len(waiting)] + waiting:
             number = str(movie.get("number"))
             thumb = self.plugin.image_url(movie.get("cover_url") or movie.get("thumb_url"))
-            self.store.known_add(number, name)
             task = self.build_task(number, name, rule, thumb=thumb, source="sub")
+            self.store.known_add(number, name)
             self._check_result(task, row)
             notices.extend(self._after_task(task, sub, rule))
         return notices

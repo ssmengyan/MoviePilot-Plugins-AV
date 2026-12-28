@@ -14,6 +14,7 @@
  */
 import { computed, ref } from 'vue'
 import type { DownloaderOption, RuleState, SiteOption } from '../../composables/settingsModel'
+import { versionChoice, versionOptions, versionPatch } from '../../composables/settingsModel'
 import { POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN } from '../../composables/settingsPolicy'
 
 const props = withDefaults(
@@ -45,6 +46,13 @@ const RES_OPTIONS = [
 
 /** 「允许 4K 择优」只在「1080P 优先」下有意义（另两档本身就是 4K 口径）。 */
 const allow4kMatters = computed(() => props.rule.res === '1080p')
+const version = computed(() => versionChoice(props.rule))
+const versionHints = {
+  any: '允许所有版本参与选种，仍需符合分辨率、字幕和做种数要求。',
+  prefer: '同档候选中优先选择破解或无码版。普通版也可能触发提醒或下载。',
+  uncensored: '只接受明确标注的破解、无码或流出版本，包含 AI 破解。未匹配时继续等待。',
+  ai: '只接受 AI 破解版本（含 LTX、LXT）。其他版本不会触发订阅提醒或自动下载。',
+}
 
 function patch<K extends keyof RuleState>(key: K, value: RuleState[K]): void {
   emit('patch', { [key]: value } as Partial<RuleState>)
@@ -177,6 +185,14 @@ function pickConfirm(): void {
           :value="option.value"
         >{{ option.label }}</v-btn>
       </v-btn-toggle>
+      <div class="text-caption text-medium-emphasis mb-1">版本策略</div>
+      <div class="avh-versions" role="group" aria-label="版本策略">
+        <v-btn v-for="(label, key) in versionOptions" :key="key"
+          :aria-pressed="key === version" :variant="key === version ? 'flat' : 'outlined'"
+          :color="key === version ? 'primary' : undefined" size="small"
+          @click="emit('patch', versionPatch(key))">{{ label }}</v-btn>
+      </div>
+      <div class="text-caption text-medium-emphasis mt-2 mb-3" aria-live="polite">{{ versionHints[version] }}</div>
       <v-switch
         :model-value="props.rule.mustCnsub"
         color="primary"
@@ -187,23 +203,12 @@ function pickConfirm(): void {
         @update:model-value="(value: any) => patch('mustCnsub', value === true)"
       />
 
-      <v-switch
-        :model-value="props.rule.preferUncensored"
-        color="primary"
-        inset
-        label="破解 / 无码版优先"
-        hint="同分辨率、同 PT/BT 档内硬优先：破解 / 无码版排在普通版之前（匹配分不变，只影响排序）"
-        persistent-hint
-        class="mb-1"
-        @update:model-value="(value: any) => patch('preferUncensored', value === true)"
-      />
-
-      <v-switch
+      <v-switch v-if="version !== 'ai'"
         :model-value="props.rule.preferAiUncensored"
         color="primary"
         inset
         label="AI 破解（LTX）优先"
-        hint="同分辨率、同 PT/BT 档内硬优先：AI 破解版排在所有非 AI 破解版之前（匹配分不变，只影响排序）"
+        hint="同分辨率、同来源档内优先选择 AI 破解版。"
         persistent-hint
         class="mb-3"
         @update:model-value="(value: any) => patch('preferAiUncensored', value === true)"
@@ -415,6 +420,13 @@ function pickConfirm(): void {
 .avh-panel {
   margin-bottom: 12px;
 }
+
+.avh-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
+  gap: 6px;
+}
+.avh-versions .v-btn { min-height: 36px; padding-inline: 4px; }
 
 .avh-grid {
   display: grid;

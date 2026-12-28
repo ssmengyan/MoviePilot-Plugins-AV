@@ -12,6 +12,7 @@ import {
   embyHalfFilled,
   libraryFilterTerms,
   sameHost,
+  subtitleRoot, validSubtitleRoot,
   toLibraryFilter,
   toMediaServerType,
   toggleLibraryFilter,
@@ -44,6 +45,7 @@ function draftOf(overrides: Partial<HostConfigDraft> = {}): HostConfigDraft {
     subtitle_mp_sites: [],
     subtitle_external_sources: [{ type: 'subtitlecat', enabled: true }],
     subtitle_auto: true,
+    subtitle_roots: [],
     subtitle_languages: ['zh-CN', 'zh-TW'],
     ...overrides,
   }
@@ -90,6 +92,28 @@ describe('库筛选串的词条口径', () => {
 })
 
 describe('HostConfigDraft 的两个新字段', () => {
+  it('补字幕目录单独提交、去重，清空后恢复默认配置', async () => {
+    const onSaveHost = vi.fn()
+    const draft = useSettingsDraft({ api: makeApi(), onSaveHost,
+      initialConfig: { subtitle_roots: ['/Media/av/', '/media/av'] } })
+    expect(draft.hostConfig.subtitle_roots).toEqual(['/media/av'])
+    draft.hostConfig.subtitle_roots.push('/data/av 2')
+    expect(draft.hostDirty.value).toBe(true)
+    expect(await draft.save()).toBe(true)
+    expect(onSaveHost.mock.calls[0]![0].subtitle_roots).toEqual(['/media/av', '/data/av 2'])
+    draft.hostConfig.subtitle_roots = []
+    expect(await draft.save()).toBe(true)
+    expect(onSaveHost.mock.calls[1]![0].subtitle_roots).toEqual([])
+    expect(draft.hostDirty.value).toBe(false)
+  })
+
+  it('拒绝过宽或无效路径，保留目录中的标点和空格', () => {
+    for (const path of ['/', '//', 'relative', '/app/av', '/media/../data', '/config', '/data/./av']) {
+      expect(validSubtitleRoot(subtitleRoot(path))).toBe(false)
+    }
+    expect(subtitleRoot(' /Media//a,b & c/ ')).toBe('/media/a,b & c')
+  })
+
   it('sameHost 会把协议类型与库筛选都算进脏检查', () => {
     const base = draftOf()
     expect(sameHost(base, draftOf())).toBe(true)

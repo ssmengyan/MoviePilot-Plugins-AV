@@ -1139,9 +1139,23 @@ class Store:
                 samples[number] = [x for x in data if isinstance(x, dict)]
         return list(samples.values())
 
+    def actor_waiting(self, sub: Dict[str, Any], limit: int) -> list:
+        """只轮询当前演员订阅未命中的活动任务，游标随插件重载保留。"""
+        key = f"actor_retry:{sub['id']}"
+        cursor = self.kv_get(key, 0)
+        rows = self._exec(
+            "SELECT rowid,number FROM task WHERE actor=? AND source='sub' AND state='await' "
+            "AND pending IN ('none','pt-only') AND created_at>=? "
+            "ORDER BY (rowid<=?),rowid LIMIT ?",
+            (sub["name"], sub.get("created") or "", cursor, limit), fetch=True) or []
+        if rows:
+            self.kv_set(key, rows[-1][0])
+        return [{"number": number} for _, number in rows]
+
     def sub_del(self, sid: int) -> None:
         """删除订阅。"""
         self._exec("DELETE FROM sub WHERE id=?", (sid,))
+        self.kv_del(f"actor_retry:{sid}")
 
     def sub_touch(self, sid: int, hits: int) -> None:
         """记录一次检查：更新时间与累计命中数。"""

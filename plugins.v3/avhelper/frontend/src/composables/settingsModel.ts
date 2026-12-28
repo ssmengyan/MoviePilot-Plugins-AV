@@ -13,6 +13,7 @@ export interface RuleState {
   /** 分辨率策略：`1080p` | `2160p`（4K 优先）| `only4k`（仅 4K）。 */
   res: string
   mustCnsub: boolean
+  versionFilter: 'any' | 'uncensored' | 'ai'
   /** 破解 / 无码版优先（默认关）：同分辨率、同 PT/BT 档内，破解 / 无码版排在普通版之前
    * （后端 `scoring.py` 版本档）。 */
   preferUncensored: boolean
@@ -418,6 +419,7 @@ export interface HostConfigDraft {
   subtitle_external_sources: ExternalSubtitleSource[]
   subtitle_languages: string[]
   subtitle_auto: boolean
+  subtitle_roots: string[]
 }
 
 /** `/bootstrap` 里用得到的字段（`cacheSize*` 与 `check` 是后端正在补的，取不到就 `—`）。 */
@@ -460,6 +462,7 @@ export interface CheckInfo {
 export const RULE_FALLBACK: RuleState = {
   res: '1080p',
   mustCnsub: false,
+  versionFilter: 'any',
   preferUncensored: false,
   preferAiUncensored: true,
   allow4k: true,
@@ -573,6 +576,21 @@ function num(value: unknown, fallback: number, floor = false, min: number | null
   return parsed
 }
 
+export const versionOptions = {
+  any: '不限',
+  prefer: '破解/无码优先',
+  uncensored: '仅破解/无码',
+  ai: '仅 AI 破解',
+} as const
+
+export function versionChoice(rule: RuleState): keyof typeof versionOptions {
+  return rule.versionFilter === 'any' && rule.preferUncensored ? 'prefer' : rule.versionFilter
+}
+
+export function versionPatch(key: keyof typeof versionOptions): Partial<RuleState> {
+  return { versionFilter: key === 'prefer' ? 'any' : key, preferUncensored: key === 'prefer' }
+}
+
 /** 把任意形状的规则对象补全成 `RuleState`。 */
 export function toRuleState(raw: unknown): RuleState {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -580,7 +598,9 @@ export function toRuleState(raw: unknown): RuleState {
   return {
     res: res === '2160p' || res === 'only4k' || res === '1080p' ? res : RULE_FALLBACK.res,
     mustCnsub: bool(src.mustCnsub, RULE_FALLBACK.mustCnsub),
-    preferUncensored: pickBool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
+    versionFilter: src.versionFilter === 'uncensored' || src.versionFilter === 'ai' ? src.versionFilter : 'any',
+    preferUncensored: src.versionFilter !== 'uncensored' && src.versionFilter !== 'ai' &&
+      pickBool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
     // 缺键回落 `true`（后端 `DEFAULT_RULE` 同值）；`false` / `'0'` / `'off'` 这类字符串布尔
     // 也必须归到关闭，否则老配置里存成 `"0"` 的开关会在界面上显示成打开。
     preferAiUncensored: pickBool(src.preferAiUncensored, RULE_FALLBACK.preferAiUncensored),
@@ -745,8 +765,19 @@ export function sameHost(a: HostConfigDraft | null, b: HostConfigDraft | null): 
     sameValue(a.subtitle_mp_sites, b.subtitle_mp_sites) &&
     sameSubtitleSources(a.subtitle_external_sources, b.subtitle_external_sources) &&
     a.subtitle_auto === b.subtitle_auto &&
+    sameValue(a.subtitle_roots, b.subtitle_roots) &&
     sameValue(a.subtitle_languages, b.subtitle_languages)
   )
+}
+
+export function subtitleRoot(value: string): string {
+  const path = value.trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/media\//i, '/media/')
+  return path === '/' ? path : path.replace(/\/$/, '')
+}
+
+export function validSubtitleRoot(path: string): boolean {
+  return /^\/[^/]/.test(path) && !/[\x00-\x1f]/.test(path) && !path.split('/').some(p => p === '.' || p === '..') &&
+    !/^\/(app|config|moviepilot|etc|proc|sys|dev|usr|boot|run)(\/|$)/.test(path)
 }
 
 function configSelection(value: unknown, defaults: string[]): string[] {
@@ -780,6 +811,7 @@ export function normalizeHostConfig(raw: unknown): HostConfigDraft {
     subtitle_mp_sites: configSelection(src.subtitle_mp_sites, []).filter(id => /^mp:[1-9]\d*$/.test(id)),
     subtitle_external_sources: normalizeExternalSubtitleSources(src.subtitle_external_sources, src.subtitle_sites),
     subtitle_auto: src.subtitle_auto !== false,
+    subtitle_roots: [...new Set(strList(src.subtitle_roots).map(subtitleRoot).filter(Boolean))],
     subtitle_languages: configSelection(src.subtitle_languages, ['zh-CN', 'zh-TW']),
   }
 }

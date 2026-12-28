@@ -2,6 +2,7 @@ import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { n as normKey } from './downloadHistory-CjN2bPbL.js';
 import { u as unwrap, e as errorText, h as hostToast } from './usePluginApi-BrvGqySZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
+import { r as requestSettingsSection } from './settingsJump-CctRPjh8.js';
 import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
 import { N as NumCard } from './NumCard-BJJxiOoH.js';
@@ -12,6 +13,15 @@ import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
 import { u as usePagedList } from './usePagedList-Bf5DtHlv.js';
 
+const subtitleBlocks = {
+  unauthorized: "目录未授权",
+  inaccessible: "请检查挂载和读取权限",
+  readonly: "目录不可写",
+  number: "无法识别番号",
+  unsupported: "不支持此文件或路径",
+  symlink: "不支持符号链接",
+  streams: "媒体库未返回轨道信息"
+};
 const subtitleFilters = [
   { value: "all", title: "全部字幕状态" },
   { value: "missing", title: "未发现字幕" },
@@ -359,7 +369,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     api: { default: null },
     toast: {}
   },
-  emits: ["openMovie"],
+  emits: ["openMovie", "switch"],
   setup(__props, { emit: __emit }) {
     const props = __props;
     const emit = __emit;
@@ -409,6 +419,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     );
     const rows = computed(() => filterLibraryItems(items.value, query.value).filter((movie) => matchesSubtitles(movie.lib?.versions, subtitleFilter.value)));
     const filtered = computed(() => subtitleFilter.value !== "all" || !!String(query.value || "").trim());
+    const unauthorized = computed(() => rows.value.reduce((total2, movie) => total2 + (movie.lib?.versions?.filter((v) => v.fetchBlock === "unauthorized").length || 0), 0));
+    function openLibrarySettings() {
+      requestSettingsSection("library");
+      emit("switch");
+    }
     const {
       rows: pagedRows,
       shown: shownRows,
@@ -582,6 +597,28 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           _createElementVNode("span", _hoisted_4, _toDisplayString(summary.value), 1),
           _cache[8] || (_cache[8] = _createElementVNode("span", { class: "avh-library__hint" }, "中字标签来自文件名或下载记录，可能是硬字幕", -1))
         ])) : _createCommentVNode("", true),
+        unauthorized.value && !loading.value && !warning.value && !error.value ? (_openBlock(), _createBlock(_component_v_alert, {
+          key: 1,
+          type: "warning",
+          variant: "tonal",
+          density: "compact",
+          class: "mb-3"
+        }, {
+          default: _withCtx(() => [
+            _createTextVNode(" 有 " + _toDisplayString(unauthorized.value) + " 个版本的目录未获补字幕授权。 ", 1),
+            _createVNode(_component_v_btn, {
+              size: "small",
+              variant: "text",
+              onClick: openLibrarySettings
+            }, {
+              default: _withCtx(() => _cache[9] || (_cache[9] = [
+                _createTextVNode("前往媒体库设置")
+              ])),
+              _: 1
+            })
+          ]),
+          _: 1
+        })) : _createCommentVNode("", true),
         _createVNode(SubtitleBatchPanel, {
           api: props.api,
           movies: rows.value,
@@ -591,7 +628,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           onRefresh: refreshNow
         }, null, 8, ["api", "movies", "filtered", "enabled"]),
         warning.value && !error.value ? (_openBlock(), _createBlock(_component_v_alert, {
-          key: 1,
+          key: 2,
           type: "warning",
           variant: "tonal",
           density: "compact",
@@ -605,25 +642,25 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           _: 1
         })) : _createCommentVNode("", true),
         error.value ? (_openBlock(), _createBlock(ErrorState, {
-          key: 2,
+          key: 3,
           message: `已入库列表读取失败：${error.value}`,
           retrying: loading.value,
           onRetry: _cache[4] || (_cache[4] = ($event) => load(false, false))
         }, null, 8, ["message", "retrying"])) : loading.value && !items.value.length ? (_openBlock(), _createBlock(PosterGridSkeleton, {
-          key: 3,
+          key: 4,
           count: 12
         })) : !libraryReady.value && !items.value.length ? (_openBlock(), _createBlock(EmptyState, {
-          key: 4,
+          key: 5,
           text: "没有连上 Emby 媒体库",
           hint: "插件默认复用 MoviePilot「设置 → 媒体服务器」里已启用的 Emby；也可以在「设置 → 媒体库」里单独填 host 与 api_key"
         })) : !items.value.length ? (_openBlock(), _createBlock(EmptyState, {
-          key: 5,
+          key: 6,
           text: "媒体库里还没有片子<br>下载并整理入库后，这里会按入库时间列出全部番号"
         })) : filtered.value && !rows.value.length ? (_openBlock(), _createBlock(EmptyState, {
-          key: 6,
+          key: 7,
           text: "没有匹配的番号",
           hint: "试试清空搜索词或切换字幕筛选"
-        })) : (_openBlock(), _createElementBlock(_Fragment, { key: 7 }, [
+        })) : (_openBlock(), _createElementBlock(_Fragment, { key: 8 }, [
           _createElementVNode("div", _hoisted_5, [
             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_unref(pagedRows), (movie, index) => {
               return _openBlock(), _createElementBlock("div", {
@@ -681,11 +718,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       loading: fetching.value.has(sourceKey(source)),
                       onClick: ($event) => fetchSubtitle(movie, source)
                     }, {
-                      default: _withCtx(() => _cache[9] || (_cache[9] = [
+                      default: _withCtx(() => _cache[10] || (_cache[10] = [
                         _createTextVNode("补字幕")
                       ])),
                       _: 2
-                    }, 1032, ["aria-label", "disabled", "loading", "onClick"])) : _unref(subtitleState)(source) === "missing" ? (_openBlock(), _createElementBlock("span", _hoisted_7, "请核对路径或番号")) : _createCommentVNode("", true)
+                    }, 1032, ["aria-label", "disabled", "loading", "onClick"])) : _unref(subtitleState)(source) !== "present" ? (_openBlock(), _createElementBlock("span", _hoisted_7, _toDisplayString(_unref(subtitleBlocks)[source.fetchBlock || ""] || "请核对路径或番号"), 1)) : _createCommentVNode("", true)
                   ], 8, _hoisted_6);
                 }), 128))
               ], 2);
@@ -704,6 +741,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-027f9577"]]);
+const LibraryView = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-1066a605"]]);
 
 export { LibraryView as default };

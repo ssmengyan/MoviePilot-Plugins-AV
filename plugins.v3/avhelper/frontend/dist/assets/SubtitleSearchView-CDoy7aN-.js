@@ -4,7 +4,7 @@ import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
 import { T as Thumb } from './Thumb-DdV57qYO.js';
 import { f as filledThumbs, a as queueThumb } from './common-C2AaNZCh.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
-import { M as MOVIE_SEARCH_PLACEHOLDER } from './movieSiteSearch-CLIi-pTF.js';
+import { M as MOVIE_SEARCH_PLACEHOLDER } from './movieSiteSearch-DnlSHcPG.js';
 import { l as loadSubtitleOptions, r as refreshSubtitleScope } from './subtitleOptions-D1JIoFfZ.js';
 import { e as errorText, a as usePluginApi, u as unwrap, b as apiMessage } from './usePluginApi-BrvGqySZ.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';

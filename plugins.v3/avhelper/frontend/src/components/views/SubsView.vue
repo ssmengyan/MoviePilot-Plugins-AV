@@ -44,7 +44,7 @@ import EmptyState from '../common/EmptyState.vue'
 import { hostToast, type PluginApi } from '../../composables/usePluginApi'
 import { useHostConfirm } from '../../composables/useHostDialogs'
 import { requestSettingsSection } from '../../composables/settingsJump'
-import { toRuleState } from '../../composables/settingsModel'
+import { toRuleState, versionChoice, versionOptions } from '../../composables/settingsModel'
 import type { PluginStore } from '../../composables/usePluginStore'
 import { shortTime, type RuleValue, type Subscription } from '../../composables/storeTypes'
 
@@ -104,7 +104,8 @@ function ruleSummary(raw: RuleValue | null | undefined): string {
   const r = toRuleState(raw)
   return (
     (r.res === 'only4k' ? '仅 4K' : r.res === '2160p' ? '4K 优先' : '1080P 优先') +
-    (r.preferAiUncensored ? ' · AI 破解优先' : '') +
+    (r.versionFilter !== 'any' ? ' · ' + versionOptions[r.versionFilter] : '') +
+    (r.preferAiUncensored && r.versionFilter !== 'ai' ? ' · AI 破解优先' : '') +
     (r.preferPtOverBt ? ' · PT 优先' : '') +
     (r.mustCnsub ? ' · 必须中字' : '') +
     (r.preferUncensored ? ' · 破解优先' : '') +
@@ -190,8 +191,9 @@ const ruleRows = computed<Array<{ label: string; text: string; on: boolean }>>((
   const r = toRuleState(props.store.rule.value)
   return [
     { label: '必须中文字幕', text: r.mustCnsub ? '开' : '关', on: !!r.mustCnsub },
-    { label: '破解 / 无码版优先', text: r.preferUncensored ? '开' : '关', on: !!r.preferUncensored },
-    { label: 'AI 破解（LTX）优先', text: r.preferAiUncensored ? '开' : '关', on: !!r.preferAiUncensored },
+    { label: '版本策略', text: versionOptions[versionChoice(r)], on: versionChoice(r) !== 'any' },
+    ...(r.versionFilter === 'ai' ? [] :
+      [{ label: 'AI 破解（LTX）优先', text: r.preferAiUncensored ? '开' : '关', on: !!r.preferAiUncensored }]),
     { label: '允许 4K 择优', text: r.allow4k ? '开' : '关', on: !!r.allow4k },
     { label: '做种数下限', text: `${r.minSeeders || 0} 个`, on: false },
     { label: 'PT 搜不到时允许 BT 磁力兜底', text: r.btFallback ? '开' : '关', on: !!r.btFallback },

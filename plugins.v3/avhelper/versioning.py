@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import re
 
-_AI = re.compile(r"(?<![A-Za-z0-9])(?:LTX|LXT|AICRACK)(?![A-Za-z0-9])|(?<![A-Za-z])AI[-_ ]*破解", re.I)
-_NOT_AI = re.compile(r"(?:非|不[是含]|无|未使用)\s*AI[-_ ]*(?:模型)?破解", re.I)
-_ORIGINAL = re.compile(r"未破解|无破解|原版未处理|原版")
+_AI = re.compile(r"(?<![A-Za-z0-9])(?:LTX|LXT|AICRACK)(?![A-Za-z0-9])|(?<![A-Za-z])AI[-_ ]*(?:模型)?破解", re.I)
+_NOT_AI = re.compile(r"(?:非|不[是含]|无|未(?:使用)?)\s*(?:AI|LTX|LXT)[-_ ]*(?:模型)?(?:破解)?", re.I)
+_ORIGINAL = re.compile(r"(?:未|无|非|没有|不是|不含)\s*破解|原版未处理|原版|(?:非|不是)\s*[无無][码碼]|\bnot\s+uncensored\b", re.I)
 _STANDARD = re.compile(r"(?:普通|常规|传统|手工)破解")
 _UNCENSORED = re.compile(r"无码|無碼|流出|破解|uncensored|leak", re.I)
 _NO_CN = re.compile(r"(?:无|無|非|没有|不含|未带|不带)\s*(?:中文字幕|中字|中文|字幕)")

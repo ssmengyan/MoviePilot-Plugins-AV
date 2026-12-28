@@ -98,6 +98,7 @@ export interface RuleValue {
   res?: string
   mustCnsub?: boolean
   preferUncensored?: boolean
+  versionFilter?: string
   allow4k?: boolean
   minSeeders?: number
   sites?: string[]
@@ -268,6 +269,7 @@ export const RULE_FALLBACK: RuleValue = {
   res: '1080p',
   mustCnsub: false,
   preferUncensored: false,
+  versionFilter: 'any',
   allow4k: true,
   minSeeders: 3,
   sites: [],

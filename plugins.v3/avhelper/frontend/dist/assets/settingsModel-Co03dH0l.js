@@ -1,5 +1,7 @@
-import { P as POLICY_MIN_INTERVAL_MIN, a as POLICY_MAX_PER_DAY } from './settingsPolicy-DBiOCUov.js';
 import { n as normalizeExternalSubtitleSources } from './subtitleOptions-D1JIoFfZ.js';
+
+const POLICY_MIN_INTERVAL_MIN = 240;
+const POLICY_MAX_PER_DAY = 6;
 
 const BT_SOURCE_MAPPING_KEYS = [
   "listPath",
@@ -215,6 +217,7 @@ function toggleLibraryFilter(value, term) {
 const RULE_FALLBACK = {
   res: "1080p",
   mustCnsub: false,
+  versionFilter: "any",
   preferUncensored: false,
   preferAiUncensored: true,
   allow4k: true,
@@ -287,13 +290,26 @@ function num(value, fallback, floor = false, min = null) {
   if (min !== null && parsed < min) return min;
   return parsed;
 }
+const versionOptions = {
+  any: "不限",
+  prefer: "破解/无码优先",
+  uncensored: "仅破解/无码",
+  ai: "仅 AI 破解"
+};
+function versionChoice(rule) {
+  return rule.versionFilter === "any" && rule.preferUncensored ? "prefer" : rule.versionFilter;
+}
+function versionPatch(key) {
+  return { versionFilter: key === "prefer" ? "any" : key, preferUncensored: key === "prefer" };
+}
 function toRuleState(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const res = str(src.res, RULE_FALLBACK.res);
   return {
     res: res === "2160p" || res === "only4k" || res === "1080p" ? res : RULE_FALLBACK.res,
     mustCnsub: bool(src.mustCnsub, RULE_FALLBACK.mustCnsub),
-    preferUncensored: pickBool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
+    versionFilter: src.versionFilter === "uncensored" || src.versionFilter === "ai" ? src.versionFilter : "any",
+    preferUncensored: src.versionFilter !== "uncensored" && src.versionFilter !== "ai" && pickBool(src.preferUncensored, RULE_FALLBACK.preferUncensored),
     // 缺键回落 `true`（后端 `DEFAULT_RULE` 同值）；`false` / `'0'` / `'off'` 这类字符串布尔
     // 也必须归到关闭，否则老配置里存成 `"0"` 的开关会在界面上显示成打开。
     preferAiUncensored: pickBool(src.preferAiUncensored, RULE_FALLBACK.preferAiUncensored),
@@ -399,7 +415,14 @@ function sameSubtitleSources(a, b) {
 }
 function sameHost(a, b) {
   if (!a || !b) return a === b;
-  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb && a.img_rate_limit === b.img_rate_limit && a.img_concurrency === b.img_concurrency && sameValue(a.subtitle_mp_sites, b.subtitle_mp_sites) && sameSubtitleSources(a.subtitle_external_sources, b.subtitle_external_sources) && a.subtitle_auto === b.subtitle_auto && sameValue(a.subtitle_languages, b.subtitle_languages);
+  return a.enabled === b.enabled && a.proxy === b.proxy && a.javdb_bin === b.javdb_bin && a.data_root === b.data_root && a.emby_host === b.emby_host && a.emby_apikey === b.emby_apikey && a.media_server_type === b.media_server_type && a.media_library_filter === b.media_library_filter && a.cache_max_gb === b.cache_max_gb && a.img_rate_limit === b.img_rate_limit && a.img_concurrency === b.img_concurrency && sameValue(a.subtitle_mp_sites, b.subtitle_mp_sites) && sameSubtitleSources(a.subtitle_external_sources, b.subtitle_external_sources) && a.subtitle_auto === b.subtitle_auto && sameValue(a.subtitle_roots, b.subtitle_roots) && sameValue(a.subtitle_languages, b.subtitle_languages);
+}
+function subtitleRoot(value) {
+  const path = value.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/media\//i, "/media/");
+  return path === "/" ? path : path.replace(/\/$/, "");
+}
+function validSubtitleRoot(path) {
+  return /^\/[^/]/.test(path) && !/[\x00-\x1f]/.test(path) && !path.split("/").some((p) => p === "." || p === "..") && !/^\/(app|config|moviepilot|etc|proc|sys|dev|usr|boot|run)(\/|$)/.test(path);
 }
 function configSelection(value, defaults) {
   return Array.isArray(value) ? [...new Set(value.filter((item) => typeof item === "string" && !!item))] : defaults;
@@ -423,6 +446,7 @@ function normalizeHostConfig(raw) {
     subtitle_mp_sites: configSelection(src.subtitle_mp_sites, []).filter((id) => /^mp:[1-9]\d*$/.test(id)),
     subtitle_external_sources: normalizeExternalSubtitleSources(src.subtitle_external_sources, src.subtitle_sites),
     subtitle_auto: src.subtitle_auto !== false,
+    subtitle_roots: [...new Set(strList(src.subtitle_roots).map(subtitleRoot).filter(Boolean))],
     subtitle_languages: configSelection(src.subtitle_languages, ["zh-CN", "zh-TW"])
   };
 }
@@ -435,4 +459,4 @@ function embyHalfFilled(config) {
   return "";
 }
 
-export { toImgRateText as A, BT_SOURCE_MAPPING_KEYS as B, CACHE_MAX_GB_FALLBACK as C, toCacheGbText as D, toMediaServerType as E, epochSecondsToMs as F, formatMoment as G, IMG_RATE_FALLBACK as I, RULE_FALLBACK as R, btSourceTemplateIssue as a, blankBtSource as b, btSourceUrlOk as c, btHeaderIssue as d, btParamIssue as e, btMappingPathIssue as f, toBtSourceMapping as g, toBtSourcePairs as h, toggleLibraryFilter as i, toCacheGb as j, formatBytes as k, libraryFilterTerms as l, CACHE_MAX_GB_MIN as m, formatCheckTime as n, IMG_CONCURRENCY_FALLBACK as o, toRuleState as p, blankBtSourceMapping as q, toCheckInfo as r, str as s, toBtSources as t, normalizeHostConfig as u, sameRule as v, sameHost as w, embyHalfFilled as x, toDownloaderOptions as y, toImgConcurrencyText as z };
+export { normalizeHostConfig as A, BT_SOURCE_MAPPING_KEYS as B, CACHE_MAX_GB_FALLBACK as C, sameRule as D, sameHost as E, embyHalfFilled as F, toDownloaderOptions as G, toImgConcurrencyText as H, IMG_RATE_FALLBACK as I, toImgRateText as J, toCacheGbText as K, toMediaServerType as L, epochSecondsToMs as M, formatMoment as N, POLICY_MAX_PER_DAY as P, RULE_FALLBACK as R, btSourceTemplateIssue as a, blankBtSource as b, btSourceUrlOk as c, btHeaderIssue as d, btParamIssue as e, btMappingPathIssue as f, toBtSourceMapping as g, toBtSourcePairs as h, subtitleRoot as i, toggleLibraryFilter as j, toCacheGb as k, libraryFilterTerms as l, formatBytes as m, CACHE_MAX_GB_MIN as n, formatCheckTime as o, IMG_CONCURRENCY_FALLBACK as p, toRuleState as q, versionOptions as r, str as s, toBtSources as t, versionChoice as u, validSubtitleRoot as v, versionPatch as w, POLICY_MIN_INTERVAL_MIN as x, blankBtSourceMapping as y, toCheckInfo as z };
