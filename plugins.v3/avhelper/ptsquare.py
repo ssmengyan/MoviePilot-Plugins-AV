@@ -354,6 +354,7 @@ def square_payload(plugin: Any, *, site: str = "", kind: str = "all", ai: bool =
             f"{title} {description}", ai_hint=row.get("ai_uncensored_hint"),
             cn_hint=row.get("cnsub_hint"), uncensored_hint=row.get("uncensored_hint"))
         cand = scoring.candidate_from_torrent(row, pref_sites, version=version)
+        cand["adapter"] = adapter
         cand["_enclosure"] = str(row.get("enclosure") or "")
         # 原生索引器的详情链接可能包含凭据，同名资源需要用下载地址区分票据。
         cand["_page_url"] = "" if adapter == sitesearch.ADAPTER_MP else str(row.get("page_url") or "")

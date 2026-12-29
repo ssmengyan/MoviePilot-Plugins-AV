@@ -540,6 +540,7 @@ class TestTickets:
         assert ticket["number"] == "SNIS-896"
         assert ticket["cand"]["_enclosure"].startswith("[recipe-secret]")
         assert ticket["cand"]["_site_name"] == "馒头"
+        assert ticket["cand"]["adapter"] == "mteam"
 
     def test_ticket_id_is_stable(self, ptsquare_mod):
         first = ptsquare_mod.ticket_id("馒头", "102", "SNIS-896-LTX")

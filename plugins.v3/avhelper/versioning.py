@@ -47,6 +47,11 @@ def identify(text: str, *, local=False, ai_hint=False, cn_hint=False, uncensored
     }
 
 
+def subtitle_in_title(title: str) -> bool:
+    title = re.sub(r"字幕[区區]\s*[含有]\s*(?:中文字幕|中字)", " ", title)
+    return identify(title, local=True)["subtitle"] == "yes"
+
+
 def _axes(row: dict) -> tuple[int, str, str]:
     # 旧记录只有布尔值，False 同时包含未识别的情况。
     evidence = row.get("version") or {}

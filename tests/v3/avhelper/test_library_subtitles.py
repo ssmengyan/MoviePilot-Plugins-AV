@@ -98,12 +98,10 @@ def test_manual_uses_server_path_language_order_and_no_overwrite(scene):
     assert len(scene.calls) == 2
 
 
-@pytest.mark.parametrize("kind", ["embedded", "external", "tagged", "unknown", "filename", "sidecar"])
+@pytest.mark.parametrize("kind", ["embedded", "external", "unknown", "filename", "sidecar"])
 def test_already_present_or_unknown_blocks_download(scene, kind):
     streams = scene.item["MediaSources"][0]["MediaStreams"]
-    if kind == "tagged":
-        scene.store.download_upsert("IPZZ-961", version_tags={"is_zh_sub": True}, state="downloaded")
-    elif kind == "unknown":
+    if kind == "unknown":
         streams.clear()
     elif kind == "filename":
         scene.item["MediaSources"][0]["Path"] = str(scene.video.with_name("IPZZ-961-UC.mp4"))
@@ -230,11 +228,67 @@ def test_queue_delay_reload_and_multiversion(scene):
     assert scene.video.with_suffix(".zh-CN.srt").read_bytes() == SRT
 
 
+@pytest.mark.parametrize("hint", [{"hasChineseSubtitle": True}, {"labelsNew": ["中字"]}])
+def test_mteam_site_subtitles_schedule_auto_fetch(scene, sitesearch_mod, hint):
+    title = "IPZZ-961-U 2025 1080p DMM WEB-DL"
+    torrent = {"title": title, "site_name": "custom", "adapter": "mteam",
+               **sitesearch_mod.mteam_hints(dict(name=title, **hint))}
+    candidates = []
+    scene.engine._collect(candidates, [torrent], [], {})
+    assert candidates[0]["cnsub"]
+    scene.engine._record_download(candidates[0], number="IPZZ-961", actor="", thumb="cover",
+                                  rule={}, torrent_hash="h" * 40, downloader_name="qb",
+                                  message="", wash={}, resource_key="test", notify=False)
+    entry, = scene.store.kv_get("queue")
+    seed(scene.store, dict(entry, state="done", progress=100))
+    scene.engine.queue(fresh=True)
+    assert not json.loads(scene.store.download_map()["IPZZ961"]["version_tags"])["is_zh_sub"]
+    assert scene.scheduled
+    scene.plugin.job_subtitles()
+    assert scene.video.with_suffix(".zh-CN.srt").read_bytes() == SRT
+
+
+@pytest.mark.parametrize("title", ["IPZZ-961-U 1080p H.265-MTeam", "IPZZ-961-U 字幕區含中文字幕"])
+def test_old_mteam_ledger_allows_batch_without_deleting_history(scene, title):
+    scene.store.download_upsert("IPZZ-961", title=title,
+                                version_tags={"is_zh_sub": True}, state="downloaded")
+    assert version(scene)["subtitles"] == [] and version(scene)["canFetch"]
+    assert batch(scene, action="start", items=[scene.payload])["success"]
+    assert finish(scene)["saved"] == 1
+    assert "IPZZ961" in scene.store.download_map()
+
+
+def test_filename_tag_prevents_auto_but_allows_manual(scene):
+    video = scene.video.with_name("IPZZ-961-C.mp4")
+    video.hardlink_to(scene.video)
+    scene.item["MediaSources"][0]["Path"] = str(video)
+    scene.publish()
+    seed(scene.store, make_entry(title="IPZZ-961-U", cnsub=True, state="done", progress=100))
+    scene.engine.queue(fresh=True)
+    assert scene.scheduled
+    scene.plugin.job_subtitles()
+    assert not scene.calls and not scene.store.kv_get("subtitle_pending")
+    assert version(scene)["subtitles"] == ["tagged"] and submit(scene)["success"]
+    assert video.with_suffix(".zh-CN.srt").read_bytes() == SRT
+
+
+@pytest.mark.parametrize("title", ["IPZZ-961-C", "IPZZ-961-UC", "IPZZ-961 中字"])
+def test_tagged_title_allows_only_manual_fetch(scene, title):
+    seed(scene.store, make_entry(title=title, state="done", progress=100, cnsub=True))
+    scene.engine.queue(fresh=True)
+    assert not scene.scheduled
+    assert version(scene)["subtitles"] == ["tagged"] and version(scene)["canFetch"]
+    assert batch(scene, action="start", items=[scene.payload])["success"]
+    assert finish(scene)["skipped"] == 1 and not scene.calls
+    assert submit(scene)["success"]
+    assert version(scene)["subtitles"] == ["external"]
+
+
 @pytest.mark.parametrize("kind", ["hint", "disabled", "canceled", "failed"])
 def test_queue_skips_non_targets(scene, kind):
     scene.plugin._subtitle_auto = kind != "disabled"
     state = kind if kind in {"canceled", "failed"} else "done"
-    seed(scene.store, make_entry(state=state, progress=100, cnsub=kind == "hint"))
+    seed(scene.store, make_entry(site="Other", title="IPZZ-961", state=state, progress=100, cnsub=kind == "hint"))
     scene.engine.queue(fresh=True)
     assert not scene.scheduled
     if kind == "hint":

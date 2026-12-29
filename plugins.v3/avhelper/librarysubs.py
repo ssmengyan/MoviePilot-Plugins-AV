@@ -109,8 +109,10 @@ def _tagged(row):
     if row.get("state") != "downloaded":
         return False
     tags = projection.json_tags(row.get("version_tags"))
-    return bool(tags.get("is_zh_sub") or
-                versioning.identify(str(row.get("title") or ""), local=True)["subtitle"] == "yes")
+    title = str(row.get("title") or "").strip()
+    # 旧台账没有站点和标签来源。有种名时重新核对，避免把字幕区提示当成片源中字。
+    return versioning.subtitle_in_title(title) or bool(
+        tags.get("is_zh_sub") and (not title or tags.get("subtitle_source") == "candidate"))
 
 
 def _roots(plugin):
@@ -144,14 +146,15 @@ def annotate(plugin, rows):
                     reason = "inaccessible"
                 elif not writable:
                     reason = "readonly"
-            if not tracks and (source.get("cnsub") or tagged):
-                tracks.add("tagged")
             if tracks:
                 reason = "present"
             elif not movie_number(number):
                 reason = "number"
             elif not source.get("streamsKnown"):
                 reason = "streams"
+            # 推测标签只阻止自动和批量补字幕，单片仍可手动补救。
+            if not tracks and (source.get("cnsub") or tagged):
+                tracks.add("tagged")
             out.append({**source, "subtitles": sorted(tracks),
                         "canFetch": not reason, "fetchBlock": reason})
         row["lib"]["versions"] = out
@@ -445,7 +448,7 @@ class SubtitleBatch:
                     annotate(plugin, [row])
                     source = next((s for s in row["lib"]["versions"]
                                    if (s["itemId"], s["sourceId"]) == (media_id, source_id)), None)
-                    if source and source["canFetch"] and source["path"] not in seen:
+                    if source and source["canFetch"] and not source["subtitles"] and source["path"] not in seen:
                         if seen and self.stop.wait(self.gap):
                             break
                         if self.stop.is_set():

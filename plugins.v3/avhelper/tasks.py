@@ -32,7 +32,7 @@ from . import scoring, versioning
 from .client import is_auth_error
 from .projection import pick_bool
 from .ratelimit import (POLICY_MAX_PER_DAY, POLICY_MIN_INTERVAL_MIN, is_antibot_error)
-from .sitesearch import SiteSearcher
+from .sitesearch import ADAPTER_MTEAM, SiteSearcher
 from .store import Store
 
 # 默认规则（与前端契约 defaultRule 一致；站点名对不上时自动忽略）
@@ -539,9 +539,18 @@ def version_summary_of(*texts: Any) -> Dict[str, Any]:
 
 
 def completed_version_tags(entry: Dict[str, Any]) -> Dict[str, Any]:
-    tags = version_summary_of(entry.get("spec"), entry.get("title"))
-    if entry.get("cnsub") or versioning.identify(str(entry.get("title") or ""), local=True)["subtitle"] == "yes":
+    title = str(entry.get("title") or "")
+    tags = version_summary_of(entry.get("spec"), title)
+    # 馒头的中字筛选包含字幕区资源。旧队列没有适配器，只能参考站名和发布组。
+    mteam = entry.get("adapter") == ADAPTER_MTEAM or (
+        not entry.get("adapter") and re.search(r"馒头|饅頭|m-?team", f"{entry.get('site')} {title}", re.I))
+    if versioning.subtitle_in_title(title or str(entry.get("spec") or "")):
         tags["is_zh_sub"] = True
+    elif mteam:
+        tags["is_zh_sub"] = False
+    elif entry.get("cnsub"):
+        tags["is_zh_sub"] = True
+        tags["subtitle_source"] = "candidate"
     elif not tags:
         # 重新下载的版本无特征时也需覆盖旧版留下的中字标签。
         tags["is_zh_sub"] = False
@@ -1373,6 +1382,7 @@ class TaskEngine:
             "number": number,
             "thumb": thumb,
             "site": cand.get("site") or "",
+            "adapter": cand.get("adapter") or "",
             "spec": cand.get("spec") or "",
             "cnsub": bool(cand.get("cnsub")),
             "size": cand.get("size") or "",
