@@ -33,6 +33,21 @@ def _html(name):
     return (FIXTURES / name).read_bytes()
 
 
+@pytest.mark.parametrize("index", [0, 1])
+def test_web_categories(web, monkeypatch, index):
+    page = web.html.document_fromstring(_html(f"categories-{index}.html").decode())
+    monkeypatch.setattr(web, "_doc", lambda *args: page)
+    data = web._detail(None, "", f"Test0{index + 1}", True)
+    assert data["tags"] == [f"示例{i}" for i in range(1, 6)]
+    assert data["number"] == f"TEST-00{index + 1}" and data["source"] == "web"
+    assert "preview_video_url" not in data and "pt=" not in str(data)
+    page.xpath('//strong[text()="類別:"]')[0].text = "系列:"
+    assert web._detail(None, "", "ABC", True)["tags"] == []
+    monkeypatch.setattr(web, "_doc", lambda *args: web.html.document_fromstring("<div>broken"))
+    with pytest.raises(web.WebError):
+        web._detail(None, "", "ABC", True)
+
+
 class Reply:
     def __init__(self, content=b"", status=200):
         self.content = content

@@ -7,7 +7,7 @@ import { E as EmptyState } from './EmptyState-Bjwtkp8F.js';
 import { E as ErrorState } from './ErrorState-BgZeG7NP.js';
 import { N as NumCard } from './NumCard-BJJxiOoH.js';
 import { P as PosterGridSkeleton } from './PosterGridSkeleton-BM7SzNbl.js';
-import { a as createDetailPrefetcher } from './prefetchDetail-CPFpRBzH.js';
+import { a as createDetailPrefetcher } from './prefetchDetail-rpwuFf2p.js';
 import { c as createLibraryRefresher } from './libraryRefresh-DvEf7hub.js';
 import { s as seedFromCard } from './detailSeed-PcdXsAPZ.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';

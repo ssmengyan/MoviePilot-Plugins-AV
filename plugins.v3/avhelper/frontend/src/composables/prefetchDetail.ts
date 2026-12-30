@@ -139,6 +139,7 @@ export function createDetailPrefetcher(api: () => PluginApi | null | undefined):
         )
         if (gen !== queue.gen) return // 期间被取消（换演员 / 卸载）：结果不落地
         if (payload && typeof payload === 'object' && payload.success === false) return
+        if (cachedDetail(job.number)) return // 不覆盖较新的手动刷新结果
         putDetail(job.number, (payload as Record<string, any>) || {})
       } catch {
         /* 预热失败静默（老实现 `.catch(() => {})`）；被 abort 的那条也走这里 */

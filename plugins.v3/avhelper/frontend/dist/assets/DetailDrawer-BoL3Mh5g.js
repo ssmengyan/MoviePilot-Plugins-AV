@@ -11,10 +11,10 @@ import { n as normKey } from './downloadHistory-CjN2bPbL.js';
 import { p as pushBottomToast, a as playBottomToasts } from './bottomToast-C087uttk.js';
 import { c as cssUrl } from './cssUrl-BPDSSGOV.js';
 import { s as safeUrl } from './safeUrl-DQNyFKuT.js';
-import { c as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, e as dropLong, f as putLongState, g as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-CPFpRBzH.js';
-import { r as rankCache } from './discoverCache-CBWq8oUJ.js';
+import { c as cachedDetail, l as longStateOf, p as putDetailError, b as putDetail, e as dropLong, f as putLongState, g as fetchLongUrl, s as setLongUrl, d as dropDetail } from './prefetchDetail-rpwuFf2p.js';
+import { r as rankCache } from './discoverCache-Bgl4peF-.js';
 import { e as enterWithoutComposition } from './ime-SA9N_lJM.js';
-import { s as syncMemoryAcrossCaches } from './memorySync-qu-pF5Aa.js';
+import { s as syncMemoryAcrossCaches } from './memorySync-BOsEXfUc.js';
 import { m as mergeSeed } from './detailSeed-PcdXsAPZ.js';
 import { a as seenBadge, g as seenTooltip, f as memoryResponse, d as duplicateConfirmMessage } from './filmMemory-bAgBG8op.js';
 import { u as useHostConfirm } from './useHostDialogs-BAe2sF63.js';
@@ -451,10 +451,10 @@ function useDetailContent(movie, number, open, request) {
     }
   } : null);
   const toggleLabel = computed$1(() => expanded.value ? "收起" : "+" + (tags.value.length - 4) + " 展开");
-  const hasTrailer = computed$1(() => movie.value.has_trailer === true);
+  const hasTrailer = computed$1(() => movie.value.web_detail !== true && movie.value.has_trailer === true);
   const busy = ref$2(false);
   const failure = ref$2("");
-  const fallback = computed$1(() => failure.value ? siteLink.value : null);
+  const fallback = computed$1(() => movie.value.web_detail === true || failure.value ? siteLink.value : null);
   let pending = null;
   let generation = 0;
   function reset() {
@@ -930,14 +930,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       }
       if (coverSrc.value !== IMG_FALLBACK) coverSrc.value = IMG_FALLBACK;
     }
-    async function fetchDetail() {
+    async function fetchDetail(force = false) {
       const number = activeNumber.value;
       const key = number.trim().toUpperCase();
       if (!key || fetchingNumbers.has(key)) return;
       fetchingNumbers.add(key);
+      const prior = cachedDetail(number);
       const targetId = lastNumber.trim().toUpperCase() === key ? lastId.value : "";
       try {
-        const res = await fetchDetailRaw(number, targetId);
+        const res = await fetchDetailRaw(number, targetId, force);
+        if (!force && cachedDetail(number) !== prior) return;
         if (!res.ok) {
           putDetailError(number, res.message || "抓取失败，请稍后重试");
           t.warning("详情抓取失败");
@@ -950,11 +952,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         void nextTick(() => scrollTopIfFresh());
       }
     }
-    async function fetchDetailRaw(number, id) {
+    async function fetchDetailRaw(number, id, force = false) {
       const api = props.api;
       if (!api || typeof api.get !== "function") return { ok: false, message: "宿主请求器不可用" };
       const params = { number };
       if (id) params.id = id;
+      if (force) params.force = "1";
       try {
         const raw = await api.get("plugin/detail", { params });
         const payload = raw && typeof raw === "object" && "data" in raw ? raw.data : raw;
@@ -1667,7 +1670,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       retrying.value = true;
       try {
         dropDetail(number);
-        await fetchDetail();
+        await fetchDetail(true);
       } finally {
         retrying.value = false;
       }
@@ -1679,7 +1682,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       refreshing.value = true;
       try {
         const targetId = lastNumber.trim().toUpperCase() === number.trim().toUpperCase() ? lastId.value : "";
-        const res = await fetchDetailRaw(number, targetId);
+        const res = await fetchDetailRaw(number, targetId, true);
         if (!res.ok) {
           t.warning("详情抓取失败");
           t.info(res.message || "抓取失败，请稍后重试");
@@ -1964,7 +1967,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createTextVNode(" " + _toDisplayString(movie.value.score), 1)
                     ])) : _createCommentVNode("", true)
                   ]),
-                  _unref(visibleTags).length || _unref(hasTrailer) ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
+                  _unref(visibleTags).length || _unref(hasTrailer) || _unref(fallback) ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
                     _unref(visibleTags).length ? (_openBlock(), _createElementBlock("span", _hoisted_27, "分类")) : _createCommentVNode("", true),
                     (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_unref(visibleTags), (tag) => {
                       return _openBlock(), _createElementBlock("span", {
@@ -2375,6 +2378,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-7604fba0"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0748461d"]]);
 
 export { DetailDrawer as default };

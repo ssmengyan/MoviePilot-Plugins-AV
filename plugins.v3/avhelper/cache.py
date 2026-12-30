@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -133,11 +134,28 @@ def atomic_json(path: Path, data: Any) -> None:
         Path(tmp.name).unlink(missing_ok=True)
 
 
+# 封存版 test_scraper.py 的预告夹具与刮削契约实测，仅接受该 HLS 路径和可选签名。
+PREVIEW_URL = re.compile(
+    r"https://jdforrepam\.com/api/v1/movies/ttm3u8/preview/[0-9]+/[0-9]+/[0-9]{3,4}p\.m3u8"
+    r"(?:\?sign=[A-Za-z0-9._~+=-]{1,1024})?"
+)
+
+
+def detail_for_disk(data: Any) -> Any:
+    """只保留播放提示，点击时再获取签名。兼容旧详情回填共享缓存。"""
+    if not isinstance(data, dict) or "preview_video_url" not in data:
+        return data
+    result = data.copy()
+    video = result.pop("preview_video_url")
+    result["_preview_available"] = isinstance(video, str) and bool(PREVIEW_URL.fullmatch(video))
+    return result
+
+
 def cache_write(plugin: Any, key: str, data: Any, ttl: int) -> None:
     """写 JSON 缓存并登记到清理索引。"""
     path = cache_file(key)
     try:
-        atomic_json(path, data)
+        atomic_json(path, detail_for_disk(data) if key.startswith("detail:") else data)
         plugin.store.cache_put(key, str(path), ttl)
         if key.startswith("detail:"):
             inv = getattr(plugin, "invalidate_detail", None)

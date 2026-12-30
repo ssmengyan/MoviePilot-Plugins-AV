@@ -450,14 +450,16 @@ function onCoverError(): void {
  * 老实现每次 `paintDetail` 都会在"没有缓存条目"时发一次请求；这里用 `fetching` 合并并发，
  * 并在请求回来后**再调一次** `paintDetail`（本实现里就是缓存写入 + 响应式重绘）。
  */
-async function fetchDetail(): Promise<void> {
+async function fetchDetail(force = false): Promise<void> {
   const number = activeNumber.value
   const key = number.trim().toUpperCase()
   if (!key || fetchingNumbers.has(key)) return
   fetchingNumbers.add(key)
+  const prior = cachedDetail(number)
   const targetId = lastNumber.trim().toUpperCase() === key ? lastId.value : ''
   try {
-    const res = await fetchDetailRaw(number, targetId)
+    const res = await fetchDetailRaw(number, targetId, force)
+    if (!force && cachedDetail(number) !== prior) return
     if (!res.ok) {
       putDetailError(number, res.message || '抓取失败，请稍后重试')
       t.warning('详情抓取失败')
@@ -480,12 +482,14 @@ async function fetchDetail(): Promise<void> {
 async function fetchDetailRaw(
   number: string,
   id: string,
+  force = false,
 ): Promise<{ ok: true; data: Record<string, any> } | { ok: false; message: string }> {
   const api = props.api
   if (!api || typeof api.get !== 'function') return { ok: false, message: '宿主请求器不可用' }
   // 老 `apiUrl()` 会把空值参数丢掉，所以 id 为空时不带这一段。
   const params: Record<string, string> = { number }
   if (id) params.id = id
+  if (force) params.force = '1'
   try {
     const raw: any = await api.get('plugin/detail', { params })
     const payload = raw && typeof raw === 'object' && 'data' in raw ? raw.data : raw
@@ -1617,7 +1621,7 @@ async function retryDetail(): Promise<void> {
   retrying.value = true
   try {
     dropDetail(number)
-    await fetchDetail()
+    await fetchDetail(true)
   } finally {
     retrying.value = false
   }
@@ -1639,7 +1643,7 @@ async function refreshDetail(): Promise<void> {
   refreshing.value = true
   try {
     const targetId = lastNumber.trim().toUpperCase() === number.trim().toUpperCase() ? lastId.value : ''
-    const res = await fetchDetailRaw(number, targetId)
+    const res = await fetchDetailRaw(number, targetId, true)
     if (!res.ok) {
       t.warning('详情抓取失败')
       t.info(res.message || '抓取失败，请稍后重试')
@@ -1920,7 +1924,7 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
               <span v-if="movie.score"><b>评分</b> {{ movie.score }}</span>
             </div>
 
-            <div v-if="visibleTags.length || hasTrailer" class="avh-content">
+            <div v-if="visibleTags.length || hasTrailer || fallback" class="avh-content">
               <span v-if="visibleTags.length" class="avh-content__label">分类</span>
               <span v-for="tag in visibleTags" :key="tag" class="avh-content__tag">{{ tag }}</span>
               <button v-if="tagToggle" v-bind="tagToggle">{{ toggleLabel }}</button>

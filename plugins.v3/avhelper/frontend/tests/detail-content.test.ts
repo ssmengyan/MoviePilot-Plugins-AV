@@ -1,4 +1,7 @@
 import * as Vue from 'vue'
+import ts from 'typescript'
+import { createDetailPrefetcher } from '../src/composables/prefetchDetail'
+import { cachedDetail, putDetail, dropDetail } from '../src/composables/detailCache'
 import { compile } from '@vue/compiler-dom'
 import source from '../src/components/detail/DetailDrawer.vue?raw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -35,6 +38,63 @@ function harness() {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+describe('官网详情与刷新', () => {
+  it('晚到的普通预热不能覆盖手动刷新写回的详情', async () => {
+    const get = vi.fn().mockResolvedValue({ movie: { content_tags: ['旧'] } })
+    const prefetch = createDetailPrefetcher(() => ({ get } as any))
+    prefetch.enqueue('WEB-123')
+    expect(get).toHaveBeenCalledWith('plugin/detail', expect.objectContaining({ params: { number: 'WEB-123' } }))
+    putDetail('WEB-123', { movie: { content_tags: ['新'] } })
+    await vi.waitFor(() => expect(prefetch.idle()).toBe(true))
+    expect(cachedDetail('WEB-123')?.data.movie.content_tags).toEqual(['新'])
+    dropDetail('WEB-123')
+  })
+
+  it('官网即使误带视频标记，也只显示校验后的站点链接', async () => {
+    const h = harness()
+    h.movie.value = { web_detail: true, javdb_url: href, has_trailer: true }
+    expect(h.row().children.find((v: Vue.VNode) => v.type === 'a').props).toMatchObject({
+      href, rel: 'noopener noreferrer', target: '_blank',
+    })
+    await h.play()
+    expect(h.popup).not.toHaveBeenCalled()
+    expect(h.request).not.toHaveBeenCalled()
+    h.movie.value = { web_detail: true, javdb_url: 'https://javdb.com.evil/v/A' }
+    expect(h.row().type).toBe(Vue.Comment)
+  })
+
+  it('刷新和重试强制取数，普通请求不带 force，换片后只写原片缓存', async () => {
+    const h = harness()
+    const get = vi.fn().mockResolvedValue({ success: true, movie: { web_detail: true, content_tags: ['新'] } })
+    const putDetail = vi.fn((key, data) => { if (key === h.number.value) h.movie.value = data.movie })
+    const part = (start: string, end: string) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
+    const code = part('async function fetchDetail(', '/**\n * 写') +
+      part('async function retryDetail()', '/**\n * 标题栏「站点搜索」') +
+      part('async function reloadDetail()', '/**')
+    const run = new Function('props', 'activeNumber', 'putDetail', 'ref', 'nextTick', [
+      'const lastNumber="A", lastId=ref("Ab9"), retrying=ref(false), fetchingNumbers=new Set()',
+      'const noop=()=>{}, dropLong=noop, resetLongLoad=noop, loadLong=noop, scrollTopIfFresh=noop, dropDetail=noop, cachedDetail=noop',
+      ts.transpile(code, { target: ts.ScriptTarget.ESNext }),
+      'return { fetchDetail, retryDetail, reloadDetail }',
+    ].join('\n'))
+    const api = run({ api: { get } }, h.number, putDetail, ref, Vue.nextTick)
+    await api.fetchDetail()
+    expect(get).toHaveBeenLastCalledWith('plugin/detail', { params: { number: 'A', id: 'Ab9' } })
+    await api.retryDetail()
+    expect(get.mock.calls[1][1].params.force).toBe('1')
+    h.movie.value = {}
+    await api.reloadDetail()
+    expect(get.mock.calls[2][1].params.force).toBe('1')
+    expect(h.visibleTags.value).toEqual(['新'])
+    const pending = api.reloadDetail()
+    h.number.value = 'B'
+    h.movie.value = {}
+    await pending
+    expect(putDetail.mock.calls[3][0]).toBe('A')
+    expect(h.visibleTags.value).toEqual([])
+  })
 })
 
 describe('点击获取预告片', () => {

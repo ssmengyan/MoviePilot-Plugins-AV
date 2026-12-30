@@ -47,6 +47,9 @@ def local_detail(plugin, number, mid="", *, promote=False):
             continue
         if mid and data.get("id") and str(data["id"]) != str(mid):
             continue
+        # 旧官网详情缺少分类字段，交给抽屉按需更新，不用它覆盖共享缓存。
+        if promote and data.get("source") == "web" and "tags" not in data:
+            return data, stamp
         if promote and path == special and stamp > _stamp(shared):
             cache.cache_write(plugin, key, data, cache.TTL_DETAIL)
             if isinstance(data.get("magnets"), list):
@@ -213,7 +216,7 @@ class RankWarmer:
                                 and self.plugin._detail_matches_number(result, number)
                                 and (not mid or not result.get("id") or str(result["id"]) == str(mid))):
                             data = result
-                            cache.atomic_json(path, data)
+                            cache.atomic_json(path, cache.detail_for_disk(data))
                             self.plugin.invalidate_detail(number)
                             failures = 0
                             updated += 1

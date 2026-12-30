@@ -105,6 +105,7 @@ function createDetailPrefetcher(api) {
         );
         if (gen !== queue.gen) return;
         if (payload && typeof payload === "object" && payload.success === false) return;
+        if (cachedDetail(job.number)) return;
         putDetail(job.number, payload || {});
       } catch {
       } finally {

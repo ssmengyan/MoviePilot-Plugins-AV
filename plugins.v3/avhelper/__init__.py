@@ -233,11 +233,7 @@ class AVHelper(_PluginBase):
     _subtitle_auto = True
     _subtitle_roots = ()
     _subtitle_batch = None
-    # 封存版 test_scraper.py 的预告夹具与刮削契约实测，仅接受该 HLS 路径和可选签名。
-    _preview_url = re.compile(
-        r"https://jdforrepam\.com/api/v1/movies/ttm3u8/preview/[0-9]+/[0-9]+/[0-9]{3,4}p\.m3u8"
-        r"(?:\?sign=[A-Za-z0-9._~+=-]{1,1024})?"
-    )
+    _preview_url = cache.PREVIEW_URL
     _preview_lock = threading.Lock()
     _preview_until: Dict[str, float] = {}
     _preview_slots = threading.BoundedSemaphore(3)
@@ -1652,11 +1648,33 @@ class AVHelper(_PluginBase):
             return False
         return True
 
-    def _detail_pair(self, number: str, mid: str = "") -> Tuple[Optional[Dict], Optional[Dict]]:
+    def _refresh_pair(self, number: str, mid: str):
+        """持有番号锁时直接回源。先验证完整响应，再替换共享缓存。"""
+        try:
+            data = self.cli().detail(number, mid=mid, with_magnets=True)
+        except Exception:
+            return None, None
+        if (not isinstance(data, dict) or data.get("error") or data.get("success", True) is not True
+                or not data.get("number") or not self._detail_matches_number(data, number)
+                or (mid and str(data.get("id") or "") != mid)
+                or (data.get("source") == "web" and not isinstance(data.get("tags"), list))
+                or not isinstance(data.get("magnets"), list)):
+            return None, None
+        magnets = {"number": number, "magnets": data["magnets"]}
+        for key, value in (("detail:" + number, data), ("magnets:" + number, magnets)):
+            self._cache_write(key, value, TTL_DETAIL)
+            cache.cache_forget(self, "fail:" + key)
+        return data, magnets
+
+    def _detail_pair(self, number: str, mid: str = "", *, force: bool = False) -> Tuple[Optional[Dict], Optional[Dict]]:
         """同一部影片与预热共享在途请求，避免重复回源。"""
         with ranking.detail_lock(number):
+            if force:
+                return self._refresh_pair(number, mid)
             if self._ranks is not None:
                 data, _ = ranking.local_detail(self, number, mid, promote=True)
+                if data.get("source") == "web" and "tags" not in data:
+                    return self._refresh_pair(number, mid)
                 if isinstance(data.get("magnets"), list):
                     return data, {"number": number, "magnets": data["magnets"]}
             return self._load_pair(number, mid)
@@ -1665,6 +1683,8 @@ class AVHelper(_PluginBase):
         """取「详情 + 磁力」，能合并就合并成一次子进程调用。"""
         detail_key, magnet_key = f"detail:{number}", f"magnets:{number}"
         detail = self._cache_read(detail_key, TTL_DETAIL)
+        if isinstance(detail, dict) and detail.get("source") == "web" and "tags" not in detail:
+            return self._refresh_pair(number, mid)
         if detail is not None and not self._detail_matches_number(detail, number):
             logger.warning(
                 f"AVHelper 发现串片脏缓存 {detail_key}（内容番号={detail.get('number')}），已自动作废并重抓"
@@ -1932,11 +1952,17 @@ class AVHelper(_PluginBase):
                         break
         return list(names)
 
-    def api_detail(self, number: str, id: str = "") -> Dict[str, Any]:
+    def api_detail(self, number: str, id: str = "", force: bool = False) -> Dict[str, Any]:
         """影片详情：归一化信息 + 演员 + 预览图 + 磁力。"""
         if not number:
             return {"success": False, "message": "缺少番号"}
-        data, magnets_raw = self._detail_pair(number, str(id or ""))
+        if force and (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", number)
+                      or not re.fullmatch(r"[A-Za-z0-9]{0,64}", id)):
+            return {"success": False, "message": "番号或影片 ID 无效"}
+        if force:
+            data, magnets_raw = self._detail_pair(number, str(id or ""), force=True)
+        else:
+            data, magnets_raw = self._detail_pair(number, str(id or ""))
         if data is None:
             message = self.fetch_error(f"detail:{number}", "详情抓取失败，请稍后重试")
             logger.warning(f"AVHelper 详情抓取失败（{number}）：{message}")
@@ -1954,7 +1980,11 @@ class AVHelper(_PluginBase):
         ]
         movie = self._movie(data, actor=(actors[0]["name"] if actors else ""))
         video = data.get("preview_video_url")
-        movie["has_trailer"] = isinstance(video, str) and bool(self._preview_url.fullmatch(video))
+        movie["web_detail"] = data.get("source") == "web"
+        movie["has_trailer"] = not movie["web_detail"] and (
+            data.get("_preview_available") is True if "preview_video_url" not in data
+            else isinstance(video, str) and bool(self._preview_url.fullmatch(video))
+        )
         movie["content_tags"] = self._content_tags(data.get("tags"))
         # 只从详情自身的 ID 构造站点页，签名视频地址不随详情下发。
         mid = data.get("id")

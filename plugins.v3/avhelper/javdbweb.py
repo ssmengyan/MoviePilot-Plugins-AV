@@ -368,8 +368,15 @@ def _detail(session, number: str, mid: str, with_magnets: bool) -> dict:
         raise WebError("影片 ID 无效。", "invalid_input")
     page = _doc(session, "/v/" + mid)
     fields = {}
+    tags = []
     for row in page.xpath('//nav[contains(@class,"movie-panel-info")]/div[contains(@class,"panel-block")]'):
-        fields[_first(row, "./strong").rstrip("：:")] = _first(row, './span[@class="value"]')
+        label = _first(row, "./strong").rstrip("：:")
+        fields[label] = _first(row, './span[@class="value"]')
+        if label == "類別":
+            for link in row.xpath('./span[@class="value"]/a[starts-with(@href,"/tags?")]'):
+                name = link.text_content().strip()
+                if name:
+                    tags.append(name)
     num = fields.get("番號") or fields.get("番号") or _first(page, '//h2/strong[1]')
     if not num:
         raise WebError("JavDB 官网未返回影片详情。")
@@ -383,7 +390,7 @@ def _detail(session, number: str, mid: str, with_magnets: bool) -> dict:
         "cover_url": _first(page, '//img[@class="video-cover"]/@src'), "release_date": fields.get("日期", ""),
         "duration": int(duration[0]) if duration else 0, "maker_name": fields.get("片商", ""),
         "score": _score(fields.get("評分") or fields.get("评分", "")), "actors": actors,
-        "preview_images": previews, "source": "web",
+        "preview_images": previews, "source": "web", "tags": tags,
     }
     if with_magnets:
         rows = _magnets(page)

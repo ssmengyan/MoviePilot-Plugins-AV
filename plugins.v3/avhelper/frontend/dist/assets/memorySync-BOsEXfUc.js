@@ -1,5 +1,5 @@
-import { c as cachedDetail } from './prefetchDetail-CPFpRBzH.js';
-import { r as rankCache } from './discoverCache-CBWq8oUJ.js';
+import { c as cachedDetail } from './prefetchDetail-rpwuFf2p.js';
+import { r as rankCache } from './discoverCache-Bgl4peF-.js';
 import { s as squareCache } from './ptSquareCache-Br2XFBlq.js';
 import { s as sharedViewCache } from './viewCache-J_mr2x5m.js';
 import { n as normKey } from './downloadHistory-CjN2bPbL.js';

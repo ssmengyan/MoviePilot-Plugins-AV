@@ -28,10 +28,10 @@ export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Re
     onClick: () => { expanded.value = !expanded.value },
   } : null)
   const toggleLabel = computed(() => expanded.value ? '收起' : '+' + (tags.value.length - 4) + ' 展开')
-  const hasTrailer = computed(() => movie.value.has_trailer === true)
+  const hasTrailer = computed(() => movie.value.web_detail !== true && movie.value.has_trailer === true)
   const busy = ref(false)
   const failure = ref('')
-  const fallback = computed(() => failure.value ? siteLink.value : null)
+  const fallback = computed(() => (movie.value.web_detail === true || failure.value) ? siteLink.value : null)
   let pending: Window | null = null
   let generation = 0
   function reset() {

@@ -1289,6 +1289,62 @@ class TestTrailer:
 
 
 class TestTasksAndDetail:
+    @pytest.mark.parametrize("ranked", [False, True])
+    def test_web_schema_and_force(self, plugin, api_mod, ranked, sandbox_paths):
+        cache, rank = api_mod.cache, api_mod.ranking
+        key = "detail:ABC-123"
+        path = cache.cache_file(key)
+        special = rank._detail_path("ABC-123")
+        old = {"number": "ABC-123", "source": "web", "id": "Ab", "magnets": []}
+        cache.atomic_json(path, old)
+        if ranked:
+            plugin._ranks = rank.RankWarmer(plugin)
+            cache.atomic_json(special, old)
+        calls = []
+        fresh = dict(old, tags=[" A ", "A", "B"])
+
+        def fetch(number, mid, with_magnets):
+            calls.append((number, mid, with_magnets))
+            return fresh.copy()
+
+        plugin._client.detail = fetch
+        movie = plugin.api_detail("ABC-123", "Ab")["movie"]
+        assert movie["web_detail"] and not movie["has_trailer"]
+        assert movie["content_tags"] == ["A", "B"] and movie["javdb_url"] == "https://javdb.com/v/Ab"
+        assert cache.TTL_DETAIL == 604800
+        assert plugin.api_detail("ABC-123", "Ab")["movie"]["content_tags"] == ["A", "B"]
+        assert calls == [("ABC-123", "Ab", True)]
+        fresh["tags"] = []
+        assert plugin.api_detail("ABC-123", "Ab", force=True)["movie"]["content_tags"] == []
+        assert json.loads(path.read_bytes())["tags"] == []
+        assert plugin.api_detail("ABC-123", "Ab")["movie"]["content_tags"] == []
+        assert len(calls) == 2
+        before = path.read_bytes()
+        for bad in [dict(old, tags=[], number="BAD"), dict(old, tags=[], id="wrong"), {}, dict(old, tags=[], magnets=None)]:
+            fresh.clear()
+            fresh.update(bad)
+            assert plugin._detail_pair("ABC-123", "Ab", force=True) == (None, None)
+            assert path.read_bytes() == before
+        fresh.update(number="ABC-123", id="Ab", tags=["App"], magnets=[], source="app",
+                     preview_video_url=PREVIEW + "?sign=temporary")
+        app = plugin.api_detail("ABC-123", "Ab", force=True)["movie"]
+        assert app["content_tags"] == ["App"] and not app["web_detail"] and app["has_trailer"]
+        assert "sign=" not in path.read_text() and "preview_video_url" not in path.read_text()
+        assert plugin.api_detail("ABC-123", "Ab")["movie"]["has_trailer"] is True
+        assert not plugin.api_detail("--help", force=True)["success"]
+
+        # 两个副本都超过七天后，普通请求重新回源。
+        import os
+        for entry in (path, special, cache.cache_file("magnets:ABC-123")):
+            if entry.exists():
+                os.utime(entry, (1, 1))
+        fresh.update(source="web", tags=["C" * 100, *map(str, range(90))])
+        renewed = plugin.api_detail("ABC-123", "Ab")["movie"]
+        assert renewed["content_tags"] == ["C" * 80, *map(str, range(63))]
+        assert renewed["web_detail"] and not renewed["has_trailer"]
+        assert "sign=" not in str(renewed)
+
+
     def test_detail_content_from_cache(self, plugin, monkeypatch):
         plugin._emby_lib = FakeEmbyLib()
         calls = []
