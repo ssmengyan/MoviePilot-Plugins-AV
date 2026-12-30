@@ -8,7 +8,7 @@
 
 ![AVHelper 发现榜单，左侧为分组导航，右侧展开连接检查并显示月榜](assets/readme-home.png)
 
-<sub>AVHelper v1.2.6 · 截图来自 v1.2.1，封面、番号、演员名和个人数据已遮盖。</sub>
+<sub>AVHelper v1.2.7 · 截图来自 v1.2.1，封面、番号、演员名和个人数据已遮盖。</sub>
 
 </div>
 
