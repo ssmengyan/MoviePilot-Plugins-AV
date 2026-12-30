@@ -55,6 +55,7 @@ import { normKey } from '../../composables/downloadHistory'
 import { playBottomToasts, pushBottomToast } from '../../composables/bottomToast'
 import { cssUrl } from '../../composables/cssUrl'
 import { PREVIEW_CONCURRENCY, createImageQueue } from '../../composables/imageLoadPolicy'
+import { useDetailContent } from '../../composables/detailContent'
 import { safeUrl } from '../../composables/safeUrl'
 import {
   cachedDetail,
@@ -250,6 +251,7 @@ const entry = computed(() => (activeNumber.value ? cachedDetail(activeNumber.val
 /** 详情载荷（老 `entry.data || {}`）。 */
 const detail = computed<Record<string, any>>(() => (entry.value && entry.value.data) || {})
 const movie = computed<Record<string, any>>(() => detail.value.movie || {})
+const { visibleTags, siteLink, toggle: tagToggle, toggleLabel } = useDetailContent(movie, activeNumber, () => props.open)
 const actors = computed<any[]>(() => (Array.isArray(detail.value.actors) ? detail.value.actors : []))
 /** 老 `const previews = d.previews || []`（空串地址由模板逐张兜底）。 */
 const previews = computed<string[]>(() =>
@@ -1915,6 +1917,13 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
               <span v-if="movie.score"><b>评分</b> {{ movie.score }}</span>
             </div>
 
+            <div v-if="visibleTags.length || siteLink" class="avh-content">
+              <span v-if="visibleTags.length" class="avh-content__label">分类</span>
+              <span v-for="tag in visibleTags" :key="tag" class="avh-content__tag">{{ tag }}</span>
+              <button v-if="tagToggle" v-bind="tagToggle">{{ toggleLabel }}</button>
+              <a v-if="siteLink" v-bind="siteLink">前往 JavDB ↗</a>
+            </div>
+
             <div class="avh-acts">
               <v-btn color="primary" variant="flat" size="small" :loading="ptSearching" @click="followDownload">
                 {{ downloadStep.label }}
@@ -2731,6 +2740,41 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   flex: none;
   font-weight: 400;
   color: var(--avh-muted);
+}
+
+.avh-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--avh-accent);
+}
+.avh-content__label { color: var(--avh-muted); }
+.avh-content__tag {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--avh-tint);
+}
+.avh-content button, .avh-content a {
+  color: inherit;
+  padding: 4px 8px;
+  border: 1px solid var(--avh-border);
+  border-radius: var(--avh-radius-sm);
+  text-decoration: none;
+  cursor: pointer;
+}
+.avh-content a { border-color: currentColor; }
+.avh-content :is(button, a):hover { background: var(--avh-tint); }
+.avh-content :is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .avh-content { gap: 5px; margin-top: 8px; }
+}
+@media (max-width: 500px) {
+  .avh-content :is(button, a) { min-height: 34px; display: inline-flex; align-items: center; }
 }
 
 .avh-acts {

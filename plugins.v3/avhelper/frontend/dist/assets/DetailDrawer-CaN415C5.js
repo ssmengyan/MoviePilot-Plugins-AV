@@ -99,20 +99,20 @@ const _hoisted_2$1 = { class: "avh-lb__bar" };
 const _hoisted_3$1 = ["disabled"];
 const _hoisted_4$1 = { class: "avh-lb__count" };
 const _hoisted_5$1 = ["onKeydown"];
-const {computed: computed$1,nextTick: nextTick$1,watch: watch$1,onBeforeUnmount: onBeforeUnmount$1,onMounted,ref: ref$2} = await importShared('vue');
+const {computed: computed$2,nextTick: nextTick$1,watch: watch$2,onBeforeUnmount: onBeforeUnmount$1,onMounted,ref: ref$3} = await importShared('vue');
 const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   __name: "Lightbox",
   emits: ["closed", "loaded"],
   setup(__props, { expose: __expose, emit: __emit }) {
-    const open = ref$2(false);
-    const dialog = ref$2(null);
+    const open = ref$3(false);
+    const dialog = ref$3(null);
     let origin = null;
     function focusDialog() {
       if (open.value && !dialog.value?.contains(document.activeElement)) {
         dialog.value?.querySelector(".avh-lb__close")?.focus({ preventScroll: true });
       }
     }
-    watch$1(open, (value) => {
+    watch$2(open, (value) => {
       if (value) {
         origin = document.activeElement;
         void nextTick$1(() => requestAnimationFrame(focusDialog));
@@ -122,15 +122,15 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
         });
       }
     }, { flush: "sync" });
-    const list = ref$2([]);
-    const idx = ref$2(0);
-    const failed = ref$2(false);
-    const imgEl = ref$2(null);
-    const scale = ref$2(1);
-    const panX = ref$2(0);
-    const panY = ref$2(0);
-    const dragging = ref$2(false);
-    const isTallImage = ref$2(false);
+    const list = ref$3([]);
+    const idx = ref$3(0);
+    const failed = ref$3(false);
+    const imgEl = ref$3(null);
+    const scale = ref$3(1);
+    const panX = ref$3(0);
+    const panY = ref$3(0);
+    const dragging = ref$3(false);
+    const isTallImage = ref$3(false);
     const emit = __emit;
     function show(index) {
       idx.value = index;
@@ -250,13 +250,13 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
       if (element?.hasPointerCapture?.(event.pointerId)) element.releasePointerCapture(event.pointerId);
       ignoreBackdropClick = dragDistance > DRAG_CLICK_TOLERANCE;
     }
-    const imgStyle = computed$1(() => ({
+    const imgStyle = computed$2(() => ({
       transform: `translate3d(${panX.value}px, ${panY.value}px, 0) scale(${scale.value})`,
       // 拖拽期间禁用过渡保证跟手；滚轮与按钮缩放时启用 120ms 过渡。
       transition: dragging.value ? "none" : "transform 120ms ease-out",
       cursor: scale.value > 1 ? dragging.value ? "grabbing" : "grab" : "default"
     }));
-    const percent = computed$1(() => Math.round(scale.value * 100));
+    const percent = computed$2(() => Math.round(scale.value * 100));
     function close() {
       open.value = false;
       emit("closed");
@@ -414,6 +414,33 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
 
 const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-f00fd741"]]);
 
+const {computed: computed$1,ref: ref$2,watch: watch$1} = await importShared('vue');
+function useDetailContent(movie, number, open) {
+  const expanded = ref$2(false);
+  watch$1([number, open], () => {
+    expanded.value = false;
+  }, { flush: "sync" });
+  const tags = computed$1(() => {
+    const raw = movie.value.content_tags;
+    return Array.isArray(raw) ? raw.filter((t) => typeof t === "string" && !!t.trim()) : [];
+  });
+  const siteLink = computed$1(() => {
+    const raw = movie.value.javdb_url;
+    if (typeof raw !== "string" || safeUrl(raw) !== raw || !/^https:\/\/javdb\.com\/v\/[A-Za-z0-9]+$/.test(raw)) return null;
+    return { href: raw, target: "_blank", rel: "noopener noreferrer" };
+  });
+  const visibleTags = computed$1(() => expanded.value ? tags.value : tags.value.slice(0, 4));
+  const toggle = computed$1(() => tags.value.length > 4 ? {
+    type: "button",
+    "aria-expanded": expanded.value,
+    onClick: () => {
+      expanded.value = !expanded.value;
+    }
+  } : null);
+  const toggleLabel = computed$1(() => expanded.value ? "收起" : "+" + (tags.value.length - 4) + " 展开");
+  return { visibleTags, siteLink, toggle, toggleLabel };
+}
+
 const defaultSchedule = (fire) => {
   if (typeof queueMicrotask === "function") queueMicrotask(fire);
   else void Promise.resolve().then(fire);
@@ -475,7 +502,7 @@ function createMemoryOverride() {
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createBlock:_createBlock,createTextVNode:_createTextVNode,withCtx:_withCtx,withModifiers:_withModifiers,withKeys:_withKeys,unref:_unref,Fragment:_Fragment,normalizeClass:_normalizeClass,renderList:_renderList,normalizeStyle:_normalizeStyle} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createBlock:_createBlock,createTextVNode:_createTextVNode,withCtx:_withCtx,withModifiers:_withModifiers,withKeys:_withKeys,unref:_unref,Fragment:_Fragment,normalizeClass:_normalizeClass,renderList:_renderList,normalizeProps:_normalizeProps,mergeProps:_mergeProps,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
 const _hoisted_1 = { class: "avh-detail__head" };
 const _hoisted_2 = { class: "avh-detail__title" };
@@ -529,117 +556,125 @@ const _hoisted_23 = {
 };
 const _hoisted_24 = { key: 0 };
 const _hoisted_25 = { key: 1 };
-const _hoisted_26 = { class: "avh-acts" };
-const _hoisted_27 = { class: "avh-secttl" };
-const _hoisted_28 = { class: "avh-shots" };
-const _hoisted_29 = ["aria-label", "onClick", "onKeydown"];
-const _hoisted_30 = {
+const _hoisted_26 = {
+  key: 3,
+  class: "avh-content"
+};
+const _hoisted_27 = {
+  key: 0,
+  class: "avh-content__label"
+};
+const _hoisted_28 = { class: "avh-acts" };
+const _hoisted_29 = { class: "avh-secttl" };
+const _hoisted_30 = { class: "avh-shots" };
+const _hoisted_31 = ["aria-label", "onClick", "onKeydown"];
+const _hoisted_32 = {
   key: 1,
   class: "avh-hint"
 };
-const _hoisted_31 = { class: "avh-secttl avh-secttl--row" };
-const _hoisted_32 = {
+const _hoisted_33 = { class: "avh-secttl avh-secttl--row" };
+const _hoisted_34 = {
   key: 0,
   class: "avh-hint"
 };
-const _hoisted_33 = { class: "avh-spot" };
-const _hoisted_34 = { class: "avh-spot__main" };
-const _hoisted_35 = { class: "avh-spot__sub" };
-const _hoisted_36 = { class: "avh-spot__meta" };
-const _hoisted_37 = {
+const _hoisted_35 = { class: "avh-spot" };
+const _hoisted_36 = { class: "avh-spot__main" };
+const _hoisted_37 = { class: "avh-spot__sub" };
+const _hoisted_38 = { class: "avh-spot__meta" };
+const _hoisted_39 = {
   key: 0,
   class: "avh-tag avh-tag--pref"
 };
-const _hoisted_38 = {
+const _hoisted_40 = {
   key: 1,
   class: "avh-tag"
 };
-const _hoisted_39 = {
+const _hoisted_41 = {
   key: 2,
   class: "avh-tag avh-tag--ai"
 };
-const _hoisted_40 = {
+const _hoisted_42 = {
   key: 3,
   class: "avh-tag avh-tag--on"
 };
-const _hoisted_41 = {
+const _hoisted_43 = {
   key: 4,
   class: "avh-tag avh-tag--4k"
 };
-const _hoisted_42 = ["title"];
-const _hoisted_43 = {
+const _hoisted_44 = ["title"];
+const _hoisted_45 = {
   key: 6,
   class: "avh-tag avh-tag--free"
 };
-const _hoisted_44 = { class: "avh-hint" };
-const _hoisted_45 = { class: "avh-secttl avh-secttl--row" };
-const _hoisted_46 = { class: "avh-pills" };
-const _hoisted_47 = ["onClick"];
+const _hoisted_46 = { class: "avh-hint" };
+const _hoisted_47 = { class: "avh-secttl avh-secttl--row" };
 const _hoisted_48 = { class: "avh-pills" };
 const _hoisted_49 = ["onClick"];
-const _hoisted_50 = { key: 1 };
-const _hoisted_51 = { class: "avh-mag__mg" };
-const _hoisted_52 = { class: "avh-mag__mn" };
-const _hoisted_53 = { class: "avh-mag__mh" };
-const _hoisted_54 = {
+const _hoisted_50 = { class: "avh-pills" };
+const _hoisted_51 = ["onClick"];
+const _hoisted_52 = { key: 1 };
+const _hoisted_53 = { class: "avh-mag__mg" };
+const _hoisted_54 = { class: "avh-mag__mn" };
+const _hoisted_55 = { class: "avh-mag__mh" };
+const _hoisted_56 = {
   key: 0,
   class: "avh-tag avh-tag--pref"
 };
-const _hoisted_55 = {
+const _hoisted_57 = {
   key: 1,
   class: "avh-tag"
 };
-const _hoisted_56 = {
+const _hoisted_58 = {
   key: 0,
   class: "avh-mag__mh avh-mag__mh--link"
 };
-const _hoisted_57 = ["href"];
-const _hoisted_58 = { class: "avh-mag__acts" };
-const _hoisted_59 = {
+const _hoisted_59 = ["href"];
+const _hoisted_60 = { class: "avh-mag__acts" };
+const _hoisted_61 = {
   key: 0,
   class: "avh-hint"
 };
-const _hoisted_60 = {
+const _hoisted_62 = {
   key: 2,
   class: "avh-hint"
 };
-const _hoisted_61 = { class: "avh-longwrap" };
-const _hoisted_62 = {
+const _hoisted_63 = { class: "avh-longwrap" };
+const _hoisted_64 = {
   key: 0,
   class: "avh-longerr"
 };
-const _hoisted_63 = {
+const _hoisted_65 = {
   key: 0,
   class: "avh-longerr__url"
 };
-const _hoisted_64 = { class: "avh-longerr__act" };
-const _hoisted_65 = ["src", "width", "height", "onKeydown"];
-const _hoisted_66 = {
+const _hoisted_66 = { class: "avh-longerr__act" };
+const _hoisted_67 = ["src", "width", "height", "onKeydown"];
+const _hoisted_68 = {
   key: 2,
   class: "avh-hint"
 };
-const _hoisted_67 = {
+const _hoisted_69 = {
   key: 3,
   class: "avh-hint"
 };
-const _hoisted_68 = {
+const _hoisted_70 = {
   key: 2,
   class: "avh-hero"
 };
-const _hoisted_69 = { class: "avh-hero__big" };
-const _hoisted_70 = {
+const _hoisted_71 = { class: "avh-hero__big" };
+const _hoisted_72 = {
   key: 1,
   class: "avh-hint"
 };
-const _hoisted_71 = { class: "avh-hero__info" };
-const _hoisted_72 = { class: "avh-hero__num" };
-const _hoisted_73 = {
+const _hoisted_73 = { class: "avh-hero__info" };
+const _hoisted_74 = { class: "avh-hero__num" };
+const _hoisted_75 = {
   key: 0,
   class: "avh-hero__ttl avh-hero__ttl--seed"
 };
-const _hoisted_74 = { class: "avh-kv" };
-const _hoisted_75 = { key: 0 };
-const _hoisted_76 = { key: 1 };
+const _hoisted_76 = { class: "avh-kv" };
+const _hoisted_77 = { key: 0 };
+const _hoisted_78 = { key: 1 };
 const {computed,nextTick,onBeforeUnmount,ref,watch} = await importShared('vue');
 const COPY_HINT_MS = 1600;
 const MAGNET_FILTER_MIN = 3;
@@ -705,6 +740,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     const entry = computed(() => activeNumber.value ? cachedDetail(activeNumber.value) : void 0);
     const detail = computed(() => entry.value && entry.value.data || {});
     const movie = computed(() => detail.value.movie || {});
+    const { visibleTags, siteLink, toggle: tagToggle, toggleLabel } = useDetailContent(movie, activeNumber, () => props.open);
     const actors = computed(() => Array.isArray(detail.value.actors) ? detail.value.actors : []);
     const previews = computed(
       () => Array.isArray(detail.value.previews) ? detail.value.previews : []
@@ -1838,7 +1874,18 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createTextVNode(" " + _toDisplayString(movie.value.score), 1)
                     ])) : _createCommentVNode("", true)
                   ]),
-                  _createElementVNode("div", _hoisted_26, [
+                  _unref(visibleTags).length || _unref(siteLink) ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
+                    _unref(visibleTags).length ? (_openBlock(), _createElementBlock("span", _hoisted_27, "分类")) : _createCommentVNode("", true),
+                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_unref(visibleTags), (tag) => {
+                      return _openBlock(), _createElementBlock("span", {
+                        key: tag,
+                        class: "avh-content__tag"
+                      }, _toDisplayString(tag), 1);
+                    }), 128)),
+                    _unref(tagToggle) ? (_openBlock(), _createElementBlock("button", _normalizeProps(_mergeProps({ key: 1 }, _unref(tagToggle))), _toDisplayString(_unref(toggleLabel)), 17)) : _createCommentVNode("", true),
+                    _unref(siteLink) ? (_openBlock(), _createElementBlock("a", _normalizeProps(_mergeProps({ key: 2 }, _unref(siteLink))), "前往 JavDB ↗", 16)) : _createCommentVNode("", true)
+                  ])) : _createCommentVNode("", true),
+                  _createElementVNode("div", _hoisted_28, [
                     _createVNode(_component_v_btn, {
                       color: "primary",
                       variant: "flat",
@@ -1891,8 +1938,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ])
                 ])
               ], 4),
-              _createElementVNode("div", _hoisted_27, "预览图（" + _toDisplayString(previews.value.length) + " 张）", 1),
-              _createElementVNode("div", _hoisted_28, [
+              _createElementVNode("div", _hoisted_29, "预览图（" + _toDisplayString(previews.value.length) + " 张）", 1),
+              _createElementVNode("div", _hoisted_30, [
                 previews.value.length ? (_openBlock(true), _createElementBlock(_Fragment, { key: 0 }, _renderList(previews.value, (shot, index) => {
                   return _openBlock(), _createElementBlock("div", {
                     key: `${index}#${String(shot).slice(-24)}`,
@@ -1918,35 +1965,35 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       onLoaded: ($event) => onShotLoaded(index),
                       onFailed: ($event) => onShotFailed(index)
                     }, null, 8, ["src", "plugin-id", "defer", "retry-nonce", "onLoaded", "onFailed"])
-                  ], 40, _hoisted_29);
-                }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_30, "该片没有预览图"))
+                  ], 40, _hoisted_31);
+                }), 128)) : (_openBlock(), _createElementBlock("span", _hoisted_32, "该片没有预览图"))
               ]),
               spotTorrents.value.length ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                _createElementVNode("div", _hoisted_31, [
-                  _createElementVNode("span", null, "PT 站点现货（" + _toDisplayString(spotTorrents.value.length) + " 条）", 1),
-                  spotLib.value ? (_openBlock(), _createElementBlock("span", _hoisted_32, "保留已有版本")) : _createCommentVNode("", true)
-                ]),
                 _createElementVNode("div", _hoisted_33, [
+                  _createElementVNode("span", null, "PT 站点现货（" + _toDisplayString(spotTorrents.value.length) + " 条）", 1),
+                  spotLib.value ? (_openBlock(), _createElementBlock("span", _hoisted_34, "保留已有版本")) : _createCommentVNode("", true)
+                ]),
+                _createElementVNode("div", _hoisted_35, [
                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(spotTorrents.value, (torrent) => {
                     return _openBlock(), _createElementBlock("div", {
                       key: torrent.token,
                       class: "avh-spot__row"
                     }, [
-                      _createElementVNode("div", _hoisted_34, [
-                        _createElementVNode("div", _hoisted_35, _toDisplayString(torrent.sub || torrent.title || "未命名资源"), 1),
-                        _createElementVNode("div", _hoisted_36, [
-                          torrent.site ? (_openBlock(), _createElementBlock("span", _hoisted_37, _toDisplayString(torrent.site), 1)) : _createCommentVNode("", true),
-                          torrent.spec ? (_openBlock(), _createElementBlock("span", _hoisted_38, _toDisplayString(torrent.spec), 1)) : _createCommentVNode("", true),
-                          torrent.aiUncensored ? (_openBlock(), _createElementBlock("span", _hoisted_39, "AI破解")) : _createCommentVNode("", true),
-                          torrent.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_40, "中字")) : _createCommentVNode("", true),
-                          _unref(torrent4k)(torrent) ? (_openBlock(), _createElementBlock("span", _hoisted_41, "4K")) : _createCommentVNode("", true),
+                      _createElementVNode("div", _hoisted_36, [
+                        _createElementVNode("div", _hoisted_37, _toDisplayString(torrent.sub || torrent.title || "未命名资源"), 1),
+                        _createElementVNode("div", _hoisted_38, [
+                          torrent.site ? (_openBlock(), _createElementBlock("span", _hoisted_39, _toDisplayString(torrent.site), 1)) : _createCommentVNode("", true),
+                          torrent.spec ? (_openBlock(), _createElementBlock("span", _hoisted_40, _toDisplayString(torrent.spec), 1)) : _createCommentVNode("", true),
+                          torrent.aiUncensored ? (_openBlock(), _createElementBlock("span", _hoisted_41, "AI破解")) : _createCommentVNode("", true),
+                          torrent.cnsub ? (_openBlock(), _createElementBlock("span", _hoisted_42, "中字")) : _createCommentVNode("", true),
+                          _unref(torrent4k)(torrent) ? (_openBlock(), _createElementBlock("span", _hoisted_43, "4K")) : _createCommentVNode("", true),
                           spotLib.value ? (_openBlock(), _createElementBlock("span", {
                             key: 5,
                             class: "avh-tag",
                             title: torrent.comparison?.reasons?.join(" · ")
-                          }, _toDisplayString(_unref(comparisonLabel)(torrent)), 9, _hoisted_42)) : _createCommentVNode("", true),
-                          torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_43, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
-                          _createElementVNode("span", _hoisted_44, _toDisplayString(torrent.size || "—") + " · 做种 " + _toDisplayString(spotSeeders(torrent)), 1)
+                          }, _toDisplayString(_unref(comparisonLabel)(torrent)), 9, _hoisted_44)) : _createCommentVNode("", true),
+                          torrent.free ? (_openBlock(), _createElementBlock("span", _hoisted_45, _toDisplayString(torrent.discountLabel || "FREE"), 1)) : _createCommentVNode("", true),
+                          _createElementVNode("span", _hoisted_46, _toDisplayString(torrent.size || "—") + " · 做种 " + _toDisplayString(spotSeeders(torrent)), 1)
                         ])
                       ]),
                       _createVNode(_component_v_btn, {
@@ -1965,53 +2012,53 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }), 128))
                 ])
               ], 64)) : _createCommentVNode("", true),
-              _createElementVNode("div", _hoisted_45, [
+              _createElementVNode("div", _hoisted_47, [
                 _createElementVNode("span", null, "磁力链接（" + _toDisplayString(magnets.value.length) + " 条）", 1),
                 magnetFilterable.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                  _createElementVNode("div", _hoisted_46, [
+                  _createElementVNode("div", _hoisted_48, [
                     (_openBlock(), _createElementBlock(_Fragment, null, _renderList(MAGNET_FILTERS, (item) => {
                       return _createElementVNode("button", {
                         key: item.key,
                         class: _normalizeClass({ "avh-pills__on": magnetFilter.value === item.key }),
                         onClick: ($event) => magnetFilter.value = item.key
-                      }, _toDisplayString(item.label), 11, _hoisted_47);
+                      }, _toDisplayString(item.label), 11, _hoisted_49);
                     }), 64))
                   ]),
-                  _createElementVNode("div", _hoisted_48, [
+                  _createElementVNode("div", _hoisted_50, [
                     (_openBlock(), _createElementBlock(_Fragment, null, _renderList(MAGNET_SORTS, (item) => {
                       return _createElementVNode("button", {
                         key: item.key,
                         class: _normalizeClass({ "avh-pills__on": magnetSort.value === item.key }),
                         onClick: ($event) => magnetSort.value = item.key
-                      }, _toDisplayString(item.label), 11, _hoisted_49);
+                      }, _toDisplayString(item.label), 11, _hoisted_51);
                     }), 64))
                   ])
                 ], 64)) : _createCommentVNode("", true)
               ]),
-              magnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_50, [
+              magnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_52, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(visibleMagnets.value, (magnet, index) => {
                   return _openBlock(), _createElementBlock("div", {
                     key: `${magnet.hash}#${index}`,
                     class: _normalizeClass(["avh-mag", { "avh-mag--best": magnetBest(magnet) }])
                   }, [
-                    _createElementVNode("div", _hoisted_51, [
-                      _createElementVNode("div", _hoisted_52, _toDisplayString(magnet.name || magnet.hash || "未命名"), 1),
-                      _createElementVNode("div", _hoisted_53, [
+                    _createElementVNode("div", _hoisted_53, [
+                      _createElementVNode("div", _hoisted_54, _toDisplayString(magnet.name || magnet.hash || "未命名"), 1),
+                      _createElementVNode("div", _hoisted_55, [
                         _createElementVNode("span", {
                           class: _normalizeClass(["avh-tag", { "avh-tag--on": !!magnet.cnsub }])
                         }, _toDisplayString(magnet.cnsub ? "中字" : "无中字"), 3),
-                        magnet.hd ? (_openBlock(), _createElementBlock("span", _hoisted_54, "高清")) : _createCommentVNode("", true),
-                        magnet.size ? (_openBlock(), _createElementBlock("span", _hoisted_55, _toDisplayString(magnet.size), 1)) : _createCommentVNode("", true)
+                        magnet.hd ? (_openBlock(), _createElementBlock("span", _hoisted_56, "高清")) : _createCommentVNode("", true),
+                        magnet.size ? (_openBlock(), _createElementBlock("span", _hoisted_57, _toDisplayString(magnet.size), 1)) : _createCommentVNode("", true)
                       ]),
-                      magnetUri(String(magnet.hash || "")) ? (_openBlock(), _createElementBlock("div", _hoisted_56, [
+                      magnetUri(String(magnet.hash || "")) ? (_openBlock(), _createElementBlock("div", _hoisted_58, [
                         _createElementVNode("a", {
                           href: magnetUri(String(magnet.hash || "")),
                           title: "用系统下载器打开",
                           class: "avh-mag__hash"
-                        }, _toDisplayString(magnet.hash), 9, _hoisted_57)
+                        }, _toDisplayString(magnet.hash), 9, _hoisted_59)
                       ])) : _createCommentVNode("", true)
                     ]),
-                    _createElementVNode("div", _hoisted_58, [
+                    _createElementVNode("div", _hoisted_60, [
                       _createVNode(_component_v_btn, {
                         variant: "outlined",
                         size: "small",
@@ -2038,13 +2085,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     ])
                   ], 2);
                 }), 128)),
-                !visibleMagnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_59, "当前筛选条件没有匹配的磁力")) : _createCommentVNode("", true)
-              ])) : (_openBlock(), _createElementBlock("div", _hoisted_60, "没有磁力链接")),
-              _createElementVNode("div", _hoisted_61, [
-                longError.value ? (_openBlock(), _createElementBlock("div", _hoisted_62, [
+                !visibleMagnets.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_61, "当前筛选条件没有匹配的磁力")) : _createCommentVNode("", true)
+              ])) : (_openBlock(), _createElementBlock("div", _hoisted_62, "没有磁力链接")),
+              _createElementVNode("div", _hoisted_63, [
+                longError.value ? (_openBlock(), _createElementBlock("div", _hoisted_64, [
                   _createTextVNode(_toDisplayString(longError.value) + " ", 1),
-                  longFailedUrl.value ? (_openBlock(), _createElementBlock("div", _hoisted_63, _toDisplayString(longFailedUrl.value), 1)) : _createCommentVNode("", true),
-                  _createElementVNode("div", _hoisted_64, [
+                  longFailedUrl.value ? (_openBlock(), _createElementBlock("div", _hoisted_65, _toDisplayString(longFailedUrl.value), 1)) : _createCommentVNode("", true),
+                  _createElementVNode("div", _hoisted_66, [
                     _createVNode(_component_v_btn, {
                       variant: "outlined",
                       size: "small",
@@ -2075,15 +2122,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     _withKeys(_withModifiers(openLong, ["prevent"]), ["enter"]),
                     _withKeys(_withModifiers(openLong, ["prevent"]), ["space"])
                   ]
-                }, null, 40, _hoisted_65)) : longHint.value ? (_openBlock(), _createElementBlock("div", _hoisted_66, _toDisplayString(longHint.value), 1)) : longFetching.value ? (_openBlock(), _createElementBlock("div", _hoisted_67, "⏳ 正在获取长缩略图…")) : _createCommentVNode("", true)
+                }, null, 40, _hoisted_67)) : longHint.value ? (_openBlock(), _createElementBlock("div", _hoisted_68, _toDisplayString(longHint.value), 1)) : longFetching.value ? (_openBlock(), _createElementBlock("div", _hoisted_69, "⏳ 正在获取长缩略图…")) : _createCommentVNode("", true)
               ])
             ], 64)) : detailError.value ? (_openBlock(), _createBlock(ErrorState, {
               key: 1,
               message: detailError.value,
               retrying: retrying.value,
               onRetry: retryDetail
-            }, null, 8, ["message", "retrying"])) : (_openBlock(), _createElementBlock("div", _hoisted_68, [
-              _createElementVNode("div", _hoisted_69, [
+            }, null, 8, ["message", "retrying"])) : (_openBlock(), _createElementBlock("div", _hoisted_70, [
+              _createElementVNode("div", _hoisted_71, [
                 skeletonCover.value ? (_openBlock(), _createBlock(Thumb, {
                   key: 0,
                   variant: "plain",
@@ -2091,17 +2138,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   alt: activeNumber.value,
                   "plugin-id": _ctx.pluginId,
                   lazy: false
-                }, null, 8, ["src", "alt", "plugin-id"])) : (_openBlock(), _createElementBlock("div", _hoisted_70, "正在获取封面…"))
+                }, null, 8, ["src", "alt", "plugin-id"])) : (_openBlock(), _createElementBlock("div", _hoisted_72, "正在获取封面…"))
               ]),
-              _createElementVNode("div", _hoisted_71, [
-                _createElementVNode("h2", _hoisted_72, _toDisplayString(activeNumber.value), 1),
-                skeletonMovie.value.title ? (_openBlock(), _createElementBlock("div", _hoisted_73, _toDisplayString(skeletonMovie.value.title), 1)) : _createCommentVNode("", true),
-                _createElementVNode("div", _hoisted_74, [
-                  skeletonMovie.value.date ? (_openBlock(), _createElementBlock("span", _hoisted_75, [
+              _createElementVNode("div", _hoisted_73, [
+                _createElementVNode("h2", _hoisted_74, _toDisplayString(activeNumber.value), 1),
+                skeletonMovie.value.title ? (_openBlock(), _createElementBlock("div", _hoisted_75, _toDisplayString(skeletonMovie.value.title), 1)) : _createCommentVNode("", true),
+                _createElementVNode("div", _hoisted_76, [
+                  skeletonMovie.value.date ? (_openBlock(), _createElementBlock("span", _hoisted_77, [
                     _cache[26] || (_cache[26] = _createElementVNode("b", null, "发行", -1)),
                     _createTextVNode(" " + _toDisplayString(skeletonMovie.value.date), 1)
                   ])) : _createCommentVNode("", true),
-                  skeletonActor.value ? (_openBlock(), _createElementBlock("span", _hoisted_76, [
+                  skeletonActor.value ? (_openBlock(), _createElementBlock("span", _hoisted_78, [
                     _cache[27] || (_cache[27] = _createElementVNode("b", null, "演员", -1)),
                     _createTextVNode(" " + _toDisplayString(skeletonActor.value), 1)
                   ])) : _createCommentVNode("", true)
@@ -2228,6 +2275,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-667cffaf"]]);
+const DetailDrawer = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-a91304d5"]]);
 
 export { DetailDrawer as default };

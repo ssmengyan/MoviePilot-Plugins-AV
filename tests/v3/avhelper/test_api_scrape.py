@@ -1183,6 +1183,40 @@ class TestCancelLinkage:
 
 
 class TestTasksAndDetail:
+    def test_detail_content_from_cache(self, plugin, monkeypatch):
+        plugin._emby_lib = FakeEmbyLib()
+        calls = []
+        cached = {"number": "ABC-123", "title": "原题", "id": "aB12",
+                  "actors": [{"name": "A"}], "preview_images": [{"large_url": "https://c/a.jpg"}],
+                  "preview_video_url": "https://example.org/p?sign=expired"}
+        magnets = {"magnets": [{"hash": "123", "name": "M"}]}
+
+        def read(key, ttl):
+            calls.append(key)
+            return cached if key.startswith("detail:") else magnets
+
+        monkeypatch.setattr(plugin, "_cache_read", read)
+        monkeypatch.setattr(plugin, "cli", lambda: pytest.fail("cache miss"))
+        old = plugin.api_detail("ABC-123")
+        assert old["movie"]["content_tags"] == []
+        assert old["movie"]["javdb_url"] == "https://javdb.com/v/aB12"
+        assert "sign=" not in str(old)
+        assert old["actors"][0]["name"] == "A" and old["previews"] and old["magnets"]
+        cached["tags"] = [" A ", {"name": "A"}, {}, 3, None, " ", {"name": " B "},
+                          {"name": 2}, "长" * 81, *map(str, range(80))]
+        current = plugin.api_detail("ABC-123")
+        old["movie"]["content_tags"] = ["A", "B", "长" * 80, *map(str, range(61))]
+        assert current == old
+        assert calls == ["detail:ABC-123", "magnets:ABC-123"] * 2
+
+        cached.update(number="XYZ-456", tags="bad")
+        for bad in [None, "", 123, "a/b", "a?next=x", "a#x", "中文", "https://javdb.com.evil/v/a",
+                    "http://javdb.com/v/a", "https://u@javdb.com/v/a", "a?sign=expired"]:
+            cached["id"] = bad
+            movie = plugin.api_detail("XYZ-456", "aB12")["movie"]
+            assert movie["content_tags"] == [] and "javdb_url" not in movie
+
+
     def test_tasks_rows_gain_poster(self, plugin, sandbox_paths):
         plugin._emby_lib = FakeEmbyLib(_lib_index())
         plugin._engine = FakeEngine(

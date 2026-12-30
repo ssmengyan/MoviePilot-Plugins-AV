@@ -1902,6 +1902,19 @@ class AVHelper(_PluginBase):
         ]
         return {"success": True, "movies": movies[:24], "actors": actors[:24]}
 
+    @staticmethod
+    def _content_tags(raw: Any) -> List[str]:
+        names: Dict[str, None] = {}
+        for item in raw if isinstance(raw, list) else []:
+            value = item.get("name") if isinstance(item, dict) else item
+            if isinstance(value, str):
+                name = value.strip()[:80].rstrip()
+                if name:
+                    names[name] = None
+                    if len(names) == 64:
+                        break
+        return list(names)
+
     def api_detail(self, number: str, id: str = "") -> Dict[str, Any]:
         """影片详情：归一化信息 + 演员 + 预览图 + 磁力。"""
         if not number:
@@ -1923,6 +1936,11 @@ class AVHelper(_PluginBase):
             if isinstance(a, dict) and a.get("name")
         ]
         movie = self._movie(data, actor=(actors[0]["name"] if actors else ""))
+        movie["content_tags"] = self._content_tags(data.get("tags"))
+        # 只从详情自身的 ID 构造站点页，签名视频地址不随详情下发。
+        mid = data.get("id")
+        if isinstance(mid, str) and mid.isascii() and mid.isalnum():
+            movie["javdb_url"] = f"{javdbweb.ORIGIN}/v/{mid}"
         if actors:
             movie["actor_avatar"] = actors[0]["avatar"]
             self.remember_actor([movie["number"]], actors[0]["name"])
