@@ -16,6 +16,8 @@ import asyncio
 import functools
 import hashlib
 import json
+import re
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -231,6 +233,14 @@ class AVHelper(_PluginBase):
     _subtitle_auto = True
     _subtitle_roots = ()
     _subtitle_batch = None
+    # 封存版 test_scraper.py 的预告夹具与刮削契约实测，仅接受该 HLS 路径和可选签名。
+    _preview_url = re.compile(
+        r"https://jdforrepam\.com/api/v1/movies/ttm3u8/preview/[0-9]+/[0-9]+/[0-9]{3,4}p\.m3u8"
+        r"(?:\?sign=[A-Za-z0-9._~+=-]{1,1024})?"
+    )
+    _preview_lock = threading.Lock()
+    _preview_until: Dict[str, float] = {}
+    _preview_slots = threading.BoundedSemaphore(3)
     _subtitle_batch_lock = threading.Lock()
     _javdb_bin = ""
     _data_root = ""
@@ -899,6 +909,13 @@ class AVHelper(_PluginBase):
                 "methods": ["GET"],
                 "auth": "bear",
                 "summary": "影片详情",
+            },
+            {
+                "path": "/detail/trailer",
+                "endpoint": self.api_trailer,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "实时获取预告片地址",
             },
             {
                 "path": "/longimage",
@@ -1936,6 +1953,8 @@ class AVHelper(_PluginBase):
             if isinstance(a, dict) and a.get("name")
         ]
         movie = self._movie(data, actor=(actors[0]["name"] if actors else ""))
+        video = data.get("preview_video_url")
+        movie["has_trailer"] = isinstance(video, str) and bool(self._preview_url.fullmatch(video))
         movie["content_tags"] = self._content_tags(data.get("tags"))
         # 只从详情自身的 ID 构造站点页，签名视频地址不随详情下发。
         mid = data.get("id")
@@ -1982,6 +2001,45 @@ class AVHelper(_PluginBase):
             payload["cover"] = self.emby_image_url(lib.get("id"))
             payload["lib"] = lib
         return payload
+
+    def api_trailer(self, number: str = "", id: str = ""):
+        def reply(message="", url=""):
+            payload = {"success": True, "url": url} if url else {"success": False, "message": message}
+            return JSONResponse(content=payload, headers={"Cache-Control": "private, no-store"})
+
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", number) or not re.fullmatch(
+            r"[A-Za-z0-9]{0,64}", id
+        ):
+            return reply("番号或影片 ID 无效")
+        key = num_key(number)
+        with self._preview_lock:
+            now = time.monotonic()
+            limits = self._preview_until
+            for expired in [k for k, end in limits.items() if end <= now]:
+                del limits[expired]
+            if key in limits or len(limits) >= 128 or not self._preview_slots.acquire(blocking=False):
+                return reply("请求过频，请稍后重试")
+            limits[key] = float("inf")
+        try:
+            data = self.cli().fresh_preview(number, id)
+            if not isinstance(data, dict) or data.get("error") or data.get("success") is False:
+                return reply("预告片抓取失败，请稍后重试")
+            if num_key(data.get("number")) != key or (id and data.get("id") and data["id"] != id):
+                return reply("影片信息不匹配，请刷新详情")
+            url = data.get("preview_video_url")
+            if not url:
+                return reply("暂无预告片")
+            if not isinstance(url, str) or not self._preview_url.fullmatch(url):
+                return reply("预告片链接校验未通过")
+            return reply(url=url)
+        except (subprocess.TimeoutExpired, TimeoutError):
+            return reply("预告片抓取超时，请稍后重试")
+        except Exception:
+            return reply("预告片抓取失败，请稍后重试")
+        finally:
+            with self._preview_lock:
+                limits[key] = time.monotonic() + 10
+                self._preview_slots.release()
 
     def api_longimage(self, number: str, force: bool = False) -> Dict[str, Any]:
         """只取长图 URL；`force=1` 绕过缓存重新解析。"""

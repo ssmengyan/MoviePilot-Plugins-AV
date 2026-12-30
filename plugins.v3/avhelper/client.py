@@ -507,6 +507,16 @@ class JavdbClient:
         """番号/关键词搜索。"""
         return self._run(f"search:{keyword}", ["search", keyword])
 
+    def fresh_preview(self, number: str, mid: str):
+        """只取一次 CLI 详情。签名可能出现在错误输出中，不进入通用日志或失败缓存。"""
+        if self.prefer_web() or javdbweb.has_session():
+            return None
+        cmd = [self.bin_path] + (["--proxy", self.proxy] if self.proxy else [])
+        cmd += ["detail"] + (["--id", mid] if mid else [number]) + ["--json"]
+        proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=15)
+        return json.loads(proc.stdout) if proc.returncode == 0 else None
+
     def detail(self, number: str, mid: str = "", with_magnets: bool = False) -> Optional[Dict]:
         """影片详情。
 

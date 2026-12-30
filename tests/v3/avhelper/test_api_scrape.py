@@ -1182,6 +1182,70 @@ class TestCancelLinkage:
         assert "SNOS380" not in (store.download_map() or {})
 
 
+PREVIEW = "https://jdforrepam.com/api/v1/movies/ttm3u8/preview/1/0/720p.m3u8"
+
+
+class TestTrailer:
+    @pytest.fixture(autouse=True)
+    def isolate(self, plugin, monkeypatch):
+        monkeypatch.setattr(plugin, "_preview_until", {})
+
+    def test_live(self, plugin, api_mod, monkeypatch, sandbox_paths):
+        from types import SimpleNamespace
+
+        routes = {r["path"]: r for r in plugin.get_api()}
+        assert routes["/detail/trailer"]["auth"] == routes["/detail"]["auth"] == "bear"
+        assert routes["/detail/trailer"]["methods"] == ["GET"]
+        old = {"number": "ABC-123", "id": "Ab", "preview_video_url": PREVIEW + "?sign=old"}
+        monkeypatch.setattr(plugin, "_detail_pair", lambda *args: (old, None))
+        result = plugin.api_detail("ABC-123")
+        assert result["movie"]["has_trailer"] is True and "sign=" not in str(result)
+        before = {x: x.read_bytes() for x in sandbox_paths.rglob("*") if x.is_file()}
+        plugin._client = api_mod.JavdbClient(bin_path="mock")
+        monkeypatch.setattr(api_mod.javdbweb, "has_session", lambda: False)
+        calls = []
+
+        def run(cmd, **kwargs):
+            calls.append(cmd)
+            assert "过频" in json.loads(plugin.api_trailer("abc-123").body)["message"]
+            return SimpleNamespace(returncode=0, stdout=json.dumps(dict(old, preview_video_url=PREVIEW + "?sign=new")))
+
+        monkeypatch.setattr(api_mod.subprocess, "run", run)
+        reply = plugin.api_trailer("ABC-123", "Ab")
+        assert "no-store" in reply.headers["cache-control"]
+        assert json.loads(reply.body) == {"success": True, "url": PREVIEW + "?sign=new"}
+        assert "过频" in json.loads(plugin.api_trailer("ABC-123").body)["message"]
+        assert calls == [["mock", "detail", "--id", "Ab", "--json"]]
+        assert before == {x: x.read_bytes() for x in sandbox_paths.rglob("*") if x.is_file()}
+
+    @pytest.mark.parametrize("value", [None, "", 7, {}, [], "javascript:bad", PREVIEW.replace("https", "http"),
+        PREVIEW.replace(".com", ".com.evil"), PREVIEW.replace("jdfor", "user@jdfor"),
+        PREVIEW.replace(".com", ".com:443"), PREVIEW.replace("/1/", "/../"), PREVIEW + "?redirect=https://evil",
+        PREVIEW + "?sign=test&next=x", PREVIEW + "#bad", PREVIEW + "?sign=%0a"])
+    def test_reject(self, plugin, monkeypatch, value):
+        data = {"number": "A", "preview_video_url": value}
+        monkeypatch.setattr(plugin, "_detail_pair", lambda *args: (data, None))
+        assert plugin.api_detail("A")["movie"]["has_trailer"] is False
+        monkeypatch.setattr(plugin._client, "fresh_preview", lambda *args: data, raising=False)
+        result = json.loads(plugin.api_trailer("A").body)
+        assert result == {"success": False, "message": "预告片链接校验未通过" if value else "暂无预告片"}
+
+    def test_errors(self, plugin, monkeypatch, caplog):
+        def fetch(number, mid):
+            if number == "A":
+                raise TimeoutError("?sign=secret")
+            if number == "B":
+                raise ValueError("?sign=secret")
+            return {"number": "X", "preview_video_url": PREVIEW} if number == "C" else []
+
+        monkeypatch.setattr(plugin._client, "fresh_preview", fetch, raising=False)
+        for number, reason in [("", "无效"), ("--id", "无效"), ("A", "超时"), ("B", "失败"),
+                               ("C", "不匹配"), ("D", "失败")]:
+            result = json.loads(plugin.api_trailer(number).body)
+            assert reason in result["message"] and "sign=" not in str(result)
+        assert "sign=" not in caplog.text
+
+
 class TestTasksAndDetail:
     def test_detail_content_from_cache(self, plugin, monkeypatch):
         plugin._emby_lib = FakeEmbyLib()

@@ -251,7 +251,10 @@ const entry = computed(() => (activeNumber.value ? cachedDetail(activeNumber.val
 /** 详情载荷（老 `entry.data || {}`）。 */
 const detail = computed<Record<string, any>>(() => (entry.value && entry.value.data) || {})
 const movie = computed<Record<string, any>>(() => detail.value.movie || {})
-const { visibleTags, siteLink, toggle: tagToggle, toggleLabel } = useDetailContent(movie, activeNumber, () => props.open)
+const { visibleTags, toggle: tagToggle, toggleLabel, hasTrailer, busy: trailerBusy,
+  failure: trailerFailure, fallback, play: playTrailer } = useDetailContent(
+  movie, activeNumber, () => props.open, async params => props.api?.get('plugin/detail/trailer', { params }),
+)
 const actors = computed<any[]>(() => (Array.isArray(detail.value.actors) ? detail.value.actors : []))
 /** 老 `const previews = d.previews || []`（空串地址由模板逐张兜底）。 */
 const previews = computed<string[]>(() =>
@@ -1917,11 +1920,14 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
               <span v-if="movie.score"><b>评分</b> {{ movie.score }}</span>
             </div>
 
-            <div v-if="visibleTags.length || siteLink" class="avh-content">
+            <div v-if="visibleTags.length || hasTrailer" class="avh-content">
               <span v-if="visibleTags.length" class="avh-content__label">分类</span>
               <span v-for="tag in visibleTags" :key="tag" class="avh-content__tag">{{ tag }}</span>
               <button v-if="tagToggle" v-bind="tagToggle">{{ toggleLabel }}</button>
-              <a v-if="siteLink" v-bind="siteLink">前往 JavDB ↗</a>
+              <button v-if="hasTrailer" class="avh-content__play" type="button" :disabled="trailerBusy"
+                :aria-busy="trailerBusy" @click="playTrailer">{{ trailerBusy ? '正在获取…' : '▷ 预告片 ↗' }}</button>
+              <span v-if="trailerFailure" role="status">{{ trailerFailure }}</span>
+              <a v-if="fallback" v-bind="fallback">前往 JavDB ↗</a>
             </div>
 
             <div class="avh-acts">
@@ -2767,7 +2773,8 @@ defineExpose({ syncCursor, focusFresh, reloadDetail, retryDetail })
   text-decoration: none;
   cursor: pointer;
 }
-.avh-content a { border-color: currentColor; }
+.avh-content a, .avh-content button.avh-content__play { border-color: currentColor; }
+.avh-content button:disabled { cursor: wait; opacity: .65; }
 .avh-content :is(button, a):hover { background: var(--avh-tint); }
 .avh-content :is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 @media (max-width: 600px) {

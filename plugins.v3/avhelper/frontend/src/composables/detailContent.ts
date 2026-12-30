@@ -1,7 +1,13 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { safeUrl } from './safeUrl'
 
-export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Ref<string>, open: () => boolean) {
+// 与后端 _preview_url 保持一致，禁止任意查询参数、端口和重定向地址。
+const preview = /^https:\/\/jdforrepam\.com\/api\/v1\/movies\/ttm3u8\/preview\/[0-9]+\/[0-9]+\/[0-9]{3,4}p\.m3u8(?:\?sign=[A-Za-z0-9._~+=-]{1,1024})?$/
+const messages = new Set(['番号或影片 ID 无效', '请求过频，请稍后重试', '预告片抓取失败，请稍后重试',
+  '影片信息不匹配，请刷新详情', '暂无预告片', '预告片链接校验未通过', '预告片抓取超时，请稍后重试'])
+
+export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Ref<string>, open: () => boolean,
+  request?: (params: Record<string, string>) => Promise<any>) {
   const expanded = ref(false)
   watch([number, open], () => { expanded.value = false }, { flush: 'sync' })
   const tags = computed(() => {
@@ -20,5 +26,59 @@ export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Re
     onClick: () => { expanded.value = !expanded.value },
   } : null)
   const toggleLabel = computed(() => expanded.value ? '收起' : '+' + (tags.value.length - 4) + ' 展开')
-  return { visibleTags, siteLink, toggle, toggleLabel }
+  const hasTrailer = computed(() => movie.value.has_trailer === true)
+  const busy = ref(false)
+  const failure = ref('')
+  const fallback = computed(() => failure.value ? siteLink.value : null)
+  let pending: Window | null = null
+  let generation = 0
+  function reset() {
+    generation++
+    pending?.close()
+    pending = null
+    busy.value = false
+    failure.value = ''
+  }
+  watch([number, open, movie], reset, { flush: 'sync' })
+  onScopeDispose(reset, true)
+
+  async function play() {
+    if (!open() || !hasTrailer.value || busy.value || !request) return
+    const token = ++generation
+    busy.value = true
+    failure.value = ''
+    try {
+      const tab = window.open('about:blank', '_blank')
+      if (!tab) {
+        failure.value = '浏览器已拦截新窗口，请允许弹窗后重试'
+        return
+      }
+      pending = tab
+      tab.opener = null
+      const params: Record<string, string> = { number: number.value }
+      if (typeof movie.value.id === 'string' && /^[A-Za-z0-9]{1,64}$/.test(movie.value.id)) params.id = movie.value.id
+      const raw = await request(params)
+      if (token !== generation) return
+      const data = raw?.data ?? raw
+      if (data?.success !== true) {
+        failure.value = messages.has(data?.message) ? data.message : '预告片抓取失败，请稍后重试'
+      } else if (typeof data.url !== 'string' || safeUrl(data.url) !== data.url || !preview.test(data.url)) {
+        failure.value = '预告片链接校验未通过'
+      } else if (tab.closed) {
+        failure.value = '预告片窗口已关闭'
+      } else {
+        tab.location.replace(data.url)
+        pending = null
+      }
+    } catch {
+      if (token === generation) failure.value = '无法打开预告片，请稍后重试'
+    } finally {
+      if (token === generation) {
+        pending?.close()
+        pending = null
+        busy.value = false
+      }
+    }
+  }
+  return { visibleTags, siteLink, toggle, toggleLabel, hasTrailer, busy, failure, fallback, play }
 }
