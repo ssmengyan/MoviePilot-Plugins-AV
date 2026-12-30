@@ -416,7 +416,10 @@ const Lightbox = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v
 
 const {computed: computed$1,onScopeDispose,ref: ref$2,watch: watch$1} = await importShared('vue');
 const preview = /^https:\/\/jdforrepam\.com\/api\/v1\/movies\/ttm3u8\/preview\/[0-9]+\/[0-9]+\/[0-9]{3,4}p\.m3u8(?:\?sign=[A-Za-z0-9._~+=-]{1,1024})?$/;
+const timeoutMessage = "预告片获取超时，请稍后重试";
 const messages = /* @__PURE__ */ new Set([
+  timeoutMessage,
+  "当前为官网模式，暂不支持获取预告片",
   "番号或影片 ID 无效",
   "请求过频，请稍后重试",
   "预告片抓取失败，请稍后重试",
@@ -461,10 +464,11 @@ function useDetailContent(movie, number, open, request) {
     busy.value = false;
     failure.value = "";
   }
-  watch$1([number, open, movie], reset, { flush: "sync" });
+  watch$1([number, open], reset, { flush: "sync" });
   onScopeDispose(reset, true);
   async function play() {
     if (!open() || !hasTrailer.value || busy.value || !request) return;
+    let timer;
     const token = ++generation;
     busy.value = true;
     failure.value = "";
@@ -478,7 +482,10 @@ function useDetailContent(movie, number, open, request) {
       tab.opener = null;
       const params = { number: number.value };
       if (typeof movie.value.id === "string" && /^[A-Za-z0-9]{1,64}$/.test(movie.value.id)) params.id = movie.value.id;
-      const raw = await request(params);
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ success: false, message: timeoutMessage }), 2e4);
+      });
+      const raw = await Promise.race([request(params), timeout]);
       if (token !== generation) return;
       const data = raw?.data ?? raw;
       if (data?.success !== true) {
@@ -494,6 +501,7 @@ function useDetailContent(movie, number, open, request) {
     } catch {
       if (token === generation) failure.value = "无法打开预告片，请稍后重试";
     } finally {
+      clearTimeout(timer);
       if (token === generation) {
         pending?.close();
         pending = null;

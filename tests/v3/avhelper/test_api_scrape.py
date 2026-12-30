@@ -1190,6 +1190,48 @@ class TestTrailer:
     def isolate(self, plugin, monkeypatch):
         monkeypatch.setattr(plugin, "_preview_until", {})
 
+    @pytest.mark.parametrize("flag", [False, 0, "0", "false", None, 1, "true", True])
+    def test_explicit_success(self, plugin, monkeypatch, flag):
+        data = {"number": "A", "success": flag, "preview_video_url": PREVIEW}
+        monkeypatch.setattr(plugin._client, "fresh_preview", lambda *args: data, raising=False)
+        result = json.loads(plugin.api_trailer("A").body)
+        assert result["success"] is (flag is True)
+        assert ("url" in result) is (flag is True)
+
+    @pytest.mark.parametrize("fields", [{}, {"id": "other"}, {"id": None}])
+    def test_required_id(self, plugin, monkeypatch, fields):
+        data = {"number": "A", "preview_video_url": PREVIEW, **fields}
+        monkeypatch.setattr(plugin._client, "fresh_preview", lambda *args: data, raising=False)
+        result = json.loads(plugin.api_trailer("A", "Ab").body)
+        assert not result["success"] and "不匹配" in result["message"] and "url" not in result
+
+    @pytest.mark.parametrize("prefer_web", [False, True])
+    def test_web_mode(self, plugin, api_mod, monkeypatch, prefer_web):
+        plugin._client = api_mod.JavdbClient(bin_path="mock")
+        monkeypatch.setattr(plugin._client, "prefer_web", lambda: prefer_web)
+        monkeypatch.setattr(api_mod.javdbweb, "has_session", lambda: not prefer_web)
+        monkeypatch.setattr(api_mod.subprocess, "run", lambda *a, **kw: pytest.fail("unexpected CLI"))
+        assert json.loads(plugin.api_trailer("A").body) == {
+            "success": False, "message": "当前为官网模式，暂不支持获取预告片"}
+
+    def test_bearer_routes(self, plugin):
+        """按插件注册表装配 FastAPI Bearer 依赖，不模拟 MP 的令牌签发与校验。"""
+        from fastapi import Depends, FastAPI
+        from fastapi.security import HTTPBearer
+        from fastapi.testclient import TestClient
+
+        app = FastAPI()
+        paths = {"/detail", "/detail/trailer"}
+        for route in plugin.get_api():
+            if route["path"] in paths:
+                deps = [Depends(HTTPBearer())] if route.get("auth") == "bear" else []
+                app.add_api_route(route["path"], route["endpoint"], methods=route["methods"], dependencies=deps)
+        with TestClient(app) as client:
+            for path in paths:
+                assert client.get(path, params={"number": ""}).status_code in (401, 403)
+                reply = client.get(path, params={"number": ""}, headers={"Authorization": "Bearer test"})
+                assert reply.status_code == 200 and reply.json()["success"] is False
+
     def test_live(self, plugin, api_mod, monkeypatch, sandbox_paths):
         from types import SimpleNamespace
 

@@ -3,7 +3,9 @@ import { safeUrl } from './safeUrl'
 
 // 与后端 _preview_url 保持一致，禁止任意查询参数、端口和重定向地址。
 const preview = /^https:\/\/jdforrepam\.com\/api\/v1\/movies\/ttm3u8\/preview\/[0-9]+\/[0-9]+\/[0-9]{3,4}p\.m3u8(?:\?sign=[A-Za-z0-9._~+=-]{1,1024})?$/
-const messages = new Set(['番号或影片 ID 无效', '请求过频，请稍后重试', '预告片抓取失败，请稍后重试',
+const timeoutMessage = '预告片获取超时，请稍后重试'
+const messages = new Set([timeoutMessage, '当前为官网模式，暂不支持获取预告片',
+  '番号或影片 ID 无效', '请求过频，请稍后重试', '预告片抓取失败，请稍后重试',
   '影片信息不匹配，请刷新详情', '暂无预告片', '预告片链接校验未通过', '预告片抓取超时，请稍后重试'])
 
 export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Ref<string>, open: () => boolean,
@@ -39,11 +41,12 @@ export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Re
     busy.value = false
     failure.value = ''
   }
-  watch([number, open, movie], reset, { flush: 'sync' })
+  watch([number, open], reset, { flush: 'sync' })
   onScopeDispose(reset, true)
 
   async function play() {
     if (!open() || !hasTrailer.value || busy.value || !request) return
+    let timer: ReturnType<typeof setTimeout> | undefined
     const token = ++generation
     busy.value = true
     failure.value = ''
@@ -57,7 +60,10 @@ export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Re
       tab.opener = null
       const params: Record<string, string> = { number: number.value }
       if (typeof movie.value.id === 'string' && /^[A-Za-z0-9]{1,64}$/.test(movie.value.id)) params.id = movie.value.id
-      const raw = await request(params)
+      const timeout = new Promise(resolve => {
+        timer = setTimeout(() => resolve({ success: false, message: timeoutMessage }), 20_000)
+      })
+      const raw = await Promise.race([request(params), timeout])
       if (token !== generation) return
       const data = raw?.data ?? raw
       if (data?.success !== true) {
@@ -73,6 +79,7 @@ export function useDetailContent(movie: Ref<Record<string, unknown>>, number: Re
     } catch {
       if (token === generation) failure.value = '无法打开预告片，请稍后重试'
     } finally {
+      clearTimeout(timer)
       if (token === generation) {
         pending?.close()
         pending = null

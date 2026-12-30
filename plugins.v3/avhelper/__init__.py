@@ -33,7 +33,7 @@ from app.sdk.scheduler import add_plugin_once_job, remove_plugin_once_job
 
 from . import (btsources, cache, emby, imgsign, imgproxy, javdbauth, javdbweb, notify, paths, projection,
                ptsquare, ranking, recipevault, scoring, subtitles, librarysubs)
-from .client import (JavdbClient, clear_auth_expired as clear_javdb_auth_expired, mask,
+from .client import (JavdbClient, PreviewWebModeError, clear_auth_expired as clear_javdb_auth_expired, mask,
                      reset as reset_javdb_state)
 from .notify import CHANNELS, DEFAULT_SUBCHECK_CRON, PUSH_KINDS, Notifier, parse_cron
 from .ratelimit import RateLimiter
@@ -2022,9 +2022,9 @@ class AVHelper(_PluginBase):
             limits[key] = float("inf")
         try:
             data = self.cli().fresh_preview(number, id)
-            if not isinstance(data, dict) or data.get("error") or data.get("success") is False:
+            if not isinstance(data, dict) or data.get("error") or data.get("success", True) is not True:
                 return reply("预告片抓取失败，请稍后重试")
-            if num_key(data.get("number")) != key or (id and data.get("id") and data["id"] != id):
+            if num_key(data.get("number")) != key or (id and data.get("id") != id):
                 return reply("影片信息不匹配，请刷新详情")
             url = data.get("preview_video_url")
             if not url:
@@ -2032,6 +2032,8 @@ class AVHelper(_PluginBase):
             if not isinstance(url, str) or not self._preview_url.fullmatch(url):
                 return reply("预告片链接校验未通过")
             return reply(url=url)
+        except PreviewWebModeError:
+            return reply("当前为官网模式，暂不支持获取预告片")
         except (subprocess.TimeoutExpired, TimeoutError):
             return reply("预告片抓取超时，请稍后重试")
         except Exception:

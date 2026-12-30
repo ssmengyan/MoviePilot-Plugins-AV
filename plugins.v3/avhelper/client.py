@@ -164,6 +164,10 @@ def _norm_num_key(value: Any) -> str:
     return re.sub(r"[^A-Z0-9]+", "", str(value or "").upper())
 
 
+class PreviewWebModeError(Exception):
+    """当前使用官网账号，禁止借用 CLI 账号获取预告片。"""
+
+
 class JavdbClient:
     """javdb-cli 调用门面。"""
 
@@ -510,7 +514,7 @@ class JavdbClient:
     def fresh_preview(self, number: str, mid: str):
         """只取一次 CLI 详情。签名可能出现在错误输出中，不进入通用日志或失败缓存。"""
         if self.prefer_web() or javdbweb.has_session():
-            return None
+            raise PreviewWebModeError
         cmd = [self.bin_path] + (["--proxy", self.proxy] if self.proxy else [])
         cmd += ["detail"] + (["--id", mid] if mid else [number]) + ["--json"]
         proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

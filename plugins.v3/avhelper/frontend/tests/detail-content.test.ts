@@ -32,9 +32,62 @@ function harness() {
   return { ...state, movie, number, open, request, tab, popup, row }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('点击获取预告片', () => {
+  it('抽屉实际绑定从按钮事件调用 props.api.get', async () => {
+    const h = harness()
+    const get = vi.fn().mockResolvedValue({ data: { success: true, url } })
+    const binding = source.slice(source.indexOf('const { visibleTags,'), source.indexOf('const actors = computed'))
+    const setupRow = new Function('movie', 'activeNumber', 'props', 'useDetailContent',
+      binding + 'return { visibleTags, tagToggle, toggleLabel, hasTrailer, trailerBusy, trailerFailure, fallback, playTrailer }')
+    const state = setupRow(h.movie, h.number, { open: true, api: { get } }, useDetailContent)
+    const template = source.slice(source.indexOf('<div v-if="visibleTags'), source.indexOf('<div class="avh-acts">'))
+    const render = new Function('Vue', compile(template, { prefixIdentifiers: true }).code)(Vue)
+    const row = render(Vue.proxyRefs(state), [])
+    await row.children.find((v: Vue.VNode) => v.type === 'button').props.onClick()
+    expect(get).toHaveBeenCalledWith('plugin/detail/trailer', { params: { number: 'A', id: 'Ab9' } })
+    expect(h.tab.location.replace).toHaveBeenCalledWith(url)
+  })
+
+  it('同番号刷新不取消请求，官网提示保留', async () => {
+    const h = harness()
+    const pending = h.play()
+    h.movie.value = { ...h.movie.value }
+    expect(h.busy.value).toBe(true)
+    expect(h.tab.close).not.toHaveBeenCalled()
+    await pending
+    expect(h.tab.location.replace).toHaveBeenCalledWith(url)
+    const message = '当前为官网模式，暂不支持获取预告片'
+    h.request.mockResolvedValue({ success: false, message })
+    await h.play()
+    h.movie.value = { ...h.movie.value }
+    expect(h.failure.value).toBe(message)
+    expect(h.fallback.value?.href).toBe(href)
+  })
+
+  it('20 秒兜底关闭窗口，忽略迟到的成功结果', async () => {
+    vi.useFakeTimers()
+    const h = harness()
+    let finish!: (value: unknown) => void
+    h.request.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    const pending = h.play()
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(h.busy.value).toBe(true)
+    expect(h.tab.close).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await pending
+    expect(h.tab.close).toHaveBeenCalledTimes(1)
+    expect(h.busy.value).toBe(false)
+    expect(h.failure.value).toBe('预告片获取超时，请稍后重试')
+    finish({ success: true, url })
+    await vi.runAllTimersAsync()
+    expect(h.tab.location.replace).not.toHaveBeenCalled()
+  })
+
   it('仅有预告片，原生按钮同步开窗并防止重复请求', async () => {
     const h = harness()
     const button = () => h.row().children.find((v: Vue.VNode) => v.type === 'button')
